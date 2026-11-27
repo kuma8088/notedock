@@ -2940,7 +2940,10 @@ function taskLinkContextMenu(event, target) {
   const info = taskLinkAtEvent(event, target)
   if (!info) return false
   event.preventDefault()
-  const selection = target.state.sliceDoc(target.state.selection.main.from, target.state.selection.main.to)
+  // 「コピー」は taskContextMenu と同じく、選んだ文字の上で右クリックしたときだけ置く（selectedAt）。
+  const pos = target.posAtCoords({ x: event.clientX, y: event.clientY })
+  const range = target.state.selection.main
+  const selection = selectedAt(range, pos, target.state.doc) ? target.state.sliceDoc(range.from, range.to) : ''
   const items = [{ label: 'タスクを削除', run: () => deleteTaskFromLink(info) }]
   if (selection) items.push('-', { label: 'コピー', run: () => copyText(selection, { clipboard: navigator.clipboard, execCopy }) })
   showMenu(event, items)
