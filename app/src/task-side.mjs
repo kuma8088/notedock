@@ -51,15 +51,15 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
   box.addEventListener?.('pointerdown', () => {
     pressing = true
   })
-  document.addEventListener?.(
-    'pointerup',
-    () => {
-      if (!pressing) return
-      pressing = false
-      setTimeout(flushDraw, 0)
-    },
-    true,
-  )
+  // 押したまま枠の外で離したときやブラウザーが押す操作をやめたとき（pointercancel）も、押している間を終える
+  // （終えないと、次にこの枠の中で離すまで一覧が描き直されない）。
+  const released = () => {
+    if (!pressing) return
+    pressing = false
+    setTimeout(flushDraw, 0)
+  }
+  document.addEventListener?.('pointerup', released, true)
+  document.addEventListener?.('pointercancel', released, true)
   // 押したボタンが自分で描き直していれば（pendingDraw が消えていれば）何もしない。
   function flushDraw() {
     if (!pendingDraw || pressing) return

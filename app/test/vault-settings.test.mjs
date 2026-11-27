@@ -175,7 +175,7 @@ test('checkVaultSettings はファイルを読まずに同じ確認をする', (
   assert.equal(checkVaultSettings(null, dir).errors.length, 1)
 })
 
-// ---- タスクのパネルの「直近」の日数（tasks.soonDays。段階1-F） ----
+// ---- サイドバーのタスクの「直近」の日数（tasks.soonDays。段階1-F） ----
 
 test('tasks.soonDays：0から31までの整数を読む。ない・使えないときは3で、使えないときはエラー1件', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-soon-'))

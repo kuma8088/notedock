@@ -95,8 +95,8 @@ globalThis.document = {
   activeElement: null,
   addEventListener: (type, fn) => (docListeners[type] ??= []).push(fn),
 }
-const release = () => {
-  for (const fn of docListeners.pointerup ?? []) fn({})
+const release = (type = 'pointerup') => {
+  for (const fn of docListeners[type] ?? []) fn({})
 }
 
 
@@ -429,12 +429,16 @@ test('サイドバーの中でボタンを押している間は描き直さず�
   assert.deepEqual(soonNames(), ['増えた', '3日後', '5日後', '6日後'])
 })
 
-test('押して離しただけ（クリックで描き直さなかった）ときは、離したあとに描き直す', async () => {
-  await side.refresh(load({ tasks: SOON }))
-  box.fire('pointerdown')
-  await side.refresh(load({ tasks: [...SOON, task('増えた', { due: '2026-11-25' })] }))
-  assert.deepEqual(soonNames(), ['3日後'])
-  release()
-  await tick()
-  assert.deepEqual(soonNames(), ['増えた', '3日後'])
+test('押して離しただけ（クリックで描き直さなかった）とき・押す操作がやめになったときは、そのあとに描き直す', async () => {
+  for (const type of ['pointerup', 'pointercancel']) {
+    box = new FakeElement('section')
+    side = make()
+    await side.refresh(load({ tasks: SOON }))
+    box.fire('pointerdown')
+    await side.refresh(load({ tasks: [...SOON, task('増えた', { due: '2026-11-25' })] }))
+    assert.deepEqual(soonNames(), ['3日後'], type)
+    release(type)
+    await tick()
+    assert.deepEqual(soonNames(), ['増えた', '3日後'], type)
+  }
 })
