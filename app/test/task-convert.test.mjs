@@ -4,7 +4,7 @@ import { EditorState, Text } from '@codemirror/state'
 
 import { MENU_HINT, createLostText, hasTaskLink, historyLinkChange, leftoverText, notLinkedText, planAfterCreate, undoneText } from '../src/task-convert.mjs'
 import { canUndoDirectly, createFailedText, createdText, linkChange, linkRemoval, lineStillThere, menuForLine, reasonText, taskForDocLine, taskLinkText, taskRequestBody } from '../src/task-convert.mjs'
-import { expectedTaskPath, moveChanges, moveUndoChange, movedBody } from '../src/task-convert.mjs'
+import { expectedTaskPath, moveChanges, moveUndoChange, movedBody, checkboxRemoval, periodicRootOf } from '../src/task-convert.mjs'
 import { EditorSelection, Transaction } from '@codemirror/state'
 import { history, isolateHistory, redo, undo, undoDepth } from '@codemirror/commands'
 import { noteMarkdown } from '../src/markdown-ext.mjs'
@@ -44,7 +44,11 @@ test('タスクにできる行だけメニューを出す', () => {
   assert.equal(menuForLine(taskForDocLine(doc, 2, ctx)), false) // プロパティ
   assert.equal(menuForLine(taskForDocLine(doc, 0, ctx)), false)
   assert.equal(menuForLine(taskForDocLine(doc, 99, ctx)), false)
-  assert.equal(menuForLine(taskForDocLine(doc, 7, { ...ctx, path: 'メモ.md' })), false)
+  // 週・月・四半期でないノートでも出す（0.1.5 G）
+  assert.equal(menuForLine(taskForDocLine(doc, 7, { ...ctx, path: 'メモ.md' })), true)
+  // 日付のノートの置き場がまだ分からないときも、選べる行なら出す（選んだあとで待つ）。選べない行では出さない
+  assert.equal(menuForLine(taskForDocLine(doc, 7, { ...ctx, periodicRoot: null, periodicUnknown: true })), true)
+  assert.equal(menuForLine(taskForDocLine(doc, 5, { ...ctx, periodicRoot: null, periodicUnknown: true })), false)
 })
 
 test('週のリンクの下の行は (M/D-M/D) の終わりの日が期日になる', () => {
@@ -230,22 +234,23 @@ const applyChanges = (text, changes) => EditorState.create({ doc: text }).update
 
 test('移す変更：リンクを足すのと子の行を消すのは重ならない。取り消し用の変更で元に戻る', () => {
   const cases = [
-    [NESTED_NOTE, 2, '## 目標\n- [ ] 目標 [[Tasks/x|→タスク]]\n- [ ] 次'],
+    // チェックボックスは外す（0.1.5 G。設計4）
+    [NESTED_NOTE, 2, '## 目標\n- 目標 [[Tasks/x|→タスク]]\n- [ ] 次'],
     // 行末に空白があるとき：リンクは空白の前、消すのは行の終わりから
-    [NESTED_NOTE.replace('- [ ] 目標', '- [ ] 目標  '), 2, '## 目標\n- [ ] 目標 [[Tasks/x|→タスク]]  \n- [ ] 次'],
+    [NESTED_NOTE.replace('- [ ] 目標', '- [ ] 目標  '), 2, '## 目標\n- 目標 [[Tasks/x|→タスク]]  \n- [ ] 次'],
     // 引用の中
-    ['> - [ ] 目標\n> \t- 子\n>\n> - 兄弟', 1, '> - [ ] 目標 [[Tasks/x|→タスク]]\n>\n> - 兄弟'],
+    ['> - [ ] 目標\n> \t- 子\n>\n> - 兄弟', 1, '> - 目標 [[Tasks/x|→タスク]]\n>\n> - 兄弟'],
   ]
   for (const [text, line, want] of cases) {
     const found = taskForDocLine(docOf(text), line, ctxOf(MARCH))
     const plan = planAfterCreate({ sameNote: true, canWrite: true, doc: docOf(text), found })
     const changes = moveChanges(plan.at, 'Tasks/x.md', plan.children)
-    assert.equal(changes.length, 2)
-    assert.ok(changes[0].to <= changes[1].from, '重ならない')
+    assert.equal(changes.length, 3)
+    for (let i = 1; i < changes.length; i++) assert.ok(changes[i - 1].to <= changes[i].from, '重ならない')
     const after = applyChanges(text, changes)
     assert.equal(after, want)
-    // 取り消し用の変更（履歴を使えないとき）：リンクを外し、消した子の行を同じ行の下へ戻す
-    assert.equal(applyChanges(after, moveUndoChange(after, 'Tasks/x.md', found.children.text)), text)
+    // 取り消し用の変更（履歴を使えないとき）：リンクを外し、外したチェックボックスと消した子の行を戻す
+    assert.equal(applyChanges(after, moveUndoChange(after, 'Tasks/x.md', found.children.text, found.checkbox.text)), text)
   }
   // 子がなければリンクだけ
   assert.deepEqual(moveChanges({ from: 0, to: 4, lineText: '- 目標' }, 'Tasks/x.md', undefined), [{ from: 4, to: 4, insert: ' [[Tasks/x|→タスク]]' }])
@@ -351,11 +356,14 @@ test('エディターでの変更：1回の変更でリンクを足して子の�
   const parentProps = { title: '親', due: '2026-06-04', goal: '[[90_Periodic/2026/Monthly/2026-05]]' }
   const taskNote = buildTaskNote(parentProps, '- [ ] 下の行\n  - 孫\n    - ひ孫\n- [ ] 兄弟\n')
   const cases = [
-    ['月のノート', MARCH, NESTED_NOTE, '- [ ] 目標', '## 目標\n- [ ] 目標 [[Tasks/x|→タスク]]\n- [ ] 次'],
-    ['タスクのノート', 'Tasks/2026-05-01-親.md', taskNote, '- [ ] 下の行', taskNote.replace('- [ ] 下の行\n  - 孫\n    - ひ孫', '- [ ] 下の行 [[Tasks/x|→タスク]]')],
+    ['月のノート', MARCH, NESTED_NOTE, '- [ ] 目標', '## 目標\n- 目標 [[Tasks/x|→タスク]]\n- [ ] 次'],
+    ['タスクのノート', 'Tasks/2026-05-01-親.md', taskNote, '- [ ] 下の行', taskNote.replace('- [ ] 下の行\n  - 孫\n    - ひ孫', '- 下の行 [[Tasks/x|→タスク]]')],
     // 閉じが「--- 」で、プロパティのすぐ次の行を変える
-    ['閉じが「--- 」のタスクのノート', 'Tasks/2026-05-01-親.md', taskNote.replace('\n---\n', '\n--- \n'), '- [ ] 下の行', taskNote.replace('\n---\n', '\n--- \n').replace('- [ ] 下の行\n  - 孫\n    - ひ孫', '- [ ] 下の行 [[Tasks/x|→タスク]]')],
-    ['引用の中', MARCH, '> [!目標]\n> - [ ] 目標  \n> \t- 子\n> \t\t- 孫\n> - 兄弟', '- [ ] 目標', '> [!目標]\n> - [ ] 目標 [[Tasks/x|→タスク]]  \n> - 兄弟'],
+    ['閉じが「--- 」のタスクのノート', 'Tasks/2026-05-01-親.md', taskNote.replace('\n---\n', '\n--- \n'), '- [ ] 下の行', taskNote.replace('\n---\n', '\n--- \n').replace('- [ ] 下の行\n  - 孫\n    - ひ孫', '- 下の行 [[Tasks/x|→タスク]]')],
+    ['引用の中', MARCH, '> [!目標]\n> - [ ] 目標  \n> \t- 子\n> \t\t- 孫\n> - 兄弟', '- [ ] 目標', '> [!目標]\n> - 目標 [[Tasks/x|→タスク]]  \n> - 兄弟'],
+    // デイリーノート（0.1.5 G）。チェックボックスのない行・ただの文の行
+    ['デイリーノート', '90_Periodic/2026/Daily/2026-05-01.md', '# 5/1\n- 買い物\n  - 牛乳\n散歩に行く', '- 買い物', '# 5/1\n- 買い物 [[Tasks/x|→タスク]]\n散歩に行く'],
+    ['ただの文の行', 'Notes/メモ.md', 'メモ\n\n散歩に行く  \n', '散歩に行く', 'メモ\n\n散歩に行く [[Tasks/x|→タスク]]  \n'],
   ]
   for (const [label, path, text, needle, want] of cases) {
     const state = editorOf(text, path)
@@ -372,4 +380,86 @@ test('エディターでの変更：1回の変更でリンクを足して子の�
     assert.equal(undo({ state: tr.state, dispatch: (t) => (undone = t.state) }), true, label)
     assert.equal(undone.doc.toString(), text, label)
   }
+})
+
+
+// ---- 0.1.5 G：どのノートでも「タスクにする」 ----
+
+test('日付のノートの置き場の3つの状態（分かった・ないと分かった・まだ分からない）', () => {
+  // 左：カレンダーの問い合わせの返事
+  assert.deepEqual(periodicRootOf({ pane: 'left', left: { periodicRoot: '90_Periodic', days: [] } }), { known: true, root: '90_Periodic' })
+  assert.deepEqual(periodicRootOf({ pane: 'left', left: { disabled: true } }), { known: true, root: null })
+  assert.deepEqual(periodicRootOf({ pane: 'left', left: null }), { known: false, root: null })
+  assert.deepEqual(periodicRootOf({ pane: 'left', left: {} }), { known: false, root: null })
+  // 右：別に問い合わせて覚えた置き場（undefined はまだ分からない、null はない）
+  assert.deepEqual(periodicRootOf({ pane: 'right', left: null, right: '90_Periodic' }), { known: true, root: '90_Periodic' })
+  assert.deepEqual(periodicRootOf({ pane: 'right', left: null, right: null }), { known: true, root: null })
+  assert.deepEqual(periodicRootOf({ pane: 'right', left: null, right: undefined }), { known: false, root: null })
+})
+
+test('チェックボックスを外す位置（記号・引用・字下げ）と、ただの文の行にはリンクだけ', () => {
+  const cases = [
+    ['- [ ] 目標', '- 目標 [[Tasks/x|→タスク]]'],
+    ['* [x] 目標', '* 目標 [[Tasks/x|→タスク]]'],
+    ['1. [ ] 目標', '1. 目標 [[Tasks/x|→タスク]]'],
+    ['> - [/] 目標', '> - 目標 [[Tasks/x|→タスク]]'],
+    ['>> 2) [-]\t目標', '>> 2) 目標 [[Tasks/x|→タスク]]'],
+    ['\t\t- [X] 目標  ', '\t\t- 目標 [[Tasks/x|→タスク]]  '],
+    ['- 目標', '- 目標 [[Tasks/x|→タスク]]'],
+    ['買い物に行く', '買い物に行く [[Tasks/x|→タスク]]'],
+    ['> 引用の中の文', '> 引用の中の文 [[Tasks/x|→タスク]]'],
+    ['- [?] 目標', '- [?] 目標 [[Tasks/x|→タスク]]'],
+  ]
+  for (const [text, want] of cases) {
+    const found = taskForDocLine(docOf(text), 1, ctxOf('Notes/a.md'))
+    assert.equal(found.ok, true, text)
+    const plan = planAfterCreate({ sameNote: true, canWrite: true, doc: docOf(text), found })
+    const after = applyChanges(text, moveChanges(plan.at, 'Tasks/x.md', plan.children))
+    assert.equal(after, want, text)
+    // 履歴を使えないときの「取り消す」：リンクを外し、外したチェックボックスを戻す
+    assert.equal(applyChanges(after, linkRemoval(after, 'Tasks/x.md', found.checkbox?.text ?? '')), text, text)
+  }
+  assert.equal(checkboxRemoval({ from: 10, lineText: '- 目標' }), null)
+  assert.deepEqual(checkboxRemoval({ from: 10, lineText: '- [ ] 目標' }), { from: 12, to: 16, insert: '' })
+})
+
+test('行がずれたあとでも、チェックボックスはその行の位置で外す', () => {
+  const text = '- [x] 目標\n- 次'
+  const found = taskForDocLine(docOf(text), 1, ctxOf('Notes/a.md'))
+  const moved = '上に足した行\n' + text
+  const plan = planAfterCreate({ sameNote: true, canWrite: true, doc: docOf(moved), found })
+  assert.equal(plan.moved, true)
+  assert.equal(applyChanges(moved, moveChanges(plan.at, 'Tasks/x.md', plan.children)), '上に足した行\n- 目標 [[Tasks/x|→タスク]]\n- 次')
+})
+
+test('代わりの「取り消す」：行の頭を手で直していたら、チェックボックスは戻さずリンクだけを外す', () => {
+  const link = ' [[Tasks/x|→タスク]]'
+  // 戻す
+  assert.equal(applyChanges('- 目標' + link + ' 追記', linkRemoval('- 目標' + link + ' 追記', 'Tasks/x.md', '[x] ')), '- [x] 目標 追記')
+  // 箇条書きでなくなった・もうチェックボックスがある
+  assert.equal(applyChanges('目標' + link, linkRemoval('目標' + link, 'Tasks/x.md', '[ ] ')), '目標')
+  assert.equal(applyChanges('- [ ] 目標' + link, linkRemoval('- [ ] 目標' + link, 'Tasks/x.md', '[x] ')), '- [ ] 目標')
+  // checkbox がなければ今までどおり変更1つ
+  assert.deepEqual(linkRemoval('- 目標' + link, 'Tasks/x.md'), { from: 4, to: 4 + link.length, insert: '' })
+  // 子の行を移したとき
+  const after = '- 目標' + link + '\n- 兄弟'
+  assert.equal(applyChanges(after, moveUndoChange(after, 'Tasks/x.md', '\n  - 子', '[ ] ')), '- [ ] 目標\n  - 子\n- 兄弟')
+})
+
+test('送る中身：外したチェックボックスの記号に合わせた status。前の状態は送らない', () => {
+  const base = { title: '目標', due: '', goal: '[[Notes/a]]', parent: '' }
+  assert.deepEqual(taskRequestBody({ ...base, status: '完了' }, '2026-11-27'), { title: '目標', created: '2026-11-27', status: '完了', goal: '[[Notes/a]]' })
+  assert.deepEqual(taskRequestBody({ ...base, status: '' }, '2026-11-27'), { title: '目標', created: '2026-11-27', goal: '[[Notes/a]]' })
+  for (const [line, status] of [['- [ ] a', '未着手'], ['- [x] a', '完了'], ['- [/] a', '進行中'], ['- [-] a', '保留']]) {
+    assert.equal(taskRequestBody(taskForDocLine(docOf(line), 1, ctxOf('Notes/a.md')), '2026-11-27').status, status, line)
+  }
+  assert.equal('status_before' in taskRequestBody(taskForDocLine(docOf('- [x] a'), 1, ctxOf('Notes/a.md')), '2026-11-27'), false)
+})
+
+test('新しい理由の知らせの文', () => {
+  for (const reason of ['indented', 'table', 'html', 'math', 'comment', 'link-reference', 'periodic-unknown', 'rule', 'no-source']) {
+    assert.notEqual(reasonText(reason), 'この行はタスクにできません。', reason)
+  }
+  assert.doesNotMatch(reasonText('no-source'), /週・月・四半期/)
+  assert.match(reasonText('periodic-unknown'), /日付のノートの設定を読めない/)
 })

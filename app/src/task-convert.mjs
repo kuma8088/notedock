@@ -2,24 +2,47 @@
 // 行の判定は task-line.mjs の taskFromLine。ここでは、エディターの文書との突き合わせ、リンクの文字、知らせの文を決める。
 import { compileMoves, relinkText } from './relink.mjs'
 import { TASK_FOLDER } from './tasks.mjs'
-import { childrenOf, taskFileName, taskFromLine } from './task-line.mjs'
+import { checkboxOf, childrenOf, taskFileName, taskFromLine } from './task-line.mjs'
 
 export const TASK_LINK_LABEL = '→タスク'
 
 // 選べない理由を、短い知らせにする（ボタンやキーで選んだとき）。
 const REASON_TEXT = {
-  'no-source': '「タスクにする」は、週・月・四半期のノートと、タスクのノートで使えます。',
+  'no-source': 'ノートを開いてから、タスクにする行を選んでください。',
   'no-line': 'この行はタスクにできません。',
   front: 'プロパティの行はタスクにできません。',
   code: 'コードの中の行はタスクにできません。',
   heading: '見出しはタスクにできません。見出しの下の箇条書きの行を選んでください。',
-  'not-list': 'タスクにできるのは箇条書きの行です。',
+  'not-list': 'この行はタスクにできません。',
   empty: '中身のない行はタスクにできません。',
   'week-link': '週のリンクの行はタスクにできません。その下の行を選んでください。',
   struck: '取り消し線を引いた行はタスクにできません。',
   'has-task-link': 'この行は、もうタスクになっています。',
   callout: '囲みの見出しの行はタスクにできません。',
   rule: '区切り線はタスクにできません。',
+  indented: '4つ以上字下げした行はタスクにできません（コードとして読まれることがあるため）。',
+  table: '表の行はタスクにできません。',
+  html: 'HTML のかたまりの中の行はタスクにできません。',
+  math: '数式のかたまりの中の行はタスクにできません。',
+  comment: 'コメントの中の行はタスクにできません。',
+  'link-reference': 'リンクの参照先を書いた行はタスクにできません。',
+  'periodic-unknown': '日付のノートの設定を読めないので、今はタスクにできません。少したってから、もう一度選んでください。',
+}
+
+// 開いている枠の、日付のノートの置き場の状態（設計1）。
+//   { known: true, root: '90_Periodic' }：分かった。{ known: true, root: null }：ないと分かった（Vault の設定に日付のノートがない）。
+//   { known: false, root: null }：まだ分からない・読めなかった。
+// 左（pane が 'right' でない）は、カレンダーの問い合わせの結果（left。GET /api/periodic の返事。失敗したら null）。
+// { disabled: true } なら「ない」、periodicRoot が文字なら「分かった」、ほか（null など）は「分からない」。
+// 右は、別に問い合わせて覚えた置き場（right）。undefined はまだ分からない、null はない、文字なら分かった。
+export function periodicRootOf({ pane, left, right }) {
+  const unknown = { known: false, root: null }
+  if (pane === 'right') {
+    if (right === undefined) return unknown
+    return { known: true, root: typeof right === 'string' ? right : null }
+  }
+  if (left?.disabled === true) return { known: true, root: null }
+  return typeof left?.periodicRoot === 'string' ? { known: true, root: left.periodicRoot } : unknown
 }
 
 // POST /api/tasks が断ったときの知らせ。
@@ -36,9 +59,9 @@ export function reasonText(reason) {
 
 // エディターの文書（CodeMirror の Text。改行は LF にそろっている）と、行の番号から、タスクにできるかを調べる。
 // taskFromLine に渡すのは doc.toString() なので、返った from・to はそのまま文書の位置になる。念のため、行の位置と文字を突き合わせる。
-export function taskForDocLine(doc, lineNumber, { path, periodicRoot, known }) {
+export function taskForDocLine(doc, lineNumber, { path, periodicRoot, periodicUnknown = false, known }) {
   if (!doc || !Number.isInteger(lineNumber) || lineNumber < 1 || lineNumber > doc.lines) return { ok: false, reason: 'no-line' }
-  const found = taskFromLine({ path, text: doc.toString(), line: lineNumber, periodicRoot, known })
+  const found = taskFromLine({ path, text: doc.toString(), line: lineNumber, periodicRoot, periodicUnknown, known })
   if (!found.ok) return found
   const line = doc.line(lineNumber)
   if (line.from !== found.from || line.to !== found.to || line.text !== found.lineText) return { ok: false, reason: 'no-line' }
@@ -46,8 +69,9 @@ export function taskForDocLine(doc, lineNumber, { path, periodicRoot, known }) {
 }
 
 // 右クリックで自前のメニューを出すか。出すのは、タスクにできる行の上だけ（ほかは標準のメニュー）。
+// 日付のノートの置き場がまだ分からないだけの行（'periodic-unknown'）でも出す。選んだあとで置き場を問い合わせて待つ。
 export function menuForLine(found) {
-  return Boolean(found?.ok)
+  return Boolean(found?.ok) || found?.reason === 'periodic-unknown'
 }
 
 // 返った path（Tasks/2026-11-24-….md）から、行末に足すリンクを作る。
@@ -80,12 +104,22 @@ export function movedBody(found, { notePath, taskPath, known }) {
   return text + '\n'
 }
 
-// 1回の変更（dispatch）に入れる changes。行末にリンクを足し、子の行（children の from〜to。行の終わりから最後の子の行の終わりまで）を消す。
-// どちらも変更の前の文書の位置で書く。リンクは行の終わり以下に入り、消すのは行の終わりから先なので、重ならない。
+// 行のチェックボックス（[ ]・[x] など）を外す変更。at は { from, lineText }（行の頭の位置と行の文字）。
+// 外す場所は、その行の文字から決め直す（planAfterCreate が、ずれた先の行を返すことがあるため）。なければ null。
+export function checkboxRemoval({ from, lineText }) {
+  const box = checkboxOf(lineText)
+  return box ? { from: from + box.from, to: from + box.to, insert: '' } : null
+}
+
+// 1回の変更（dispatch）に入れる changes。行のチェックボックスを外し（あれば。設計4）、行末にリンクを足し、
+// 子の行（children の from〜to。行の終わりから最後の子の行の終わりまで）を消す。
+// どれも変更の前の文書の位置で書き、前から順に並べる。チェックボックスは行の頭の記号のすぐあと、リンクは行の終わり以下、
+// 消すのは行の終わりから先なので、重ならない（中身のない行は選べないので、チェックボックスのあとには文字がある）。
 // at・children は planAfterCreate が返したもの。children がなければリンクだけ。
 export function moveChanges(at, taskPath, children) {
+  const box = checkboxRemoval(at)
   const link = linkChange(at, taskPath)
-  return children ? [link, { from: children.from, to: children.to, insert: '' }] : [link]
+  return [...(box ? [box] : []), link, ...(children ? [{ from: children.from, to: children.to, insert: '' }] : [])]
 }
 
 // 文書の lineNumber 行目の子の行が、覚えた子の行（kids.text）とちょうど同じなら、今の文書での位置を返す。違えば null。
@@ -164,8 +198,11 @@ export const MENU_HINT = 'Shift+右クリックで、いつものメニューを
 
 // 送る中身（作成日は画面の今日）。
 // text は本文（movedBody の結果）。空なら送らない。
+// status は、外したチェックボックスの記号から決めたもの（found.status）。チェックボックスがなければ送らない（サーバーの初期値の未着手）。
+// 完了の前の状態は送らない（作るときは覚えない。設計11）。
 export function taskRequestBody(found, created, text = '') {
   const body = { title: found.title, created }
+  if (found.status) body.status = found.status
   if (found.due) body.due = found.due
   if (found.goal) body.goal = found.goal
   if (found.parent) body.parent = found.parent
@@ -213,22 +250,48 @@ export function canUndoDirectly({ doc, depth }, now) {
   return Boolean(now?.doc && doc && now.doc.eq(doc) && now.depth === depth)
 }
 
-// 履歴の undo を使えないとき（あとで打った文字がある）に、足したリンクだけを外す変更。
-// 足した文字（「 リンク」）が文書にちょうど1つあるときだけ。見つからない・2つ以上なら null。
-export function linkRemoval(text, path) {
+function linkRemovalOnly(text, path) {
   const insert = ' ' + taskLinkText(path)
   const first = text.indexOf(insert)
   if (first < 0 || text.indexOf(insert, first + 1) >= 0) return null
   return { from: first, to: first + insert.length, insert: '' }
 }
 
+// 外したチェックボックス（checkbox。例 '[ ] '）を、pos のある行の箇条書きの記号のすぐあとへ戻す変更。
+// その行がもう箇条書きでない・もうチェックボックスがある（あとで手で直した）ときは戻さない（null）。
+function checkboxRestore(text, pos, checkbox) {
+  if (!checkbox) return null
+  const start = text.lastIndexOf('\n', pos - 1) + 1
+  const next = text.indexOf('\n', start)
+  const lineText = text.slice(start, next < 0 ? text.length : next)
+  const [, quotePart, indent, restRaw] = /^((?:[\t ]*>[\t ]?)*)([\t ]*)([\s\S]*)$/.exec(lineText)
+  const mark = /^(?:[-*+]|\d{1,9}[.)])(?:[\t ]+|$)/.exec(restRaw)
+  if (!mark || checkboxOf(lineText)) return null
+  const at = start + quotePart.length + indent.length + mark[0].length
+  if (at > pos) return null
+  return { from: at, to: at, insert: checkbox }
+}
+
+// 履歴の undo を使えないとき（あとで打った文字がある）に、足したリンクだけを外す変更。
+// 足した文字（「 リンク」）が文書にちょうど1つあるときだけ。見つからない・2つ以上なら null。
+// checkbox（作るときに外したチェックボックスの文字。例 '[ ] '）があれば、その行へ戻す変更も入れて、配列で返す
+// （行がもう箇条書きでない・もうチェックボックスがあるときは、リンクだけを外す）。checkbox がなければ、リンクを外す変更1つ。
+export function linkRemoval(text, path, checkbox = '') {
+  const removal = linkRemovalOnly(text, path)
+  if (!removal) return null
+  const restore = checkboxRestore(text, removal.from, checkbox)
+  return restore ? [restore, removal] : removal
+}
+
 // 子の行を移したあとで、履歴の undo を使えないとき（あとで打った文字がある）に、足したリンクを外し、消した子の行
 // （removedText。先頭の改行を含む）をその行のすぐ下へ戻す changes。linkRemoval の子のある版。
 // 足した文字（「 リンク」）が文書にちょうど1つあるときだけ。見つからない・2つ以上なら null。
-export function moveUndoChange(text, path, removedText) {
-  const removal = linkRemoval(text, path)
+// checkbox は linkRemoval と同じ（外したチェックボックスも戻す）。
+export function moveUndoChange(text, path, removedText, checkbox = '') {
+  const removal = linkRemovalOnly(text, path)
   if (!removal) return null
   const next = text.indexOf('\n', removal.to)
   const end = next < 0 ? text.length : next
-  return [removal, { from: end, to: end, insert: removedText }]
+  const restore = checkboxRestore(text, removal.from, checkbox)
+  return [...(restore ? [restore] : []), removal, { from: end, to: end, insert: removedText }]
 }

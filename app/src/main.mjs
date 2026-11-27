@@ -50,7 +50,8 @@ import { checkNewTask, dailyDateOf } from './task-buckets.mjs'
 import { createTaskSide } from './task-side.mjs'
 import { createTaskPanel } from './task-panel.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
-import { MENU_HINT, canUndoDirectly, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, planAfterCreate, reasonText, taskForDocLine, taskRequestBody, historyLinkChange, undoneText } from './task-convert.mjs'
+import { MENU_HINT, canUndoDirectly, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, taskForDocLine, taskRequestBody, historyLinkChange, undoneText } from './task-convert.mjs'
+import { checkboxOf } from './task-line.mjs'
 import { setProperty } from './yaml-lite.mjs'
 
 const $ = (id) => document.getElementById(id)
@@ -2896,14 +2897,23 @@ function tasksSaved() {
 // ---- 「タスクにする」（段階1-C2） ----
 
 // 開いているノートの日付のノートの置き場。左はカレンダーの問い合わせ、右は B で覚えた置き場を使う。
+// { known, root }：分かった（root が文字）・ないと分かった（root が null）・まだ分からない・読めなかった（known が false）。
 function periodicRootNow() {
-  return periodicState?.periodicRoot ?? (PANE === 'right' ? (rightPeriodicRoot ?? null) : null)
+  return periodicRootOf({ pane: PANE, left: periodicState, right: rightPeriodicRoot })
+}
+
+// 置き場がまだ分からない・読めなかったときだけ、問い合わせて待つ。左はカレンダーの読み直し（失敗しても投げない）、右は B の問い合わせ。
+async function ensurePeriodicRootNow() {
+  if (periodicRootNow().known) return
+  if (PANE === 'right') await ensureRightPeriodicRoot()
+  else await drawCalendar().catch(() => {})
 }
 
 // 今の文書の、1から数えた行がタスクにできるか。
 function taskAtLine(lineNumber) {
   if (!view || !currentPath) return { ok: false, reason: 'no-source' }
-  return taskForDocLine(view.state.doc, lineNumber, { path: currentPath, periodicRoot: periodicRootNow(), known })
+  const root = periodicRootNow()
+  return taskForDocLine(view.state.doc, lineNumber, { path: currentPath, periodicRoot: root.root, periodicUnknown: !root.known, known })
 }
 
 // 書き換えてよい状態か（編集できるノートで、保存が止まっていない。変換中でない）。
@@ -2932,7 +2942,8 @@ function bindTaskContextMenu() {
 
 function taskContextMenu(event, target) {
   if (event.defaultPrevented || target !== view || !canConvertNow()) return false
-  if (PANE === 'right' && rightPeriodicRoot === undefined) ensureRightPeriodicRoot()
+  // 置き場がまだ分からなければ、問い合わせを始めておく（メニューは待たずに出し、選んだあとで待つ）。
+  if (!periodicRootNow().known) ensurePeriodicRootNow()
   const pos = target.posAtCoords({ x: event.clientX, y: event.clientY })
   if (pos == null) return false
   const lineNumber = target.state.doc.lineAt(pos).number
@@ -3007,7 +3018,8 @@ function makeTaskAtCursor() {
   }
   const lineNumber = view.state.doc.lineAt(view.state.selection.main.head).number
   const found = taskAtLine(lineNumber)
-  if (!found.ok) {
+  // 置き場がまだ分からないだけなら、makeTask が問い合わせて待つ。
+  if (!found.ok && found.reason !== 'periodic-unknown') {
     showMessage(reasonText(found.reason))
     return true
   }
@@ -3016,9 +3028,10 @@ function makeTaskAtCursor() {
 }
 
 let taskBusy = false
-// 最後に作ったタスクの「取り消す」に使う。{ view, path, taskPath, doc, depth, removedText }
+// 最後に作ったタスクの「取り消す」に使う。{ view, path, taskPath, doc, depth, removedText, checkbox }
 // doc・depth は作った直後の文書と履歴の深さ（「取り消す」で履歴の undo をそのまま使えるかを見るため）。
 // removedText：タスクのノートへ移した子の行（元のノートから消した文字。先頭の改行を含む）。移していなければ null。
+// checkbox：行から外したチェックボックスの文字（例 '[ ] '）。なければ ''。
 let lastTask = null
 // 出ているタスクの知らせ（#task-notice）の種類。'created'（作ったとき。「取り消す」あり）・'undone'（取り消したあと）・
 // 'deleted'（タスクを削除したあと）。閉じていれば null。undone のときは、取り消したタスク（task: { view, path, taskPath }）も覚える
@@ -3031,12 +3044,33 @@ async function makeTask(lineNumber) {
     showMessage(editable ? '今は書き換えられないので、タスクにできません。' : 'このノートは編集できないので、タスクにできません。')
     return
   }
-  const found = taskAtLine(lineNumber)
-  if (!found.ok) {
+  let found = taskAtLine(lineNumber)
+  if (!found.ok && found.reason !== 'periodic-unknown') {
     showMessage(reasonText(found.reason))
     return
   }
   taskBusy = true
+  if (!found.ok) {
+    // 日付のノートの置き場がまだ分からない：問い合わせて待ち、そのあとで行を調べ直す（待っている間にノートや行が変わることがある）。
+    const before = { path: currentPath, target: view, text: view.state.doc.line(lineNumber).text }
+    try {
+      await ensurePeriodicRootNow()
+    } catch {
+      // 問い合わせられなければ、下の調べ直しで「分からない」のまま知らせる。
+    }
+    const same = before.path === currentPath && before.target === view && lineNumber <= view.state.doc.lines && view.state.doc.line(lineNumber).text === before.text
+    if (!same || !canConvertNow()) {
+      taskBusy = false
+      showMessage('作る前にノートか行が変わったので、タスクにしませんでした。もう一度、行を選んでください。')
+      return
+    }
+    found = taskAtLine(lineNumber)
+    if (!found.ok) {
+      taskBusy = false
+      showMessage(reasonText(found.reason))
+      return
+    }
+  }
   let taskPath = null
   // リンクを足し終えたか。足したあとの失敗（一覧の読み直しがつながらないなど）を、リンクを足せなかったと知らせないため。
   let linked = false
@@ -3078,7 +3112,7 @@ async function makeTask(lineNumber) {
       annotations: [isolateHistory.of('full'), Transaction.userEvent.of('input.task')],
     })
     linked = true
-    lastTask = { view, path, taskPath, doc: view.state.doc, depth: undoDepth(view.state), removedText: plan.children?.text ?? null }
+    lastTask = { view, path, taskPath, doc: view.state.doc, depth: undoDepth(view.state), removedText: plan.children?.text ?? null, checkbox: checkboxOf(plan.at.lineText)?.text ?? '' }
     saver?.save()
     showTaskNotice(createdText(created.data.due ?? found.due, { moved: plan.children ? found.children.count : 0 }))
     await refreshNotes()
@@ -3106,7 +3140,8 @@ function undoLastTask() {
   } else {
     // あとで打った文字があるときは、それを消さないよう、足したリンクの文字だけを外し、移した子の行をその行の下へ戻す。
     const text = view.state.doc.toString()
-    const change = last.removedText ? moveUndoChange(text, last.taskPath, last.removedText) : linkRemoval(text, last.taskPath)
+    // 外したチェックボックスも、その行へ戻す（行がもう箇条書きでない・もうチェックボックスがあるときは、リンクだけを外す）。
+    const change = last.removedText ? moveUndoChange(text, last.taskPath, last.removedText, last.checkbox) : linkRemoval(text, last.taskPath, last.checkbox)
     if (!change) {
       showMessage('リンクが見つからないので、取り消せません。')
       return

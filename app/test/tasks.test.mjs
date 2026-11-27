@@ -5,6 +5,7 @@ import {
   DATE_FIELD_IDLE,
   TASK_DEFAULT_STATUS,
   TASK_STATUSES,
+  TASK_STATUS_BEFORE,
   buildTaskFrontmatter,
   buildTaskNote,
   dateFieldStep,
@@ -184,4 +185,14 @@ test('先頭のプロパティの部分（frontmatterBlock）：行末の空白�
   assert.equal(isTaskNote('---\ntype: task\n...\n'), false)
   assert.deepEqual(readTaskProps('---\ntitle: "a"\ntype: task\nstatus: 進行中\ndue: 2026-06-04\ngoal: "[[g]]"\n---  \n本文'), { title: 'a', status: '進行中', start: '', due: '2026-06-04', goal: '[[g]]', parent: '' })
   assert.equal(readTaskProps('---\ntype: task\n'), null)
+})
+
+test('完了の前の状態（status_before）は、空なら書かない。値があれば status のすぐ下に書く', () => {
+  assert.equal(TASK_STATUS_BEFORE, 'status_before')
+  // 作るとき（サーバーは前の状態を受け取らない）は書かない
+  assert.doesNotMatch(buildTaskFrontmatter({ title: 'x', status: '完了' }), /status_before/)
+  assert.doesNotMatch(buildTaskNote({ title: 'x', status: '完了', due: '2026-11-30', goal: '[[Notes/a]]' }), /status_before/)
+  assert.doesNotMatch(buildTaskFrontmatter({ title: 'x', status_before: '' }), /status_before/)
+  // 値があれば書く（K で使う）
+  assert.equal(buildTaskFrontmatter({ title: 'x', status: '完了', status_before: '進行中' }), '---\ntitle: "x"\ntype: task\nstatus: 完了\nstatus_before: 進行中\nstart:\ndue:\n---')
 })

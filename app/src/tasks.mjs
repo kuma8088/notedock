@@ -9,7 +9,11 @@ export const TASK_TYPE = 'task'
 export const TASK_FOLDER = 'Tasks'
 export const TASK_DATE_KEYS = Object.freeze(['start', 'due'])
 // プロパティの並び順。
-const TASK_KEYS = ['title', 'type', 'status', 'start', 'due', 'goal', 'parent']
+// 完了にする前の状態を覚えるプロパティ（設計11）。完了にしたときに書き、外したときに消す。作るときは書かない。
+export const TASK_STATUS_BEFORE = 'status_before'
+const TASK_KEYS = ['title', 'type', 'status', TASK_STATUS_BEFORE, 'start', 'due', 'goal', 'parent']
+// 空なら書かない項目。ほかは空でも欄を残し、あとから日付を入れられるようにする。
+const OMIT_WHEN_EMPTY = new Set([TASK_STATUS_BEFORE, 'goal', 'parent'])
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -117,13 +121,12 @@ export function dateFieldStep(state, event) {
 // タスクのノートのプロパティ（先頭の --- から --- まで）を組み立てる。
 // goal・parent はリンクにして、引用符で囲む（setProperty が [ で始まる値を囲む）。
 // title は、どんな文字でも標準の YAML で文字として読めるように、いつも二重引用符で囲む（\ と " は逃がす）。
-export function buildTaskFrontmatter({ title = '', status = TASK_DEFAULT_STATUS, start = '', due = '', goal = '', parent = '' } = {}) {
-  const values = { title, type: TASK_TYPE, status, start, due, goal: wikiOf(goal), parent: wikiOf(parent) }
+export function buildTaskFrontmatter({ title = '', status = TASK_DEFAULT_STATUS, start = '', due = '', goal = '', parent = '', [TASK_STATUS_BEFORE]: before = '' } = {}) {
+  const values = { title, type: TASK_TYPE, status, [TASK_STATUS_BEFORE]: before, start, due, goal: wikiOf(goal), parent: wikiOf(parent) }
   let source = '---\n---'
   for (const key of TASK_KEYS) {
-    // 親がないときは parent を書かない。ほかは空でも欄を残し、あとから日付を入れられるようにする。
-    if (key === 'parent' && !values.parent) continue
-    if (key === 'goal' && !values.goal) continue
+    // 親がないときは parent を、goal がないときは goal を、前の状態がないときは前の状態を書かない。
+    if (OMIT_WHEN_EMPTY.has(key) && !values[key]) continue
     source = setProperty(source, key, values[key], { quote: key === 'title' })
   }
   return source
