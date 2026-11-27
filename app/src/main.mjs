@@ -51,7 +51,8 @@ import { createTaskSide } from './task-side.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
 import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, undoneText } from './task-convert.mjs'
 import { checkboxOf } from './task-line.mjs'
-import { buildTaskTable, createLatestLoader, createTaskView, optimisticStatus, sameTaskNote, taskDoneChange, taskInTable } from './task-check.mjs'
+import { buildTaskTable, createLatestLoader, createTaskView, optimisticStatus, taskInTable } from './task-check.mjs'
+import { TASK_APPLY_MS, TASK_CHECK_FAILED, TASK_SAVE_MS, answerApplyRequest, answerCheckRequest, applyTaskDoneInEditor, chooseTaskWrite, createRightAsker } from './task-write.mjs'
 import { openReturn, pushTrail, returnCandidates, stillOnGone, trailAfterReturn } from './note-trail.mjs'
 import { setProperty } from './yaml-lite.mjs'
 
@@ -3271,107 +3272,65 @@ async function checkTask(path, done) {
   refreshTasks().catch(() => {})
 }
 
-const TASK_CHECK_FAILED = (done) => (done ? 'タスクを完了にできませんでした。' : 'タスクの完了を外せませんでした。')
-const TASK_CHECK_REASONS = {
-  'not-task': 'タスクのノートではなくなっていました。',
-  complex: 'タスクのノートの先頭のプロパティに入れ子などがあるので、書き換えませんでした。',
-  comment: 'タスクのノートの status に行末のコメントがあるので、書き換えませんでした。',
-  busy: 'タスクのノートが、今は書き換えられません（編集できない・保存が止まっている・入力の途中など）。',
-  readonly: 'タスクのノートは編集できません。',
-}
-const taskCheckMessage = (done, reason) => TASK_CHECK_FAILED(done) + (TASK_CHECK_REASONS[reason] ?? '')
-
 // 今見せている一覧の照合の表（開いているノートが押したタスクかを見るとき用。中1）。一覧がまだなければ null。
 const shownTaskTable = () => buildTaskTable(taskView.shown()?.tasks)
 
-// 左の枠で、タスクのノートの status を書き換える道を選ぶ（設計12）。返り値：{ ok, status, message }。
-async function setTaskDone(path, done) {
-  if (sameTaskNote(currentPath, path, shownTaskTable())) return outcomeOf(await applyTaskDoneHere(path, done), done)
-  if (split?.isOpen() && sameTaskNote(rightState.path, path, shownTaskTable())) {
-    const answer = await askRightToApply(path, done)
-    if (answer.result === 'timeout') {
-      // 右から返事が来なかった（枠を閉じた直後・重いなど）。サーバーのノートを読み直して、変更が入ったかで決める。
-      const fresh = await api.read(path).catch(() => null)
-      const plan = fresh ? taskDoneChange(fresh.text, done) : null
-      if (plan?.ok && !plan.change) return { ok: true, status: plan.status }
-      return { ok: false, message: '右の枠でタスクのノートを書き換えられたか分かりません。今の一覧の状態を出します。' }
-    }
-    // 右がもうそのノートを開いていなければ、開いていないノートとして書く。
-    if (answer.result !== 'not-open') return outcomeOf(answer, done)
-  }
-  return writeClosedTask(path, done)
-}
+// タスクのノートに入れる変更の印。「元に戻す」の履歴には積まない（設計12）。
+const taskCheckAnnotations = () => [taskCheckEdit.of(true), Transaction.addToHistory.of(false)]
 
-const outcomeOf = (answer, done) =>
-  answer.result === 'ok'
-    ? { ok: true, status: answer.status }
-    : { ok: false, message: typeof answer.message === 'string' && answer.message ? answer.message : TASK_CHECK_FAILED(done) }
-
-// この枠で開いているタスクのノートに、status の変更を1回の変更として入れ、保存し終えるまで待つ（設計10・12）。
-// 返り値：{ result: 'ok' | 'failed' | 'kept' | 'not-open', status, message }。'kept' は、入れた変更が保存できずにエディターに残ったとき。
-async function applyTaskDoneHere(path, done) {
-  if (!view || !sameTaskNote(currentPath, path, shownTaskTable())) return { result: 'not-open' }
+// この枠のエディターを、task-write.mjs の applyTaskDoneInEditor に渡す受け口。
+const taskEditor = {
+  path: () => (view ? currentPath : null),
+  table: shownTaskTable,
   // 表のマスやプロパティ欄を編集している最中は、打っている文字とぶつからないよう書き換えない。
   // 右の枠（iframe）は、フォーカスが左へ移っても activeElement が最後の欄のまま残るので、この枠にフォーカスがあるときだけ見る。
-  const editingField = document.hasFocus() && document.activeElement?.closest?.('.cm-cell-editing, .cm-props')
-  if (!canConvertNow() || editingField) return { result: 'failed', message: taskCheckMessage(done, 'busy') }
-  const plan = taskDoneChange(view.state.doc.toString(), done)
-  if (!plan.ok) return { result: 'failed', message: taskCheckMessage(done, plan.reason) }
-  if (!plan.change) return { result: 'ok', status: plan.status }
-  const target = view
-  const notePath = currentPath
-  const tr = view.state.update({ changes: plan.change, annotations: [taskCheckEdit.of(true), Transaction.addToHistory.of(false)] })
-  // 欄を守る決まり（frontmatterGuard）などで変更が止められたら、書けなかったとする（保存済みのまま ok と返さないように）。
-  if (!tr.docChanged) return { result: 'failed', message: taskCheckMessage(done, 'busy') }
-  view.dispatch(tr)
-  const after = view.state.doc
-  await saver?.flush()
-  const same = target === view && notePath === currentPath
-  if (same && savedClean()) return { result: 'ok', status: plan.status }
-  // 保存できなかった。文書が入れた直後のままなら、入れた変更を同じ印で戻し、何も変えなかったことにする。
-  if (same && view.state.doc === after) {
-    view.dispatch({ changes: tr.changes.invert(tr.startState.doc), annotations: [taskCheckEdit.of(true), Transaction.addToHistory.of(false)] })
-    return { result: 'failed', message: TASK_CHECK_FAILED(done) + '保存できませんでした。' }
-  }
-  return { result: 'kept', message: TASK_CHECK_FAILED(done) + 'タスクのノートの変更が保存できていません。競合を解いてください。' }
+  busy: () => !canConvertNow() || Boolean(document.hasFocus() && document.activeElement?.closest?.('.cm-cell-editing, .cm-props')),
+  text: () => view.state.doc.toString(),
+  session: () => ({ view, path: currentPath, saver }),
+  same: (session) => session.view === view && session.path === currentPath,
+  insert(change) {
+    const target = view
+    const notePath = currentPath
+    const tr = view.state.update({ changes: change, annotations: taskCheckAnnotations() })
+    if (!tr.docChanged) return null
+    view.dispatch(tr)
+    const after = view.state.doc
+    return {
+      revert() {
+        if (target !== view || notePath !== currentPath || view.state.doc !== after) return false
+        view.dispatch({ changes: tr.changes.invert(tr.startState.doc), annotations: taskCheckAnnotations() })
+        return true
+      },
+    }
+  },
+  flush: async (session) => {
+    await session.saver?.flush()
+  },
+  savedClean: () => savedClean(),
 }
 
-// どちらの枠でも開いていないタスクのノートを、今の保存の道（ハッシュ照合）で書く。合わなければ1回だけ読み直してやり直す。
-async function writeClosedTask(path, done) {
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const fresh = await api.read(path).catch(() => null)
-    if (!fresh) return { ok: false, message: TASK_CHECK_FAILED(done) + 'タスクのノートを読めませんでした。' }
-    if (!fresh.editable) return { ok: false, message: taskCheckMessage(done, 'readonly') }
-    const plan = taskDoneChange(fresh.text, done)
-    if (!plan.ok) return { ok: false, message: taskCheckMessage(done, plan.reason) }
-    if (!plan.change) return { ok: true, status: plan.status }
-    const saved = await api.write(path, plan.text, fresh.hash).catch(() => null)
-    if (saved && !saved.conflict) return { ok: true, status: plan.status }
-  }
-  return { ok: false, message: TASK_CHECK_FAILED(done) + 'タスクのノートがちょうど書き換えられたか、保存できませんでした。' }
+// 左の枠で、タスクのノートの status を書き換える道を選ぶ（設計12。道の選び方は task-write.mjs）。返り値：{ ok, status, message }。
+function setTaskDone(path, done) {
+  return chooseTaskWrite(path, done, {
+    table: shownTaskTable,
+    leftPath: () => (view ? currentPath : null),
+    rightPath: () => (split?.isOpen() ? rightState.path : null),
+    applyLeft: (target, value) => applyTaskDoneInEditor(target, value, taskEditor),
+    askRight: (target, value) => askRightToApply(target, value),
+    read: (target) => api.read(target),
+    write: (target, text, hash) => api.write(target, text, hash),
+  })
 }
 
-// 左から右へ：右で開いているタスクのノートに変更を入れてもらう。頼みには期限を付け、右は期限を過ぎて届いた頼みを捨てる。
-// 左は、期限に保存の時間を足した長さだけ待つ。返事が来なければ { result: 'timeout' }。
-const TASK_APPLY_MS = 3_000
-const TASK_SAVE_MS = 5_000
 const rightApplyWaiters = createReplyWaiters()
-function askRightToApply(path, done) {
-  const { id, promise } = rightApplyWaiters.wait(TASK_APPLY_MS + TASK_SAVE_MS, { result: 'timeout' })
-  split.post({ type: MSG.TASK_APPLY, id, path, done: done === true, deadline: Date.now() + TASK_APPLY_MS })
-  return promise
-}
+const askRightToApply = createRightAsker({ waiters: rightApplyWaiters, post: (message) => split.post(message), type: MSG.TASK_APPLY })
 
-// 右の枠で：左から頼まれた変更を入れる。期限を過ぎていれば入れずに捨てる（左はもう、サーバーを読み直して決めている）。
-async function applyForLeft({ id, path, done, deadline }) {
-  if (typeof path !== 'string' || !(Date.now() <= Number(deadline))) return
-  let answer
-  try {
-    answer = await applyTaskDoneHere(path, done === true)
-  } catch {
-    answer = { result: 'failed', message: TASK_CHECK_FAILED(done === true) }
-  }
-  toLeft({ type: MSG.TASK_APPLIED, id, ...answer })
+// 右の枠で：左から頼まれた変更を入れる。期限を過ぎていれば入れずに捨てる。
+function applyForLeft(data) {
+  return answerApplyRequest(data, {
+    apply: (path, done) => applyTaskDoneInEditor(path, done, taskEditor),
+    reply: (answer) => toLeft({ type: MSG.TASK_APPLIED, ...answer }),
+  })
 }
 
 // 右の枠から左へ：チェックを書いてもらう（道は左が選ぶ）。左が右に頼み直して、保存を待つ分も含めて待つ。
@@ -3386,14 +3345,8 @@ function askLeftToCheck(path, done) {
 }
 
 // 左の枠で：右の枠から頼まれたチェックを書き、結果を返す。
-async function checkForRight({ id, path, done }) {
-  let outcome
-  try {
-    outcome = typeof path === 'string' ? await setTaskDone(path, done === true) : { ok: false }
-  } catch {
-    outcome = { ok: false, message: TASK_CHECK_FAILED(done === true) }
-  }
-  split?.post({ type: MSG.TASK_CHECKED, id, ok: outcome.ok === true, status: outcome.status, message: outcome.message })
+function checkForRight(data) {
+  return answerCheckRequest(data, { setTaskDone, reply: (answer) => split?.post({ type: MSG.TASK_CHECKED, ...answer }) })
 }
 
 // 保存し終えて、書きかけが残っていないか。
