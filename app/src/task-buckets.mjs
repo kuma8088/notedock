@@ -136,7 +136,12 @@ export function taskTree(list, all = list) {
   for (const task of list ?? []) {
     if (!task?.path) continue
     const key = treeKey(task.path)
-    if (nodes.get(key)?.placed) continue
+    const placed = nodes.get(key)
+    if (placed) {
+      // 大文字小文字や濁点の持ち方だけが違う別のノート（大文字小文字を区別するディスク）は、まとめずに一番上の段へ別に出す。
+      if (placed.task?.path !== task.path) roots.push({ task, ghost: false, children: [], placed: true })
+      continue
+    }
     // 自分から上へ、まだ置いていないノートをたどる。置いてあるノートに着いたら、その下につなぐ。
     const chain = [key]
     const seen = new Set(chain)

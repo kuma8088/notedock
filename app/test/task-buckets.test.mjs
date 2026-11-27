@@ -385,6 +385,13 @@ test('taskTree：parent が輪になっていても止まり、どのタスク�
   assert.deepEqual(rows([c, d], all), ['Y（薄）', '  X（薄）', '    C', '  D'])
 })
 
+test('taskTree：大文字小文字だけが違う別のノートが区分に2つあれば、まとめずに両方を出す', () => {
+  const a = T('a', { path: 'Tasks/Memo.md' })
+  const b = T('b', { path: 'Tasks/memo.md' })
+  checkTree([a, b], [a, b])
+  assert.deepEqual(rows([a, b], [a, b]), ['a', 'b'])
+})
+
 test('taskTree：パスは濁点の持ち方・大文字小文字・.md の有無の違いをそろえて照らす', () => {
   const parent = T('ノート'.normalize('NFD'), { path: 'tasks/ガイド'.normalize('NFD') + '.md' })
   const kid = T('子', { parentPath: 'Tasks/ガイド' })
