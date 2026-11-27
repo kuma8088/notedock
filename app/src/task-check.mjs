@@ -5,11 +5,11 @@
 // - buildTaskTable：一覧から照合の表を作る。taskOfLink：リンクの行き先が、その表のタスクかを見る。
 import { resolveHref, resolveWikiTarget } from './links.mjs'
 import { pathKey } from './task-delete.mjs'
-import { TASK_DEFAULT_STATUS, TASK_STATUS_BEFORE, frontmatterBlock, isTaskDone, isTaskItems } from './tasks.mjs'
+import { TASK_DEFAULT_STATUS, TASK_DONE_STATUS, TASK_STATUS_BEFORE, frontmatterBlock, isTaskDone, isTaskItems } from './tasks.mjs'
 import { deleteProperty, parseFrontmatter, setProperty } from './yaml-lite.mjs'
 
-// 完了を表す値。値を変えるときは tasks.mjs の TASK_STATUSES と isTaskDone を直す。
-export const TASK_DONE_STATUS = '完了'
+// 完了を表す値は tasks.mjs の TASK_DONE_STATUS 1か所。ここからは出し直すだけ。
+export { TASK_DONE_STATUS }
 
 // 行末のコメント（「status: 進行中 # メモ」）。コメントを消さないよう、そういう行は書き換えない。
 const LINE_COMMENT = /\s#/

@@ -595,6 +595,13 @@ test('コードの中・先頭のプロパティの中・埋め込み・表の�
   assert.deepEqual(taskDecos(makeTasks('[[Tasks/a]] [[#見出し]]\n\n次', { path: 'Tasks/a.md' })).alias, [])
 })
 
+test('短い形のリンク（[[a|→タスク]]・フォルダなし）も、Vault のノートの集まりから行き先を決めて出す', () => {
+  const found = taskDecos(makeTasks('- 目標 [[a|→タスク]]\n\n次'))
+  assert.deepEqual(found.alias.map((item) => [item.path, item.done]), [['Tasks/a.md', false]])
+  const gone = taskDecos(makeTasks('- 目標 [[zzz|→タスク]]\n\n次'))
+  assert.deepEqual(gone.alias, [])
+})
+
 test('編集できないノート・押したときの処理がないときは、押せないチェックボックス。ソースの表示では出さない', () => {
   const text = '- 目標 [[Tasks/a|→タスク]]\n\n次'
   assert.equal(taskDecos(makeTasks(text, { editable: false })).alias[0].locked, true)

@@ -63,9 +63,12 @@ export function statusOptions(current) {
   return TASK_STATUSES.includes(value) ? [...TASK_STATUSES] : [value, ...TASK_STATUSES]
 }
 
-// 終わっていないものとして扱うか。知らない値は終わっていないとみなす。
+// 完了を表す値。値を変えるときは TASK_STATUSES も直す（ここ1か所。task-check.mjs はこれを使う）。
+export const TASK_DONE_STATUS = '完了'
+
+// 終わっているものとして扱うか。知らない値は終わっていないとみなす。
 export function isTaskDone(status) {
-  return status === '完了'
+  return status === TASK_DONE_STATUS
 }
 
 function wikiOf(target) {
