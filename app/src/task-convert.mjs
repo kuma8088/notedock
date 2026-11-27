@@ -90,9 +90,17 @@ export function menuForLine(found, { onMedia = false, selected = false } = {}) {
 // 右クリックを「文字を選んでいる」と見るか。選んだ文字があり、しかも右クリックした位置（pos）がその範囲の中にあるときだけ。
 // 文字をコピーしたあと、選んだまま別の行を右クリックしたときは、選んでいないものとして扱う（その行で「タスクにする」を出すため）。
 // range は { from, to }（CodeMirror の selection.main）。
-export function selectedAt(range, pos) {
+// doc（CodeMirror の Text）を渡すと、範囲の端が行の境目にあるときの隣の行を除く：
+// 三回クリックで行を選ぶと終わりが次の行の頭になり、行末から下へ選ぶと始まりが行末になる。
+// その位置（次の行の左端・前の行の右端）の右クリックは、隣の行の上なので「選んでいる」としない。
+export function selectedAt(range, pos, doc) {
   if (!range || !Number.isInteger(pos)) return false
-  return range.from < range.to && pos >= range.from && pos <= range.to
+  if (!(range.from < range.to && pos >= range.from && pos <= range.to)) return false
+  if (doc) {
+    if (pos === range.to && doc.lineAt(pos).from === pos) return false
+    if (pos === range.from && doc.lineAt(pos).to === pos) return false
+  }
+  return true
 }
 
 // 埋め込み（![[…]]・![…](…)）と空白だけの文か。

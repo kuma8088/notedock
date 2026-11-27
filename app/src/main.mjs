@@ -2950,7 +2950,7 @@ function taskContextMenu(event, target) {
   const onMedia = Boolean(event.target.closest?.('img, video, audio, iframe, .cm-image-box'))
   // 選んだ文字の上で右クリックしたときだけ「選んでいる」とする（selectedAt）。選んだまま別の行を右クリックしたときは選んでいないものとする。
   const range = target.state.selection.main
-  const selected = selectedAt(range, pos)
+  const selected = selectedAt(range, pos, target.state.doc)
   const selection = selected ? target.state.sliceDoc(range.from, range.to) : ''
   // ふつうのノートでは、文字を選んでいるときと、ただの文の行では出さない（menuForLine）。
   if (!menuForLine(taskAtLine(lineNumber), { onMedia, selected })) return false

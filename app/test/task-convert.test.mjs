@@ -123,6 +123,24 @@ test('右クリックを「文字を選んでいる」と見るのは、選ん�
   assert.equal(menuForLine(taskForDocLine(doc, 1, ctx), { selected: selectedAt(state.selection.main, 3) }), false)
 })
 
+test('選んだ範囲の端が行の境目にあるとき、隣の行の右クリックは「選んでいる」にしない（0.1.5 G 小1）', () => {
+  const state = EditorState.create({ doc: '- 一行目\n- 二行目\n- 三行目' })
+  const doc = state.doc
+  const l1 = doc.line(1)
+  const l2 = doc.line(2)
+  // 三回クリックで1行目を選ぶ：終わりが2行目の頭
+  const triple = { from: l1.from, to: l2.from }
+  assert.equal(selectedAt(triple, l2.from, doc), false) // すぐ下の行の左端
+  assert.equal(selectedAt(triple, l2.from + 2, doc), false) // 範囲の外
+  assert.equal(selectedAt(triple, l1.from + 2, doc), true) // 選んだ行の中
+  assert.equal(selectedAt(triple, l1.to, doc), true) // 選んだ行の行末
+  // 1行目の行末から下へ選ぶ：始まりが1行目の行末
+  const down = { from: l1.to, to: l2.to }
+  assert.equal(selectedAt(down, l1.to, doc), false) // 1行目の行末（隣の行）
+  assert.equal(selectedAt(down, l2.from + 2, doc), true)
+  assert.equal(selectedAt(down, l2.to, doc), true) // 終わりが行末なら選んだ行の中
+})
+
 test('週のリンクの下の行は (M/D-M/D) の終わりの日が期日になる', () => {
   const found = taskForDocLine(docOf(NOTE), 10, { path: MONTH, periodicRoot: ROOT, known })
   assert.equal(found.ok, true)
