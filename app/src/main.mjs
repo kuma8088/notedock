@@ -51,7 +51,7 @@ import { createTaskSide } from './task-side.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
 import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, undoneText } from './task-convert.mjs'
 import { checkboxOf } from './task-line.mjs'
-import { pushTrail, returnCandidates, trailAfterReturn } from './note-trail.mjs'
+import { openReturn, pushTrail, returnCandidates, trailAfterReturn } from './note-trail.mjs'
 import { setProperty } from './yaml-lite.mjs'
 
 const $ = (id) => document.getElementById(id)
@@ -2244,19 +2244,24 @@ function pushNoteUrl(path, anchor, { replace = false } = {}) {
 // gone：一緒にゴミ箱へ移したノート。前のノートがなければ fallback（リンク元のノート）を開く。
 // 開けたら true。どれも開けなければ（ない・読めない・「新しく作りますか」でやめた）false で、呼んだ側が今までどおりに片付ける。
 async function openAfterTrash(fromPath, gone, fallback = null) {
+  // 本人がこの間に別のノートを開いたら、戻り先を開くのをやめる（本人の操作を上書きしない）。
+  const start = openRequest
   // 移したノートを一覧から外してから選ぶ（もうないノートへ戻って「新しく作りますか」と聞かれないように）。
   await refreshNotes().catch(() => {})
   const goneAll = [fromPath, ...(Array.isArray(gone) ? gone : [])]
-  const tries = returnCandidates(noteTrail, { gone: goneAll, exists: (path) => Boolean(known?.has(normalizeKey(path))), fallback })
-  for (const target of tries) {
-    await openNote(target.path, { push: 'replace' })
-    // 開けなかったときは、openNote は今のノートを開いたままにする。別のノートが開いていれば（続けて別のノートを開いたときも）そこで終える。
-    if (currentPath && pathKey(currentPath) !== pathKey(fromPath)) {
-      if (target.index !== null && pathKey(currentPath) === pathKey(target.path)) noteTrail = trailAfterReturn(noteTrail, target)
-      return true
-    }
-  }
-  return false
+  const before = noteTrail
+  const tries = returnCandidates(before, { gone: goneAll, exists: (path) => Boolean(known?.has(normalizeKey(path))), fallback })
+  // 開けなかったときは、openNote は今のノートを開いたままにする。別のノートが開けたら、そこで終える。
+  const { opened, target } = await openReturn(tries, {
+    fromPath,
+    start,
+    open: (next) => openNote(next.path, { push: 'replace' }),
+    request: () => openRequest,
+    current: () => currentPath,
+  })
+  // 前のノートへ戻れたら、開く前の順番を戻り先の所で切る（リンク元のノートを開いたときは、そのまま末尾に足したまま）。
+  if (target && target.index !== null && currentPath && pathKey(currentPath) === pathKey(target.path)) noteTrail = trailAfterReturn(before, target.path)
+  return opened
 }
 
 function rememberRecent(path) {

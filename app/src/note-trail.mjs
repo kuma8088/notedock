@@ -45,7 +45,39 @@ export function returnCandidates(trail, { gone = [], exists = () => true, fallba
 }
 
 // 戻ったあとの順番：戻り先より後ろ（消したノートなど）を捨て、戻り先を末尾にする。
-export function trailAfterReturn(trail, { path, index }) {
-  const list = Array.isArray(trail) ? trail.slice(0, Math.max(0, index)) : []
-  return pushTrail(list, path)
+// trail は戻り先を開く前の順番を渡す。切る位置は、戻り先のパス（pathKey が同じ）が trail の中で最後に出る所
+// （pickReturnNote は新しいほうから選ぶので、その位置になる）。index は使わない（開いたときに上限で古いものを捨てると、ずれるため）。
+// target はパスか { path }。trail に見つからなければ、末尾に足すだけ。
+export function trailAfterReturn(trail, target) {
+  const path = typeof target === 'string' ? target : target?.path
+  const list = Array.isArray(trail) ? trail.slice() : []
+  if (typeof path !== 'string' || !path) return list
+  const key = pathKey(path)
+  let at = list.length
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (typeof list[i] === 'string' && pathKey(list[i]) === key) {
+      at = i
+      break
+    }
+  }
+  return pushTrail(list.slice(0, at), path)
+}
+
+// 削除したあと、tries（returnCandidates の順）を1つずつ開いてみる。DOM に頼らない。
+// open(target)：ノートを開く（openNote。呼ぶとすぐ request() の値が1つ増える）。request()：今までに頼まれた「開く」の数。
+// current()：今開いているノート。start：削除を始めた時の request()（その後に本人が別のノートを開いたかを見分ける）。
+// 本人が途中で別のノートを開いたら（request() がほかの理由で増えたら）、そこでやめて { opened: true, target: null } を返す
+// （本人の操作を上書きしない）。開けたら { opened: true, target }。どれも開けなければ { opened: false, target: null }。
+export async function openReturn(tries, { fromPath, open, request, current, start = request() }) {
+  let expected = start
+  for (const target of tries ?? []) {
+    if (request() !== expected) return { opened: true, target: null }
+    await open(target)
+    expected += 1
+    if (request() !== expected) return { opened: true, target: null }
+    const now = current()
+    if (typeof now === 'string' && now && pathKey(now) !== pathKey(fromPath)) return { opened: true, target }
+  }
+  if (request() !== expected) return { opened: true, target: null }
+  return { opened: false, target: null }
 }

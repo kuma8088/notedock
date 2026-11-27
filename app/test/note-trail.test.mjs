@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { TRAIL_MAX, pickReturnNote, pushTrail, returnCandidates, trailAfterReturn } from '../src/note-trail.mjs'
+import { TRAIL_MAX, openReturn, pickReturnNote, pushTrail, returnCandidates, trailAfterReturn } from '../src/note-trail.mjs'
 
 test('pushTrail：開いた順に末尾へ足す。直前と同じノートは足さずに書き方だけ新しくする。上限を超えたら古いものから捨てる', () => {
   let trail = []
@@ -74,4 +74,73 @@ test('trailAfterReturn：戻り先より後ろを捨て、戻り先を末尾に�
   assert.deepEqual(next, ['x.md', 'a.md'])
   // 続けて a.md を消すと x.md へ戻る。
   assert.deepEqual(pickReturnNote(next, { gone: ['a.md'] }), { path: 'x.md', index: 0 })
+})
+
+test('trailAfterReturn：覚えた数がちょうど上限のときも、一番古いノートをなくさない（戻り先を開いて上限で古いものが押し出されても）', () => {
+  const trail = Array.from({ length: TRAIL_MAX - 1 }, (_, i) => `n${i}.md`).concat('Tasks/t.md')
+  assert.equal(trail.length, TRAIL_MAX)
+  const pick = pickReturnNote(trail, { gone: ['Tasks/t.md'] })
+  assert.equal(pick.path, `n${TRAIL_MAX - 2}.md`)
+  // 戻り先を開くと順番の末尾に足され、上限を超えた一番古い n0.md が押し出される。戻ったあとの順番は、開く前の順番から作る。
+  assert.equal(pushTrail(trail, pick.path)[0], 'n1.md')
+  const next = trailAfterReturn(trail, pick.path)
+  assert.equal(next.length, TRAIL_MAX - 1)
+  assert.equal(next[0], 'n0.md')
+  assert.equal(next.at(-1), pick.path)
+})
+
+test('trailAfterReturn：切る位置は戻り先のパスが最後に出る所。大文字小文字の違いもそろえ、見つからなければ末尾に足すだけ', () => {
+  assert.deepEqual(trailAfterReturn(['a.md', 'b.md', 'a.md', 'Tasks/t.md'], 'A.md'), ['a.md', 'b.md', 'A.md'])
+  assert.deepEqual(trailAfterReturn(['a.md', 'Tasks/t.md'], { path: 'c.md', index: null }), ['a.md', 'Tasks/t.md', 'c.md'])
+})
+
+// openNote の代わり。呼ぶとすぐ数が増え、opens[path] が true のノートだけ開ける。during(path) は開いている途中に起きること。
+function fakePane({ current = 'Tasks/t.md', opens = {}, during = () => {} } = {}) {
+  const pane = { count: 0, current, opened: [] }
+  pane.open = async (target) => {
+    pane.count += 1
+    pane.opened.push(target.path)
+    await during(target.path, pane)
+    if (opens[target.path]) pane.current = target.path
+  }
+  pane.request = () => pane.count
+  pane.now = () => pane.current
+  return pane
+}
+const run = (tries, pane) => openReturn(tries, { fromPath: 'Tasks/t.md', open: pane.open, request: pane.request, current: pane.now })
+
+test('openReturn：前のノートを開けたらそこで終える。開けなければ次（リンク元）を試す。どれも開けなければ opened: false', async () => {
+  const a = { path: 'a.md', index: 0 }
+  const src = { path: 'W48.md', index: null }
+  let pane = fakePane({ opens: { 'a.md': true, 'W48.md': true } })
+  assert.deepEqual(await run([a, src], pane), { opened: true, target: a })
+  assert.deepEqual(pane.opened, ['a.md'])
+  pane = fakePane({ opens: { 'W48.md': true } })
+  assert.deepEqual(await run([a, src], pane), { opened: true, target: src })
+  assert.deepEqual(pane.opened, ['a.md', 'W48.md'])
+  pane = fakePane()
+  assert.deepEqual(await run([a, src], pane), { opened: false, target: null })
+  assert.deepEqual(await run([], fakePane()), { opened: false, target: null })
+})
+
+test('openReturn：開いている途中に本人が別のノートを開いたら、次の候補へ進まずにやめる（opened: true で、呼んだ側は画面を片付けない）', async () => {
+  const a = { path: 'a.md', index: 0 }
+  const src = { path: 'W48.md', index: null }
+  // a.md を開いている途中に本人が b.md を押した（a.md は開けなかった）。W48.md は開きにいかない。
+  const pane = fakePane({
+    opens: { 'W48.md': true },
+    during: (path, p) => {
+      if (path === 'a.md') {
+        p.count += 1
+        p.current = 'b.md'
+      }
+    },
+  })
+  assert.deepEqual(await run([a, src], pane), { opened: true, target: null })
+  assert.deepEqual(pane.opened, ['a.md'])
+  assert.equal(pane.current, 'b.md')
+  // 始める前（ゴミ箱へ移している間）に本人が別のノートを開いていたら、何も開かない。
+  const early = fakePane({ opens: { 'a.md': true } })
+  assert.deepEqual(await openReturn([a], { fromPath: 'Tasks/t.md', open: early.open, request: early.request, current: early.now, start: -1 }), { opened: true, target: null })
+  assert.deepEqual(early.opened, [])
 })
