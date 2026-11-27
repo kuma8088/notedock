@@ -95,7 +95,7 @@ const out = [
   'NoteDock が取り込んでいる外部ライブラリのライセンス',
   '',
   `この文書は、NoteDock の画面のプログラム（app/public/assets）に取り込んでいる外部ライブラリ ${sections.size} 個のライセンスと、サーバーの実行ファイルに入っている実行環境 Deno のライセンスをまとめたものです。`,
-  'このうち @lezer のライブラリ（Markdown の読み取り）は、サーバーの実行ファイルにも入っています。',
+  'このうち @lezer/markdown（Markdown の読み取り）と、それが使う @lezer/common・@lezer/highlight は、サーバーの実行ファイルにも入っています。',
   'Deno の中に入っている外部ライブラリ（V8 など）のライセンスは、この文書には入っていません。',
   ...(noField.length ? ['', `package.json に license の欄がない外部ライブラリが、${noField.length} 個あります（${noField.join('、')}）。${noField.length === 1 ? 'このライブラリ' : 'これらのライブラリ'}のライセンスは、下に載せたライセンス文で確認してください。`] : []),
   '',
