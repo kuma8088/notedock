@@ -380,7 +380,7 @@ export function childrenOf(text, index, rows = analyzeLines(text)) {
 // ---- まとめ ----
 
 // ただの文の行が、エディターの読み取り（lezer）でどのかたまりに入るか。ふつうの段落（と引用・箇条書きの中の段落）なら null、
-// 表・HTML・数式・コメント・コード・見出し（下線の形）・リンクの参照先の定義なら、その理由。
+// 表・HTML・数式・コメント・コード（字下げで書いたものも）・見出し（下線の形と、項目の下に字下げしたもの）・区切り線・リンクの参照先の定義なら、その理由。
 // analyzeLines は行ごとにしか見ないので、$$ の中の行・| のない表の行・下線の見出しは、ここで見分ける。
 const textParser = markdownParser.configure(noteSyntaxExtensions)
 const parsedTrees = new Map()
@@ -391,10 +391,19 @@ const BLOCK_REASONS = {
   ProcessingInstructionBlock: 'html',
   MathBlock: 'math',
   ObsidianCommentBlock: 'comment',
-  CodeBlock: 'code',
+  // 字下げで書いたコード（4つ以上の空白かタブ）。リストの中の字下げした文の行は、リストの項目の段落なのでここに来ない。
+  CodeBlock: 'indented',
   FencedCode: 'code',
   SetextHeading1: 'heading',
   SetextHeading2: 'heading',
+  // 項目の下に字下げして書いた見出しと区切り線（lineShape は字下げが4つ以上だとただの文の行にする）。
+  ATXHeading1: 'heading',
+  ATXHeading2: 'heading',
+  ATXHeading3: 'heading',
+  ATXHeading4: 'heading',
+  ATXHeading5: 'heading',
+  ATXHeading6: 'heading',
+  HorizontalRule: 'rule',
   LinkReference: 'link-reference',
 }
 function treeOf(text) {
@@ -419,7 +428,7 @@ function textBlockReason(text, row) {
 
 // 行（1 から数える）からタスクを作れるか。作れれば中身、作れなければ reason を返す。
 // reason: 'no-source'（ノートの場所が分からない）・'no-line'・'front'・'code'・'heading'・'rule'・'empty'・'callout'・
-//         'indented'（4つ以上字下げしたただの文の行）・'table'・'html'・'math'・'comment'・'link-reference'・
+//         'indented'（字下げで、エディターの読み取りがコードとするただの文の行）・'table'・'html'・'math'・'comment'・'link-reference'・
 //         'week-link'・'struck'・'has-task-link'・
 //         'periodic-unknown'（行は選べるが、日付のノートの置き場がまだ分からないので、今は作れない）
 // 箇条書きの行（チェックボックスがあってもなくても）と、ただの文の行を選べる。
@@ -442,9 +451,9 @@ export function taskFromLine({ path, text, line, periodicRoot, periodicUnknown =
   if (row.kind === 'blank') return no('empty')
   let body = row.body
   if (row.kind !== 'list') {
-    // ただの文の行。囲みの見出し・4つ以上の字下げ（コードになることがある）・表の行・かたまりの中の行は選べない。
+    // ただの文の行。囲みの見出し・表の行・かたまりの中の行（字下げで書いたコードも）は選べない。
+    // 字下げの数では止めない（リストの項目の下にタブで字下げした文の行は、項目の段落として選べる）。
     if (row.quote > 0 && /^\[!/.test(row.rest)) return no('callout')
-    if (row.indent >= 4) return no('indented')
     if (/^\|/.test(row.rest)) return no('table')
     const block = textBlockReason(String(text ?? ''), row)
     if (block) return no(block)

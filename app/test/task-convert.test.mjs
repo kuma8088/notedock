@@ -51,6 +51,29 @@ test('タスクにできる行だけメニューを出す', () => {
   assert.equal(menuForLine(taskForDocLine(doc, 5, { ...ctx, periodicRoot: null, periodicUnknown: true })), false)
 })
 
+test('note のノートでは、選べない行と画像の行ではメニューを横取りしない', () => {
+  const text = ['# 見出し', '買い物に行く', '![[写真.png]]', '- ![](a.png) ![[b.png]]', '画像のあと ![[c.png]]', '', '| a | b |', '|---|---|', '| c | d |'].join('\n')
+  const doc = Text.of(text.split('\n'))
+  const ctx = { path: 'Notes/メモ.md', periodicRoot: ROOT, known }
+  const menu = (line, opts) => menuForLine(taskForDocLine(doc, line, ctx), opts)
+  assert.equal(menu(2), true) // ただの文の行
+  assert.equal(menu(1), false) // 見出し
+  assert.equal(menu(6), false) // 空の行
+  assert.equal(menu(9), false) // 表の行
+  assert.equal(menu(3), false) // 画像だけの行
+  assert.equal(menu(4), false) // 画像だけの箇条書きの行
+  assert.equal(menu(5), true) // 文もある行
+  assert.equal(menu(5, { onMedia: true }), false) // 画像の上で右クリック
+  assert.equal(menu(2, { onMedia: true }), false)
+  // 画像だけの行も、ボタンやキーでは今までどおりタスクにできる
+  assert.equal(taskForDocLine(doc, 3, ctx).ok, true)
+  // 月のノートとタスクのノートは今までどおり（画像だけの行でも出す）
+  const month = Text.of(['- ![[写真.png]]'])
+  assert.equal(menuForLine(taskForDocLine(month, 1, { ...ctx, path: MONTH }), { onMedia: true }), true)
+  // 置き場がまだ分からないときは、画像だけの行でも出す（選んだあとで問い合わせて待つ）
+  assert.equal(menuForLine(taskForDocLine(doc, 3, { ...ctx, periodicRoot: null, periodicUnknown: true })), true)
+})
+
 test('週のリンクの下の行は (M/D-M/D) の終わりの日が期日になる', () => {
   const found = taskForDocLine(docOf(NOTE), 10, { path: MONTH, periodicRoot: ROOT, known })
   assert.equal(found.ok, true)

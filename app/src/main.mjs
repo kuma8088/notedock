@@ -2921,7 +2921,7 @@ function canConvertNow() {
   return Boolean(view && currentPath && editable && saver && !saver.isStopped() && !view.composing && !view.compositionStarted)
 }
 
-// 「タスクにする」が使える行の上だけ、自前のメニューを出す。ほかの場所はブラウザーの標準のメニューのまま。
+// 「タスクにする」が使える行の上だけ、自前のメニューを出す（ふつうのノートの画像の上などは除く。menuForLine）。ほかの場所はブラウザーの標準のメニューのまま。
 // チェックボックスや箇条書きの記号などの部品の上でも出すよう、エディターの handlers ではなく本文の DOM で受ける
 // （部品の中の出来事は CodeMirror の handlers に届かない）。表のマスは自分のメニューを出すので（defaultPrevented）、ここでは何もしない。
 function bindTaskContextMenu() {
@@ -2947,7 +2947,8 @@ function taskContextMenu(event, target) {
   const pos = target.posAtCoords({ x: event.clientX, y: event.clientY })
   if (pos == null) return false
   const lineNumber = target.state.doc.lineAt(pos).number
-  if (!menuForLine(taskAtLine(lineNumber))) return false
+  const onMedia = Boolean(event.target.closest?.('img, video, audio, iframe, .cm-image-box'))
+  if (!menuForLine(taskAtLine(lineNumber), { onMedia })) return false
   event.preventDefault()
   const selection = target.state.sliceDoc(target.state.selection.main.from, target.state.selection.main.to)
   const items = [{ label: 'タスクにする', run: () => makeTask(lineNumber) }]

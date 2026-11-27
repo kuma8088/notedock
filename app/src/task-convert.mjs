@@ -20,7 +20,7 @@ const REASON_TEXT = {
   'has-task-link': 'この行は、もうタスクになっています。',
   callout: '囲みの見出しの行はタスクにできません。',
   rule: '区切り線はタスクにできません。',
-  indented: '4つ以上字下げした行はタスクにできません（コードとして読まれることがあるため）。',
+  indented: '字下げでコードとして読まれる行は、タスクにできません。',
   table: '表の行はタスクにできません。',
   html: 'HTML のかたまりの中の行はタスクにできません。',
   math: '数式のかたまりの中の行はタスクにできません。',
@@ -70,8 +70,20 @@ export function taskForDocLine(doc, lineNumber, { path, periodicRoot, periodicUn
 
 // 右クリックで自前のメニューを出すか。出すのは、タスクにできる行の上だけ（ほかは標準のメニュー）。
 // 日付のノートの置き場がまだ分からないだけの行（'periodic-unknown'）でも出す。選んだあとで置き場を問い合わせて待つ。
-export function menuForLine(found) {
-  return Boolean(found?.ok) || found?.reason === 'periodic-unknown'
+// 週・月・四半期とタスクのノート以外（source: 'note'）は、ほとんどの行が選べるので、画像の上（onMedia）と、
+// 画像などを埋め込んだだけの行では出さない（画像の保存やコピーなど、ブラウザーのメニューを使えるように）。
+// その行も、ツールバーのボタンとキーではタスクにできる。
+export function menuForLine(found, { onMedia = false } = {}) {
+  if (found?.reason === 'periodic-unknown') return true
+  if (!found?.ok) return false
+  if (found.source !== 'note') return true
+  return !onMedia && !embedsOnly(found.title)
+}
+
+// 埋め込み（![[…]]・![…](…)）と空白だけの文か。
+const EMBEDS = /!\[\[[^\[\]\n]*\]\]|!\[[^\]\n]*\]\([^()\n]*\)/g
+function embedsOnly(text) {
+  return String(text ?? '').replace(EMBEDS, '').trim() === ''
 }
 
 // 返った path（Tasks/2026-11-24-….md）から、行末に足すリンクを作る。

@@ -197,8 +197,8 @@ test('2026-03 の書き方：引用の見出し・タブの字下げ・注記つ
   assert.equal(money.title, '💰**収益目標：1万円(教室: $50)**')
   assert.equal(money.due, '2026-03-31')
   assert.equal(at(MARCH_PATH, MARCH, '小さい絵').title, '小さい絵 x 1')
-  // タブ1つ（4つ分）で字下げしたただの文の行は選べない（コードとして読まれることがあるため）
-  assert.equal(at(MARCH_PATH, MARCH, '※ 流れ').reason, 'indented')
+  // 項目の下にタブ1つ（4つ分）で字下げしたただの文の行も選べる（エディターの読み取りでは項目の段落）
+  assert.equal(at(MARCH_PATH, MARCH, '※ 流れ').ok, true)
   assert.equal(at(MARCH_PATH, MARCH, '[[2026-W13]]').reason, 'week-link')
   // 週の行が2段上。(3/23-3/31) は ISO の日曜（3/29）とずれているが、書いてある日を使う。
   assert.equal(at(MARCH_PATH, MARCH, '下描き・色塗り').due, '2026-03-31')
@@ -368,7 +368,7 @@ test('日付のノートの置き場：ないと分かっていれば note で�
   assert.deepEqual([sub.ok, sub.source, sub.due], [true, 'task', '2026-06-04'])
 })
 
-test('ただの文の行も選べる。表・HTML・数式・コメント・4つ以上の字下げなどは選べない', () => {
+test('ただの文の行も選べる。表・HTML・数式・コメント・字下げで書いたコードなどは選べない', () => {
   const path = '90_Periodic/2026/Daily/2026-05-01.md'
   const at1 = (text, needle) => at(path, text, needle)
   const plain = at1('買い物に行く', '買い物に行く')
@@ -381,7 +381,6 @@ test('ただの文の行も選べる。表・HTML・数式・コメント・4つ
   // 選べない行
   const reason = (text, needle) => at1(text, needle).reason
   assert.equal(reason('    字下げ4つ', '字下げ4つ'), 'indented')
-  assert.equal(reason('- 項目\n\t続き', '続き'), 'indented')
   assert.equal(reason('| a | b |\n|---|---|\n| c | d |', '| c'), 'table')
   assert.equal(reason('a | b\n--- | ---\nc | d', 'c | d'), 'table')
   assert.equal(reason('<div>\nHTML の中\n</div>', 'HTML の中'), 'html')
@@ -1021,4 +1020,22 @@ test('閉じの --- の行末に空白があるタスクのノートでも、行
   assert.equal(found.ok, true)
   assert.equal(found.parent, '[[Tasks/2026-05-01-親]]')
   assert.equal(found.due, '2026-06-04')
+})
+
+test('タブで字下げしたただの文の行：リストの中なら選べ、エディターがコードと読む行は選べない', () => {
+  const path = 'Notes/入れ子.md'
+  const pick = (text, needle) => at(path, text, needle)
+  // リストの項目の下にタブで字下げした文の行（本人のノートの入れ子の書き方）
+  const tab = pick('- 項目\n\t続きの文', '続きの文')
+  assert.deepEqual([tab.ok, tab.title, tab.source], [true, '続きの文', 'note'])
+  assert.equal(pick('- 項目\n\t- 子\n\t\t子の下の文', '子の下の文').ok, true)
+  assert.equal(pick('- 項目\n\n\tあいだを空けた段落', 'あいだを空けた段落').ok, true)
+  assert.equal(pick('> - 項目\n> \t引用の中の続き', '引用の中の続き').ok, true)
+  // エディターの読み取りで字下げのコードになる行
+  assert.equal(pick('\tタブだけのコード', 'タブだけのコード').reason, 'indented')
+  assert.equal(pick('段落\n\n    コード', 'コード').reason, 'indented')
+  assert.equal(pick('- 項目\n\n\t\t項目の中のコード', '項目の中のコード').reason, 'indented')
+  // 項目の下に字下げして書いた見出しと区切り線は、今までどおり選べない
+  assert.equal(pick('- 項目\n\n\t# 見出し', '見出し').reason, 'heading')
+  assert.equal(pick('- 項目\n\n\t---', '---').reason, 'rule')
 })
