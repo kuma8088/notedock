@@ -72,7 +72,7 @@ export function taskForDocLine(doc, lineNumber, { path, periodicRoot, periodicUn
 
 // 右クリックで自前のメニューを出すか。出すのは、タスクにできる行の上だけ（ほかは標準のメニュー）。
 // どのノートでも、画像の上（onMedia）と、画像などを埋め込んだだけの行では出さない（画像の保存やコピーなど、ブラウザーのメニューを使えるように）。
-// 日付のノートの置き場がまだ分からないだけの行（'periodic-unknown'）でも出す。選んだあとで置き場を問い合わせて待つ。
+// 日付のノートの置き場がまだ分からないだけの行（'periodic-unknown'）でも、ふつうのノートと同じ決まりで出す。選んだあとで置き場を問い合わせて待つ。
 // 週・月・四半期とタスクのノート以外（source: 'note'）は、箇条書きの行（found.list）で、文字を選んでいない（selected でない）ときだけ出す。
 // ただの文の行や文字を選んでいるときは、貼り付けなどのブラウザーのメニューを使えるように。
 // 出さない行も、ツールバーのボタンとキーではタスクにできる。
@@ -81,8 +81,18 @@ export function menuForLine(found, { onMedia = false, selected = false } = {}) {
   const unknown = found?.reason === 'periodic-unknown'
   if (!unknown && !found?.ok) return false
   if (typeof found.title === 'string' && embedsOnly(found.title)) return false
-  if (unknown || found.source !== 'note') return true
+  // 置き場が分からない間は、日付のノートかどうかも分からないので、ふつうのノートと同じ決まりにする
+  // （問い合わせが失敗し続けても、ふつうのノートのただの文の行や選んだ文字の上で、ブラウザーのメニューを横取りしないように）。
+  if (!unknown && found.source !== 'note') return true
   return found.list === true && !selected
+}
+
+// 右クリックを「文字を選んでいる」と見るか。選んだ文字があり、しかも右クリックした位置（pos）がその範囲の中にあるときだけ。
+// 文字をコピーしたあと、選んだまま別の行を右クリックしたときは、選んでいないものとして扱う（その行で「タスクにする」を出すため）。
+// range は { from, to }（CodeMirror の selection.main）。
+export function selectedAt(range, pos) {
+  if (!range || !Number.isInteger(pos)) return false
+  return range.from < range.to && pos >= range.from && pos <= range.to
 }
 
 // 埋め込み（![[…]]・![…](…)）と空白だけの文か。

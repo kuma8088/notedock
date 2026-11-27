@@ -50,7 +50,7 @@ import { checkNewTask, dailyDateOf } from './task-buckets.mjs'
 import { createTaskSide } from './task-side.mjs'
 import { createTaskPanel } from './task-panel.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
-import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, taskForDocLine, taskRequestBody, historyLinkChange, undoneText } from './task-convert.mjs'
+import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, undoneText } from './task-convert.mjs'
 import { checkboxOf } from './task-line.mjs'
 import { setProperty } from './yaml-lite.mjs'
 
@@ -2948,13 +2948,16 @@ function taskContextMenu(event, target) {
   if (pos == null) return false
   const lineNumber = target.state.doc.lineAt(pos).number
   const onMedia = Boolean(event.target.closest?.('img, video, audio, iframe, .cm-image-box'))
-  const selection = target.state.sliceDoc(target.state.selection.main.from, target.state.selection.main.to)
+  // 選んだ文字の上で右クリックしたときだけ「選んでいる」とする（selectedAt）。選んだまま別の行を右クリックしたときは選んでいないものとする。
+  const range = target.state.selection.main
+  const selected = selectedAt(range, pos)
+  const selection = selected ? target.state.sliceDoc(range.from, range.to) : ''
   // ふつうのノートでは、文字を選んでいるときと、ただの文の行では出さない（menuForLine）。
-  if (!menuForLine(taskAtLine(lineNumber), { onMedia, selected: Boolean(selection) })) return false
+  if (!menuForLine(taskAtLine(lineNumber), { onMedia, selected })) return false
   event.preventDefault()
   const items = [{ label: 'タスクにする', run: () => makeTask(lineNumber) }]
-  // 自前のメニューを出すと標準のメニューが出ないので、選んだ文字があるときだけ「コピー」も置く。
-  if (selection) items.push('-', { label: 'コピー', run: () => copyText(selection, { clipboard: navigator.clipboard, execCopy }) })
+  // 自前のメニューを出すと標準のメニューが出ないので、選んだ文字の上で右クリックしたときだけ「コピー」も置く。
+  if (selected) items.push('-', { label: 'コピー', run: () => copyText(selection, { clipboard: navigator.clipboard, execCopy }) })
   showMenu(event, items)
   addMenuHint()
   return true

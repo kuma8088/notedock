@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { EditorState, Text } from '@codemirror/state'
 
 import { MENU_HINT, createLostText, hasTaskLink, historyLinkChange, leftoverText, notLinkedText, planAfterCreate, undoneText } from '../src/task-convert.mjs'
-import { canUndoDirectly, createFailedText, createdText, linkChange, linkRemoval, lineStillThere, menuForLine, reasonText, taskForDocLine, taskLinkText, taskRequestBody } from '../src/task-convert.mjs'
+import { canUndoDirectly, createFailedText, createdText, linkChange, linkRemoval, lineStillThere, menuForLine, reasonText, selectedAt, taskForDocLine, taskLinkText, taskRequestBody } from '../src/task-convert.mjs'
 import { expectedTaskPath, moveChanges, moveUndoChange, movedBody, checkboxRemoval, periodicRootOf, checkboxLeftOut, sameLineAfterWait } from '../src/task-convert.mjs'
 import { EditorSelection, Transaction } from '@codemirror/state'
 import { history, isolateHistory, redo, undo, undoDepth } from '@codemirror/commands'
@@ -85,11 +85,42 @@ test('note のノートでは、箇条書きの行で文字を選んでいない
   const taskMenu = (needle, opts) => menuForLine(taskForDocLine(taskDoc, task.split('\n').findIndex((l) => l.includes(needle)) + 1, { ...ctx, path: 'Tasks/親.md' }), opts)
   assert.equal(taskMenu('ただの文', { selected: true }), true)
   assert.equal(taskMenu('写真'), false)
-  // 置き場がまだ分からないときは、ただの文の行でも出す（選んだあとで問い合わせて待つ）。画像だけの行と画像の上では出さない
+  // 置き場がまだ分からないときは、ふつうのノートと同じ決まり（問い合わせが失敗し続けても横取りし続けないように。0.1.5 G 再レビュー小B）。
+  // 箇条書きの行で文字を選んでいないときだけ出す（選んだあとで問い合わせて待つ）。ただの文の行・選んだ文字の上・画像だけの行・画像の上では出さない
   const unknown = { ...ctx, periodicRoot: null, periodicUnknown: true }
-  assert.equal(menuForLine(taskForDocLine(doc, 2, unknown)), true)
+  assert.equal(taskForDocLine(doc, 2, unknown).reason, 'periodic-unknown')
+  assert.equal(menuForLine(taskForDocLine(doc, 10, unknown)), true)
+  assert.equal(menuForLine(taskForDocLine(doc, 5, unknown)), true)
+  assert.equal(menuForLine(taskForDocLine(doc, 10, unknown), { selected: true }), false)
+  assert.equal(menuForLine(taskForDocLine(doc, 2, unknown)), false)
+  assert.equal(menuForLine(taskForDocLine(doc, 11, unknown)), false)
   assert.equal(menuForLine(taskForDocLine(doc, 3, unknown)), false)
   assert.equal(menuForLine(taskForDocLine(doc, 10, unknown), { onMedia: true }), false)
+  // 月のノートのただの文の行も、置き場が分かるまでは出さない（分かれば出る）
+  assert.equal(menuForLine(taskForDocLine(month, 3, { ...unknown, path: MONTH })), false)
+  assert.equal(menuForLine(taskForDocLine(month, 2, { ...unknown, path: MONTH })), true)
+})
+
+test('右クリックを「文字を選んでいる」と見るのは、選んだ範囲の中で右クリックしたときだけ（0.1.5 G 再レビュー中A）', () => {
+  const range = { from: 10, to: 20 }
+  assert.equal(selectedAt(range, 10), true) // 範囲の始まり
+  assert.equal(selectedAt(range, 15), true)
+  assert.equal(selectedAt(range, 20), true) // 範囲の終わり
+  assert.equal(selectedAt(range, 9), false) // 範囲の外（コピーしたあと別の行を右クリック）
+  assert.equal(selectedAt(range, 21), false)
+  assert.equal(selectedAt({ from: 15, to: 15 }, 15), false) // 選んでいない（カーソルだけ）
+  assert.equal(selectedAt(range, null), false)
+  assert.equal(selectedAt(null, 15), false)
+  // CodeMirror の選択（後ろから選んでも from < to）でも同じ
+  const state = EditorState.create({ doc: '- 一行目\n- 二行目', selection: EditorSelection.single(5, 2) })
+  assert.equal(selectedAt(state.selection.main, 3), true)
+  assert.equal(selectedAt(state.selection.main, state.doc.line(2).from + 2), false)
+  // 選んだ行と別の、ふつうのノートの箇条書きの行ではメニューを出す
+  const doc = state.doc
+  const ctx = { path: 'Notes/メモ.md', periodicRoot: ROOT, known }
+  const pos = doc.line(2).from + 2
+  assert.equal(menuForLine(taskForDocLine(doc, 2, ctx), { selected: selectedAt(state.selection.main, pos) }), true)
+  assert.equal(menuForLine(taskForDocLine(doc, 1, ctx), { selected: selectedAt(state.selection.main, 3) }), false)
 })
 
 test('週のリンクの下の行は (M/D-M/D) の終わりの日が期日になる', () => {
