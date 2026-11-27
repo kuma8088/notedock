@@ -62,8 +62,8 @@ class FakeElement {
     this.focused = true
     document.activeElement = this
   }
-  fire(type) {
-    for (const fn of this.listeners[type] ?? []) fn({})
+  fire(type, event = {}) {
+    for (const fn of this.listeners[type] ?? []) fn(event)
   }
   contains(node) {
     return node === this || [...this.walk()].includes(node)
@@ -95,8 +95,13 @@ globalThis.document = {
   activeElement: null,
   addEventListener: (type, fn) => (docListeners[type] ??= []).push(fn),
 }
+const winListeners = {}
+globalThis.window = { addEventListener: (type, fn) => (winListeners[type] ??= []).push(fn) }
 const release = (type = 'pointerup') => {
   for (const fn of docListeners[type] ?? []) fn({})
+}
+const blurWindow = () => {
+  for (const fn of winListeners.blur ?? []) fn({})
 }
 
 
@@ -151,12 +156,12 @@ const namesIn = (key) => box.querySelector(`.task-side-${key}`).querySelectorAll
 const load = (data) => async () => data
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-test('区分は直近・今週・今月・来月以降・期日なし・完了・リンクが外れたタスクの順。始めは直近だけ開き、ほかは件数だけ', async () => {
+test('区分は直近・今週・今月・来月以降・期日なし・完了・リンクが外れたタスクの順。始めは直近・今週・今月・期日なしを開き、ほかは件数だけ', async () => {
   await side.refresh(load({ tasks: TASKS }))
   const keys = box.querySelectorAll('.task-section-head').map((n) => n.dataset.key)
   assert.deepEqual(keys, ['soon', 'week', 'month', 'later', 'none', 'done', 'unlinked'])
-  assert.equal(head('soon').getAttribute('aria-expanded'), 'true')
-  for (const key of ['week', 'month', 'later', 'none', 'done', 'unlinked']) assert.equal(head(key).getAttribute('aria-expanded'), 'false', key)
+  for (const key of ['soon', 'week', 'month', 'none']) assert.equal(head(key).getAttribute('aria-expanded'), 'true', key)
+  for (const key of ['later', 'done', 'unlinked']) assert.equal(head(key).getAttribute('aria-expanded'), 'false', key)
   assert.deepEqual(namesIn('soon'), ['明日', '外れた'])
   // 11-30 は次の週（11-24 の週は 11-23〜11-29）。
   assert.match(head('week').textContent, /今週2/)
@@ -165,8 +170,9 @@ test('区分は直近・今週・今月・来月以降・期日なし・完了�
   assert.match(head('none').textContent, /期日なし1/)
   assert.match(head('done').textContent, /完了1/)
   assert.match(head('unlinked').textContent, /リンクが外れたタスク1/)
-  // 開いているのは直近だけなので、出ているタスクは直近の分だけ。
-  assert.equal(box.querySelectorAll('.task-item').length, 2)
+  // 出ているタスクは、開いている直近2・今週2・今月3・期日なし1の分だけ。
+  assert.equal(box.querySelectorAll('.task-item').length, 8)
+  assert.deepEqual(namesIn('none'), ['いつか'])
 })
 
 test('完了がなければ「完了」の区分は出さない。ほかの区分は0件でも出す', async () => {
@@ -194,7 +200,7 @@ test('区分の開閉を覚え、作り直しても残る。0.1.4 の形（{ don
   assert.equal(head('later').focused, true)
   assert.deepEqual(namesIn('later'), ['来月'])
   head('soon').click()
-  assert.deepEqual(store.get('task-side-folds:v'), { soon: false, week: false, month: false, later: true, none: false, done: true, unlinked: true })
+  assert.deepEqual(store.get('task-side-folds:v'), { soon: false, week: true, month: true, later: true, none: true, done: true, unlinked: true })
   const box2 = new FakeElement('section')
   const side2 = createTaskSide({ box: box2, store, keyOf: (name) => `${name}:v`, today: () => day, onOpen() {}, onTrash() {}, onCreate() {} })
   await side2.refresh(load({ tasks: TASKS }))
@@ -413,7 +419,7 @@ test('サイドバーの中でボタンを押している間は描き直さず�
   await side.refresh(load({ tasks: SOON, soonDays: 3 }))
   const weekHead = head('week')
   field().value = '6'
-  box.fire('pointerdown')
+  box.fire('pointerdown', { button: 0 })
   weekHead.focus()
   field().fire('change')
   await tick()
@@ -425,7 +431,8 @@ test('サイドバーの中でボタンを押している間は描き直さず�
   // 押したボタンのクリックで描き直す（新しい日数と一覧で区分ける）。
   release()
   weekHead.click()
-  assert.equal(head('week').getAttribute('aria-expanded'), 'true')
+  // 今週は始め開いているので、押すとたたまれる。
+  assert.equal(head('week').getAttribute('aria-expanded'), 'false')
   assert.deepEqual(soonNames(), ['増えた', '3日後', '5日後', '6日後'])
 })
 
@@ -434,11 +441,48 @@ test('押して離しただけ（クリックで描き直さなかった）と�
     box = new FakeElement('section')
     side = make()
     await side.refresh(load({ tasks: SOON }))
-    box.fire('pointerdown')
+    box.fire('pointerdown', { button: 0 })
     await side.refresh(load({ tasks: [...SOON, task('増えた', { due: '2026-11-25' })] }))
     assert.deepEqual(soonNames(), ['3日後'], type)
     release(type)
     await tick()
     assert.deepEqual(soonNames(), ['増えた', '3日後'], type)
   }
+})
+
+test('右クリックなど左ボタン以外で押したときは、押している間の印を付けず、描き直しを止めない', async () => {
+  await side.refresh(load({ tasks: SOON }))
+  for (const button of [1, 2, undefined]) {
+    box.fire('pointerdown', { button })
+    await side.refresh(load({ tasks: [...SOON, task(`増えた${button}`, { due: '2026-11-25' })] }))
+    assert.deepEqual(soonNames(), [`増えた${button}`, '3日後'], String(button))
+  }
+})
+
+test('左ボタンで押したまま、右クリックのメニューが開いた・窓のフォーカスが外れた・画面が隠れたときも、押している間を終えて描き直す', async () => {
+  const ends = [['contextmenu', () => release('contextmenu')], ['blur', blurWindow], ['visibilitychange', () => release('visibilitychange')]]
+  for (const [name, end] of ends) {
+    box = new FakeElement('section')
+    side = make()
+    await side.refresh(load({ tasks: SOON }))
+    box.fire('pointerdown', { button: 0 })
+    await side.refresh(load({ tasks: [...SOON, task('増えた', { due: '2026-11-25' })] }))
+    assert.deepEqual(soonNames(), ['3日後'], name)
+    end()
+    await tick()
+    assert.deepEqual(soonNames(), ['増えた', '3日後'], name)
+    // 印が外れたので、そのあとの読み直しもすぐ描く。
+    await side.refresh(load({ tasks: [...SOON, task('また', { due: '2026-11-24' })] }))
+    assert.deepEqual(soonNames(), ['また', '3日後'], name)
+  }
+})
+
+test('期日を過ぎた未完了のタスクは、期日のあとに「期日超過」と文字でも出す。これからのもの・完了したものには付けない', async () => {
+  await side.refresh(load({ tasks: [task('遅れ', { due: '2026-11-10' }), task('明日', { due: '2026-11-25' }), task('済み', { due: '2026-11-10', status: '完了' })] }))
+  const dues = (key) => box.querySelector(`.task-side-${key}`).querySelectorAll('.task-due')
+  assert.deepEqual(namesIn('soon'), ['遅れ', '明日'])
+  assert.deepEqual(dues('soon').map((n) => n.textContent), ['11/10 期日超過', '11/25'])
+  assert.deepEqual(dues('soon').map((n) => n.classList.contains('task-overdue')), [true, false])
+  head('done').click()
+  assert.deepEqual(dues('done').map((n) => n.textContent), ['11/10'])
 })

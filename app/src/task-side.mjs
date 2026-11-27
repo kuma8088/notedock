@@ -48,10 +48,12 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
   // 欄に数を打ってから見出しを押したときや、押している間に60秒ごとの読み直しが来たときに、そうなる。描き直しは離したあとにする。
   let pressing = false
   let pendingDraw = false
-  box.addEventListener?.('pointerdown', () => {
-    pressing = true
+  // 印を付けるのは左ボタンだけ。右クリックはメニューが開いて pointerup が届かないことがあり、印が残ると描き直しが止まる。
+  box.addEventListener?.('pointerdown', (event) => {
+    if (event?.button === 0) pressing = true
   })
-  // 押したまま枠の外で離したときやブラウザーが押す操作をやめたとき（pointercancel）も、押している間を終える
+  // 押したまま枠の外で離したとき、ブラウザーが押す操作をやめたとき（pointercancel）、右クリックのメニューが開いたとき
+  // （Mac の Control+クリック）、窓からフォーカスが外れたとき、画面が隠れた・戻ったときも、押している間を終える
   // （終えないと、次にこの枠の中で離すまで一覧が描き直されない）。
   const released = () => {
     if (!pressing) return
@@ -60,6 +62,9 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
   }
   document.addEventListener?.('pointerup', released, true)
   document.addEventListener?.('pointercancel', released, true)
+  document.addEventListener?.('contextmenu', released, true)
+  document.addEventListener?.('visibilitychange', released)
+  globalThis.window?.addEventListener?.('blur', released)
   // 押したボタンが自分で描き直していれば（pendingDraw が消えていれば）何もしない。
   function flushDraw() {
     if (!pendingDraw || pressing) return
@@ -81,7 +86,8 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
     open.addEventListener('click', (event) => onOpen(task.path, event))
     li.append(open)
     const meta = el('span', 'task-meta')
-    if (due.text) meta.append(el('span', due.overdue ? 'task-due task-overdue' : 'task-due', due.text))
+    // 期日を過ぎたものは、色だけでなく文字でも分かるように「期日超過」と添える（0.1.4 のパネルと同じ）。
+    if (due.text) meta.append(el('span', due.overdue ? 'task-due task-overdue' : 'task-due', due.overdue ? `${due.text} 期日超過` : due.text))
     if (status.label) meta.append(el('span', `task-status task-status-${status.kind}`, status.label))
     if (trash) {
       const bin = button('task-trash', 'ゴミ箱へ', 'このタスクのノートをゴミ箱へ移す')

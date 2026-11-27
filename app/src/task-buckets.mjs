@@ -21,8 +21,8 @@ export const TASK_HOLD_STATUS = '保留'
 // サイドバーの区分の並び。later は期日が来月以降の未完了、done は完了したもの（どちらも始めはたたんで件数だけ）。
 export const TASK_SECTIONS = Object.freeze(['soon', 'week', 'month', 'later', 'none', 'done'])
 export const TASK_SECTION_LABELS = Object.freeze({ soon: '直近', week: '今週', month: '今月', later: '来月以降', none: '期日なし', done: '完了' })
-// 始めの開閉。直近だけ開く。
-export const TASK_SECTION_DEFAULT_OPEN = Object.freeze({ soon: true, week: false, month: false, later: false, none: false, done: false })
+// 始めの開閉。直近・今週・今月・期日なしは開き、来月以降と完了はたたむ（リンクが外れたタスクも、0.1.4 のサイドバーと同じくたたむ）。
+export const TASK_SECTION_DEFAULT_OPEN = Object.freeze({ soon: true, week: true, month: true, later: false, none: true, done: false })
 // 区分のほかに、サイドバーの下に出す「リンクが外れたタスク」（サーバーの unlinked）。開閉の記憶は区分と一緒に持つ。
 export const TASK_SIDE_FOLDS = Object.freeze([...TASK_SECTIONS, 'unlinked'])
 
@@ -174,7 +174,7 @@ export function dailyDateOf(path, periodicRoot) {
 }
 
 // 覚えておいた開閉（サイドバーの task-side-folds）を、知っている区分と「リンクが外れたタスク」だけ取り出す。
-// 0.1.4 の形（{ done, unlinked }）もそのまま読める。ない区分は初期値（直近だけ開く）。
+// 0.1.4 の形（{ done, unlinked }）もそのまま読める。ない区分は初期値（TASK_SECTION_DEFAULT_OPEN）。
 export function sectionOpenState(saved) {
   const out = { ...TASK_SECTION_DEFAULT_OPEN, unlinked: false }
   if (saved && typeof saved === 'object' && !Array.isArray(saved)) {

@@ -216,15 +216,17 @@ test('デイリーノートの日付は、置き場の下の 年/Daily/日付.md
   assert.equal(dailyDateOf('90_Periodic/2026/Daily/2026-11-24.md', null), null)
 })
 
-test('開閉の記録は知っている区分と「リンクが外れたタスク」だけ読み、始めは直近だけ開く', () => {
+test('開閉の記録は知っている区分と「リンクが外れたタスク」だけ読み、始めは直近・今週・今月・期日なしを開く', () => {
   assert.deepEqual(sectionOpenState(null), { ...TASK_SECTION_DEFAULT_OPEN, unlinked: false })
-  assert.deepEqual(TASK_SECTION_DEFAULT_OPEN, { soon: true, week: false, month: false, later: false, none: false, done: false })
-  assert.deepEqual(sectionOpenState({ week: true, soon: false, other: true, month: 'x' }), { soon: false, week: true, month: false, later: false, none: false, done: false, unlinked: false })
+  assert.deepEqual(TASK_SECTION_DEFAULT_OPEN, { soon: true, week: true, month: true, later: false, none: true, done: false })
+  assert.deepEqual(sectionOpenState({ later: true, soon: false, other: true, month: 'x' }), { soon: false, week: true, month: true, later: true, none: true, done: false, unlinked: false })
+  // 本人が閉じた区分は、初期値が開くものでも閉じたまま。
+  assert.deepEqual(sectionOpenState({ week: false, none: false }), { soon: true, week: false, month: true, later: false, none: false, done: false, unlinked: false })
   assert.deepEqual(sectionOpenState([true]), sectionOpenState(null))
 })
 
 test('開閉の記録：0.1.4 のサイドバーの形（{ done, unlinked }）も読み、ほかの区分は初期値', () => {
-  assert.deepEqual(sectionOpenState({ done: true, unlinked: true }), { soon: true, week: false, month: false, later: false, none: false, done: true, unlinked: true })
+  assert.deepEqual(sectionOpenState({ done: true, unlinked: true }), { soon: true, week: true, month: true, later: false, none: true, done: true, unlinked: true })
   assert.deepEqual(sectionOpenState({ done: false, unlinked: false }), { ...TASK_SECTION_DEFAULT_OPEN, unlinked: false })
 })
 
