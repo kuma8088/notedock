@@ -78,8 +78,10 @@ test('組み立てたノートを読み直すと同じ値になる（題名の�
   const text = buildTaskNote(props, '- [ ] サブタスク\n')
   assert.ok(text.endsWith('---\n- [ ] サブタスク\n'))
   assert.equal(isTaskNote(text), true)
-  assert.deepEqual(readTaskProps(text), props)
+  assert.deepEqual(readTaskProps(text), { ...props, status_before: '' })
   assert.equal(readTaskProps('---\ntype: note\n---\n'), null)
+  // 前の状態も読む（K）
+  assert.equal(readTaskProps(buildTaskNote({ ...props, status: '完了', status_before: '進行中' })).status_before, '進行中')
   assert.equal(buildTaskNote({ title: 'z' }), '---\ntitle: "z"\ntype: task\nstatus: 未着手\nstart:\ndue:\n---\n')
   // 本文の末尾は改行1つで終える（改行で終わっていれば足さない）。頭の改行は外す。改行だけの本文は本文なしと同じ
   assert.ok(buildTaskNote({ title: 'z' }, '- a').endsWith('---\n- a\n'))
@@ -183,7 +185,7 @@ test('先頭のプロパティの部分（frontmatterBlock）：行末の空白�
   assert.equal(isTaskNote('---\ntitle: a\ntype: task\n--- \n本文'), true)
   assert.equal(isTaskNote('--- \ntype: task\n---\n'), true)
   assert.equal(isTaskNote('---\ntype: task\n...\n'), false)
-  assert.deepEqual(readTaskProps('---\ntitle: "a"\ntype: task\nstatus: 進行中\ndue: 2026-06-04\ngoal: "[[g]]"\n---  \n本文'), { title: 'a', status: '進行中', start: '', due: '2026-06-04', goal: '[[g]]', parent: '' })
+  assert.deepEqual(readTaskProps('---\ntitle: "a"\ntype: task\nstatus: 進行中\ndue: 2026-06-04\ngoal: "[[g]]"\n---  \n本文'), { title: 'a', status: '進行中', status_before: '', start: '', due: '2026-06-04', goal: '[[g]]', parent: '' })
   assert.equal(readTaskProps('---\ntype: task\n'), null)
 })
 

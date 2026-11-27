@@ -151,5 +151,5 @@ export function readTaskProps(text) {
     const value = items.find((item) => item.key === key)?.value
     return typeof value === 'string' ? value : ''
   }
-  return { title: get('title'), status: get('status'), start: get('start'), due: get('due'), goal: get('goal'), parent: get('parent') }
+  return { title: get('title'), status: get('status'), [TASK_STATUS_BEFORE]: get(TASK_STATUS_BEFORE), start: get('start'), due: get('due'), goal: get('goal'), parent: get('parent') }
 }

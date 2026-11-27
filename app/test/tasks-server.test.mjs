@@ -355,7 +355,7 @@ test('POST /api/tasks：受け取る中身を確かめる', async () => {
     const { status, data } = await post({ title: 'He said "hi":\tok \\ x', created: '2026-05-03', status: '進行中', start: '2026-05-04', due: '', parent: '[[Tasks/2026-05-01-親]]', goal: '90_Periodic/2026/Monthly/2026-05' })
     assert.equal(status, 201)
     const props = readTaskProps(fs.readFileSync(path.join(dir, data.path), 'utf8'))
-    assert.deepEqual(props, { title: 'He said "hi": ok \\ x', status: '進行中', start: '2026-05-04', due: '', goal: '[[90_Periodic/2026/Monthly/2026-05]]', parent: '[[Tasks/2026-05-01-親]]' })
+    assert.deepEqual(props, { title: 'He said "hi": ok \\ x', status: '進行中', status_before: '', start: '2026-05-04', due: '', goal: '[[90_Periodic/2026/Monthly/2026-05]]', parent: '[[Tasks/2026-05-01-親]]' })
     assert.equal(data.path, 'Tasks/2026-05-03-He said hi- ok x.md')
   })
 })
