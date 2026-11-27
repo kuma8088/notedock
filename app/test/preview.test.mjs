@@ -311,9 +311,26 @@ test('プロパティ欄で直した値：タスクのノートの title だけ�
   const source = '---\ntitle: "x"\ntype: task\nstatus: 未着手\n---'
   assert.equal(propsValueSource(source, 'title', 'yes', true), '---\ntitle: "yes"\ntype: task\nstatus: 未着手\n---')
   assert.equal(propsValueSource(source, 'title', 'a"b', true), '---\ntitle: "a\\"b"\ntype: task\nstatus: 未着手\n---')
-  assert.equal(propsValueSource(source, 'status', '完了', true), '---\ntitle: "x"\ntype: task\nstatus: 完了\n---')
+  // 完了にしたら、前の状態も同じ変更で書く（K3）。
+  assert.equal(propsValueSource(source, 'status', '完了', true), '---\ntitle: "x"\ntype: task\nstatus: 完了\nstatus_before: 未着手\n---')
   // タスクでないノートは今までどおり（必要なときだけ囲む）。
   assert.equal(propsValueSource('---\ntitle: x\n---', 'title', 'yes', false), '---\ntitle: yes\n---')
+})
+
+test('プロパティ欄のステータス：完了にしたら前の状態を書き、外したら覚えを消す。完了でないものどうしでは前の状態に触らない', async () => {
+  const { propsValueSource } = await import('../src/widgets.mjs')
+  const doing = '---\ntitle: "x"\ntype: task\nstatus: 進行中\ndue: 2026-12-01\n---'
+  const done = propsValueSource(doing, 'status', '完了', true)
+  assert.equal(done, '---\ntitle: "x"\ntype: task\nstatus: 完了\nstatus_before: 進行中\ndue: 2026-12-01\n---')
+  // 外したら（どの値へでも）覚えを消す。プルダウンで選んだ値をそのまま書く。
+  assert.equal(propsValueSource(done, 'status', '保留', true), '---\ntitle: "x"\ntype: task\nstatus: 保留\ndue: 2026-12-01\n---')
+  // 完了でないものどうし：前の状態の行はそのまま。
+  const kept = '---\ntitle: "x"\ntype: task\nstatus: 未着手\nstatus_before: 進行中\n---'
+  assert.equal(propsValueSource(kept, 'status', '保留', true), '---\ntitle: "x"\ntype: task\nstatus: 保留\nstatus_before: 進行中\n---')
+  // 空（未設定）から完了：覚えない。古い覚えがあれば消す。
+  assert.equal(propsValueSource('---\ntype: task\nstatus: ""\nstatus_before: 保留\n---', 'status', '完了', true), '---\ntype: task\nstatus: 完了\n---')
+  // 完了から完了：何も変えない。
+  assert.equal(propsValueSource(done, 'status', '完了', true), done)
 })
 
 test('閉じていないYAMLや数式の枠があっても、その先の文書を読める', () => {

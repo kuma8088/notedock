@@ -35,7 +35,8 @@ const button = (className, text, title) => {
 // box: 置き場の要素。store: { get(key, fallback), set(key, value) }。keyOf(name): 覚える名前（Vault ごと）。
 // today(): 今日（区分けの基準と、期日を過ぎたかの判定）。onOpen(path, event)・onTrash(path)・onCreate()：押したとき。
 // onSoonDays(days): 「直近 □ 日」を変えたとき。保存できたら true を返す（できなければ元の日数に戻す）。
-export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCreate, onSoonDays }) {
+// onCheck(path, done): 行のチェックボックスを押したとき（K3）。done は押したあとの状態（true なら完了にする）。
+export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCreate, onSoonDays, onCheck = null }) {
   let data = null
   let failed = false
   let drawn = ''
@@ -93,6 +94,17 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
     if (depth > 0) className += ` task-depth-${Math.min(depth, TREE_DEPTH_MAX)}`
     if (ghost) className += ' task-ghost'
     const li = el('li', className)
+    // タスクの状態のチェックボックス（K3）。押すとタスクのノートの status だけを書く。キーでは Tab で移り、スペースで押せる。
+    if (onCheck) {
+      const check = el('input', 'task-check')
+      check.type = 'checkbox'
+      check.checked = status.kind === 'done'
+      check.dataset.key = `check:${encodeURIComponent(task.path)}`
+      check.setAttribute('aria-label', status.kind === 'done' ? `「${taskLabel(task)}」の完了を外す` : `「${taskLabel(task)}」を完了にする`)
+      check.title = check.getAttribute('aria-label')
+      check.addEventListener('change', () => onCheck(task.path, check.checked === true))
+      li.append(check)
+    }
     const open = button('task-open', taskLabel(task), task.path)
     if (ghost) {
       // 薄い行は色のほかに手がかりが少ないので、マウスを乗せたときの説明（ボタンの title。ノートの場所と並べる）と、
@@ -259,28 +271,47 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
     }
   }
 
-  // load：一覧（{ tasks, truncated, soonDays }）を返す関数。読めなければ、前の一覧があればそのまま残す。
-  let request = 0
-  // onLoaded(next)：使うと決めた返事（最後に頼んだもの）を受け取る。チェックボックスの照合の表を、サイドバーと同じ一覧から作るため（K2）。
-  async function refresh(load, { onLoaded = null } = {}) {
-    if (box.hidden) return
-    const mine = ++request
-    const editAtStart = soonEdit
-    try {
-      const next = await load()
-      if (mine !== request) return
-      if (!next || !Array.isArray(next.tasks)) throw new Error('tasks')
+  // 返事を受け取る。next が読めた一覧でなければ、前の一覧があればそのまま残す。
+  // 日数を変えて保存を待っている間と、変える前に頼んだ返事の日数は使わない（変えたばかりの日数が戻って見えないように）。
+  function accept(next, editAtStart) {
+    if (next && Array.isArray(next.tasks)) {
       data = { tasks: next.tasks, truncated: next.truncated === true }
       failed = false
-      onLoaded?.(next)
-      // 日数を変えて保存を待っている間と、変える前に頼んだ返事の日数は使わない（変えたばかりの日数が戻って見えないように）。
       if (soonSaving === 0 && soonEdit === editAtStart && next.soonDays !== undefined) soonDays = soonDaysOf(next.soonDays)
-    } catch {
-      if (mine !== request) return
-      failed = !data
-    }
+    } else failed = !data
     draw()
   }
 
-  return { refresh, draw, data: () => data, soonDays: () => soonDays }
+  // 一覧の読み込みを外（main.mjs の共有の読み込み、K3）に任せるとき：頼む前に start() を呼び、使うと決めた返事を、返した関数に渡す
+  // （読めなければ null）。サイドバーを隠していても受け取り、出したときに描く。
+  function start() {
+    const editAtStart = soonEdit
+    return (next) => accept(next, editAtStart)
+  }
+
+  // load：一覧（{ tasks, truncated, soonDays }）を返す関数。読めなければ、前の一覧があればそのまま残す。最後に頼んだものの返事だけを使う。
+  let request = 0
+  async function refresh(load) {
+    if (box.hidden) return
+    const mine = ++request
+    const finish = start()
+    let next = null
+    try {
+      next = await load()
+    } catch {
+      next = null
+    }
+    if (mine !== request) return
+    finish(next)
+  }
+
+  // 押してすぐ見た目を変えたとき・戻すとき（K3）。日数は変えない。
+  function update(next) {
+    if (!next || !Array.isArray(next.tasks)) return
+    data = { tasks: next.tasks, truncated: next.truncated === true }
+    failed = false
+    draw()
+  }
+
+  return { refresh, start, update, draw, data: () => data, soonDays: () => soonDays }
 }

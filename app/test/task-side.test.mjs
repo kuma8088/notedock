@@ -552,3 +552,39 @@ test('親が完了なら、子の区分に薄い行で出て、「完了」で�
   assert.match(head('none').textContent, /期日なし2/)
   assert.deepEqual(rowsIn('done'), ['0:親'])
 })
+
+test('行のチェックボックス（K3）：完了の行は入っている。押すと onCheck(path, 押したあとの状態)。キーで戻れるよう data-key を持つ', async () => {
+  const checks = []
+  side = make({ onCheck: (path, done) => checks.push([path, done]) })
+  await side.refresh(load({ tasks: TASKS }))
+  head('done').click()
+  const boxOf = (title) => box.querySelector(`[data-key="check:${encodeURIComponent(`Tasks/${title}.md`)}"]`)
+  assert.equal(boxOf('済み').checked, true)
+  assert.equal(boxOf('明日').checked, false)
+  assert.equal(boxOf('明日').getAttribute('aria-label'), '「明日」を完了にする')
+  assert.equal(boxOf('済み').getAttribute('aria-label'), '「済み」の完了を外す')
+  boxOf('明日').checked = true
+  boxOf('明日').fire('change')
+  assert.deepEqual(checks, [['Tasks/明日.md', true]])
+  // onCheck を渡さなければ、チェックボックスは出さない（今までどおり）。
+  side = make()
+  await side.refresh(load({ tasks: TASKS }))
+  assert.equal(box.querySelectorAll('.task-check').length, 0)
+})
+
+test('update：押してすぐ変えた一覧を描く。start：頼む前に呼び、返事を渡す。読めなければ前の一覧を残す', async () => {
+  side = make({ onCheck() {} })
+  const finish = side.start()
+  finish({ tasks: TASKS })
+  assert.equal(box.querySelectorAll('.task-item').length, 8)
+  side.update({ tasks: TASKS.map((t) => (t.title === '明日' ? { ...t, status: '完了' } : t)) })
+  assert.deepEqual(namesIn('soon'), ['外れた'])
+  side.start()(null)
+  assert.deepEqual(namesIn('soon'), ['外れた'])
+  // サイドバーを隠している間も受け取り、出したときに描く。
+  box.hidden = true
+  side.start()({ tasks: TASKS })
+  box.hidden = false
+  side.draw()
+  assert.deepEqual(namesIn('soon'), ['明日', '外れた'])
+})

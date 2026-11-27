@@ -51,7 +51,7 @@ import { createTaskSide } from './task-side.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
 import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, undoneText } from './task-convert.mjs'
 import { checkboxOf } from './task-line.mjs'
-import { buildTaskTable } from './task-check.mjs'
+import { buildTaskTable, createLatestLoader, createTaskView, optimisticStatus, taskDoneChange } from './task-check.mjs'
 import { openReturn, pushTrail, returnCandidates, stillOnGone, trailAfterReturn } from './note-trail.mjs'
 import { setProperty } from './yaml-lite.mjs'
 
@@ -84,6 +84,9 @@ const split = PANE === 'right' ? null : createSplit({ layout: $('layout'), edito
 const rightActive = () => split?.active() === 'right'
 const activePane = () => split?.active() ?? 'left'
 const external = Annotation.define()
+// チェックボックス（ほかのノート・サイドバー）から、開いているタスクのノートの status を書き換えた変更の印（K3、設計12）。
+// external と違い、保存は頼む（onUpdate）。元に戻すの履歴には積まない。
+const taskCheckEdit = Annotation.define()
 const contextSlot = new Compartment()
 const editableSlot = new Compartment()
 
@@ -1001,8 +1004,9 @@ function extensionsFor(path, canEdit) {
 }
 
 // リンクの解決などに使う、開いているノートの情報。作り直すとき（タスクを作ったあと）も同じ中身にする。
+// onTaskCheck：タスクへのリンクのチェックボックスを押したとき（K3）。小窓の noteContext には入れない（押せないまま）。
 function noteContextFor(path, canEdit) {
-  return noteContext.of({ path, known, newNoteDir: defaultNoteDir(path, noteFolders(notes)), api, editable: canEdit })
+  return noteContext.of({ path, known, newNoteDir: defaultNoteDir(path, noteFolders(notes)), api, editable: canEdit, onTaskCheck: checkTask })
 }
 
 function onUpdate(update) {
@@ -3200,8 +3204,6 @@ function hideTaskNotice() {
 let taskTable = null
 
 // 一覧（GET /api/tasks の tasks）から表を作り、開いているエディターへ渡す。見た目が同じ表なら、エディターは描き直さない（taskTableField）。
-// 今は、左の枠でサイドバーの「タスク」を出しているときの読み直し（refreshTaskSide）からだけ呼ぶ。
-// 右の枠と、サイドバーを隠しているときの読み込み、押したときの処理（noteContext の onTaskCheck）は K3 でつなぐ。
 function applyTaskTable(tasks) {
   const next = buildTaskTable(tasks)
   if (!next) return
@@ -3209,10 +3211,182 @@ function applyTaskTable(tasks) {
   view?.dispatch({ effects: setTaskTable.of(next) })
 }
 
-// サーバーのタスクの一覧（GET /api/tasks の tasks）。読めなければ null。
+// タスクの一覧の読み込み（K3）。サイドバー、チェックボックスの表、日付の区分は、どれもこの1つの読み込みを使う。
+// 左右の枠のどちらでも、サイドバーを隠していても読む（チェックボックスの表に要るため）。
+// 最後に頼んだものの返事だけを表とサイドバーに使う。読めなかったときは前の一覧を残す。
+const taskLoader = createLatestLoader(async () => {
+  const result = await request('/api/tasks')
+  return result.ok ? result.data : null
+})
+// サーバーの一覧と、押したばかりで書き終わっていないタスクの状態。見せるのは taskView.shown()。
+const taskView = createTaskView()
+
+// 読み直す。頼んだ人には自分の返事（{ tasks, truncated, soonDays }。読めなければ null）を返す。
+// きっかけ：起動、60秒ごと、画面に戻ったとき、タスクを作った・消した・Tasks の下を保存したとき、チェックを書いたあと、
+// 反対の枠からの知らせ、ほかのノートを保存したとき（リンクを手で消すと「外れた」に変わるため。少し待ってまとめる）。
+async function refreshTasks() {
+  const finishSide = PANE === 'right' ? null : taskSide.start()
+  const { data, latest } = await taskLoader.load()
+  if (!latest) return data
+  if (data) {
+    taskView.setServer(data)
+    applyTaskTable(taskView.shown().tasks)
+  }
+  finishSide?.(data ? taskView.shown() : null)
+  return data
+}
+
+// サーバーのタスクの一覧（GET /api/tasks の tasks）。読めなければ null。表とサイドバーも、この返事でそろえる。
 async function loadTaskList() {
-  const result = await request('/api/tasks').catch(() => null)
-  return result?.ok && Array.isArray(result.data?.tasks) ? result.data.tasks : null
+  const data = await refreshTasks()
+  return data ? data.tasks : null
+}
+
+// 押してすぐ変えた見た目（または戻した見た目）を、表とサイドバーに出す。
+function showTaskView() {
+  const shown = taskView.shown()
+  if (!shown) return
+  applyTaskTable(shown.tasks)
+  if (PANE !== 'right') taskSide.update(shown)
+}
+
+// タスクのチェックボックス（ほかのノートのリンク・サイドバー）を押した（K3、設計10）。done：押したあとの状態（true なら完了にする）。
+// すぐ見た目を変え、書けなければ一覧の状態に戻して知らせる。書くのはタスクのノート1つだけ。道を選ぶのは左の枠（右は左に頼む）。
+async function checkTask(path, done) {
+  if (typeof path !== 'string' || !path) return
+  const task = taskView.shown()?.tasks.find((item) => typeof item?.path === 'string' && pathKey(item.path) === pathKey(path))
+  // 同じタスクを書いている途中に押したときは、何もしない（書き終わってから読み直した状態を見せる）。
+  if (!taskView.begin(path, optimisticStatus(task, done))) return
+  showTaskView()
+  let outcome
+  try {
+    outcome = PANE === 'right' ? await askLeftToCheck(path, done) : await setTaskDone(path, done)
+  } catch {
+    outcome = { ok: false, message: TASK_CHECK_FAILED(done) }
+  }
+  if (outcome.ok) taskView.succeed(path, outcome.status)
+  else taskView.fail(path)
+  showTaskView()
+  if (!outcome.ok && outcome.message) showMessage(outcome.message)
+  refreshTasks().catch(() => {})
+}
+
+const TASK_CHECK_FAILED = (done) => (done ? 'タスクを完了にできませんでした。' : 'タスクの完了を外せませんでした。')
+const TASK_CHECK_REASONS = {
+  'not-task': 'タスクのノートではなくなっていました。',
+  complex: 'タスクのノートの先頭のプロパティに入れ子などがあるので、書き換えませんでした。',
+  comment: 'タスクのノートの status に行末のコメントがあるので、書き換えませんでした。',
+  busy: 'タスクのノートが、今は書き換えられません（編集できない・保存が止まっている・入力の途中など）。',
+  readonly: 'タスクのノートは編集できません。',
+}
+const taskCheckMessage = (done, reason) => TASK_CHECK_FAILED(done) + (TASK_CHECK_REASONS[reason] ?? '')
+
+// 左の枠で、タスクのノートの status を書き換える道を選ぶ（設計12）。返り値：{ ok, status, message }。
+async function setTaskDone(path, done) {
+  if (currentPath && pathKey(currentPath) === pathKey(path)) return outcomeOf(await applyTaskDoneHere(path, done), done)
+  if (split?.isOpen() && rightState.path && pathKey(rightState.path) === pathKey(path)) {
+    const answer = await askRightToApply(path, done)
+    if (answer.result === 'timeout') {
+      // 右から返事が来なかった（枠を閉じた直後・重いなど）。サーバーのノートを読み直して、変更が入ったかで決める。
+      const fresh = await api.read(path).catch(() => null)
+      const plan = fresh ? taskDoneChange(fresh.text, done) : null
+      if (plan?.ok && !plan.change) return { ok: true, status: plan.status }
+      return { ok: false, message: '右の枠でタスクのノートを書き換えられたか分かりません。今の一覧の状態を出します。' }
+    }
+    // 右がもうそのノートを開いていなければ、開いていないノートとして書く。
+    if (answer.result !== 'not-open') return outcomeOf(answer, done)
+  }
+  return writeClosedTask(path, done)
+}
+
+const outcomeOf = (answer, done) =>
+  answer.result === 'ok'
+    ? { ok: true, status: answer.status }
+    : { ok: false, message: typeof answer.message === 'string' && answer.message ? answer.message : TASK_CHECK_FAILED(done) }
+
+// この枠で開いているタスクのノートに、status の変更を1回の変更として入れ、保存し終えるまで待つ（設計10・12）。
+// 返り値：{ result: 'ok' | 'failed' | 'kept' | 'not-open', status, message }。'kept' は、入れた変更が保存できずにエディターに残ったとき。
+async function applyTaskDoneHere(path, done) {
+  if (!view || !currentPath || pathKey(currentPath) !== pathKey(path)) return { result: 'not-open' }
+  // 表のマスやプロパティ欄を編集している最中は、打っている文字とぶつからないよう書き換えない。
+  if (!canConvertNow() || document.activeElement?.closest?.('.cm-cell-editing, .cm-props')) return { result: 'failed', message: taskCheckMessage(done, 'busy') }
+  const plan = taskDoneChange(view.state.doc.toString(), done)
+  if (!plan.ok) return { result: 'failed', message: taskCheckMessage(done, plan.reason) }
+  if (!plan.change) return { result: 'ok', status: plan.status }
+  const target = view
+  const notePath = currentPath
+  const tr = view.state.update({ changes: plan.change, annotations: [taskCheckEdit.of(true), Transaction.addToHistory.of(false)] })
+  view.dispatch(tr)
+  const after = view.state.doc
+  await saver?.flush()
+  const same = target === view && notePath === currentPath
+  if (same && savedClean()) return { result: 'ok', status: plan.status }
+  // 保存できなかった。文書が入れた直後のままなら、入れた変更を同じ印で戻し、何も変えなかったことにする。
+  if (same && view.state.doc === after) {
+    view.dispatch({ changes: tr.changes.invert(tr.startState.doc), annotations: [taskCheckEdit.of(true), Transaction.addToHistory.of(false)] })
+    return { result: 'failed', message: TASK_CHECK_FAILED(done) + '保存できませんでした。' }
+  }
+  return { result: 'kept', message: TASK_CHECK_FAILED(done) + 'タスクのノートの変更が保存できていません。競合を解いてください。' }
+}
+
+// どちらの枠でも開いていないタスクのノートを、今の保存の道（ハッシュ照合）で書く。合わなければ1回だけ読み直してやり直す。
+async function writeClosedTask(path, done) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const fresh = await api.read(path).catch(() => null)
+    if (!fresh) return { ok: false, message: TASK_CHECK_FAILED(done) + 'タスクのノートを読めませんでした。' }
+    if (!fresh.editable) return { ok: false, message: taskCheckMessage(done, 'readonly') }
+    const plan = taskDoneChange(fresh.text, done)
+    if (!plan.ok) return { ok: false, message: taskCheckMessage(done, plan.reason) }
+    if (!plan.change) return { ok: true, status: plan.status }
+    const saved = await api.write(path, plan.text, fresh.hash).catch(() => null)
+    if (saved && !saved.conflict) return { ok: true, status: plan.status }
+  }
+  return { ok: false, message: TASK_CHECK_FAILED(done) + 'タスクのノートがちょうど書き換えられたか、保存できませんでした。' }
+}
+
+// 左から右へ：右で開いているタスクのノートに変更を入れてもらう。頼みには期限を付け、右は期限を過ぎて届いた頼みを捨てる。
+// 左は、期限に保存の時間を足した長さだけ待つ。返事が来なければ { result: 'timeout' }。
+const TASK_APPLY_MS = 3_000
+const TASK_SAVE_MS = 5_000
+const rightApplyWaiters = createReplyWaiters()
+function askRightToApply(path, done) {
+  const { id, promise } = rightApplyWaiters.wait(TASK_APPLY_MS + TASK_SAVE_MS, { result: 'timeout' })
+  split.post({ type: MSG.TASK_APPLY, id, path, done: done === true, deadline: Date.now() + TASK_APPLY_MS })
+  return promise
+}
+
+// 右の枠で：左から頼まれた変更を入れる。期限を過ぎていれば入れずに捨てる（左はもう、サーバーを読み直して決めている）。
+async function applyForLeft({ id, path, done, deadline }) {
+  if (typeof path !== 'string' || !(Date.now() <= Number(deadline))) return
+  let answer
+  try {
+    answer = await applyTaskDoneHere(path, done === true)
+  } catch {
+    answer = { result: 'failed', message: TASK_CHECK_FAILED(done === true) }
+  }
+  toLeft({ type: MSG.TASK_APPLIED, id, ...answer })
+}
+
+// 右の枠から左へ：チェックを書いてもらう（道は左が選ぶ）。左が右に頼み直して、保存を待つ分も含めて待つ。
+const leftCheckWaiters = createReplyWaiters()
+function askLeftToCheck(path, done) {
+  const { id, promise } = leftCheckWaiters.wait(TASK_APPLY_MS + TASK_SAVE_MS + 10_000, {
+    ok: false,
+    message: 'タスクの状態を変えられたか分かりません。今の一覧の状態を出します。',
+  })
+  toLeft({ type: MSG.TASK_CHECK, id, path, done: done === true })
+  return promise
+}
+
+// 左の枠で：右の枠から頼まれたチェックを書き、結果を返す。
+async function checkForRight({ id, path, done }) {
+  let outcome
+  try {
+    outcome = typeof path === 'string' ? await setTaskDone(path, done === true) : { ok: false }
+  } catch {
+    outcome = { ok: false, message: TASK_CHECK_FAILED(done === true) }
+  }
+  split?.post({ type: MSG.TASK_CHECKED, id, ok: outcome.ok === true, status: outcome.status, message: outcome.message })
 }
 
 // 保存し終えて、書きかけが残っていないか。
@@ -3506,6 +3680,7 @@ const taskSide = createTaskSide({
   },
   onTrash: (path) => trashUnlinkedTask(path),
   onCreate: () => createTaskFromSide(),
+  onCheck: (path, done) => checkTask(path, done),
   // 「直近」の日数を Vault の設定（settings.json の tasks.soonDays）に保存する。サイドバーは左の枠にしかないので、右には知らせない。
   onSoonDays: async (days) => {
     const result = await request('/api/settings', { method: 'PUT', body: JSON.stringify({ taskSoonDays: days }) })
@@ -3514,15 +3689,9 @@ const taskSide = createTaskSide({
   },
 })
 
-// 読み直し。きっかけ：起動、60秒ごと、画面に戻ったとき、タスクを作った・消した・Tasks の下を保存したとき、
-// 反対の枠からの知らせ、ほかのノートを保存したとき（リンクを手で消すと「外れた」に変わるため。少し待ってまとめる）。
+// サイドバーとチェックボックスの表の読み直し（refreshTasks。サイドバーを隠していても、右の枠でも読む）。
 function refreshTaskSide() {
-  if (PANE === 'right' || $('tasks-side').hidden) return
-  taskSide.refresh(async () => {
-    const result = await request('/api/tasks')
-    if (!result.ok) throw new Error('tasks')
-    return result.data
-  }, { onLoaded: (data) => applyTaskTable(data.tasks) })
+  refreshTasks().catch(() => {})
 }
 
 let noteSavedTimer = null
@@ -4175,6 +4344,10 @@ function receiveFromRight(data) {
     trashedElsewhere(data)
   } else if (data.type === MSG.SAVE_LEFT) {
     saveForRight(data)
+  } else if (data.type === MSG.TASK_CHECK) {
+    checkForRight(data)
+  } else if (data.type === MSG.TASK_APPLIED) {
+    rightApplyWaiters.answer(data.id, { result: data.result, status: data.status, message: data.message })
   } else if (data.type === MSG.CLICKED) {
     split.setActive('right')
   } else if (data.type === MSG.OPENED) {
@@ -4273,6 +4446,10 @@ async function receiveFromLeft(data) {
     applyTheme()
   } else if (data.type === MSG.LEFT_SAVED) {
     leftSaveWaiters.answer(data.id, { dirty: data.dirty !== false })
+  } else if (data.type === MSG.TASK_APPLY) {
+    applyForLeft(data)
+  } else if (data.type === MSG.TASK_CHECKED) {
+    leftCheckWaiters.answer(data.id, { ok: data.ok === true, status: data.status, message: data.message })
   } else if (data.type === MSG.SAVE) {
     try {
       commitOpenField()
@@ -4439,7 +4616,10 @@ async function start() {
   await refreshNotes()
   const narrow = isNarrow()
   showCalendar(storage.get('calendar-shown', !narrow), { remember: false })
-  showTasksSide(storage.get('tasks-shown', !narrow), { remember: false })
+  const tasksShown = storage.get('tasks-shown', !narrow)
+  showTasksSide(tasksShown, { remember: false })
+  // サイドバーを隠していても、タスクへのリンクのチェックボックスの表のために一覧を読む（K3）。
+  if (!tasksShown) refreshTaskSide()
   // カレンダーをたたんでいても、今日のノートのボタンを出すか隠すかは起動時に決める。
   await drawCalendar()
   const params = new URLSearchParams(location.search)
@@ -4465,7 +4645,7 @@ async function start() {
   watchTaskSideVisibility()
 }
 
-// 画面に戻ってきたら、サイドバーのタスクの一覧を読み直す（日付が変わっていれば、今日で区分けし直す）。左の枠だけ。
+// 画面に戻ってきたら、タスクの一覧を読み直す（日付が変わっていれば、今日で区分けし直す。右の枠ではチェックボックスの表だけ）。
 function watchTaskSideVisibility() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return
@@ -4489,11 +4669,15 @@ async function startRight() {
   // 置き場の問い合わせは待たない（開くノートを受け取るのを遅らせない）。「タスクにする」で期日を決めるときに、まだなら待つ。
   ensureRightPeriodicRoot()
   toLeft({ type: MSG.READY })
+  // タスクへのリンクのチェックボックスの表（K3）。右の枠でも、左と同じように読み直す。
+  refreshTaskSide()
   setInterval(() => {
     refreshNotes()
     // 置き場の設定が変わったときに追いつくよう、60秒ごとに聞き直す（左はカレンダーの読み直しで同じことをしている）。
     loadRightPeriodicRoot()
+    refreshTaskSide()
   }, 60_000)
+  watchTaskSideVisibility()
 }
 
 window.noteEditor = { getView: () => view, getSaver: () => saver }

@@ -1,7 +1,20 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { buildTaskTable, sameTaskTable, taskDoneChange, taskInTable, taskOfLink, withTaskStatus, TASK_DONE_STATUS } from '../src/task-check.mjs'
+import {
+  buildTaskTable,
+  createLatestLoader,
+  createTaskView,
+  optimisticStatus,
+  overlayTaskStatus,
+  sameTaskTable,
+  statusChangeSource,
+  taskDoneChange,
+  taskInTable,
+  taskOfLink,
+  withTaskStatus,
+  TASK_DONE_STATUS,
+} from '../src/task-check.mjs'
 import { readTaskProps } from '../src/tasks.mjs'
 
 const note = (lines, body = '本文\n') => `---\n${lines.join('\n')}\n---\n${body}`
@@ -156,4 +169,93 @@ test('1つのタスクの状態だけを変えた表を作れる。見た目の�
   assert.equal(sameTaskTable(null, null), true)
   assert.equal(sameTaskTable(table, null), false)
   assert.equal(sameTaskTable(buildTaskTable([{ path: 'Tasks/a.md', status: '進行中' }]), buildTaskTable([{ path: 'Tasks/a.md', status: '保留' }])), true)
+})
+
+// ---- K3：一覧の読み込みと、押してすぐ変えた見た目 ----
+
+const deferred = () => {
+  let resolve
+  let reject
+  const promise = new Promise((ok, ng) => {
+    resolve = ok
+    reject = ng
+  })
+  return { promise, resolve, reject }
+}
+
+test('一覧の読み込み：遅れて届いた古い返事は latest: false。頼んだ人には自分の返事を返す', async () => {
+  const waits = []
+  const loader = createLatestLoader(() => {
+    const d = deferred()
+    waits.push(d)
+    return d.promise
+  })
+  const first = loader.load()
+  const second = loader.load()
+  // 新しいほうが先に届き、古いほうがあとから届く。
+  waits[1].resolve({ tasks: [{ path: 'Tasks/a.md', status: '完了' }] })
+  waits[0].resolve({ tasks: [{ path: 'Tasks/a.md', status: '未着手' }] })
+  const [a, b] = await Promise.all([first, second])
+  assert.equal(a.latest, false)
+  assert.equal(a.data.tasks[0].status, '未着手')
+  assert.equal(b.latest, true)
+  assert.equal(b.data.tasks[0].status, '完了')
+})
+
+test('一覧の読み込み：読めなかったとき（投げた・tasks がない・null）は data: null。前の一覧を残すのは呼んだ側（createTaskView は null で上書きしない）', async () => {
+  const answers = [Promise.reject(new Error('net')), Promise.resolve({ error: 'x' }), Promise.resolve(null)]
+  const loader = createLatestLoader(() => answers.shift())
+  for (let i = 0; i < 3; i += 1) assert.deepEqual(await loader.load(), { data: null, latest: true })
+  const view = createTaskView()
+  view.setServer({ tasks: [{ path: 'Tasks/a.md', status: '進行中' }] })
+  view.setServer(null)
+  assert.equal(view.shown().tasks[0].status, '進行中')
+})
+
+test('押してすぐ変えた見た目：重ねて見せ、書けなければ一覧の状態に戻る。書けたら新しい状態を残す', () => {
+  const view = createTaskView()
+  assert.equal(view.shown(), null)
+  view.setServer({ tasks: [{ path: 'Tasks/a.md', status: '進行中' }, { path: 'Tasks/b.md', status: '未着手' }], truncated: false })
+  assert.equal(view.begin('Tasks/a.md', '完了'), true)
+  // 同じタスクを書いている途中にもう一度押しても、受け付けない（大文字小文字の違いも同じタスク）。
+  assert.equal(view.begin('tasks/A.md', '進行中'), false)
+  assert.deepEqual(view.shown().tasks.map((t) => t.status), ['完了', '未着手'])
+  // 押している間に読み直しが届いても（まだ書く前の一覧）、押した見た目のまま。
+  view.setServer({ tasks: [{ path: 'Tasks/a.md', status: '進行中' }, { path: 'Tasks/b.md', status: '未着手' }] })
+  assert.equal(view.shown().tasks[0].status, '完了')
+  view.fail('Tasks/a.md')
+  assert.equal(view.shown().tasks[0].status, '進行中')
+  assert.equal(view.isPending('Tasks/a.md'), false)
+  // 書けたとき：読み直しが遅れても、新しい状態で見せる。
+  view.begin('Tasks/b.md', '完了')
+  view.succeed('Tasks/b.md', '完了')
+  assert.equal(view.shown().tasks[1].status, '完了')
+  assert.equal(view.isPending('Tasks/b.md'), false)
+})
+
+test('overlayTaskStatus：押したタスクだけ状態を入れ替え、ほかはそのまま（同じ物）', () => {
+  const tasks = [{ path: 'Tasks/a.md', status: '未着手' }, { path: 'Tasks/b.md', status: '未着手' }]
+  assert.equal(overlayTaskStatus(tasks, new Map()), tasks)
+  const next = overlayTaskStatus(tasks, new Map([['tasks/a', { path: 'Tasks/a.md', status: '完了' }]]))
+  assert.equal(next[0].status, '完了')
+  assert.equal(next[1], tasks[1])
+})
+
+test('optimisticStatus：完了にするなら完了、外すなら一覧の前の状態（完了でなければ）か未着手', () => {
+  assert.equal(optimisticStatus({ status: '進行中' }, true), '完了')
+  assert.equal(optimisticStatus({ status: '完了', status_before: '進行中' }, false), '進行中')
+  assert.equal(optimisticStatus({ status: '完了', status_before: '完了' }, false), '未着手')
+  assert.equal(optimisticStatus({ status: '完了' }, false), '未着手')
+  assert.equal(optimisticStatus(undefined, false), '未着手')
+})
+
+test('statusChangeSource：プルダウンで完了にしたら前の状態を status のすぐ下に書き、外したら消す', () => {
+  const front = '---\ntitle: "a"\ntype: task\nstatus: 保留\ndue: 2026-12-01\n---'
+  const done = statusChangeSource(front, '完了')
+  assert.equal(done, '---\ntitle: "a"\ntype: task\nstatus: 完了\nstatus_before: 保留\ndue: 2026-12-01\n---')
+  // チェックボックスで外したときと同じ答えになる（前の状態に戻り、覚えを消す）。
+  const back = taskDoneChange(done + '\n本文\n', false)
+  assert.equal(back.text, front + '\n本文\n')
+  // プルダウンで完了から別の値へ：選んだ値にして、覚えを消す。
+  assert.equal(statusChangeSource(done, '進行中'), '---\ntitle: "a"\ntype: task\nstatus: 進行中\ndue: 2026-12-01\n---')
 })

@@ -28,6 +28,15 @@ export const MSG = {
   SAVE_LEFT: 'pane:save-left',
   // SAVE_LEFT の返事（左から右へ）。{ id, dirty }。id は頼みごとと同じ。保存しきれなかった書きかけがあれば dirty: true。
   LEFT_SAVED: 'pane:left-saved',
+  // 右の枠でタスクのチェックボックスを押した（右から左へ）。{ id, path, done }。道は左が選んで書き、TASK_CHECKED で返す（K3、設計12）。
+  TASK_CHECK: 'pane:task-check',
+  // TASK_CHECK の返事（左から右へ）。{ id, ok, status, message }。
+  TASK_CHECKED: 'pane:task-checked',
+  // 右の枠で開いているタスクのノートに、status の変更を入れてもらう（左から右へ）。{ id, path, done, deadline }。
+  // 右は deadline（Date.now() の時刻）を過ぎて届いた頼みを捨てる。
+  TASK_APPLY: 'pane:task-apply',
+  // TASK_APPLY の返事（右から左へ）。{ id, result: 'ok' | 'failed' | 'kept' | 'not-open', status, message }。
+  TASK_APPLIED: 'pane:task-applied',
 }
 
 // 同じアドレスから、pane: の連絡として来たものだけを受け付ける。source を渡したときは、その枠からのものだけ。

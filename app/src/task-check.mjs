@@ -76,6 +76,22 @@ function smallestChange(before, after) {
   return { from: head, to: before.length - tail, insert: after.slice(head, after.length - tail) }
 }
 
+// プロパティ欄のステータスのプルダウンで status を value にしたときの、新しいプロパティの文字（front は --- から --- まで）。
+// 完了にしたら、今の値を前の状態として同じ変更で書く（今の値が空なら前の状態の行を消す）。完了から外したら、前の状態の行を消す。
+// 完了どうし・完了でないものどうしの変更では、前の状態の行には触らない（K3、設計11）。
+export function statusChangeSource(front, value) {
+  const { items } = parseFrontmatter(front)
+  const statusItem = items.find((item) => item.key === 'status')
+  const current = typeof statusItem?.value === 'string' ? statusItem.value.trim() : ''
+  const nextValue = String(value ?? '')
+  let next = setProperty(front, 'status', nextValue)
+  const wasDone = isTaskDone(current)
+  const nowDone = isTaskDone(nextValue.trim())
+  if (nowDone && !wasDone) next = current ? setBefore(next, current) : deleteProperty(next, TASK_STATUS_BEFORE)
+  else if (!nowDone && wasDone) next = deleteProperty(next, TASK_STATUS_BEFORE)
+  return next
+}
+
 // ---- 照合の表 ----
 
 // .md を外し、Unicode の正規化（NFC）だけそろえたキー。大文字小文字はそのまま。
@@ -141,4 +157,78 @@ export function taskOfLink(table, notePath, ref, known = null) {
   if (!target?.path) return null
   if (pathKey(target.path) === pathKey(from)) return null
   return taskInTable(table, target.path)
+}
+
+// ---- 一覧の読み込みと、押してすぐ変えた見た目（K3） ----
+
+// 一覧の読み込みを1つにまとめる。fetchList()：一覧（GET /api/tasks の data）を返す。読めなければ null を返すか投げる。
+// load() は、頼んだ人には自分の返事（読めなければ null）を返し、latest で「最後に頼んだものの返事か」を添える。
+// 表やサイドバーに使うのは latest のものだけ（遅れて届いた古い返事で、新しい表を上書きしないように）。
+export function createLatestLoader(fetchList) {
+  let count = 0
+  return {
+    async load() {
+      const mine = ++count
+      let data = null
+      try {
+        const next = await fetchList()
+        data = next && Array.isArray(next.tasks) ? next : null
+      } catch {
+        data = null
+      }
+      return { data, latest: mine === count }
+    },
+  }
+}
+
+// 一覧の tasks に、押したばかりで書き終わっていないタスクの状態（pending：pathKey → { path, status }）を重ねた新しい配列。
+export function overlayTaskStatus(tasks, pending) {
+  if (!Array.isArray(tasks) || !pending?.size) return tasks
+  return tasks.map((task) => {
+    const hit = typeof task?.path === 'string' ? pending.get(pathKey(task.path)) : null
+    return hit ? { ...task, status: hit.status } : task
+  })
+}
+
+// サーバーの一覧（最後に使った返事）と、押したばかりのタスクの状態を持つ。見せるのは、いつも shown()（一覧に押した分を重ねたもの）。
+// - begin(path, status)：押した。もうそのタスクを書いている途中なら false（2回目は何もしない）。
+// - succeed(path, status)：書けた。一覧のそのタスクを新しい状態にして、押した分を外す（読み直しが遅れても、古い状態に戻って見えないように）。
+// - fail(path)：書けなかった。押した分を外すだけ（一覧の状態に戻る）。
+export function createTaskView() {
+  let server = null
+  const pending = new Map()
+  return {
+    setServer(data) {
+      if (data && Array.isArray(data.tasks)) server = data
+    },
+    begin(path, status) {
+      const key = pathKey(path)
+      if (pending.has(key)) return false
+      pending.set(key, { path, status })
+      return true
+    },
+    succeed(path, status) {
+      const key = pathKey(path)
+      pending.delete(key)
+      if (server && typeof status === 'string') {
+        server = { ...server, tasks: server.tasks.map((task) => (typeof task?.path === 'string' && pathKey(task.path) === key ? { ...task, status } : task)) }
+      }
+    },
+    fail(path) {
+      pending.delete(pathKey(path))
+    },
+    isPending(path) {
+      return pending.has(pathKey(path))
+    },
+    shown() {
+      return server ? { ...server, tasks: overlayTaskStatus(server.tasks, pending) } : null
+    },
+  }
+}
+
+// 押してすぐ見せる状態。完了にするなら完了。外すなら、一覧の前の状態（完了でなければ）か、なければ未着手（taskDoneChange と同じ決め方）。
+export function optimisticStatus(task, done) {
+  if (done) return TASK_DONE_STATUS
+  const before = typeof task?.[TASK_STATUS_BEFORE] === 'string' ? task[TASK_STATUS_BEFORE].trim() : ''
+  return before && !isTaskDone(before) ? before : TASK_DEFAULT_STATUS
 }

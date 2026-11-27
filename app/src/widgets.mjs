@@ -18,6 +18,7 @@ import {
   setAlign,
   sortRows,
 } from './table-model.mjs'
+import { statusChangeSource } from './task-check.mjs'
 import { DATE_FIELD_IDLE, dateFieldStep, isTaskItems, propsRowAccess, statusOptions, taskFieldKind } from './tasks.mjs'
 import { deleteProperty, parseFrontmatter, renameProperty, setProperty } from './yaml-lite.mjs'
 
@@ -517,7 +518,9 @@ export function historyStep(view, side) {
 }
 
 // プロパティ欄で値を直したときの、新しいプロパティの文字。タスクのノートの title は、いつも二重引用符で書く。
+// タスクのノートの status は、完了にしたら前の状態も同じ変更で書き、完了から外したら覚えを消す（K3、設計11）。
 export function propsValueSource(source, key, value, task = false) {
+  if (task && key === 'status' && typeof value === 'string') return statusChangeSource(source, value)
   return setProperty(source, key, value, { quote: task && key === 'title' })
 }
 

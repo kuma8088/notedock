@@ -1624,6 +1624,20 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   padding: 2px 0;
 }
 
+/* タスクの状態のチェックボックス（K3）。題名のすぐ前に置き、題名が折り返しても頭の位置は動かさない。 */
+#tasks-side .task-check {
+  flex: none;
+  align-self: center;
+  margin: 0 -2px 0 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+#tasks-side .task-check:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 #tasks-side .task-open {
   flex: 1 1 12em;
   min-width: 0;
