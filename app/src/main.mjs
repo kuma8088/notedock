@@ -51,6 +51,7 @@ import { createTaskSide } from './task-side.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
 import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, undoneText } from './task-convert.mjs'
 import { checkboxOf } from './task-line.mjs'
+import { pushTrail, returnCandidates, trailAfterReturn } from './note-trail.mjs'
 import { setProperty } from './yaml-lite.mjs'
 
 const $ = (id) => document.getElementById(id)
@@ -350,6 +351,8 @@ let events = null
 let notes = []
 let known = null
 let currentPath = null
+// この枠で開いたノートの順番（0.1.5 J。タスクを削除したあとの戻り先に使う）。メモリーの中だけ。左右の枠は別のページなので、枠ごとに別。
+let noteTrail = []
 // ノートは編集の表示（live）で開く。上の「ソース」で Markdown の文字のままの表示（source）に切り替えられる。
 let mode = 'live'
 // ノートを開いた回の番号（openNote で中身を入れ替えるたびに1つ増やす）。
@@ -2121,6 +2124,7 @@ let openRequest = 0
 
 // focus：新しく作ったノートのときだけ true。本文にフォーカスを入れて、すぐ打てるようにする。
 // 既にあるノートは入れない。開いた直後のキーが本文に届くと、隠れた記号の前後で打った文字が見た目と違う所に入るため（見出しの # が消えるなど）。
+// push：true ならブラウザーの履歴に積む。'replace' なら今の履歴を置き換える（削除したあとに戻ったとき）。false なら履歴は変えない。
 async function openNote(path, { push = true, anchor = '', startMode = 'live', focus = false } = {}) {
   openRequest += 1
   const thisRequest = openRequest
@@ -2148,6 +2152,7 @@ async function openNote(path, { push = true, anchor = '', startMode = 'live', fo
   saver?.close()
   saver = null
   currentPath = path
+  noteTrail = pushTrail(noteTrail, path)
   // 右の枠でゴミ箱へ移したノートの代わりに別のノートを開いたので、右の枠を閉じても読み込み直さない。
   reloadAfterSplit = false
   lastTask = null
@@ -2177,7 +2182,7 @@ async function openNote(path, { push = true, anchor = '', startMode = 'live', fo
   renderCrumbs(path)
   $('copy-path').disabled = false
   document.title = path.split('/').at(-1).replace(/\.md$/i, '')
-  if (push) pushNoteUrl(path, anchor)
+  if (push) pushNoteUrl(path, anchor, { replace: push === 'replace' })
   rememberRecent(path)
   const banner = $('banner')
   banner.hidden = true
@@ -2225,12 +2230,33 @@ async function openNote(path, { push = true, anchor = '', startMode = 'live', fo
   return undefined
 }
 
-function pushNoteUrl(path, anchor) {
+// replace：今の履歴を置き換える（削除したあとに戻ったとき。ブラウザーの「戻る」でゴミ箱のノートへ行き、「新しく作りますか」と聞かれるのを減らす）。
+function pushNoteUrl(path, anchor, { replace = false } = {}) {
   const url = `/?note=${encodeURIComponent(path)}${anchor ? `#${encodeURIComponent(anchor)}` : ''}`
   // 右の枠で開いたノートを、ブラウザの「戻る」の履歴に積まない。
   // アドレスは /?pane=right のままにする。?note= に変えると、右の枠を読み込み直したときに左として開いてしまう。
   if (PANE === 'right') window.history.replaceState({ path }, '', '/?pane=right')
+  else if (replace) window.history.replaceState({ path }, '', url)
   else window.history.pushState({ path }, '', url)
+}
+
+// タスクのノート（fromPath）をゴミ箱へ移したあと、この枠で前に開いていたノートへ戻る（0.1.5 J、設計9）。
+// gone：一緒にゴミ箱へ移したノート。前のノートがなければ fallback（リンク元のノート）を開く。
+// 開けたら true。どれも開けなければ（ない・読めない・「新しく作りますか」でやめた）false で、呼んだ側が今までどおりに片付ける。
+async function openAfterTrash(fromPath, gone, fallback = null) {
+  // 移したノートを一覧から外してから選ぶ（もうないノートへ戻って「新しく作りますか」と聞かれないように）。
+  await refreshNotes().catch(() => {})
+  const goneAll = [fromPath, ...(Array.isArray(gone) ? gone : [])]
+  const tries = returnCandidates(noteTrail, { gone: goneAll, exists: (path) => Boolean(known?.has(normalizeKey(path))), fallback })
+  for (const target of tries) {
+    await openNote(target.path, { push: 'replace' })
+    // 開けなかったときは、openNote は今のノートを開いたままにする。別のノートが開いていれば（続けて別のノートを開いたときも）そこで終える。
+    if (currentPath && pathKey(currentPath) !== pathKey(fromPath)) {
+      if (target.index !== null && pathKey(currentPath) === pathKey(target.path)) noteTrail = trailAfterReturn(noteTrail, target)
+      return true
+    }
+  }
+  return false
 }
 
 function rememberRecent(path) {
@@ -3180,8 +3206,9 @@ async function trashedElsewhere({ paths, open }) {
   if (!currentPath || !paths.some((path) => typeof path === 'string' && pathKey(path) === pathKey(currentPath))) return
   saver?.close()
   saver = null
-  if (typeof open === 'string' && open && pathKey(open) !== pathKey(currentPath)) await openNote(open)
-  else if (split?.isOpen()) {
+  // 左で前に開いていたノートを優先し、なければ右から渡されたリンク元のノートを開く（0.1.5 J）。
+  if (await openAfterTrash(currentPath, paths, typeof open === 'string' ? open : null)) return
+  if (split?.isOpen()) {
     reloadAfterSplit = true
     // 枠が閉じるまでの間に打った文字は、保存も一時保存もされないので、打てないようにしておく。
     // 別のノートを開けば（openNote）、読み込み直しはやめる。
@@ -3386,11 +3413,10 @@ async function deleteThisTask() {
     const paths = [task.path, ...(choice === 'all' ? children.map((child) => child.path) : [])]
     const result = await trashTaskNotes(paths, { open: source?.exists ? source.path : null })
     if (result.moved.some((path) => pathKey(path) === pathKey(task.path))) {
-      // 開いていたノートがなくなったので、リンク元のノートを開く（openNote が今の保存の仕組みを閉じる）。
-      // リンク元がなければ、左は知らせを見せてから何も開いていない画面に戻す。右の枠ではそのまま残し、
-      // 今の「ファイルが消えた」ときの扱い（保存を止める）に任せる。
-      if (source?.exists) await openNote(source.path)
-      else {
+      // 開いていたノートがなくなったので、この枠でその前に開いていたノートへ戻る。なければリンク元のノートを開く
+      // （0.1.5 J。openNote が今の保存の仕組みを閉じる）。どちらも開けなければ、左は知らせを見せてから何も開いていない画面に戻し、
+      // 右の枠は枠を閉じてもらう。
+      if (!(await openAfterTrash(task.path, result.moved, source?.exists ? source.path : null))) {
         // 移せなかったサブタスクがあれば、同じ知らせに書き添える（このあと画面を移るので、afterTaskTrash は通らない）。
         const failed = result.failed.length ? '\n' + trashFailedNotice({ failed: result.failed, rootMoved: true, keyLabel }) : ''
         await showMessage(deletedText({ title, movedChildren: result.moved.length - 1, undo: false, unlinked, keyLabel }) + failed)
