@@ -51,7 +51,7 @@ import { createTaskSide } from './task-side.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
 import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, undoneText } from './task-convert.mjs'
 import { checkboxOf } from './task-line.mjs'
-import { buildTaskTable, createLatestLoader, createTaskView, optimisticStatus, taskDoneChange } from './task-check.mjs'
+import { buildTaskTable, createLatestLoader, createTaskView, optimisticStatus, sameTaskNote, taskDoneChange, taskInTable } from './task-check.mjs'
 import { openReturn, pushTrail, returnCandidates, stillOnGone, trailAfterReturn } from './note-trail.mjs'
 import { setProperty } from './yaml-lite.mjs'
 
@@ -3254,7 +3254,7 @@ function showTaskView() {
 // すぐ見た目を変え、書けなければ一覧の状態に戻して知らせる。書くのはタスクのノート1つだけ。道を選ぶのは左の枠（右は左に頼む）。
 async function checkTask(path, done) {
   if (typeof path !== 'string' || !path) return
-  const task = taskView.shown()?.tasks.find((item) => typeof item?.path === 'string' && pathKey(item.path) === pathKey(path))
+  const task = taskInTable(shownTaskTable(), path)
   // 同じタスクを書いている途中に押したときは、何もしない（書き終わってから読み直した状態を見せる）。
   if (!taskView.begin(path, optimisticStatus(task, done))) return
   showTaskView()
@@ -3281,10 +3281,13 @@ const TASK_CHECK_REASONS = {
 }
 const taskCheckMessage = (done, reason) => TASK_CHECK_FAILED(done) + (TASK_CHECK_REASONS[reason] ?? '')
 
+// 今見せている一覧の照合の表（開いているノートが押したタスクかを見るとき用。中1）。一覧がまだなければ null。
+const shownTaskTable = () => buildTaskTable(taskView.shown()?.tasks)
+
 // 左の枠で、タスクのノートの status を書き換える道を選ぶ（設計12）。返り値：{ ok, status, message }。
 async function setTaskDone(path, done) {
-  if (currentPath && pathKey(currentPath) === pathKey(path)) return outcomeOf(await applyTaskDoneHere(path, done), done)
-  if (split?.isOpen() && rightState.path && pathKey(rightState.path) === pathKey(path)) {
+  if (sameTaskNote(currentPath, path, shownTaskTable())) return outcomeOf(await applyTaskDoneHere(path, done), done)
+  if (split?.isOpen() && sameTaskNote(rightState.path, path, shownTaskTable())) {
     const answer = await askRightToApply(path, done)
     if (answer.result === 'timeout') {
       // 右から返事が来なかった（枠を閉じた直後・重いなど）。サーバーのノートを読み直して、変更が入ったかで決める。
@@ -3307,7 +3310,7 @@ const outcomeOf = (answer, done) =>
 // この枠で開いているタスクのノートに、status の変更を1回の変更として入れ、保存し終えるまで待つ（設計10・12）。
 // 返り値：{ result: 'ok' | 'failed' | 'kept' | 'not-open', status, message }。'kept' は、入れた変更が保存できずにエディターに残ったとき。
 async function applyTaskDoneHere(path, done) {
-  if (!view || !currentPath || pathKey(currentPath) !== pathKey(path)) return { result: 'not-open' }
+  if (!view || !sameTaskNote(currentPath, path, shownTaskTable())) return { result: 'not-open' }
   // 表のマスやプロパティ欄を編集している最中は、打っている文字とぶつからないよう書き換えない。
   // 右の枠（iframe）は、フォーカスが左へ移っても activeElement が最後の欄のまま残るので、この枠にフォーカスがあるときだけ見る。
   const editingField = document.hasFocus() && document.activeElement?.closest?.('.cm-cell-editing, .cm-props')

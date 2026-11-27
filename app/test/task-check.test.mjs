@@ -7,6 +7,7 @@ import {
   createTaskView,
   optimisticStatus,
   overlayTaskStatus,
+  sameTaskNote,
   sameTaskTable,
   statusChangeSource,
   taskDoneChange,
@@ -258,4 +259,52 @@ test('statusChangeSource：プルダウンで完了にしたら前の状態を s
   assert.equal(back.text, front + '\n本文\n')
   // プルダウンで完了から別の値へ：選んだ値にして、覚えを消す。
   assert.equal(statusChangeSource(done, '進行中'), '---\ntitle: "a"\ntype: task\nstatus: 進行中\ndue: 2026-12-01\n---')
+})
+
+test('中1：大文字小文字だけ違う2つのタスクは、別のノートとみる（開いているかの判定）', () => {
+  const both = buildTaskTable([
+    { path: 'Tasks/A.md', status: '未着手' },
+    { path: 'Tasks/a.md', status: '未着手' },
+  ])
+  // A.md を開いたまま a.md を押した：同じノートとしない
+  assert.equal(sameTaskNote('Tasks/A.md', 'Tasks/a.md', both), false)
+  assert.equal(sameTaskNote('Tasks/a.md', 'Tasks/A.md', both), false)
+  // パスそのものが同じなら同じ（NFC だけそろえる・.md の有無は問わない）
+  assert.equal(sameTaskNote('Tasks/A.md', 'Tasks/A.md', both), true)
+  assert.equal(sameTaskNote('Tasks/A', 'Tasks/A.md', both), true)
+  assert.equal(sameTaskNote('Tasks/が.md'.normalize('NFD'), 'Tasks/が.md', both), true)
+  // 1つしかないときは、大文字小文字だけ違う綴りでも同じノート
+  const one = buildTaskTable([{ path: 'Tasks/A.md', status: '未着手' }])
+  assert.equal(sameTaskNote('tasks/a.md', 'Tasks/A.md', one), true)
+  // 表がないときは、大文字小文字だけ違う綴りを同じとしない。別のパスはもちろん別
+  assert.equal(sameTaskNote('tasks/a.md', 'Tasks/A.md', null), false)
+  assert.equal(sameTaskNote('Tasks/b.md', 'Tasks/A.md', one), false)
+  assert.equal(sameTaskNote(null, 'Tasks/A.md', one), false)
+})
+
+test('中1：大文字小文字だけ違う2つのタスクで、押した分は押したほうにだけ重なる', () => {
+  const view = createTaskView()
+  view.setServer({ tasks: [
+    { path: 'Tasks/A.md', status: '未着手' },
+    { path: 'Tasks/a.md', status: '未着手' },
+  ] })
+  assert.equal(view.begin('Tasks/a.md', TASK_DONE_STATUS), true)
+  // A.md は押していないので、まだ押せる・見た目も変わらない
+  assert.equal(view.isPending('Tasks/A.md'), false)
+  assert.deepEqual(view.shown().tasks.map((task) => task.status), ['未着手', TASK_DONE_STATUS])
+  assert.equal(view.begin('Tasks/A.md', TASK_DONE_STATUS), true)
+  view.fail('Tasks/A.md')
+  assert.equal(view.isPending('Tasks/a.md'), true)
+  view.succeed('Tasks/a.md', TASK_DONE_STATUS)
+  assert.deepEqual(view.shown().tasks.map((task) => task.status), ['未着手', TASK_DONE_STATUS])
+})
+
+test('中1：1つしかないタスクは、押したときの綴りが大文字小文字だけ違っても重なる', () => {
+  const view = createTaskView()
+  view.setServer({ tasks: [{ path: 'Tasks/A.md', status: '未着手' }] })
+  view.begin('tasks/a.md', TASK_DONE_STATUS)
+  assert.equal(view.shown().tasks[0].status, TASK_DONE_STATUS)
+  view.succeed('tasks/a.md', TASK_DONE_STATUS)
+  assert.equal(view.shown().tasks[0].status, TASK_DONE_STATUS)
+  assert.equal(view.isPending('tasks/a.md'), false)
 })

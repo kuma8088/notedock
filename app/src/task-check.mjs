@@ -122,6 +122,17 @@ export function taskInTable(table, path) {
   return table.exact.get(exactKey(path)) ?? table.folded.get(pathKey(path)) ?? null
 }
 
+// 2つのパス（開いているノートと押したタスクなど）が、同じタスクのノートか。
+// パスそのもの（NFC だけそろえ、.md を外したもの）が同じなら同じ。大文字小文字だけ違うときは、表で両方を引いて、
+// 同じ1件に決まるときだけ同じとする（taskInTable と同じ引き方。A.md と a.md が両方あれば、別のノート）。表がなければ同じとしない。
+export function sameTaskNote(a, b, table) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false
+  if (exactKey(a) === exactKey(b)) return true
+  if (pathKey(a) !== pathKey(b) || !table) return false
+  const found = taskInTable(table, a)
+  return Boolean(found) && found === taskInTable(table, b)
+}
+
 // 1つのタスクの状態だけを変えた、新しい表（押してすぐ見た目を変えるとき用。K3）。表にないタスクなら、同じ表を返す。
 export function withTaskStatus(table, path, status) {
   const found = taskInTable(table, path)
@@ -181,13 +192,17 @@ export function createLatestLoader(fetchList) {
   }
 }
 
-// 一覧の tasks に、押したばかりで書き終わっていないタスクの状態（pending：pathKey → { path, status }）を重ねた新しい配列。
+// 一覧の tasks に、押したばかりで書き終わっていないタスクの状態（pending：パスのキー → { path, status }）を重ねた新しい配列。
+// 押したタスクは、一覧の表で引く（パスそのものが先、大文字小文字だけ違うときは相手が1つに決まるときだけ）。
 export function overlayTaskStatus(tasks, pending) {
   if (!Array.isArray(tasks) || !pending?.size) return tasks
-  return tasks.map((task) => {
-    const hit = typeof task?.path === 'string' ? pending.get(pathKey(task.path)) : null
-    return hit ? { ...task, status: hit.status } : task
-  })
+  const table = buildTaskTable(tasks)
+  const hits = new Map()
+  for (const item of pending.values()) {
+    const found = taskInTable(table, item.path)
+    if (found) hits.set(found.path, item.status)
+  }
+  return tasks.map((task) => (typeof task?.path === 'string' && hits.has(task.path) ? { ...task, status: hits.get(task.path) } : task))
 }
 
 // サーバーの一覧（最後に使った返事）と、押したばかりのタスクの状態を持つ。見せるのは、いつも shown()（一覧に押した分を重ねたもの）。
@@ -202,23 +217,26 @@ export function createTaskView() {
       if (data && Array.isArray(data.tasks)) server = data
     },
     begin(path, status) {
-      const key = pathKey(path)
+      const key = exactKey(path)
       if (pending.has(key)) return false
+      // 綴りが大文字小文字だけ違っても、一覧で同じ1件に決まるなら同じタスク（2回目は何もしない）。
+      const table = server ? buildTaskTable(server.tasks) : null
+      if ([...pending.values()].some((item) => sameTaskNote(item.path, path, table))) return false
       pending.set(key, { path, status })
       return true
     },
     succeed(path, status) {
-      const key = pathKey(path)
-      pending.delete(key)
+      pending.delete(exactKey(path))
       if (server && typeof status === 'string') {
-        server = { ...server, tasks: server.tasks.map((task) => (typeof task?.path === 'string' && pathKey(task.path) === key ? { ...task, status } : task)) }
+        const found = taskInTable(buildTaskTable(server.tasks), path)
+        if (found) server = { ...server, tasks: server.tasks.map((task) => (task?.path === found.path ? { ...task, status } : task)) }
       }
     },
     fail(path) {
-      pending.delete(pathKey(path))
+      pending.delete(exactKey(path))
     },
     isPending(path) {
-      return pending.has(pathKey(path))
+      return pending.has(exactKey(path))
     },
     shown() {
       return server ? { ...server, tasks: overlayTaskStatus(server.tasks, pending) } : null
