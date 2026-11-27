@@ -316,6 +316,50 @@ export class CheckboxWidget extends WidgetType {
   }
 }
 
+// タスクへのリンクを、タスクの状態どおりのチェックボックスとして見せる部品（チェックの連動、エイリアス型。0.1.5 の K2）。
+// 文書は変えない。押すと onCheck(view, path, done) を呼ぶだけで、見た目はタスクの一覧（照合の表）が変わってから変わる
+// （押してすぐの見た目は、呼ばれた側が表を入れ替えて変える。K3）。
+// inline：リンクの前に出す小さいもの（作った形でない行）。false なら行の頭に出すもの。
+// locked：押せない（編集できないノート、のぞくだけの表示、押したときの処理がまだつながっていない）。
+export class TaskAliasWidget extends WidgetType {
+  constructor({ path, title = '', done = false, locked = false, inline = false, onCheck = null }) {
+    super()
+    this.path = path
+    this.title = title
+    this.done = done === true
+    this.locked = locked === true
+    this.inline = inline === true
+    this.onCheck = onCheck
+  }
+  eq(other) {
+    return other.path === this.path && other.title === this.title && other.done === this.done && other.locked === this.locked && other.inline === this.inline
+  }
+  toDOM(view) {
+    const name = this.title || this.path.replace(/\.md$/i, '').split('/').pop()
+    const label = this.done ? `タスク「${name}」の完了を外す` : `タスク「${name}」を完了にする`
+    const box = element('input', {
+      type: 'checkbox',
+      class: this.inline ? 'cm-task-box cm-task-alias cm-task-alias-inline' : 'cm-task-box cm-task-alias',
+      'aria-label': label,
+      title: this.locked ? `タスク「${name}」（${this.done ? '完了' : 'まだ終わっていません'}）` : label,
+      'data-task-path': this.path,
+    })
+    box.checked = this.done
+    box.disabled = this.locked
+    box.addEventListener('mousedown', (event) => event.preventDefault())
+    box.addEventListener('click', (event) => {
+      // 見た目は表から決めるので、ここでは入れ替えない。
+      event.preventDefault()
+      if (this.locked || typeof this.onCheck !== 'function') return
+      this.onCheck(view, this.path, !this.done)
+    })
+    return box
+  }
+  ignoreEvent() {
+    return true
+  }
+}
+
 export class CalloutTitleWidget extends WidgetType {
   constructor(kind) {
     super()

@@ -37,7 +37,7 @@ import { noteMarkdown } from './markdown-ext.mjs'
 import { MSG, createReplyWaiters, draftKey, isPaneMessage, pickDraft, targetPane } from './pane.mjs'
 import { minimalChange } from './merge.mjs'
 import { editableExtensions, endQuietAfterClick, focusEndsQuiet, frontmatterEnd, frontmatterGuard, frontmatterRepair, partCursor, partKind, pasteOpensNote, pastePlace, pressedPart, propsBlankAt, refocusesBody } from './modes.mjs'
-import { cursorQuiet, keyEndsQuiet, noteContext, noteMode, previewField, setComposing, setCursorQuiet, setMode, setNoteBusy, togglePropsPanel, typingStart } from './preview.mjs'
+import { cursorQuiet, keyEndsQuiet, noteContext, noteMode, previewField, setComposing, setCursorQuiet, setMode, setNoteBusy, setTaskTable, taskTableField, togglePropsPanel, typingStart } from './preview.mjs'
 import { createSaver } from './save.mjs'
 import { createSplit } from './split.mjs'
 import { calloutSpec, codeBlockSpec, currentFormat, headingSpec, horizontalRuleSpec, inlineSpec, lineKindSpec, linkSpec, tableSpec } from './toolbar.mjs'
@@ -51,6 +51,7 @@ import { createTaskSide } from './task-side.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
 import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, undoneText } from './task-convert.mjs'
 import { checkboxOf } from './task-line.mjs'
+import { buildTaskTable } from './task-check.mjs'
 import { openReturn, pushTrail, returnCandidates, trailAfterReturn } from './note-trail.mjs'
 import { setProperty } from './yaml-lite.mjs'
 
@@ -938,6 +939,8 @@ const hoverPreview = hoverTooltip(
             extensions: [
               noteMarkdown(languages),
               noteContext.of({ path: resolved.path, known, isTooltip: true }),
+              // 小窓でも、タスクへのリンクは押せないチェックボックスで出す（K2）。
+              taskTableField.init(() => taskTable),
               previewField,
               EditorView.editable.of(false),
               EditorState.readOnly.of(true),
@@ -982,6 +985,8 @@ function extensionsFor(path, canEdit) {
     syntaxHighlighting(highlight),
     noteMarkdown(languages),
     contextSlot.of(noteContextFor(path, canEdit)),
+    // タスクの照合の表（K2）。ノートを開くたびに状態を作り直すので、今の表を最初から入れる。
+    taskTableField.init(() => taskTable),
     previewField,
     frontmatterGuard,
     hangingIndent,
@@ -3162,6 +3167,20 @@ function hideTaskNotice() {
 
 // ---- 「タスクを削除」（段階1-E1） ----
 
+// タスクの照合の表（task-check.mjs の buildTaskTable）。タスクへのリンクを、タスクの状態どおりのチェックボックスとして出すのに使う（K2）。
+// まだ読めていなければ null（チェックボックスを出さない）。読めなかったときは、前の表を残す。
+let taskTable = null
+
+// 一覧（GET /api/tasks の tasks）から表を作り、開いているエディターへ渡す。見た目が同じ表なら、エディターは描き直さない（taskTableField）。
+// 今は、左の枠でサイドバーの「タスク」を出しているときの読み直し（refreshTaskSide）からだけ呼ぶ。
+// 右の枠と、サイドバーを隠しているときの読み込み、押したときの処理（noteContext の onTaskCheck）は K3 でつなぐ。
+function applyTaskTable(tasks) {
+  const next = buildTaskTable(tasks)
+  if (!next) return
+  taskTable = next
+  view?.dispatch({ effects: setTaskTable.of(next) })
+}
+
 // サーバーのタスクの一覧（GET /api/tasks の tasks）。読めなければ null。
 async function loadTaskList() {
   const result = await request('/api/tasks').catch(() => null)
@@ -3471,7 +3490,7 @@ function refreshTaskSide() {
     const result = await request('/api/tasks')
     if (!result.ok) throw new Error('tasks')
     return result.data
-  })
+  }, { onLoaded: (data) => applyTaskTable(data.tasks) })
 }
 
 let noteSavedTimer = null

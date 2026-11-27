@@ -828,6 +828,19 @@ a.cm-link-missing {
 
 .cm-task-done { color: var(--muted); text-decoration: line-through; }
 
+/* タスクへのリンクのチェックボックス（0.1.5 の K2）。行の頭のものは本物のチェックボックスと同じ大きさ。
+   リンクの前のものは小さくし、本物のチェックボックスと並んでも、リンクに付いたほうがタスクだと分かるようにする。 */
+.cm-task-alias-inline {
+  width: 0.8em;
+  height: 0.8em;
+  margin: 0 0.2em 0 0.1em;
+  vertical-align: -0.05em;
+}
+
+.cm-task-alias:disabled {
+  cursor: default;
+}
+
 .cm-hr {
   position: relative;
 }

@@ -261,7 +261,8 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
 
   // load：一覧（{ tasks, truncated, soonDays }）を返す関数。読めなければ、前の一覧があればそのまま残す。
   let request = 0
-  async function refresh(load) {
+  // onLoaded(next)：使うと決めた返事（最後に頼んだもの）を受け取る。チェックボックスの照合の表を、サイドバーと同じ一覧から作るため（K2）。
+  async function refresh(load, { onLoaded = null } = {}) {
     if (box.hidden) return
     const mine = ++request
     const editAtStart = soonEdit
@@ -271,6 +272,7 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
       if (!next || !Array.isArray(next.tasks)) throw new Error('tasks')
       data = { tasks: next.tasks, truncated: next.truncated === true }
       failed = false
+      onLoaded?.(next)
       // 日数を変えて保存を待っている間と、変える前に頼んだ返事の日数は使わない（変えたばかりの日数が戻って見えないように）。
       if (soonSaving === 0 && soonEdit === editAtStart && next.soonDays !== undefined) soonDays = soonDaysOf(next.soonDays)
     } catch {
