@@ -17,7 +17,8 @@ export function pushTrail(trail, path, max = TRAIL_MAX) {
 
 // 削除したあとの戻り先。覚えた順を新しいほうからさかのぼり、最初に残ったノートを返す。
 // gone：今消したノートと、一緒にゴミ箱へ移したノート（今開いているノートも入れる）。exists(path)：今もあるノートか。
-// 返り値：{ path, index }（index は trail の中の位置。戻ったあとは、そこより後ろを捨てる）。見つからなければ null。
+// 返り値：{ path, index }（index は trail の中の位置。returnCandidates では、前のノートかリンク元（index: null）かの見分けに使う。
+// 戻ったあとの順番を切る位置には使わない。trailAfterReturn を見る）。見つからなければ null。
 export function pickReturnNote(trail, { gone = [], exists = () => true } = {}) {
   const goneKeys = new Set((gone ?? []).filter((path) => typeof path === 'string').map(pathKey))
   const list = Array.isArray(trail) ? trail : []
