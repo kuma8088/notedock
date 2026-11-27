@@ -80,6 +80,8 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
 
   const folds = () => sectionOpenState(store.get(keyOf('task-side-folds'), null))
 
+  const GHOST_NOTE = 'この区分には入っていない親のタスク。件数には数えません'
+
   // 字下げのクラスは4段までで止める（サイドバーは最小200px。深い段も同じ幅にして、題名の幅を残す）。
   const TREE_DEPTH_MAX = 4
 
@@ -91,8 +93,14 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
     if (depth > 0) className += ` task-depth-${Math.min(depth, TREE_DEPTH_MAX)}`
     if (ghost) className += ' task-ghost'
     const li = el('li', className)
-    if (ghost) li.title = 'この区分には入っていない親のタスク（件数には数えません）'
     const open = button('task-open', taskLabel(task), task.path)
+    if (ghost) {
+      // 薄い行は色のほかに手がかりが少ないので、マウスを乗せたときの説明（ボタンの title。ノートの場所と並べる）と、
+      // 画面の読み上げ（題名のあとに添える）でも分かるようにする。li にも付けて、ボタンの外（期日など）に乗せたときも出す。
+      li.title = GHOST_NOTE
+      open.title = `${task.path}\n${GHOST_NOTE}`
+      open.setAttribute('aria-label', `${taskLabel(task)}（${GHOST_NOTE}）`)
+    }
     open.addEventListener('click', (event) => onOpen(task.path, event))
     li.append(open)
     const meta = el('span', 'task-meta')

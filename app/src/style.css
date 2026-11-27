@@ -1670,8 +1670,10 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   padding-left: 3.6em;
 }
 
-/* 区分に入っていない親の薄い行。件数には数えない。押せば親のノートが開く。 */
-.task-item.task-ghost {
+/* 区分に入っていない親の薄い行。件数には数えない。押せば親のノートが開く。
+   淡さはステータスに関わらず一定にする（保留の .task-hold の淡さと重ねない。保留の薄い行も同じ 0.6）。 */
+.task-item.task-ghost,
+.task-item.task-ghost.task-hold {
   opacity: 0.6;
 }
 

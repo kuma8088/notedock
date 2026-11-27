@@ -115,20 +115,25 @@ export function sideTaskModel(tasks, today, { soonDays = TASK_SOON_DAYS } = {}) 
 // - 親が区分に入っていなければ、親を ghost（薄い行。件数に数えない）として上に出し、その下に子を字下げして出す。
 //   祖父母も入っていなければ、たどれるところまで全部を ghost で出す（どの親の子かが上へたどって分かるように）。
 // - 親子の順は list の順のまま：親の行は、自分か子孫のうち list で一番先に来るものの位置に出る。
-//   同じ親の子どうしも list の順（期日の早い順、同じなら題名順）。
+//   同じ親の子どうしも同じ決まりで、その子と、その下のタスクのうち list で一番先に来るものの順になる
+//   （孫の期日が早ければ、その孫の親が、期日の早い兄弟より上に出る。ghost の行の期日は数えない）。
 // - parent が輪になっていたら、たどったノートを覚えて止める。輪の中では、最初にたどり着いたところが上の段になる。
 // list のタスクは、どれもちょうど1回だけ ghost でない行として出る。ghost の行の下には必ず子がある。
+// 大文字小文字や濁点の持ち方だけが違う別のノート（大文字小文字を区別するディスク）は、キーが同じになる。
+// その区分のタスクの行は、byKey の値ではなく、そのタスク自身から作る（list と all の並びが違っても、片方が消えないように）。
 export function taskTree(list, all = list) {
   const byKey = new Map()
-  for (const task of all ?? []) if (task?.path && !byKey.has(treeKey(task.path))) byKey.set(treeKey(task.path), task)
+  // list を先に入れる。キーが同じノートが list と all の両方にあれば、list のほう（その区分のタスク）を使う。
   for (const task of list ?? []) if (task?.path && !byKey.has(treeKey(task.path))) byKey.set(treeKey(task.path), task)
+  for (const task of all ?? []) if (task?.path && !byKey.has(treeKey(task.path))) byKey.set(treeKey(task.path), task)
   const inList = new Set((list ?? []).filter((task) => task?.path).map((task) => treeKey(task.path)))
   const nodes = new Map()
   const roots = []
-  const nodeOf = (key) => {
+  // own：その区分のタスク自身（chain の先頭）。ないとき（上へたどった親）は byKey の値。
+  const nodeOf = (key, own = null) => {
     let node = nodes.get(key)
     if (!node) {
-      node = { task: byKey.get(key), ghost: !inList.has(key), children: [], placed: false }
+      node = { task: own ?? byKey.get(key), ghost: !inList.has(key), children: [], placed: false }
       nodes.set(key, node)
     }
     return node
@@ -146,7 +151,7 @@ export function taskTree(list, all = list) {
     const chain = [key]
     const seen = new Set(chain)
     let anchor = null
-    let cur = byKey.get(key)
+    let cur = task
     for (;;) {
       const up = cur?.parentPath ? treeKey(cur.parentPath) : null
       if (!up || !byKey.has(up) || seen.has(up)) break
@@ -161,7 +166,7 @@ export function taskTree(list, all = list) {
     // 上の段から順に置く。
     let parent = anchor
     for (let i = chain.length - 1; i >= 0; i--) {
-      const node = nodeOf(chain[i])
+      const node = nodeOf(chain[i], i === 0 ? task : null)
       node.placed = true
       if (parent) parent.children.push(node)
       else roots.push(node)

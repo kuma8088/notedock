@@ -350,7 +350,7 @@ test('taskTree：深い階層も段の数をそのまま返す（4段より先�
   assert.deepEqual(out.map((r) => r.depth), [0, 1, 2, 3, 4, 5, 6, 7])
 })
 
-test('taskTree：同じ親の子は list の順（期日の早い順、同じなら題名順）。親の行は、子孫のうち一番先に来るものの位置に出る', () => {
+test('taskTree：同じ親の子は list の順（期日の早い順、同じなら題名順）。親の行は、自分か子孫のうち一番先に来るものの位置に出る', () => {
   const all = [
     T('親A', { due: '2026-11-29' }),
     child('子A2', '親A', { due: '2026-11-27' }),
@@ -385,11 +385,44 @@ test('taskTree：parent が輪になっていても止まり、どのタスク�
   assert.deepEqual(rows([c, d], all), ['Y（薄）', '  X（薄）', '    C', '  D'])
 })
 
-test('taskTree：大文字小文字だけが違う別のノートが区分に2つあれば、まとめずに両方を出す', () => {
+test('taskTree：孫の期日が早ければ、その孫の親（子）が、期日の早い兄弟より上に出る', () => {
+  const all = [
+    T('親', { due: '2026-11-30' }),
+    child('子X', '親', { due: '2026-11-29' }),
+    child('孫', '子X', { due: '2026-11-25' }),
+    child('子Y', '親', { due: '2026-11-27' }),
+  ]
+  const b = bucketTasks(all, '2026-11-24', { soonDays: 31 })
+  checkTree(b.soon, all)
+  assert.deepEqual(rows(b.soon, all), ['親', '  子X', '    孫', '  子Y'])
+  // 孫だけが区分にいて子X が区分の外（薄い行）でも、孫の位置で子X が上に出る。薄い行の期日は数えない。
+  const list = [all[2], all[3]]
+  checkTree(list, all)
+  assert.deepEqual(rows(list, all), ['親（薄）', '  子X（薄）', '    孫', '  子Y'])
+})
+
+test('taskTree：大文字小文字だけが違う別のノートが区分に2つあれば、まとめずに両方を出す（list と all の並びが逆でも）', () => {
   const a = T('a', { path: 'Tasks/Memo.md' })
   const b = T('b', { path: 'Tasks/memo.md' })
   checkTree([a, b], [a, b])
   assert.deepEqual(rows([a, b], [a, b]), ['a', 'b'])
+  checkTree([a, b], [b, a])
+  assert.deepEqual(rows([a, b], [b, a]), ['a', 'b'])
+  checkTree([b, a], [a, b])
+  assert.deepEqual(rows([b, a], [a, b]), ['b', 'a'])
+})
+
+test('taskTree：区分に片方だけがいるとき、区分のタスクの行はそのタスク自身から作る（もう片方を薄くない行で出さない）', () => {
+  const a = T('a', { path: 'Tasks/Memo.md' })
+  const b = T('b', { path: 'Tasks/memo.md' })
+  const kid = child('子', 'memo')
+  for (const all of [[a, b, kid], [b, a, kid]]) {
+    // 区分には b と子だけ。子の親のキーは a・b と同じなので、子は b の下に出る。a は出ない。
+    checkTree([kid, b], all)
+    assert.deepEqual(rows([kid, b], all), ['b', '  子'])
+    checkTree([b, kid], all)
+    assert.deepEqual(rows([b, kid], all), ['b', '  子'])
+  }
 })
 
 test('taskTree：パスは濁点の持ち方・大文字小文字・.md の有無の違いをそろえて照らす', () => {

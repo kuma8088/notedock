@@ -515,6 +515,19 @@ test('親が別の区分なら薄い行で出す。件数に数えず、押す�
   assert.match(head('soon').textContent, /直近1/)
   const ghost = box.querySelector('.task-side-soon').querySelector('.task-ghost')
   assert.ok(ghost.title)
+  // 名前のボタンにも、ノートの場所と並べて薄い行の説明を出す（ボタンの title が li の title を隠すため）。読み上げにも添える。
+  const ghostOpen = ghost.querySelector('.task-open')
+  assert.match(ghostOpen.title, /^Tasks\/親\.md\n/)
+  assert.match(ghostOpen.title, /区分には入っていない親のタスク/)
+  assert.match(ghostOpen.getAttribute('aria-label'), /^親（.*区分には入っていない親のタスク.*）$/)
+  // ふつうの行のボタンは、ノートの場所だけで、読み上げの言葉は足さない。
+  const plainOpen = box
+    .querySelector('.task-side-soon')
+    .querySelectorAll('.task-item')
+    .find((n) => !n.classList.contains('task-ghost'))
+    .querySelector('.task-open')
+  assert.equal(plainOpen.title, 'Tasks/子.md')
+  assert.equal(plainOpen.getAttribute('aria-label'), null)
   ghost.querySelector('.task-open').click()
   assert.deepEqual(opened, ['Tasks/親.md'])
   assert.deepEqual(rowsIn('unlinked'), ['0:親（薄）', '1:子'])
