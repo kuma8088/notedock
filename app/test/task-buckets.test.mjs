@@ -93,7 +93,8 @@ test('前の月に期日が過ぎた未完了は、直近にだけ出る', () =>
 
 test('開始日〜期日の期間が週・月にかかれば出る', () => {
   const b = bucketTasks([t('長い', { start: '2026-11-01', due: '2026-12-20' })], '2026-11-24')
-  assert.deepEqual(where(b, '長い'), ['week', 'month'])
+  // 期日が来月なので、来月以降にも出る（当てはまる区分すべて）。
+  assert.deepEqual(where(b, '長い'), ['week', 'month', 'later'])
 })
 
 test('週をまたぐ：基準日が日曜なら、翌日の月曜が期日のものは今週に入らない', () => {
@@ -104,14 +105,14 @@ test('週をまたぐ：基準日が日曜なら、翌日の月曜が期日の�
 test('月をまたぐ：週の残りが翌月でも今週には入り、今月には入らない', () => {
   // 2026-11-30（月）の週は 11-30〜12-06。
   const b = bucketTasks([t('12月', { due: '2026-12-02' })], '2026-11-30')
-  assert.deepEqual(where(b, '12月'), ['soon', 'week'])
+  assert.deepEqual(where(b, '12月'), ['soon', 'week', 'later'])
 })
 
 test('年をまたぐ：12月末の週は翌年1月の期日も今週に入る', () => {
   // 2026-12-28（月）〜2027-01-03（日）は 2026-W53。
   const b = bucketTasks([t('年明け', { due: '2027-01-03' }), t('年明け後', { due: '2027-01-04' })], '2026-12-31')
-  assert.deepEqual(where(b, '年明け'), ['soon', 'week'])
-  assert.deepEqual(where(b, '年明け後'), [])
+  assert.deepEqual(where(b, '年明け'), ['soon', 'week', 'later'])
+  assert.deepEqual(where(b, '年明け後'), ['later'])
 })
 
 test('開始日だけのタスクは期日なしに入る', () => {
@@ -119,10 +120,10 @@ test('開始日だけのタスクは期日なしに入る', () => {
   assert.deepEqual(where(b, '開始日だけ'), ['none'])
 })
 
-test('期日なし・日付として読めない期日は期日なし。完了の期日なしは数えない', () => {
+test('期日なし・日付として読めない期日は期日なし。完了の期日なしは完了に入る', () => {
   const b = bucketTasks([t('空'), t('読めない', { due: '来週' }), t('済み', { status: '完了' })], '2026-11-24')
   assert.deepEqual(names(b.none), ['空', '読めない'])
-  assert.deepEqual(b.done, [])
+  assert.deepEqual(names(b.done), ['済み'])
 })
 
 test('開始日が期日より後なら期日の1日として扱う', () => {
@@ -130,9 +131,48 @@ test('開始日が期日より後なら期日の1日として扱う', () => {
   assert.equal(taskSpan({ start: '2026-11-01', due: '' }), null)
 })
 
-test('完了は期日が直近・今週・今月にかかるものだけを数える', () => {
-  const b = bucketTasks([t('今月済み', { due: '2026-11-03', status: '完了' }), t('去年済み', { due: '2025-11-03', status: '完了' })], '2026-11-24')
-  assert.deepEqual(names(b.done), ['今月済み'])
+test('完了は期日に関わらず全部を完了に入れ、ほかの区分には入れない（期日なし・去年・来月以降も）', () => {
+  const b = bucketTasks(
+    [
+      t('今月済み', { due: '2026-11-03', status: '完了' }),
+      t('去年済み', { due: '2025-11-03', status: '完了' }),
+      t('来年済み', { due: '2027-03-01', status: '完了' }),
+      t('期日なし済み', { status: '完了' }),
+    ],
+    '2026-11-24',
+  )
+  assert.deepEqual(names(b.done), ['去年済み', '今月済み', '来年済み', '期日なし済み'])
+  for (const key of ['soon', 'week', 'month', 'later', 'none']) assert.deepEqual(b[key], [], key)
+})
+
+// ---- 来月以降（0.1.5 H） ----
+
+test('来月以降：期日が今月の末日より後の未完了だけ。今月にかかる期間のタスクは今月にも出る', () => {
+  const b = bucketTasks(
+    [
+      t('来月', { due: '2026-12-15' }),
+      t('来年', { due: '2027-02-01' }),
+      t('月末', { due: '2026-11-30' }),
+      t('またぐ', { start: '2026-11-28', due: '2026-12-05' }),
+      t('来月から', { start: '2026-12-01', due: '2026-12-10' }),
+      t('遅れ', { due: '2026-11-01' }),
+      t('期日なし'),
+    ],
+    '2026-11-24',
+  )
+  assert.deepEqual(names(b.later), ['またぐ', '来月から', '来月', '来年'])
+  assert.deepEqual(where(b, '月末'), ['month'])
+  assert.deepEqual(where(b, 'またぐ'), ['week', 'month', 'later'])
+  assert.deepEqual(where(b, '来月から'), ['later'])
+  // 期日を過ぎたものは来月以降に入らない（直近と今月）。
+  assert.deepEqual(where(b, '遅れ'), ['soon', 'month'])
+  assert.deepEqual(where(b, '期日なし'), ['none'])
+})
+
+test('来月以降：月の末日が基準日なら、翌日（翌月1日）の期日は直近と来月以降', () => {
+  // 2027-02-28 は日曜なので、03-01 は次の週。
+  const b = bucketTasks([t('翌月1日', { due: '2027-03-01' })], '2027-02-28')
+  assert.deepEqual(where(b, '翌月1日'), ['soon', 'later'])
 })
 
 test('保留と知らない値は未完了として区分に入る', () => {
@@ -176,14 +216,21 @@ test('デイリーノートの日付は、置き場の下の 年/Daily/日付.md
   assert.equal(dailyDateOf('90_Periodic/2026/Daily/2026-11-24.md', null), null)
 })
 
-test('開閉の記録は知っている区分だけ読み、始めは直近だけ開く', () => {
-  assert.deepEqual(sectionOpenState(null), TASK_SECTION_DEFAULT_OPEN)
-  assert.deepEqual(sectionOpenState({ week: true, soon: false, other: true, month: 'x' }), { soon: false, week: true, month: false, none: false, done: false })
+test('開閉の記録は知っている区分と「リンクが外れたタスク」だけ読み、始めは直近だけ開く', () => {
+  assert.deepEqual(sectionOpenState(null), { ...TASK_SECTION_DEFAULT_OPEN, unlinked: false })
+  assert.deepEqual(TASK_SECTION_DEFAULT_OPEN, { soon: true, week: false, month: false, later: false, none: false, done: false })
+  assert.deepEqual(sectionOpenState({ week: true, soon: false, other: true, month: 'x' }), { soon: false, week: true, month: false, later: false, none: false, done: false, unlinked: false })
+  assert.deepEqual(sectionOpenState([true]), sectionOpenState(null))
 })
 
-// ---- サイドバーの並べ方（段階1-E2） ----
+test('開閉の記録：0.1.4 のサイドバーの形（{ done, unlinked }）も読み、ほかの区分は初期値', () => {
+  assert.deepEqual(sectionOpenState({ done: true, unlinked: true }), { soon: true, week: false, month: false, later: false, none: false, done: true, unlinked: true })
+  assert.deepEqual(sectionOpenState({ done: false, unlinked: false }), { ...TASK_SECTION_DEFAULT_OPEN, unlinked: false })
+})
 
-test('sideTaskModel：未完了は期日の早い順の1列（期日なしは最後、同じ期日は題名順）。完了は別。外れたものは unlinked にも', () => {
+// ---- サイドバーの並べ方（0.1.5 H で区分けにした） ----
+
+test('sideTaskModel：今日で区分けする。完了は全部、外れたものは unlinked にも。パスのないものは出さない', () => {
   const tasks = [
     { path: 'Tasks/n.md', title: '期日なし', status: '未着手' },
     { path: 'Tasks/b.md', title: 'い', due: '2026-11-30', status: '進行中', unlinked: true },
@@ -194,11 +241,28 @@ test('sideTaskModel：未完了は期日の早い順の1列（期日なしは最
     { path: 'Tasks/x.md', title: '知らない値', due: '2026-12-01', status: 'done' },
     { title: 'パスなし' },
   ]
-  const model = sideTaskModel(tasks)
-  assert.deepEqual(model.open.map((t) => t.title), ['早い', 'あ', 'い', '知らない値', '期日なし', '開始日だけ'])
+  const model = sideTaskModel(tasks, '2026-11-24')
+  assert.deepEqual(model.soon.map((t) => t.title), ['早い'])
+  // 11-30 は次の週（11-24 の週は 11-23〜11-29）。
+  assert.deepEqual(model.week, [])
+  assert.deepEqual(model.month.map((t) => t.title), ['早い', 'あ', 'い'])
+  assert.deepEqual(model.later.map((t) => t.title), ['知らない値'])
+  assert.deepEqual(model.none.map((t) => t.title), ['期日なし', '開始日だけ'])
   assert.deepEqual(model.done.map((t) => t.title), ['済み'])
   assert.deepEqual(model.unlinked.map((t) => t.title), ['済み', 'い'])
-  assert.deepEqual(sideTaskModel(null), { open: [], done: [], unlinked: [] })
+  assert.deepEqual(sideTaskModel(null, '2026-11-24'), { soon: [], week: [], month: [], later: [], none: [], done: [], unlinked: [] })
+})
+
+test('sideTaskModel：基準の日付が変わると区分けも変わり、「直近」の日数も使う', () => {
+  const tasks = [{ path: 'Tasks/a.md', title: 'a', due: '2026-12-02' }]
+  assert.deepEqual(sideTaskModel(tasks, '2026-11-24').soon, [])
+  assert.deepEqual(sideTaskModel(tasks, '2026-11-24').later.map((t) => t.title), ['a'])
+  assert.deepEqual(sideTaskModel(tasks, '2026-11-24', { soonDays: 8 }).soon.map((t) => t.title), ['a'])
+  assert.deepEqual(sideTaskModel(tasks, '2026-11-30').soon.map((t) => t.title), ['a'])
+  // 12月になると、今月に入り来月以降から外れる。
+  const dec = sideTaskModel(tasks, '2026-12-01')
+  assert.deepEqual(dec.month.map((t) => t.title), ['a'])
+  assert.deepEqual(dec.later, [])
 })
 
 test('checkNewTask：題名は必須（前後の空白を外す）、期日は空か日付', () => {

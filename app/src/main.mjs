@@ -48,7 +48,6 @@ import { beginTableCell, historyStep, showMenu } from './widgets.mjs'
 import { TASK_FOLDER, isTaskNote } from './tasks.mjs'
 import { checkNewTask, dailyDateOf } from './task-buckets.mjs'
 import { createTaskSide } from './task-side.mjs'
-import { createTaskPanel } from './task-panel.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
 import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, undoneText } from './task-convert.mjs'
 import { checkboxOf } from './task-line.mjs'
@@ -2223,7 +2222,6 @@ async function openNote(path, { push = true, anchor = '', startMode = 'live', fo
   if (restored && saver.isStopped() !== 'conflict') {
     showMessage('前回保存できなかった入力を戻して保存します。いらないときは、右上の「履歴」から前の内容に戻せます。')
   }
-  refreshTaskPanel()
   return undefined
 }
 
@@ -2818,56 +2816,7 @@ function openDateOf(path = currentPath) {
   return dailyDateOf(path, periodicState?.periodicRoot ?? (PANE === 'right' ? (rightPeriodicRoot ?? null) : null))
 }
 
-// ---- デイリーノートの上のタスクのパネル（読み取りだけ） ----
-
-const taskPanel = createTaskPanel({
-  box: $('task-panel'),
-  store: storage,
-  keyOf: (name) => `${name}:${vaultName}`,
-  onOpen: (path, event) => {
-    const newTab = event.metaKey || event.ctrlKey
-    if (newTab && PANE === 'right') return toLeft({ type: MSG.OPEN, path })
-    if (newTab) return openIn(targetPane({ meta: true, from: 'left', active: activePane() }), path)
-    return openNote(path)
-  },
-  // 「直近」の日数を Vault の設定（settings.json）に保存する。保存できたら、反対の枠のパネルも読み直してもらう。
-  onSoonDays: async (days) => {
-    const result = await request('/api/settings', { method: 'PUT', body: JSON.stringify({ taskSoonDays: days }) })
-    // 日数を知らない古いサーバーは、項目を捨てて 200 を返す。書いた中身に日数が入っていなければ、保存できなかったとする。
-    if (!result.ok || result.data?.settings?.tasks?.soonDays !== days) return false
-    if (PANE === 'right') toLeft({ type: MSG.TASKS })
-    else if (split?.isOpen()) split.post({ type: MSG.TASKS })
-    return true
-  },
-})
-let taskPanelRequest = 0
-
-// 開いているのがデイリーノートなら、タスクの一覧を問い合わせて描く。そうでなければ隠す。
-// 呼ぶきっかけ：ノートを開いたとき、60秒ごと、画面に戻ってきたとき。
-async function refreshTaskPanel() {
-  const mine = ++taskPanelRequest
-  const path = currentPath
-  let date = openDateOf(path)
-  if (!date && PANE === 'right' && path) {
-    const loading = ensureRightPeriodicRoot()
-    if (loading) {
-      await loading
-      if (mine !== taskPanelRequest) return
-      date = openDateOf(path)
-    }
-  }
-  await taskPanel.refresh({
-    date,
-    load: async () => {
-      const result = await request('/api/tasks')
-      if (!result.ok) throw new Error('tasks')
-      return result.data
-    },
-    isCurrent: () => path === currentPath,
-  })
-}
-
-// タスクのノート（Tasks/ の下）を保存し終えたら、こちらと反対の枠のパネルを読み直す。
+// タスクのノート（Tasks/ の下）を保存し終えたら、サイドバーのタスクの一覧を読み直す（右の枠なら左に頼む）。
 function isTaskFolderPath(path) {
   return typeof path === 'string' && path.toLowerCase().startsWith(`${TASK_FOLDER.toLowerCase()}/`)
 }
@@ -2877,7 +2826,6 @@ function isTaskFolderPath(path) {
 async function refreshAfterTasks() {
   await refreshNotes()
   redrawLinks()
-  refreshTaskPanel()
   refreshTaskSide()
 }
 
@@ -2888,7 +2836,6 @@ function redrawLinks() {
 }
 
 function tasksSaved() {
-  refreshTaskPanel()
   refreshTaskSide()
   if (PANE === 'right') toLeft({ type: MSG.TASKS })
   else if (split?.isOpen()) split.post({ type: MSG.TASKS })
@@ -2928,7 +2875,7 @@ function bindTaskContextMenu() {
   $('editor').addEventListener('contextmenu', (event) => {
     // Shift を押しながらの右クリックは、いつものブラウザーのメニューにする。
     if (event.shiftKey || !view || !view.contentDOM.contains(event.target)) return
-    if (event.target.closest?.('.cm-props, .cm-table-wrap, #task-panel')) return
+    if (event.target.closest?.('.cm-props, .cm-table-wrap')) return
     // タスクのノートへのリンクの上なら「タスクを削除」。そうでなければ「タスクにする」が使える行か見る。
     if (taskLinkContextMenu(event, view)) return
     taskContextMenu(event, view)
@@ -3225,7 +3172,7 @@ async function trashTaskNotes(paths, { open = null } = {}) {
 let reloadAfterSplit = false
 async function trashedElsewhere({ paths, open }) {
   if (PANE === 'right' || !Array.isArray(paths)) return
-  // 左のファイル一覧・サイドバー・パネル・リンクの見た目は、開いているノートに関係なく読み直す。
+  // 左のファイル一覧・サイドバー・リンクの見た目は、開いているノートに関係なく読み直す。
   refreshAfterTasks().catch(() => {})
   if (!currentPath || !paths.some((path) => typeof path === 'string' && pathKey(path) === pathKey(currentPath))) return
   saver?.close()
@@ -3266,7 +3213,7 @@ async function saveForRight({ id, paths }) {
   }
 }
 
-// 移したあと：知らせ、両方の枠のファイル一覧・パネル・リンクの見た目を読み直す。読み直しの失敗は、次の読み直しで追いつくので知らせない。
+// 移したあと：知らせ、両方の枠のファイル一覧・サイドバー・リンクの見た目を読み直す。読み直しの失敗は、次の読み直しで追いつくので知らせない。
 async function afterTaskTrash({ title, rootPath, result, undo, unlinked, sourceName = '' }) {
   const rootMoved = result.moved.some((path) => pathKey(path) === pathKey(rootPath))
   if (rootMoved) showDeleteNotice(deletedText({ title, movedChildren: result.moved.length - 1, undo, unlinked, sourceName, keyLabel }))
@@ -3474,6 +3421,12 @@ const taskSide = createTaskSide({
   },
   onTrash: (path) => trashUnlinkedTask(path),
   onCreate: () => createTaskFromSide(),
+  // 「直近」の日数を Vault の設定（settings.json の tasks.soonDays）に保存する。サイドバーは左の枠にしかないので、右には知らせない。
+  onSoonDays: async (days) => {
+    const result = await request('/api/settings', { method: 'PUT', body: JSON.stringify({ taskSoonDays: days }) })
+    // 日数を知らない古いサーバーは、項目を捨てて 200 を返す。書いた中身に日数が入っていなければ、保存できなかったとする。
+    return result.ok && result.data?.settings?.tasks?.soonDays === days
+  },
 })
 
 // 読み直し。きっかけ：起動、60秒ごと、画面に戻ったとき、タスクを作った・消した・Tasks の下を保存したとき、
@@ -4004,7 +3957,7 @@ function bindPasteOpen() {
     // チェックやリンク、本文の中の部品（箇条書きの記号、コールアウトの題名、表など）を押したときは、その操作のためなので案内を出さない。
     const content = view?.contentDOM
     const onPart = Boolean(pressedPart(event.target, content)) || Boolean(event.target.closest?.('.cm-list-number'))
-    const onBody = event.target.closest?.('#editor') && !event.target.closest('.cm-task-box, [data-href], a, #task-panel') && !onPart
+    const onBody = event.target.closest?.('#editor') && !event.target.closest('.cm-task-box, [data-href], a') && !onPart
     showPasteHint(Boolean(onBody) && pasteOpensNoteAt(document.activeElement))
   })
   // 案内が最後の行に重なるので、読み進めるときは消す。
@@ -4422,16 +4375,15 @@ async function start() {
   setInterval(() => {
     refreshNotes()
     drawCalendar().catch(() => {})
-    refreshTaskPanel()
     refreshTaskSide()
   }, 60_000)
-  watchTaskPanelVisibility()
+  watchTaskSideVisibility()
 }
 
-function watchTaskPanelVisibility() {
+// 画面に戻ってきたら、サイドバーのタスクの一覧を読み直す（日付が変わっていれば、今日で区分けし直す）。左の枠だけ。
+function watchTaskSideVisibility() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return
-    refreshTaskPanel()
     refreshTaskSide()
   })
 }
@@ -4449,15 +4401,14 @@ async function startRight() {
       parent: $('editor'),
     })
   }
-  // 置き場の問い合わせは待たない（開くノートを受け取るのを遅らせない）。パネルを描くときに、まだなら待つ。
+  // 置き場の問い合わせは待たない（開くノートを受け取るのを遅らせない）。「タスクにする」で期日を決めるときに、まだなら待つ。
   ensureRightPeriodicRoot()
   toLeft({ type: MSG.READY })
   setInterval(() => {
     refreshNotes()
     // 置き場の設定が変わったときに追いつくよう、60秒ごとに聞き直す（左はカレンダーの読み直しで同じことをしている）。
-    loadRightPeriodicRoot().finally(refreshTaskPanel)
+    loadRightPeriodicRoot()
   }, 60_000)
-  watchTaskPanelVisibility()
 }
 
 window.noteEditor = { getView: () => view, getSaver: () => saver }

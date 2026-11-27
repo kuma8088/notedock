@@ -100,7 +100,7 @@ export function checkVaultSettings(json, root) {
       }
     }
   }
-  // タスクのパネルの「直近」の日数（tasks.soonDays）。ない・使えないときは初期値の3のまま。
+  // サイドバーのタスクの「直近」の日数（tasks.soonDays）。ない・使えないときは初期値の3のまま。
   if (json.tasks !== undefined) {
     const t = json.tasks
     if (!t || typeof t !== 'object' || Array.isArray(t)) {

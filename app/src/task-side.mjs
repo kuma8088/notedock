@@ -1,6 +1,20 @@
-// サイドバーの「タスク」（段階1-E2）。並べ方は task-buckets.mjs の sideTaskModel、ここは描くだけ。
-// 中身：未完了のタスク（期日順の1列）、完了（たたんで件数）、リンクが外れたタスク（たたんで件数。開くと「ゴミ箱へ」）、新しいタスクのボタン。
-import { dueView, sideTaskModel, statusView, taskLabel } from './task-buckets.mjs'
+// サイドバーの「タスク」（段階1-E2、0.1.5 H で区分けにした）。並べ方は task-buckets.mjs の sideTaskModel、ここは描くだけ。
+// 中身：今日を基準にした区分（直近・今週・今月・来月以降・期日なし・完了）、リンクが外れたタスク（開くと「ゴミ箱へ」）、新しいタスクのボタン。
+// 「直近」の見出しの右に「直近 □ 日」の欄を置く（0.1.4 まではデイリーノートの上のパネルにあった）。
+import {
+  TASK_SECTIONS,
+  TASK_SECTION_LABELS,
+  TASK_SOON_DAYS,
+  TASK_SOON_DAYS_MAX,
+  TASK_SOON_DAYS_MIN,
+  dueView,
+  isSoonDays,
+  sectionOpenState,
+  sideTaskModel,
+  soonDaysOf,
+  statusView,
+  taskLabel,
+} from './task-buckets.mjs'
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag)
@@ -17,15 +31,47 @@ const button = (className, text, title) => {
 }
 
 // box: 置き場の要素。store: { get(key, fallback), set(key, value) }。keyOf(name): 覚える名前（Vault ごと）。
-// today(): 今日（期日を過ぎたかの判定）。onOpen(path, event)・onTrash(path)・onCreate()：押したとき。
-export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCreate }) {
+// today(): 今日（区分けの基準と、期日を過ぎたかの判定）。onOpen(path, event)・onTrash(path)・onCreate()：押したとき。
+// onSoonDays(days): 「直近 □ 日」を変えたとき。保存できたら true を返す（できなければ元の日数に戻す）。
+export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCreate, onSoonDays }) {
   let data = null
   let failed = false
   let drawn = ''
-  const folds = () => {
-    const saved = store.get(keyOf('task-side-folds'), null)
-    return { done: saved?.done === true, unlinked: saved?.unlinked === true }
+  // 「直近」の日数。一覧の返事に添えて届く（届くまでは3）。
+  let soonDays = TASK_SOON_DAYS
+  // 日数を変えた回数と、保存を待っている数。保存の前に頼んだ一覧の返事は古い日数を持っているので、その日数は使わない。
+  let soonEdit = 0
+  let soonSaving = 0
+  // 「直近」の見出しの下に出す知らせ（入れた数が使えない・保存できなかった）。次に日数を変えるまで出す。
+  let soonNote = ''
+  // サイドバーの中でボタンを押している間（押してから離すまで）は描き直さない。描き直すと押したボタンが入れ替わり、クリックが消えるため。
+  // 欄に数を打ってから見出しを押したときや、押している間に60秒ごとの読み直しが来たときに、そうなる。描き直しは離したあとにする。
+  let pressing = false
+  let pendingDraw = false
+  box.addEventListener?.('pointerdown', () => {
+    pressing = true
+  })
+  document.addEventListener?.(
+    'pointerup',
+    () => {
+      if (!pressing) return
+      pressing = false
+      setTimeout(flushDraw, 0)
+    },
+    true,
+  )
+  // 押したボタンが自分で描き直していれば（pendingDraw が消えていれば）何もしない。
+  function flushDraw() {
+    if (!pendingDraw || pressing) return
+    draw({ force: true })
   }
+  // 欄の外へ出て確定したとき（ほかの所を押した・Tab）は、フォーカスが移り終えてから描き直す。
+  function drawLater() {
+    pendingDraw = true
+    setTimeout(flushDraw, 0)
+  }
+
+  const folds = () => sectionOpenState(store.get(keyOf('task-side-folds'), null))
 
   function item(task, date, { trash = false } = {}) {
     const status = statusView(task.status)
@@ -47,9 +93,73 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
     return li
   }
 
-  function fold(key, label, list, render) {
+  // 「直近 □ 日」の欄。変えたら（Enter・欄の外へ出る・上下の矢印）すぐ区分けし直して、保存を頼む。
+  // 開閉の見出し（ボタン）の中には入れない（欄を押したときに開閉しないように）。
+  function soonField() {
+    const label = el('label', 'task-soon')
+    const input = el('input', 'task-soon-input')
+    input.type = 'number'
+    input.min = String(TASK_SOON_DAYS_MIN)
+    input.max = String(TASK_SOON_DAYS_MAX)
+    input.step = '1'
+    input.inputMode = 'numeric'
+    input.value = String(soonDays)
+    input.dataset.shown = input.value
+    input.title = `期日が今日から何日先までのタスクを「直近」に出すか（${TASK_SOON_DAYS_MIN}〜${TASK_SOON_DAYS_MAX}日）。期日を過ぎた未完了のタスクも「直近」に入ります`
+    input.setAttribute('aria-label', '直近に出す日数')
+    input.dataset.key = 'soon-days'
+    input.addEventListener('change', () => changeSoon(input))
+    label.append(input, el('span', 'task-soon-word', '日'))
+    return label
+  }
+
+  async function changeSoon(input) {
+    // Enter・上下の矢印で確定したときは欄にフォーカスがあるので、描き直したあとも欄に戻す。欄の外へ出たときは戻さない。
+    const redraw = isFocused(input) ? () => draw({ force: true, focus: 'soon-days' }) : drawLater
+    const raw = String(input.value ?? '').trim()
+    const value = raw === '' ? NaN : Number(raw)
+    if (!isSoonDays(value)) {
+      soonNote = `直近の日数は、${TASK_SOON_DAYS_MIN}から${TASK_SOON_DAYS_MAX}までの数で入れてください`
+      input.value = String(soonDays)
+      input.dataset.shown = input.value
+      redraw()
+      return
+    }
+    if (value === soonDays) {
+      if (soonNote) {
+        soonNote = ''
+        redraw()
+      }
+      return
+    }
+    const before = soonDays
+    soonDays = value
+    soonNote = ''
+    const mine = ++soonEdit
+    soonSaving++
+    redraw()
+    let ok = false
+    try {
+      ok = (await onSoonDays?.(value)) === true
+    } catch {
+      ok = false
+    } finally {
+      soonSaving--
+    }
+    // あとから別の日数に変えていれば、そちらの結果に任せる。
+    if (ok || mine !== soonEdit) return
+    soonDays = before
+    soonNote = '日数を保存できませんでした。元の日数に戻しました'
+    if (pressing) drawLater()
+    else draw({ force: true })
+  }
+
+  const isFocused = (node) => Boolean(node) && typeof document !== 'undefined' && document.activeElement === node
+
+  function fold(key, label, list, render, { extra = null, note = '' } = {}) {
     const state = folds()
     const section = el('section', `task-side-fold task-side-${key}`)
+    const row = el('div', 'task-side-row')
     const head = button('task-section-head', undefined)
     head.dataset.key = key
     head.setAttribute('aria-expanded', String(state[key]))
@@ -58,7 +168,10 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
       store.set(keyOf('task-side-folds'), { ...folds(), [key]: !state[key] })
       draw({ force: true, focus: key })
     })
-    section.append(head)
+    row.append(head)
+    if (extra) row.append(extra)
+    section.append(row)
+    if (note) section.append(el('p', 'task-panel-note task-soon-note', note))
     if (state[key]) {
       if (list.length === 0) section.append(el('p', 'task-empty', 'ありません'))
       else {
@@ -71,12 +184,25 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
   }
 
   // 中身が変わっていなければ描き直さない（60秒ごとの読み直しで、フォーカスやスクロールが外れないように）。
+  // 日付が変わったとき（区分けの基準が変わる）と、日数・知らせが変わったときは描き直す。
+  // focus: 押したボタンを描き直したあとも、キーで続けて操作できるようにフォーカスを戻す。
+  // focus がなくても、サイドバーの中の見出しや日数の欄にフォーカスがあれば、描き直したあとに戻す。
+  // 日数の欄に打っている途中に描き直すとき（60秒ごとの読み直しで中身が変わったときなど）は、打った数も残す。
   function draw({ force = false, focus = null } = {}) {
     if (box.hidden) return
+    if (!force && pressing) {
+      pendingDraw = true
+      return
+    }
     const date = today()
-    const key = JSON.stringify([data, failed, date, folds()])
+    const key = JSON.stringify([data, failed, date, folds(), soonDays, soonNote])
     if (!force && key === drawn) return
     drawn = key
+    pendingDraw = false
+    const active = typeof document !== 'undefined' ? document.activeElement : null
+    const activeKey = active && active !== box && box.contains?.(active) ? (active.dataset?.key ?? null) : null
+    // 打っている途中＝フォーカスがあり、描いたときの数から変えてまだ確定していない。
+    const typing = focus === null && activeKey === 'soon-days' && active.value !== active.dataset.shown ? active.value : null
     const scroll = box.scrollTop
     const head = el('div', 'task-side-head')
     head.append(el('span', 'task-side-title', 'タスク'))
@@ -88,33 +214,40 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
     if (!data) {
       parts.push(el('p', 'task-empty', failed ? 'タスクの一覧を読めませんでした' : '読み込んでいます'))
     } else {
-      const model = sideTaskModel(data.tasks)
+      const model = sideTaskModel(data.tasks, date, { soonDays })
       if (data.truncated) parts.push(el('p', 'task-panel-note', 'タスクのノートが多いため、名前順で先頭の一部だけを出しています'))
-      if (model.open.length === 0) parts.push(el('p', 'task-empty', '未完了のタスクはありません'))
-      else {
-        const ul = el('ul', 'task-list task-side-list')
-        for (const task of model.open) ul.append(item(task, date))
-        parts.push(ul)
+      for (const key of TASK_SECTIONS) {
+        // 完了は、あるときだけ出す。
+        if (key === 'done' && model.done.length === 0) continue
+        const soon = key === 'soon' ? { extra: soonField(), note: soonNote } : {}
+        parts.push(fold(key, TASK_SECTION_LABELS[key], model[key], (task) => item(task, date), soon))
       }
-      if (model.done.length) parts.push(fold('done', '完了', model.done, (task) => item(task, date)))
       parts.push(fold('unlinked', 'リンクが外れたタスク', model.unlinked, (task) => item(task, date, { trash: true })))
     }
     box.replaceChildren(...parts)
     box.scrollTop = scroll
-    if (focus) box.querySelector(`[data-key="${focus}"]`)?.focus()
+    const target = focus ?? activeKey
+    const node = target ? box.querySelector(`[data-key="${target}"]`) : null
+    if (node) {
+      if (typing !== null) node.value = typing
+      node.focus()
+    }
   }
 
-  // load：一覧（{ tasks, truncated }）を返す関数。読めなければ、前の一覧があればそのまま残す。
+  // load：一覧（{ tasks, truncated, soonDays }）を返す関数。読めなければ、前の一覧があればそのまま残す。
   let request = 0
   async function refresh(load) {
     if (box.hidden) return
     const mine = ++request
+    const editAtStart = soonEdit
     try {
       const next = await load()
       if (mine !== request) return
       if (!next || !Array.isArray(next.tasks)) throw new Error('tasks')
       data = { tasks: next.tasks, truncated: next.truncated === true }
       failed = false
+      // 日数を変えて保存を待っている間と、変える前に頼んだ返事の日数は使わない（変えたばかりの日数が戻って見えないように）。
+      if (soonSaving === 0 && soonEdit === editAtStart && next.soonDays !== undefined) soonDays = soonDaysOf(next.soonDays)
     } catch {
       if (mine !== request) return
       failed = !data
@@ -122,5 +255,5 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
     draw()
   }
 
-  return { refresh, draw, data: () => data }
+  return { refresh, draw, data: () => data, soonDays: () => soonDays }
 }

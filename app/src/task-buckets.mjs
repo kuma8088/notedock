@@ -1,4 +1,4 @@
-// デイリーノートの上のタスクのパネルで使う、区分けと見せ方。DOM にもサーバーにも頼らない。
+// サイドバーの「タスク」で使う、区分けと見せ方。DOM にもサーバーにも頼らない。
 // 日付は 'YYYY-MM-DD' の文字だけで扱う（同じ形なら文字の大小がそのまま日付の前後になる）。
 import { isValidDate, periodInfo } from './periodic.mjs'
 import { isTaskDone } from './tasks.mjs'
@@ -18,11 +18,13 @@ export function soonDaysOf(value) {
   return isSoonDays(value) ? value : TASK_SOON_DAYS
 }
 export const TASK_HOLD_STATUS = '保留'
-// パネルの中見出しの並び。done は完了したもの（件数だけ見せてたたむ）。
-export const TASK_SECTIONS = Object.freeze(['soon', 'week', 'month', 'none', 'done'])
-export const TASK_SECTION_LABELS = Object.freeze({ soon: '直近のタスク', week: '今週のタスク', month: '今月のタスク', none: '期日なし', done: '完了' })
+// サイドバーの区分の並び。later は期日が来月以降の未完了、done は完了したもの（どちらも始めはたたんで件数だけ）。
+export const TASK_SECTIONS = Object.freeze(['soon', 'week', 'month', 'later', 'none', 'done'])
+export const TASK_SECTION_LABELS = Object.freeze({ soon: '直近', week: '今週', month: '今月', later: '来月以降', none: '期日なし', done: '完了' })
 // 始めの開閉。直近だけ開く。
-export const TASK_SECTION_DEFAULT_OPEN = Object.freeze({ soon: true, week: false, month: false, none: false, done: false })
+export const TASK_SECTION_DEFAULT_OPEN = Object.freeze({ soon: true, week: false, month: false, later: false, none: false, done: false })
+// 区分のほかに、サイドバーの下に出す「リンクが外れたタスク」（サーバーの unlinked）。開閉の記憶は区分と一緒に持つ。
+export const TASK_SIDE_FOLDS = Object.freeze([...TASK_SECTIONS, 'unlinked'])
 
 const DAY_MS = 86400000
 const toMs = (date) => Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)))
@@ -58,53 +60,50 @@ export function taskSpan(task) {
 
 const overlaps = (span, range) => span.start <= range.end && span.end >= range.start
 
-// 開いているデイリーノートの日付（baseDate）から、タスクを区分に分ける。
+// 基準日（baseDate。サイドバーでは今日）から、タスクを区分に分ける。
 // - 直近：期日が baseDate〜baseDate+soonDays に入るもの、または期日を過ぎた未完了（soonDays が使えない値なら3）
 // - 今週・今月：期日がその週・月に入るか、開始日〜期日がその週・月にかかるもの
+// - 来月以降：期日が今月の末日より後のもの（開始日〜期日が今月にかかるものは、今月にも入る）
 // - 期日なし：期日が日付として読めないもの（開始日だけのものも、ここに入る）
-// 当てはまる区分すべてに入れる。完了したものは上の4つに入れず、done にまとめる（期日なしの完了は数えない）。
+// 当てはまる区分すべてに入れる。完了したものは上の5つに入れず、期日に関わらず全部を done にまとめる
+// （サイドバーでチェックを入れたタスクを、そこで外せるように。期日なしの完了や、去年の完了も入る）。
 // 返すのは区分ごとのタスクの配列。並びは期日の早い順、同じなら題名順。
 export function bucketTasks(tasks, baseDate, { soonDays = TASK_SOON_DAYS } = {}) {
   if (!isValidDate(baseDate)) throw new Error(`日付の形が正しくありません：${baseDate}`)
-  const out = { soon: [], week: [], month: [], none: [], done: [] }
+  const out = { soon: [], week: [], month: [], later: [], none: [], done: [] }
   const soonEnd = addDays(baseDate, soonDaysOf(soonDays))
   const week = weekRange(baseDate)
   const month = monthRange(baseDate)
   for (const task of tasks ?? []) {
     const span = taskSpan(task)
     const done = isTaskDone(String(task?.status ?? '').trim())
+    if (done) {
+      out.done.push(task)
+      continue
+    }
     if (!span) {
-      if (!done) out.none.push(task)
+      out.none.push(task)
       continue
     }
     const overdue = span.end < baseDate
     const inSoon = span.end >= baseDate && span.end <= soonEnd
     const inWeek = overlaps(span, week)
     const inMonth = overlaps(span, month)
-    if (done) {
-      if (inSoon || inWeek || inMonth) out.done.push(task)
-      continue
-    }
     if (inSoon || overdue) out.soon.push(task)
     if (inWeek) out.week.push(task)
     if (inMonth) out.month.push(task)
+    if (span.end > month.end) out.later.push(task)
   }
   for (const key of TASK_SECTIONS) out[key].sort(compareTasks)
   return out
 }
 
-// サイドバーの「タスク」の並べ方（段階1-E2）。
-// open：未完了を期日の早い順の1列（期日なしは最後。同じ期日なら題名順）。done：完了（件数だけ見せてたたむ）。
-// unlinked：「リンクが外れたタスク」（サーバーの unlinked。完了したものも含む）。
-export function sideTaskModel(tasks) {
-  const out = { open: [], done: [], unlinked: [] }
-  for (const task of tasks ?? []) {
-    if (!task?.path) continue
-    if (isTaskDone(String(task.status ?? '').trim())) out.done.push(task)
-    else out.open.push(task)
-    if (task.unlinked === true) out.unlinked.push(task)
-  }
-  for (const key of Object.keys(out)) out[key].sort(compareTasks)
+// サイドバーの「タスク」の並べ方（0.1.5 H）。今日（today）を基準に bucketTasks で区分けし、
+// 「リンクが外れたタスク」（サーバーの unlinked。完了したものも含む）を unlinked に足す。path のないものは出さない。
+export function sideTaskModel(tasks, today, { soonDays = TASK_SOON_DAYS } = {}) {
+  const list = (tasks ?? []).filter((task) => task?.path)
+  const out = bucketTasks(list, today, { soonDays })
+  out.unlinked = list.filter((task) => task.unlinked === true).sort(compareTasks)
   return out
 }
 
@@ -141,7 +140,7 @@ export function plainTitle(text) {
     .trim()
 }
 
-// パネルに出す名前。title が空ならファイル名（.md を外す）。
+// 一覧に出す名前。title が空ならファイル名（.md を外す）。
 export function taskLabel(task) {
   const title = plainTitle(task?.title)
   if (title) return title
@@ -174,11 +173,12 @@ export function dailyDateOf(path, periodicRoot) {
   return match && match[1] === periodicRoot && match[3].startsWith(match[2]) && isValidDate(match[3]) ? match[3] : null
 }
 
-// 覚えておいた開閉を、知っている区分だけ取り出す。
+// 覚えておいた開閉（サイドバーの task-side-folds）を、知っている区分と「リンクが外れたタスク」だけ取り出す。
+// 0.1.4 の形（{ done, unlinked }）もそのまま読める。ない区分は初期値（直近だけ開く）。
 export function sectionOpenState(saved) {
-  const out = { ...TASK_SECTION_DEFAULT_OPEN }
+  const out = { ...TASK_SECTION_DEFAULT_OPEN, unlinked: false }
   if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
-    for (const key of TASK_SECTIONS) if (typeof saved[key] === 'boolean') out[key] = saved[key]
+    for (const key of TASK_SIDE_FOLDS) if (typeof saved[key] === 'boolean') out[key] = saved[key]
   }
   return out
 }

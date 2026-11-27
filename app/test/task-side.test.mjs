@@ -1,0 +1,440 @@
+import assert from 'node:assert/strict'
+import { beforeEach, test } from 'node:test'
+
+import { createTaskSide } from '../src/task-side.mjs'
+
+// task-side.mjs が使う分だけの、小さな DOM のまね。
+class FakeElement {
+  constructor(tag) {
+    this.tagName = tag.toUpperCase()
+    this.children = []
+    this.className = ''
+    this.hidden = false
+    this.dataset = {}
+    this.attributes = {}
+    this.listeners = {}
+    this.text = ''
+    this.focused = false
+    this.value = ''
+  }
+  get textContent() {
+    return this.text + this.children.map((c) => c.textContent).join('')
+  }
+  set textContent(value) {
+    this.text = String(value)
+    this.children = []
+  }
+  get childNodes() {
+    return this.children
+  }
+  get classList() {
+    const names = () => this.className.split(/\s+/).filter(Boolean)
+    return {
+      contains: (name) => names().includes(name),
+      toggle: (name, on) => {
+        const set = new Set(names())
+        if (on ?? !set.has(name)) set.add(name)
+        else set.delete(name)
+        this.className = [...set].join(' ')
+      },
+    }
+  }
+  setAttribute(name, value) {
+    this.attributes[name] = String(value)
+  }
+  getAttribute(name) {
+    return this.attributes[name] ?? null
+  }
+  append(...nodes) {
+    this.children.push(...nodes)
+  }
+  replaceChildren(...nodes) {
+    this.text = ''
+    this.children = [...nodes]
+  }
+  addEventListener(type, fn) {
+    ;(this.listeners[type] ??= []).push(fn)
+  }
+  click(extra = {}) {
+    for (const fn of this.listeners.click ?? []) fn({ metaKey: false, ctrlKey: false, ...extra })
+  }
+  focus() {
+    this.focused = true
+    document.activeElement = this
+  }
+  fire(type) {
+    for (const fn of this.listeners[type] ?? []) fn({})
+  }
+  contains(node) {
+    return node === this || [...this.walk()].includes(node)
+  }
+  *walk() {
+    for (const child of this.children) {
+      yield child
+      yield* child.walk()
+    }
+  }
+  matches(selector) {
+    const data = selector.match(/^\[data-key="([^"]+)"\]$/)
+    if (data) return this.dataset.key === data[1]
+    if (selector.startsWith('.')) return this.classList.contains(selector.slice(1))
+    return false
+  }
+  querySelector(selector) {
+    for (const node of this.walk()) if (node.matches(selector)) return node
+    return null
+  }
+  querySelectorAll(selector) {
+    return [...this.walk()].filter((node) => node.matches(selector))
+  }
+}
+
+const docListeners = {}
+globalThis.document = {
+  createElement: (tag) => new FakeElement(tag),
+  activeElement: null,
+  addEventListener: (type, fn) => (docListeners[type] ??= []).push(fn),
+}
+const release = () => {
+  for (const fn of docListeners.pointerup ?? []) fn({})
+}
+
+
+function memoryStore() {
+  const data = new Map()
+  return {
+    data,
+    get: (key, fallback = null) => (data.has(key) ? JSON.parse(data.get(key)) : fallback),
+    set: (key, value) => data.set(key, JSON.stringify(value)),
+  }
+}
+
+const task = (title, props = {}) => ({ path: `Tasks/${title}.md`, title, status: '未着手', start: '', due: '', parentTitle: '', parentPath: null, ...props })
+const TASKS = [
+  task('明日', { due: '2026-11-25' }),
+  task('月末', { due: '2026-11-30' }),
+  task('来月', { due: '2026-12-15' }),
+  task('いつか'),
+  task('済み', { status: '完了' }),
+  task('外れた', { due: '2026-11-26', unlinked: true }),
+]
+
+let box
+let store
+let opened
+let trashed
+let day
+let side
+const make = (extra = {}) =>
+  createTaskSide({
+    box,
+    store,
+    keyOf: (name) => `${name}:v`,
+    today: () => day,
+    onOpen: (path) => opened.push(path),
+    onTrash: (path) => trashed.push(path),
+    onCreate: () => {},
+    ...extra,
+  })
+beforeEach(() => {
+  document.activeElement = null
+  box = new FakeElement('section')
+  store = memoryStore()
+  opened = []
+  trashed = []
+  day = '2026-11-24'
+  side = make()
+})
+
+const head = (key) => box.querySelector(`[data-key="${key}"]`)
+const namesIn = (key) => box.querySelector(`.task-side-${key}`).querySelectorAll('.task-open').map((n) => n.textContent)
+const load = (data) => async () => data
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+test('区分は直近・今週・今月・来月以降・期日なし・完了・リンクが外れたタスクの順。始めは直近だけ開き、ほかは件数だけ', async () => {
+  await side.refresh(load({ tasks: TASKS }))
+  const keys = box.querySelectorAll('.task-section-head').map((n) => n.dataset.key)
+  assert.deepEqual(keys, ['soon', 'week', 'month', 'later', 'none', 'done', 'unlinked'])
+  assert.equal(head('soon').getAttribute('aria-expanded'), 'true')
+  for (const key of ['week', 'month', 'later', 'none', 'done', 'unlinked']) assert.equal(head(key).getAttribute('aria-expanded'), 'false', key)
+  assert.deepEqual(namesIn('soon'), ['明日', '外れた'])
+  // 11-30 は次の週（11-24 の週は 11-23〜11-29）。
+  assert.match(head('week').textContent, /今週2/)
+  assert.match(head('month').textContent, /今月3/)
+  assert.match(head('later').textContent, /来月以降1/)
+  assert.match(head('none').textContent, /期日なし1/)
+  assert.match(head('done').textContent, /完了1/)
+  assert.match(head('unlinked').textContent, /リンクが外れたタスク1/)
+  // 開いているのは直近だけなので、出ているタスクは直近の分だけ。
+  assert.equal(box.querySelectorAll('.task-item').length, 2)
+})
+
+test('完了がなければ「完了」の区分は出さない。ほかの区分は0件でも出す', async () => {
+  await side.refresh(load({ tasks: [task('いつか')] }))
+  const keys = box.querySelectorAll('.task-section-head').map((n) => n.dataset.key)
+  assert.deepEqual(keys, ['soon', 'week', 'month', 'later', 'none', 'unlinked'])
+  assert.equal(box.querySelector('.task-side-soon').querySelector('.task-empty').textContent, 'ありません')
+})
+
+test('期日なしの完了も、来月以降の完了も「完了」に入る', async () => {
+  await side.refresh(load({ tasks: [task('期日なし済み', { status: '完了' }), task('来年済み', { due: '2027-05-01', status: '完了' })] }))
+  head('done').click()
+  assert.deepEqual(namesIn('done'), ['来年済み', '期日なし済み'])
+  assert.match(head('later').textContent, /来月以降0/)
+})
+
+test('区分の開閉を覚え、作り直しても残る。0.1.4 の形（{ done, unlinked }）も読む', async () => {
+  store.set('task-side-folds:v', { done: true, unlinked: true })
+  await side.refresh(load({ tasks: TASKS }))
+  assert.equal(head('done').getAttribute('aria-expanded'), 'true')
+  assert.equal(head('unlinked').getAttribute('aria-expanded'), 'true')
+  assert.equal(head('soon').getAttribute('aria-expanded'), 'true')
+  head('later').click()
+  assert.equal(head('later').getAttribute('aria-expanded'), 'true')
+  assert.equal(head('later').focused, true)
+  assert.deepEqual(namesIn('later'), ['来月'])
+  head('soon').click()
+  assert.deepEqual(store.get('task-side-folds:v'), { soon: false, week: false, month: false, later: true, none: false, done: true, unlinked: true })
+  const box2 = new FakeElement('section')
+  const side2 = createTaskSide({ box: box2, store, keyOf: (name) => `${name}:v`, today: () => day, onOpen() {}, onTrash() {}, onCreate() {} })
+  await side2.refresh(load({ tasks: TASKS }))
+  assert.equal(box2.querySelector('[data-key="later"]').getAttribute('aria-expanded'), 'true')
+  assert.equal(box2.querySelector('[data-key="soon"]').getAttribute('aria-expanded'), 'false')
+})
+
+test('タスクの名前を押すと開く。リンクが外れたタスクの「ゴミ箱へ」', async () => {
+  await side.refresh(load({ tasks: TASKS }))
+  box.querySelector('.task-side-soon').querySelector('.task-open').click()
+  assert.deepEqual(opened, ['Tasks/明日.md'])
+  head('unlinked').click()
+  box.querySelector('.task-trash').click()
+  assert.deepEqual(trashed, ['Tasks/外れた.md'])
+})
+
+test('基準は今日。日付が変わったら、同じ一覧でも今日で区分けし直して描き直す', async () => {
+  await side.refresh(load({ tasks: TASKS }))
+  const before = head('soon')
+  side.draw()
+  assert.equal(head('soon'), before, '中身も日付も同じなら描き直さない')
+  day = '2026-11-29'
+  side.draw()
+  assert.notEqual(head('soon'), before)
+  assert.deepEqual(namesIn('soon'), ['明日', '外れた', '月末'])
+  day = '2026-12-01'
+  await side.refresh(load({ tasks: TASKS }))
+  // 12月になると「来月」は今月に入り、来月以降から外れる。
+  assert.match(head('later').textContent, /来月以降0/)
+  assert.match(head('month').textContent, /今月1/)
+})
+
+test('隠しているときは読み込まず描かない', async () => {
+  box.hidden = true
+  let called = 0
+  await side.refresh(async () => {
+    called++
+    return { tasks: TASKS }
+  })
+  assert.equal(called, 0)
+  assert.equal(box.children.length, 0)
+})
+
+test('読めなかったら、前の一覧があればそのまま残す。なければそう書く', async () => {
+  await side.refresh(async () => {
+    throw new Error('x')
+  })
+  assert.match(box.textContent, /タスクの一覧を読めませんでした/)
+  await side.refresh(load({ tasks: TASKS }))
+  await side.refresh(async () => {
+    throw new Error('x')
+  })
+  assert.deepEqual(namesIn('soon'), ['明日', '外れた'])
+})
+
+test('古い返事は捨てる（あとから頼んだものを描く）', async () => {
+  let releaseOld
+  const old = side.refresh(() => new Promise((resolve) => (releaseOld = () => resolve({ tasks: [task('古い', { due: '2026-11-24' })] }))))
+  await side.refresh(load({ tasks: TASKS }))
+  releaseOld()
+  await old
+  assert.deepEqual(namesIn('soon'), ['明日', '外れた'])
+})
+
+test('一覧が途中までのときは、頭に一言出す', async () => {
+  await side.refresh(load({ tasks: TASKS, truncated: true }))
+  assert.ok(box.querySelectorAll('.task-panel-note').length === 1)
+  await side.refresh(load({ tasks: TASKS }))
+  assert.equal(box.querySelector('.task-panel-note'), null)
+})
+
+// ---- 「直近 □ 日」の欄（段階1-F でパネルに置き、0.1.5 H でサイドバーの「直近」の見出しへ移した） ----
+
+const SOON = [task('3日後', { due: '2026-11-27' }), task('5日後', { due: '2026-11-29' }), task('6日後', { due: '2026-11-30' })]
+const soonNames = () => namesIn('soon')
+const field = () => head('soon-days')
+// Enter で確定したときと同じ（欄にフォーカスがあるまま change が来る）。
+const commit = (value) => {
+  field().focus()
+  field().value = value
+  field().fire('change')
+}
+const withSave = (onSoonDays) => make({ onSoonDays })
+
+test('欄は「直近」の見出しの行にあり、開閉のボタンの中にはない。直近をたたんでも欄は出る', async () => {
+  await side.refresh(load({ tasks: SOON }))
+  assert.ok(field())
+  assert.equal(head('soon').querySelector('[data-key="soon-days"]'), null)
+  assert.ok(box.querySelector('.task-side-soon').querySelector('[data-key="soon-days"]'))
+  head('soon').click()
+  assert.ok(field())
+  assert.match(head('soon').textContent, /直近1/)
+})
+
+test('日数は一覧に添えて届いた値で区分ける。ない・使えないときは3', async () => {
+  await side.refresh(load({ tasks: SOON }))
+  assert.equal(field().value, '3')
+  assert.deepEqual(soonNames(), ['3日後'])
+  await side.refresh(load({ tasks: SOON, soonDays: 5 }))
+  assert.equal(field().value, '5')
+  assert.deepEqual(soonNames(), ['3日後', '5日後'])
+  // 値を持たない返事では、今の日数のまま。
+  await side.refresh(load({ tasks: SOON }))
+  assert.deepEqual(soonNames(), ['3日後', '5日後'])
+  await side.refresh(load({ tasks: SOON, soonDays: 99 }))
+  assert.equal(field().value, '3')
+  assert.deepEqual(soonNames(), ['3日後'])
+})
+
+test('欄の数を変えると、すぐ区分けし直し、保存を頼み、欄にフォーカスを戻す', async () => {
+  const saved = []
+  side = withSave(async (days) => saved.push(days) > 0)
+  await side.refresh(load({ tasks: SOON }))
+  commit('6')
+  assert.deepEqual(soonNames(), ['3日後', '5日後', '6日後'])
+  assert.equal(field().value, '6')
+  assert.equal(field().focused, true)
+  await tick()
+  assert.deepEqual(saved, [6])
+  assert.equal(side.soonDays(), 6)
+  assert.equal(box.querySelector('.task-soon-note'), null)
+  // 同じ数のままなら頼まない。
+  commit('6')
+  await tick()
+  assert.deepEqual(saved, [6])
+})
+
+test('保存できなければ元の日数に戻し、知らせを出す。一覧は消えない', async () => {
+  for (const fail of [async () => false, async () => { throw new Error('net') }]) {
+    box = new FakeElement('section')
+    side = withSave(fail)
+    await side.refresh(load({ tasks: SOON, soonDays: 3 }))
+    commit('5')
+    assert.deepEqual(soonNames(), ['3日後', '5日後'])
+    await tick()
+    assert.equal(field().value, '3')
+    assert.deepEqual(soonNames(), ['3日後'])
+    assert.equal(box.querySelector('.task-soon-note').textContent, '日数を保存できませんでした。元の日数に戻しました')
+  }
+})
+
+test('使えない数（範囲の外・小数・空）は頼まずに元に戻し、知らせを出す', async () => {
+  const saved = []
+  side = withSave(async (days) => saved.push(days) > 0)
+  await side.refresh(load({ tasks: SOON, soonDays: 4 }))
+  for (const bad of ['32', '-1', '2.5', '', 'abc']) {
+    commit(bad)
+    assert.equal(field().value, '4', bad)
+    assert.match(box.querySelector('.task-soon-note').textContent, /0から31までの数で入れてください/)
+  }
+  await tick()
+  assert.deepEqual(saved, [])
+  // 使える数に直すと、知らせは消える。
+  commit('0')
+  assert.equal(box.querySelector('.task-soon-note'), null)
+  assert.deepEqual(soonNames(), [])
+})
+
+test('保存より前に頼んだ一覧の返事が遅れて来ても、変えた日数は戻らない', async () => {
+  let finishSave
+  side = withSave(() => new Promise((resolve) => { finishSave = resolve }))
+  await side.refresh(load({ tasks: SOON, soonDays: 3 }))
+  let answer
+  const pending = side.refresh(() => new Promise((resolve) => { answer = resolve }))
+  commit('6')
+  answer({ tasks: SOON, soonDays: 3 })
+  await pending
+  assert.equal(field().value, '6')
+  finishSave(true)
+  await tick()
+  // 保存のあとに頼んだ返事の日数は使う。
+  await side.refresh(load({ tasks: SOON, soonDays: 6 }))
+  assert.deepEqual(soonNames(), ['3日後', '5日後', '6日後'])
+  await side.refresh(load({ tasks: SOON, soonDays: 2 }))
+  assert.equal(field().value, '2')
+  // 確定したあとフォーカスが欄に残っていても、届いた日数を見せる（フォーカスはそのまま）。
+  assert.equal(field().focused, true)
+})
+
+test('欄に打っている途中に読み直しで中身が変わっても、打った数とフォーカスは残る', async () => {
+  side = withSave(async () => true)
+  await side.refresh(load({ tasks: SOON, soonDays: 3 }))
+  field().focus()
+  field().value = '1'
+  await side.refresh(load({ tasks: [...SOON, task('増えた', { due: '2026-11-25' })], soonDays: 3 }))
+  assert.deepEqual(soonNames(), ['増えた', '3日後'])
+  assert.equal(field().value, '1')
+  assert.equal(field().focused, true)
+  assert.equal(document.activeElement, field())
+})
+
+test('欄の外へ出て確定したとき（ほかを押した・Tab）は、フォーカスを欄に戻さず、移り終えてから描き直す', async () => {
+  const saved = []
+  side = withSave(async (days) => saved.push(days) > 0)
+  await side.refresh(load({ tasks: SOON, soonDays: 3 }))
+  const outside = new FakeElement('div')
+  field().value = '5'
+  outside.focus()
+  field().fire('change')
+  await tick()
+  assert.deepEqual(soonNames(), ['3日後', '5日後'])
+  assert.equal(document.activeElement, outside)
+  assert.equal(field().focused, false)
+  assert.deepEqual(saved, [5])
+  // Tab で見出しへ移った：描き直したあとも、その見出しにフォーカスを戻す。
+  field().value = '6'
+  head('week').focus()
+  field().fire('change')
+  await tick()
+  assert.deepEqual(soonNames(), ['3日後', '5日後', '6日後'])
+  assert.equal(document.activeElement, head('week'))
+})
+
+test('サイドバーの中でボタンを押している間は描き直さず、離したあとに描き直す（クリックが消えないように）', async () => {
+  side = withSave(async () => true)
+  await side.refresh(load({ tasks: SOON, soonDays: 3 }))
+  const weekHead = head('week')
+  field().value = '6'
+  box.fire('pointerdown')
+  weekHead.focus()
+  field().fire('change')
+  await tick()
+  // まだ押している：見出しは入れ替わっていない。
+  assert.equal(head('week'), weekHead)
+  // 押している間に届いた読み直しでも入れ替えない。
+  await side.refresh(load({ tasks: [...SOON, task('増えた', { due: '2026-11-25' })] }))
+  assert.equal(head('week'), weekHead)
+  // 押したボタンのクリックで描き直す（新しい日数と一覧で区分ける）。
+  release()
+  weekHead.click()
+  assert.equal(head('week').getAttribute('aria-expanded'), 'true')
+  assert.deepEqual(soonNames(), ['増えた', '3日後', '5日後', '6日後'])
+})
+
+test('押して離しただけ（クリックで描き直さなかった）ときは、離したあとに描き直す', async () => {
+  await side.refresh(load({ tasks: SOON }))
+  box.fire('pointerdown')
+  await side.refresh(load({ tasks: [...SOON, task('増えた', { due: '2026-11-25' })] }))
+  assert.deepEqual(soonNames(), ['3日後'])
+  release()
+  await tick()
+  assert.deepEqual(soonNames(), ['増えた', '3日後'])
+})

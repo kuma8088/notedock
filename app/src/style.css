@@ -1545,48 +1545,7 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   vertical-align: middle;
 }
 
-/* ---- デイリーノートの上のタスクのパネル（読み取りだけ） ---- */
-/* パネルを出している間は、#editor を縦に並べ、本文（.cm-editor）が残りの高さを使う。 */
-#editor:has(> #task-panel:not([hidden])) {
-  flex-direction: column;
-}
-
-#editor:has(> #task-panel:not([hidden])) > .cm-editor {
-  flex: 1 1 0;
-  height: auto;
-  min-height: 0;
-}
-
-#task-panel {
-  flex: none;
-  max-height: 45%;
-  overflow: auto;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg);
-  font-family: var(--ui);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-#task-panel[hidden] {
-  display: none;
-}
-
-/* 本文と同じ幅にそろえる。 */
-.task-panel-inner {
-  max-width: calc(var(--note-width) + 2 * var(--note-margin) + 8px);
-  margin: 0 auto;
-  padding: 6px calc(var(--note-margin) + 6px) 8px;
-}
-
-.task-panel-head {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-}
-
-#task-panel button,
+/* ---- サイドバーの「タスク」の部品（0.1.4 まではデイリーノートの上のパネルと共用） ---- */
 #tasks-side button {
   border: 0;
   background: none;
@@ -1597,7 +1556,6 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   text-align: left;
 }
 
-.task-panel-toggle,
 .task-section-head {
   display: inline-flex;
   align-items: baseline;
@@ -1605,12 +1563,10 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   border-radius: 4px;
 }
 
-.task-panel-toggle:hover,
 .task-section-head:hover {
   color: var(--accent);
 }
 
-.task-panel-toggle:focus-visible,
 .task-section-head:focus-visible,
 .task-open:focus-visible {
   outline: 2px solid var(--accent);
@@ -1622,24 +1578,6 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   width: 1em;
   color: var(--muted);
   font-size: 11px;
-}
-
-.task-panel-title {
-  font-weight: 700;
-}
-
-.task-panel-date,
-.task-panel-summary {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.task-panel-body {
-  margin-top: 4px;
-}
-
-.task-section {
-  margin-top: 2px;
 }
 
 .task-section-head {
@@ -1673,7 +1611,6 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   padding: 2px 0;
 }
 
-#task-panel .task-open,
 #tasks-side .task-open {
   flex: 1 1 12em;
   min-width: 0;
@@ -1681,7 +1618,6 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   overflow-wrap: anywhere;
 }
 
-#task-panel .task-open:hover,
 #tasks-side .task-open:hover {
   text-decoration: underline;
 }
@@ -1740,7 +1676,7 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   font-size: 12px;
 }
 
-/* 見出しの「直近 □ 日」。右端に寄せ、狭い幅でも言葉と欄を1つにまとめて折り返す。 */
+/* 「直近」の見出しの右の「□ 日」。右端に寄せ、狭い幅でも欄と言葉を1つにまとめる。 */
 .task-soon {
   display: inline-flex;
   align-items: baseline;
@@ -1844,6 +1780,23 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   margin-top: 4px;
   border-top: 1px solid var(--line);
   padding-top: 2px;
+}
+
+/* 区分の見出しの行。見出し（開閉のボタン）と、「直近」では日数の欄を横に並べる。 */
+.task-side-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.task-side-row .task-section-head {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+#tasks-side .task-soon-note {
+  margin: 2px 0 4px;
 }
 
 #tasks-side .task-trash {

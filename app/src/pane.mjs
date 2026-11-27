@@ -18,7 +18,7 @@ export const MSG = {
   SAVE: 'pane:save',
   SAVED: 'pane:saved',
   CLOSE: 'pane:close',
-  // タスクのノートを保存した。反対の枠のタスクのパネルも読み直す。
+  // タスクのノートを保存した。反対の枠はファイル一覧とリンクの見た目を読み直し、左はサイドバーのタスクの一覧も読み直す。
   TASKS: 'pane:tasks',
   // タスクのノートでないノートを保存した（右の枠から左へ）。左はサイドバーのタスクの一覧だけを読み直す（リンクが外れたかが変わるため）。
   NOTE_SAVED: 'pane:note-saved',

@@ -370,7 +370,7 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         merged.periodic = { ...old, root: body.periodicRoot }
       } else typeErrors.push('periodicRootが文字ではありません')
     }
-    // タスクのパネルの「直近」の日数。settings.json では tasks.soonDays。tasks のほかの項目は残す。
+    // サイドバーのタスクの「直近」の日数。settings.json では tasks.soonDays。tasks のほかの項目は残す。
     if (body.taskSoonDays !== undefined) {
       const old = merged.tasks && typeof merged.tasks === 'object' && !Array.isArray(merged.tasks) ? merged.tasks : {}
       if (body.taskSoonDays === null) {
