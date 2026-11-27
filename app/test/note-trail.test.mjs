@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { TRAIL_MAX, openReturn, pickReturnNote, pushTrail, returnCandidates, trailAfterReturn } from '../src/note-trail.mjs'
+import { TRAIL_MAX, openReturn, pickReturnNote, pushTrail, returnCandidates, stillOnGone, trailAfterReturn } from '../src/note-trail.mjs'
 
 test('pushTrail：開いた順に末尾へ足す。直前と同じノートは足さずに書き方だけ新しくする。上限を超えたら古いものから捨てる', () => {
   let trail = []
@@ -139,8 +139,18 @@ test('openReturn：開いている途中に本人が別のノートを開いた�
   assert.deepEqual(await run([a, src], pane), { opened: true, target: null })
   assert.deepEqual(pane.opened, ['a.md'])
   assert.equal(pane.current, 'b.md')
-  // 始める前（ゴミ箱へ移している間）に本人が別のノートを開いていたら、何も開かない。
+  // ゴミ箱へ移している間（右の枠の askLeftToSave の待ちや trash の通信の間）に本人が別のノートを押していたら、何も開かない。
+  // main.mjs の openAfterTrash は、trashTaskNotes を呼ぶ前に覚えた openRequest を start に渡す（ここでは、そのあと1つ増えた形を -1 で表す）。
   const early = fakePane({ opens: { 'a.md': true } })
   assert.deepEqual(await openReturn([a], { fromPath: 'Tasks/t.md', open: early.open, request: early.request, current: early.now, start: -1 }), { opened: true, target: null })
   assert.deepEqual(early.opened, [])
+})
+
+test('stillOnGone：打ち切ったあと、消したノートが開いたままか（大文字小文字・濁点の持ち方の違いも同じノート）', () => {
+  assert.equal(stillOnGone('Tasks/t.md', ['Tasks/t.md', 'Tasks/c.md']), true)
+  assert.equal(stillOnGone('tasks/T.md', ['Tasks/t.md']), true)
+  assert.equal(stillOnGone('Tasks/ガ.md', ['Tasks/ガ.md']), true)
+  assert.equal(stillOnGone('b.md', ['Tasks/t.md']), false)
+  assert.equal(stillOnGone(null, ['Tasks/t.md']), false)
+  assert.equal(stillOnGone('Tasks/t.md', null), false)
 })

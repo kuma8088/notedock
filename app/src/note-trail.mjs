@@ -82,3 +82,12 @@ export async function openReturn(tries, { fromPath, open, request, current, star
   if (request() !== expected) return { opened: true, target: null }
   return { opened: false, target: null }
 }
+
+// 戻り先を開くのを打ち切ったあとも、この枠で消したノート（gone のどれか）が開いたままか。
+// 本人の押したノートがまだ開いていない、または開けなかったとき true。呼んだ側は、そのノートに打てないようにする
+// （ゴミ箱へ移したノートに打った文字は、保存も一時保存もされずに消えるため）。
+export function stillOnGone(current, gone) {
+  if (typeof current !== 'string' || !current) return false
+  const key = pathKey(current)
+  return (Array.isArray(gone) ? gone : []).some((path) => typeof path === 'string' && pathKey(path) === key)
+}
