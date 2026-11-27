@@ -3114,7 +3114,7 @@ async function makeTask(lineNumber) {
     linked = true
     lastTask = { view, path, taskPath, doc: view.state.doc, depth: undoDepth(view.state), removedText: plan.children?.text ?? null, checkbox: checkboxOf(plan.at.lineText)?.text ?? '' }
     saver?.save()
-    showTaskNotice(createdText(created.data.due ?? found.due, { moved: plan.children ? found.children.count : 0 }))
+    showTaskNotice(createdText(created.data.due ?? found.due, { moved: plan.children ? found.children.count : 0, checkbox: Boolean(lastTask.checkbox) }))
     await refreshNotes()
     tasksSaved()
   } catch {

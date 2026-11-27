@@ -213,10 +213,12 @@ export function taskRequestBody(found, created, text = '') {
 // 作ったあとの知らせ。期日は M/D で出す（年は出さない）。
 // moved は、タスクのノートへ移した子の行の数（空の行は数えない）。1以上なら、移したことと、取り消すと戻ることを書く。
 // 取り消してもタスクのノートは消えないこと（移した行は、タスクのノートにも残ること）も書く。
-export function createdText(due, { moved = 0 } = {}) {
+// checkbox は、行のチェックボックスを外したか（「取り消す」で一緒に戻ることを書く）。
+export function createdText(due, { moved = 0, checkbox = false } = {}) {
   const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(due ?? '')
   const head = m ? `期日 ${Number(m[1])}/${Number(m[2])} でタスクを作りました。` : '期日なしでタスクを作りました。'
-  if (Number.isInteger(moved) && moved > 0) return head + `下の${moved}行をタスクのノートへ移しました。「取り消す」を押すと、リンクを外して行を元に戻します。タスクのノートは、同じ行が入ったまま Tasks フォルダーに残ります。`
+  if (Number.isInteger(moved) && moved > 0) return head + `下の${moved}行をタスクのノートへ移しました。「取り消す」を押すと、リンクを外して${checkbox ? '、チェックボックスと' : ''}行を元に戻します。タスクのノートは、同じ行が入ったまま Tasks フォルダーに残ります。`
+  if (checkbox) return head + '「取り消す」を押すと、行のリンクを外して、チェックボックスを元に戻します。タスクのノートは Tasks フォルダーに残ります。'
   return head + '「取り消す」を押すと、行のリンクだけを外します。タスクのノートは Tasks フォルダーに残ります。'
 }
 

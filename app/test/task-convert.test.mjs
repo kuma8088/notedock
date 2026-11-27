@@ -463,3 +463,9 @@ test('新しい理由の知らせの文', () => {
   assert.doesNotMatch(reasonText('no-source'), /週・月・四半期/)
   assert.match(reasonText('periodic-unknown'), /日付のノートの設定を読めない/)
 })
+
+test('作ったあとの知らせ：チェックボックスを外したときは、「取り消す」で戻ることも書く', () => {
+  assert.equal(createdText('', { checkbox: true }), '期日なしでタスクを作りました。「取り消す」を押すと、行のリンクを外して、チェックボックスを元に戻します。タスクのノートは Tasks フォルダーに残ります。')
+  assert.match(createdText('2026-05-31', { moved: 2, checkbox: true }), /リンクを外して、チェックボックスと行を元に戻します/)
+  assert.match(createdText(''), /行のリンクだけを外します/)
+})
