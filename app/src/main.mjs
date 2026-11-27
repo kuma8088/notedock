@@ -3309,13 +3309,17 @@ const outcomeOf = (answer, done) =>
 async function applyTaskDoneHere(path, done) {
   if (!view || !currentPath || pathKey(currentPath) !== pathKey(path)) return { result: 'not-open' }
   // 表のマスやプロパティ欄を編集している最中は、打っている文字とぶつからないよう書き換えない。
-  if (!canConvertNow() || document.activeElement?.closest?.('.cm-cell-editing, .cm-props')) return { result: 'failed', message: taskCheckMessage(done, 'busy') }
+  // 右の枠（iframe）は、フォーカスが左へ移っても activeElement が最後の欄のまま残るので、この枠にフォーカスがあるときだけ見る。
+  const editingField = document.hasFocus() && document.activeElement?.closest?.('.cm-cell-editing, .cm-props')
+  if (!canConvertNow() || editingField) return { result: 'failed', message: taskCheckMessage(done, 'busy') }
   const plan = taskDoneChange(view.state.doc.toString(), done)
   if (!plan.ok) return { result: 'failed', message: taskCheckMessage(done, plan.reason) }
   if (!plan.change) return { result: 'ok', status: plan.status }
   const target = view
   const notePath = currentPath
   const tr = view.state.update({ changes: plan.change, annotations: [taskCheckEdit.of(true), Transaction.addToHistory.of(false)] })
+  // 欄を守る決まり（frontmatterGuard）などで変更が止められたら、書けなかったとする（保存済みのまま ok と返さないように）。
+  if (!tr.docChanged) return { result: 'failed', message: taskCheckMessage(done, 'busy') }
   view.dispatch(tr)
   const after = view.state.doc
   await saver?.flush()

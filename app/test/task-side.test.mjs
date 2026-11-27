@@ -563,9 +563,12 @@ test('行のチェックボックス（K3）：完了の行は入っている。
   assert.equal(boxOf('明日').checked, false)
   assert.equal(boxOf('明日').getAttribute('aria-label'), '「明日」を完了にする')
   assert.equal(boxOf('済み').getAttribute('aria-label'), '「済み」の完了を外す')
-  boxOf('明日').checked = true
-  boxOf('明日').fire('change')
+  const tomorrow = boxOf('明日')
+  tomorrow.checked = true
+  tomorrow.fire('change')
   assert.deepEqual(checks, [['Tasks/明日.md', true]])
+  // 押したあとの見た目は一覧から決めるので、チェックボックスそのものは一覧の状態に戻しておく。
+  assert.equal(tomorrow.checked, false)
   // onCheck を渡さなければ、チェックボックスは出さない（今までどおり）。
   side = make()
   await side.refresh(load({ tasks: TASKS }))

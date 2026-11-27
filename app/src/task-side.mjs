@@ -102,7 +102,12 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
       check.dataset.key = `check:${encodeURIComponent(task.path)}`
       check.setAttribute('aria-label', status.kind === 'done' ? `「${taskLabel(task)}」の完了を外す` : `「${taskLabel(task)}」を完了にする`)
       check.title = check.getAttribute('aria-label')
-      check.addEventListener('change', () => onCheck(task.path, check.checked === true))
+      check.addEventListener('change', () => {
+        const next = check.checked === true
+        // 見た目は一覧から決める（押してすぐの見た目も、一覧に重ねて描き直す）。受け付けられなかったときに、逆の見た目で残らないように戻す。
+        check.checked = status.kind === 'done'
+        onCheck(task.path, next)
+      })
       li.append(check)
     }
     const open = button('task-open', taskLabel(task), task.path)
