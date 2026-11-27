@@ -18,6 +18,7 @@ import {
   taskSpan,
   weekRange,
   checkNewTask,
+  taskTree,
   sideTaskModel,
 } from '../src/task-buckets.mjs'
 
@@ -274,4 +275,118 @@ test('checkNewTask：題名は必須（前後の空白を外す）、期日は�
   assert.deepEqual(checkNewTask({ title: 'a\nb' }), { ok: false, error: 'title' })
   assert.deepEqual(checkNewTask({ title: 'a', due: '2026-02-30' }), { ok: false, error: 'due' })
   assert.deepEqual(checkNewTask({ title: 'a', due: '11/30' }), { ok: false, error: 'due' })
+})
+
+
+// ---- 親子の木（0.1.5 I）----
+const T = (name, props = {}) => ({ path: `Tasks/${name}.md`, title: name, status: '未着手', start: '', due: '', parentPath: null, parentTitle: '', ...props })
+const child = (name, parent, props = {}) => T(name, { parentPath: `Tasks/${parent}.md`, parentTitle: parent, ...props })
+const rows = (list, all) => taskTree(list, all).map((r) => `${'  '.repeat(r.depth)}${r.task.title}${r.ghost ? '（薄）' : ''}`)
+// どの木でも成り立つこと：list のタスクはちょうど1回だけ薄くない行で出る。薄い行の下には必ず子がある。段は1つずつしか深くならない。
+function checkTree(list, all) {
+  const out = taskTree(list, all)
+  const real = out.filter((r) => !r.ghost).map((r) => r.task.path).sort()
+  assert.deepEqual(real, list.map((t) => t.path).sort())
+  out.forEach((r, i) => {
+    if (r.ghost) assert.ok(out[i + 1] && out[i + 1].depth === r.depth + 1, `薄い行 ${r.task.title} の下に子がない`)
+    if (i > 0) assert.ok(r.depth <= out[i - 1].depth + 1)
+    else assert.equal(r.depth, 0)
+  })
+  return out
+}
+
+test('taskTree：親が同じ区分にいれば、子は親の下に字下げ。親のない・親が null のタスクは一番上の段', () => {
+  const list = [T('親'), child('子', '親'), T('ひとり'), T('親が消えた', { parentTitle: 'なくなった親' })]
+  checkTree(list, list)
+  assert.deepEqual(rows(list, list), ['親', '  子', 'ひとり', '親が消えた'])
+})
+
+test('taskTree：親が別の区分にいれば、親を薄い行で上に出す（区分の中のタスクの数は変えない）', () => {
+  const parent = T('親', { due: '2026-12-20' })
+  const kid = child('子', '親', { due: '2026-11-25' })
+  const all = [parent, kid]
+  const b = bucketTasks(all, '2026-11-24')
+  checkTree(b.soon, all)
+  assert.deepEqual(rows(b.soon, all), ['親（薄）', '  子'])
+  assert.equal(b.soon.length, 1)
+  // 親の区分（来月以降）では、親だけが薄くない行で出る。
+  assert.deepEqual(rows(b.later, all), ['親'])
+})
+
+test('taskTree：親が完了なら、子の区分では薄い行、「完了」では親がふつうの行（子は出ない）', () => {
+  const parent = T('親', { status: '完了' })
+  const kid = child('子', '親')
+  const all = [parent, kid]
+  const b = bucketTasks(all, '2026-11-24')
+  assert.deepEqual(rows(b.none, all), ['親（薄）', '  子'])
+  assert.deepEqual(rows(b.done, all), ['親'])
+  // 子だけが完了なら、「完了」に親を薄い行で出す。
+  const all2 = [T('親'), child('子', '親', { status: '完了' })]
+  const b2 = bucketTasks(all2, '2026-11-24')
+  assert.deepEqual(rows(b2.done, all2), ['親（薄）', '  子'])
+  assert.deepEqual(rows(b2.none, all2), ['親'])
+})
+
+test('taskTree：親をゴミ箱へ移した（parentPath が null）・一覧にない親は、一番上の段に出し、薄い行も出さない', () => {
+  const trashed = T('子', { parentPath: null, parentTitle: '捨てた親' })
+  const missing = child('子2', 'どこにもない親')
+  const list = [trashed, missing]
+  checkTree(list, list)
+  assert.deepEqual(rows(list, list), ['子', '子2'])
+})
+
+test('taskTree：祖父母も区分の外なら、たどれるところまで薄い行で出す。真ん中だけが外でも段はつながる', () => {
+  const all = [T('祖父'), child('父', '祖父'), child('孫', '父')]
+  checkTree([all[2]], all)
+  assert.deepEqual(rows([all[2]], all), ['祖父（薄）', '  父（薄）', '    孫'])
+  checkTree([all[0], all[2]], all)
+  assert.deepEqual(rows([all[0], all[2]], all), ['祖父', '  父（薄）', '    孫'])
+})
+
+test('taskTree：深い階層も段の数をそのまま返す（4段より先の見せ方は描く側で止める）', () => {
+  const all = [T('t0')]
+  for (let i = 1; i <= 7; i++) all.push(child(`t${i}`, `t${i - 1}`))
+  const out = checkTree(all, all)
+  assert.deepEqual(out.map((r) => r.depth), [0, 1, 2, 3, 4, 5, 6, 7])
+})
+
+test('taskTree：同じ親の子は list の順（期日の早い順、同じなら題名順）。親の行は、子孫のうち一番先に来るものの位置に出る', () => {
+  const all = [
+    T('親A', { due: '2026-11-29' }),
+    child('子A2', '親A', { due: '2026-11-27' }),
+    child('子A1', '親A', { due: '2026-11-26' }),
+    child('子A3', '親A', { due: '2026-11-27' }),
+    T('ひとり', { due: '2026-11-25' }),
+    T('親B', { due: '2026-11-28' }),
+    child('子B', '親B', { due: '2026-11-28' }),
+  ]
+  const b = bucketTasks(all, '2026-11-24', { soonDays: 31 })
+  checkTree(b.soon, all)
+  assert.deepEqual(rows(b.soon, all), ['ひとり', '親A', '  子A1', '  子A2', '  子A3', '親B', '  子B'])
+})
+
+test('taskTree：parent が輪になっていても止まり、どのタスクも1回だけ出る（自分が親・2つの輪・区分の外の輪）', () => {
+  const self = T('自分', { parentPath: 'Tasks/自分.md' })
+  checkTree([self], [self])
+  assert.deepEqual(rows([self], [self]), ['自分'])
+  const a = child('A', 'B')
+  const b = child('B', 'A')
+  checkTree([a, b], [a, b])
+  assert.deepEqual(rows([a, b], [a, b]), ['B', '  A'])
+  // 区分の外の X・Y が輪になっていて、区分の子 C と D がそこへつながる。
+  const x = child('X', 'Y')
+  const y = child('Y', 'X')
+  const c = child('C', 'X')
+  const d = child('D', 'Y')
+  const all = [x, y, c, d]
+  const out = checkTree([c, d], all)
+  assert.equal(out.filter((r) => r.task.title === 'X').length, 1)
+  assert.equal(out.filter((r) => r.task.title === 'Y').length, 1)
+  assert.deepEqual(rows([c, d], all), ['Y（薄）', '  X（薄）', '    C', '  D'])
+})
+
+test('taskTree：パスは濁点の持ち方・大文字小文字・.md の有無の違いをそろえて照らす', () => {
+  const parent = T('ノート'.normalize('NFD'), { path: 'tasks/ガイド'.normalize('NFD') + '.md' })
+  const kid = T('子', { parentPath: 'Tasks/ガイド' })
+  assert.deepEqual(taskTree([kid], [parent, kid]).map((r) => [r.depth, r.ghost]), [[0, true], [1, false]])
 })

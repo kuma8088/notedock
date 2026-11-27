@@ -1652,11 +1652,31 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   border-style: dashed;
 }
 
-.task-parent {
-  flex-basis: 100%;
+/* サイドバーの親子の字下げ（0.1.5 I）。1段 0.9em。サイドバーは最小200pxなので、4段より深いものも4段と同じ幅にする
+   （task-side.mjs が task-depth-4 で止める）。 */
+.task-item.task-depth-1 {
+  padding-left: 0.9em;
+}
+
+.task-item.task-depth-2 {
+  padding-left: 1.8em;
+}
+
+.task-item.task-depth-3 {
+  padding-left: 2.7em;
+}
+
+.task-item.task-depth-4 {
+  padding-left: 3.6em;
+}
+
+/* 区分に入っていない親の薄い行。件数には数えない。押せば親のノートが開く。 */
+.task-item.task-ghost {
+  opacity: 0.6;
+}
+
+#tasks-side .task-ghost .task-open {
   color: var(--muted);
-  font-size: 11.5px;
-  overflow-wrap: anywhere;
 }
 
 /* 保留は薄く、完了は打ち消しで見せる。 */

@@ -107,6 +107,74 @@ export function sideTaskModel(tasks, today, { soonDays = TASK_SOON_DAYS } = {}) 
   return out
 }
 
+// 区分の中の並びを、親子の木にする（0.1.5 I）。DOM に頼らない。
+// list：区分に入ったタスク（並べ終えたもの。bucketTasks の順）。all：一覧の全部（区分の外の親を探すのに使う）。
+// 返すのは、上から描く順の行 { task, depth, ghost }。depth は0が一番上の段。
+// - 親は parentPath（サーバーが parent を解決したもの）でたどる。parentPath が null（親のノートがない・ゴミ箱へ移した）か、
+//   all に見つからないときは、一番上の段に出す。
+// - 親が区分に入っていなければ、親を ghost（薄い行。件数に数えない）として上に出し、その下に子を字下げして出す。
+//   祖父母も入っていなければ、たどれるところまで全部を ghost で出す（どの親の子かが上へたどって分かるように）。
+// - 親子の順は list の順のまま：親の行は、自分か子孫のうち list で一番先に来るものの位置に出る。
+//   同じ親の子どうしも list の順（期日の早い順、同じなら題名順）。
+// - parent が輪になっていたら、たどったノートを覚えて止める。輪の中では、最初にたどり着いたところが上の段になる。
+// list のタスクは、どれもちょうど1回だけ ghost でない行として出る。ghost の行の下には必ず子がある。
+export function taskTree(list, all = list) {
+  const byKey = new Map()
+  for (const task of all ?? []) if (task?.path && !byKey.has(treeKey(task.path))) byKey.set(treeKey(task.path), task)
+  for (const task of list ?? []) if (task?.path && !byKey.has(treeKey(task.path))) byKey.set(treeKey(task.path), task)
+  const inList = new Set((list ?? []).filter((task) => task?.path).map((task) => treeKey(task.path)))
+  const nodes = new Map()
+  const roots = []
+  const nodeOf = (key) => {
+    let node = nodes.get(key)
+    if (!node) {
+      node = { task: byKey.get(key), ghost: !inList.has(key), children: [], placed: false }
+      nodes.set(key, node)
+    }
+    return node
+  }
+  for (const task of list ?? []) {
+    if (!task?.path) continue
+    const key = treeKey(task.path)
+    if (nodes.get(key)?.placed) continue
+    // 自分から上へ、まだ置いていないノートをたどる。置いてあるノートに着いたら、その下につなぐ。
+    const chain = [key]
+    const seen = new Set(chain)
+    let anchor = null
+    let cur = byKey.get(key)
+    for (;;) {
+      const up = cur?.parentPath ? treeKey(cur.parentPath) : null
+      if (!up || !byKey.has(up) || seen.has(up)) break
+      if (nodes.get(up)?.placed) {
+        anchor = nodes.get(up)
+        break
+      }
+      seen.add(up)
+      chain.push(up)
+      cur = byKey.get(up)
+    }
+    // 上の段から順に置く。
+    let parent = anchor
+    for (let i = chain.length - 1; i >= 0; i--) {
+      const node = nodeOf(chain[i])
+      node.placed = true
+      if (parent) parent.children.push(node)
+      else roots.push(node)
+      parent = node
+    }
+  }
+  const out = []
+  const walk = (node, depth) => {
+    out.push({ task: node.task, depth, ghost: node.ghost })
+    for (const child of node.children) walk(child, depth + 1)
+  }
+  for (const node of roots) walk(node, 0)
+  return out
+}
+
+// 木を作るときにパスを比べるキー（task-delete.mjs の pathKey と同じそろえ方）。
+const treeKey = (path) => String(path ?? '').normalize('NFC').toLowerCase().replace(/\.md$/i, '')
+
 // 「新しいタスク」の入力を確かめる。title は前後の空白を外す。due は空か YYYY-MM-DD。
 // 返り値：{ ok: true, title, due } か { ok: false, error: 'title' | 'due' }。
 export function checkNewTask({ title, due } = {}) {

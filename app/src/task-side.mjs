@@ -1,4 +1,5 @@
 // サイドバーの「タスク」（段階1-E2、0.1.5 H で区分けにした）。並べ方は task-buckets.mjs の sideTaskModel、ここは描くだけ。
+// 区分の中は親子の木にして、サブタスクを親の下に字下げして出す（0.1.5 I。親が区分の外なら、親を薄い行で出す）。
 // 中身：今日を基準にした区分（直近・今週・今月・来月以降・期日なし・完了）、リンクが外れたタスク（開くと「ゴミ箱へ」）、新しいタスクのボタン。
 // 「直近」の見出しの右に「直近 □ 日」の欄を置く（0.1.4 まではデイリーノートの上のパネルにあった）。
 import {
@@ -14,6 +15,7 @@ import {
   soonDaysOf,
   statusView,
   taskLabel,
+  taskTree,
 } from './task-buckets.mjs'
 
 const el = (tag, className, text) => {
@@ -78,10 +80,18 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
 
   const folds = () => sectionOpenState(store.get(keyOf('task-side-folds'), null))
 
-  function item(task, date, { trash = false } = {}) {
+  // 字下げのクラスは4段までで止める（サイドバーは最小200px。深い段も同じ幅にして、題名の幅を残す）。
+  const TREE_DEPTH_MAX = 4
+
+  // depth：親子の段（0が一番上）。ghost：この区分に入っていない親の薄い行（件数に数えない・「ゴミ箱へ」を出さない）。
+  function item(task, date, { trash = false, depth = 0, ghost = false } = {}) {
     const status = statusView(task.status)
     const due = dueView(task, date)
-    const li = el('li', `task-item task-${status.kind}`)
+    let className = `task-item task-${status.kind}`
+    if (depth > 0) className += ` task-depth-${Math.min(depth, TREE_DEPTH_MAX)}`
+    if (ghost) className += ' task-ghost'
+    const li = el('li', className)
+    if (ghost) li.title = 'この区分には入っていない親のタスク（件数には数えません）'
     const open = button('task-open', taskLabel(task), task.path)
     open.addEventListener('click', (event) => onOpen(task.path, event))
     li.append(open)
@@ -89,13 +99,12 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
     // 期日を過ぎたものは、色だけでなく文字でも分かるように「期日超過」と添える（0.1.4 のパネルと同じ）。
     if (due.text) meta.append(el('span', due.overdue ? 'task-due task-overdue' : 'task-due', due.overdue ? `${due.text} 期日超過` : due.text))
     if (status.label) meta.append(el('span', `task-status task-status-${status.kind}`, status.label))
-    if (trash) {
+    if (trash && !ghost) {
       const bin = button('task-trash', 'ゴミ箱へ', 'このタスクのノートをゴミ箱へ移す')
       bin.addEventListener('click', () => onTrash(task.path))
       meta.append(bin)
     }
     if (meta.childNodes.length) li.append(meta)
-    if (task.parentTitle) li.append(el('span', 'task-parent', `親：${taskLabel({ title: task.parentTitle, path: task.parentPath ?? '' })}`))
     return li
   }
 
@@ -162,6 +171,8 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
 
   const isFocused = (node) => Boolean(node) && typeof document !== 'undefined' && document.activeElement === node
 
+  // list：区分に入ったタスク（件数はこの数）。描くときは taskTree で親子の木にし、区分の外の親は薄い行で足す。
+  // render(task, { depth, ghost })：1行を描く。
   function fold(key, label, list, render, { extra = null, note = '' } = {}) {
     const state = folds()
     const section = el('section', `task-side-fold task-side-${key}`)
@@ -182,7 +193,7 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
       if (list.length === 0) section.append(el('p', 'task-empty', 'ありません'))
       else {
         const ul = el('ul', 'task-list')
-        for (const task of list) ul.append(render(task))
+        for (const row of taskTree(list, data?.tasks ?? list)) ul.append(render(row.task, { depth: row.depth, ghost: row.ghost }))
         section.append(ul)
       }
     }
@@ -226,9 +237,9 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
         // 完了は、あるときだけ出す。
         if (key === 'done' && model.done.length === 0) continue
         const soon = key === 'soon' ? { extra: soonField(), note: soonNote } : {}
-        parts.push(fold(key, TASK_SECTION_LABELS[key], model[key], (task) => item(task, date), soon))
+        parts.push(fold(key, TASK_SECTION_LABELS[key], model[key], (task, row) => item(task, date, row), soon))
       }
-      parts.push(fold('unlinked', 'リンクが外れたタスク', model.unlinked, (task) => item(task, date, { trash: true })))
+      parts.push(fold('unlinked', 'リンクが外れたタスク', model.unlinked, (task, row) => item(task, date, { ...row, trash: true })))
     }
     box.replaceChildren(...parts)
     box.scrollTop = scroll

@@ -486,3 +486,56 @@ test('期日を過ぎた未完了のタスクは、期日のあとに「期日�
   head('done').click()
   assert.deepEqual(dues('done').map((n) => n.textContent), ['11/10'])
 })
+
+
+// ---- 親子の字下げ（0.1.5 I）----
+const kidOf = (title, parent, props = {}) => task(title, { parentPath: `Tasks/${parent}.md`, parentTitle: parent, ...props })
+const rowsIn = (key) =>
+  box
+    .querySelector(`.task-side-${key}`)
+    .querySelectorAll('.task-item')
+    .map((n) => {
+      const depth = (n.className.match(/task-depth-(\d)/) ?? [0, 0])[1]
+      return `${depth}:${n.querySelector('.task-open').textContent}${n.classList.contains('task-ghost') ? '（薄）' : ''}`
+    })
+
+test('サブタスクは親の下に字下げして出し、「親：…」の文字は出さない', async () => {
+  await side.refresh(load({ tasks: [task('親', { due: '2026-11-25' }), kidOf('子', '親', { due: '2026-11-26' }), kidOf('孫', '子', { due: '2026-11-26' })] }))
+  assert.deepEqual(rowsIn('soon'), ['0:親', '1:子', '2:孫'])
+  assert.doesNotMatch(box.textContent, /親：/)
+  assert.equal(box.querySelector('.task-parent'), null)
+  assert.match(head('soon').textContent, /直近3/)
+})
+
+test('親が別の区分なら薄い行で出す。件数に数えず、押すと親が開く。「リンクが外れたタスク」でも薄い行に「ゴミ箱へ」は出さない', async () => {
+  const tasks = [task('親', { due: '2026-12-20' }), kidOf('子', '親', { due: '2026-11-25', unlinked: true })]
+  store.set('task-side-folds:v', { unlinked: true })
+  await side.refresh(load({ tasks }))
+  assert.deepEqual(rowsIn('soon'), ['0:親（薄）', '1:子'])
+  assert.match(head('soon').textContent, /直近1/)
+  const ghost = box.querySelector('.task-side-soon').querySelector('.task-ghost')
+  assert.ok(ghost.title)
+  ghost.querySelector('.task-open').click()
+  assert.deepEqual(opened, ['Tasks/親.md'])
+  assert.deepEqual(rowsIn('unlinked'), ['0:親（薄）', '1:子'])
+  assert.match(head('unlinked').textContent, /リンクが外れたタスク1/)
+  const trashes = box.querySelector('.task-side-unlinked').querySelectorAll('.task-trash')
+  assert.equal(trashes.length, 1)
+  trashes[0].click()
+  assert.deepEqual(trashed, ['Tasks/子.md'])
+})
+
+test('字下げのクラスは4段で止める（5段より深いものも4段と同じ幅）', async () => {
+  const tasks = [task('t0')]
+  for (let i = 1; i <= 6; i++) tasks.push(kidOf(`t${i}`, `t${i - 1}`))
+  await side.refresh(load({ tasks }))
+  assert.deepEqual(rowsIn('none'), ['0:t0', '1:t1', '2:t2', '3:t3', '4:t4', '4:t5', '4:t6'])
+})
+
+test('親が完了なら、子の区分に薄い行で出て、「完了」では親がふつうの行。親をゴミ箱へ移した子は一番上の段', async () => {
+  store.set('task-side-folds:v', { done: true })
+  await side.refresh(load({ tasks: [task('親', { status: '完了' }), kidOf('子', '親'), task('捨てた親の子', { parentTitle: '捨てた親' })] }))
+  assert.deepEqual(rowsIn('none'), ['0:親（薄）', '1:子', '0:捨てた親の子'])
+  assert.match(head('none').textContent, /期日なし2/)
+  assert.deepEqual(rowsIn('done'), ['0:親'])
+})
