@@ -416,25 +416,38 @@ function treeOf(text) {
   }
   return tree
 }
-function textBlockReason(text, row) {
+// list: 箇条書きの行。箇条書きの行は、かたまり（コメント・HTML・数式・字下げのコード・コードの囲み）の中かだけを見る
+// （見出し・区切り線・リンクの参照先は、箇条書きの記号のあとに書いても今までどおり選べる）。
+// ただの文の行は、英字の項目（a. など。alpha-list-syntax.mjs）がその行から始まるかも見る（a. の中の続きの行や、子の行は選べる）。
+const LIST_BLOCKS = new Set(['html', 'math', 'comment', 'indented', 'code'])
+// 箇条書きの行は、記号より前から始まるかたまりだけを見る（「- <iframe …>」のように、項目の中身が HTML のかたまりの行は選べる）。
+function textBlockReason(text, row, { list = false } = {}) {
   const end = row.from + row.text.replace(/\s+$/, '').length
+  const mark = row.from + /^(?:[\t ]*>[\t ]?)*[\t ]*/.exec(row.text)[0].length
   for (let node = treeOf(text).resolveInner(end, -1); node; node = node.parent) {
     if (node.from > end || node.to < row.from) continue
+    if (list && node.from > mark) continue
+    if (!list && node.name === 'AlphaItem' && node.from >= row.from) return 'alpha-list'
     const reason = BLOCK_REASONS[node.name]
-    if (reason) return reason
+    if (reason && (!list || LIST_BLOCKS.has(reason))) return reason
   }
   return null
 }
 
+// 脚注の定義の行（[^1]: …）。
+const FOOTNOTE = /^\[\^[^\]\n]+\]:/
+
 // 行（1 から数える）からタスクを作れるか。作れれば中身、作れなければ reason を返す。
 // reason: 'no-source'（ノートの場所が分からない）・'no-line'・'front'・'code'・'heading'・'rule'・'empty'・'callout'・
 //         'indented'（字下げで、エディターの読み取りがコードとするただの文の行）・'table'・'html'・'math'・'comment'・'link-reference'・
-//         'week-link'・'struck'・'has-task-link'・
+//         'alpha-list'（英字の項目 a. など）・'footnote'（脚注の定義）・'week-link'・'struck'・'has-task-link'・
 //         'periodic-unknown'（行は選べるが、日付のノートの置き場がまだ分からないので、今は作れない）
 // 箇条書きの行（チェックボックスがあってもなくても）と、ただの文の行を選べる。
-// 作れるとき: { ok: true, line, from, to, lineText, title, due, goal, parent, source, children, checkbox, status }
+// 'periodic-unknown' のときは、右クリックのメニューを決めるため、title と list も返す。
+// 作れるとき: { ok: true, line, from, to, lineText, title, due, goal, parent, source, list, children, checkbox, status }
+//   list: 箇条書きの行なら true、ただの文の行なら false。
 //   from・to は行の位置（text の中の文字の位置。改行は含まない）。画面は、書き換える前に lineText と同じか確かめる。
-//   children: その行の子の行（childrenOf の結果）。子がなければ null。
+//   children: その行の子の行（childrenOf の結果）。子がなければ null。ただの文の行は、いつも null（行は変えず、リンクを足すだけ。設計4）。
 //   checkbox: 行のチェックボックス（checkboxOf の結果。行の頭からの位置）。なければ null。作るときに外す。
 //   status: チェックボックスの記号から決めた status（statusOfCheckbox）。チェックボックスがなければ ''（サーバーの初期値の未着手）。
 export function taskFromLine({ path, text, line, periodicRoot, periodicUnknown = false, known }) {
@@ -455,15 +468,22 @@ export function taskFromLine({ path, text, line, periodicRoot, periodicUnknown =
     // 字下げの数では止めない（リストの項目の下にタブで字下げした文の行は、項目の段落として選べる）。
     if (row.quote > 0 && /^\[!/.test(row.rest)) return no('callout')
     if (/^\|/.test(row.rest)) return no('table')
+    if (FOOTNOTE.test(row.rest)) return no('footnote')
     const block = textBlockReason(String(text ?? ''), row)
     if (block) return no(block)
     body = row.rest.trim()
+  } else {
+    // 箇条書きの行も、コメント・HTML・数式・字下げのコードのかたまりの中なら選べない（設計4）。
+    const block = textBlockReason(String(text ?? ''), row, { list: true })
+    if (block) return no(block)
   }
   if (body === '') return no('empty')
   if (isWeekLinkOnly(body)) return no('week-link')
   if (isStruck(body)) return no('struck')
   if (hasTaskLink(body, path, known)) return no('has-task-link')
-  if (source.kind === 'unknown') return no('periodic-unknown')
+  const list = row.kind === 'list'
+  const title = list ? goalTextOf(row.text) : body
+  if (source.kind === 'unknown') return { ok: false, reason: 'periodic-unknown', title, list }
   let due = ''
   let parent = ''
   const goal = source.goal
@@ -476,9 +496,9 @@ export function taskFromLine({ path, text, line, periodicRoot, periodicUnknown =
     due = source.due
     parent = source.parent
   }
-  const checkbox = row.kind === 'list' ? checkboxOf(row.text) : null
-  const title = row.kind === 'list' ? goalTextOf(row.text) : body
-  return { ok: true, line: row.index + 1, from: row.from, to: row.to, lineText: row.text, title, due, goal, parent, source: source.kind, children: childrenOf(text, row.index, rows), checkbox, status: checkbox ? statusOfCheckbox(checkbox.symbol) : '' }
+  const checkbox = list ? checkboxOf(row.text) : null
+  const children = list ? childrenOf(text, row.index, rows) : null
+  return { ok: true, line: row.index + 1, from: row.from, to: row.to, lineText: row.text, title, due, goal, parent, source: source.kind, list, children, checkbox, status: checkbox ? statusOfCheckbox(checkbox.symbol) : '' }
 }
 
 // ---- ファイル名 ----

@@ -26,6 +26,8 @@ const REASON_TEXT = {
   math: '数式のかたまりの中の行はタスクにできません。',
   comment: 'コメントの中の行はタスクにできません。',
   'link-reference': 'リンクの参照先を書いた行はタスクにできません。',
+  'alpha-list': 'a. のような英字の箇条書きの行はタスクにできません。',
+  footnote: '脚注を書いた行はタスクにできません。',
   'periodic-unknown': '日付のノートの設定を読めないので、今はタスクにできません。少したってから、もう一度選んでください。',
 }
 
@@ -69,15 +71,18 @@ export function taskForDocLine(doc, lineNumber, { path, periodicRoot, periodicUn
 }
 
 // 右クリックで自前のメニューを出すか。出すのは、タスクにできる行の上だけ（ほかは標準のメニュー）。
+// どのノートでも、画像の上（onMedia）と、画像などを埋め込んだだけの行では出さない（画像の保存やコピーなど、ブラウザーのメニューを使えるように）。
 // 日付のノートの置き場がまだ分からないだけの行（'periodic-unknown'）でも出す。選んだあとで置き場を問い合わせて待つ。
-// 週・月・四半期とタスクのノート以外（source: 'note'）は、ほとんどの行が選べるので、画像の上（onMedia）と、
-// 画像などを埋め込んだだけの行では出さない（画像の保存やコピーなど、ブラウザーのメニューを使えるように）。
-// その行も、ツールバーのボタンとキーではタスクにできる。
-export function menuForLine(found, { onMedia = false } = {}) {
-  if (found?.reason === 'periodic-unknown') return true
-  if (!found?.ok) return false
-  if (found.source !== 'note') return true
-  return !onMedia && !embedsOnly(found.title)
+// 週・月・四半期とタスクのノート以外（source: 'note'）は、箇条書きの行（found.list）で、文字を選んでいない（selected でない）ときだけ出す。
+// ただの文の行や文字を選んでいるときは、貼り付けなどのブラウザーのメニューを使えるように。
+// 出さない行も、ツールバーのボタンとキーではタスクにできる。
+export function menuForLine(found, { onMedia = false, selected = false } = {}) {
+  if (onMedia) return false
+  const unknown = found?.reason === 'periodic-unknown'
+  if (!unknown && !found?.ok) return false
+  if (typeof found.title === 'string' && embedsOnly(found.title)) return false
+  if (unknown || found.source !== 'note') return true
+  return found.list === true && !selected
 }
 
 // 埋め込み（![[…]]・![…](…)）と空白だけの文か。
@@ -139,6 +144,16 @@ export function moveChanges(at, taskPath, children) {
 function sameChildren(doc, lineNumber, kids) {
   const now = childrenOf(doc.toString(), lineNumber - 1)
   return now && now.text === kids.text ? { from: now.from, to: now.to, text: now.text } : null
+}
+
+// 日付のノートの置き場を待っている間に、ノートや行が変わっていないか。
+// before：待つ前の { path, view, lineNumber, text }（text はその行の文字）。now：待ったあとの { path, view, doc }。
+// 同じノート・同じエディターで、行がまだあり、その行の文字が同じときだけ true。
+export function sameLineAfterWait(before, now) {
+  const doc = now?.doc
+  const n = before?.lineNumber
+  if (!doc || !Number.isInteger(n) || n < 1 || n > doc.lines) return false
+  return before.path === now.path && before.view === now.view && doc.line(n).text === before.text
 }
 
 // POST /api/tasks のあと、覚えた行がまだ同じ場所に同じ文字であるか。
@@ -234,10 +249,11 @@ export function createdText(due, { moved = 0, checkbox = false } = {}) {
   return head + '「取り消す」を押すと、行のリンクだけを外します。タスクのノートは Tasks フォルダーに残ります。'
 }
 
-// 「取り消す」のあとの知らせ。moved は、移した行を戻したか。
-export function undoneText({ moved = false } = {}) {
+// 「取り消す」のあとの知らせ。moved は、移した行を戻したか。checkboxKept は、外したチェックボックスを戻さなかったか
+// （代わりの「取り消す」で、行がもう箇条書きでない・もうチェックボックスがあるとき。checkboxLeftOut）。
+export function undoneText({ moved = false, checkboxKept = false } = {}) {
   const left = moved ? 'タスクのノートは、戻した行と同じ行が入ったまま Tasks フォルダーに残っています。' : 'タスクのノートは Tasks フォルダーに残っています。'
-  return '取り消しました。' + left + 'いらなければ、サイドバーの「リンクが外れたタスク」からゴミ箱へ移せます。'
+  return '取り消しました。' + (checkboxKept ? 'チェックボックスは戻していません。' : '') + left + 'いらなければ、サイドバーの「リンクが外れたタスク」からゴミ箱へ移せます。'
 }
 
 // 文書に、「タスクにする」で足したリンク（「 リンク」）があるか。
@@ -284,6 +300,14 @@ function checkboxRestore(text, pos, checkbox) {
   const at = start + quotePart.length + indent.length + mark[0].length
   if (at > pos) return null
   return { from: at, to: at, insert: checkbox }
+}
+
+// 代わりの「取り消す」（linkRemoval・moveUndoChange）で、外したチェックボックス（checkbox）を戻せないか。
+// 戻すものがない（checkbox が空）・リンクが見つからない（取り消せない）ときは false。
+export function checkboxLeftOut(text, path, checkbox = '') {
+  if (!checkbox) return false
+  const removal = linkRemovalOnly(text, path)
+  return Boolean(removal) && !checkboxRestore(text, removal.from, checkbox)
 }
 
 // 履歴の undo を使えないとき（あとで打った文字がある）に、足したリンクだけを外す変更。

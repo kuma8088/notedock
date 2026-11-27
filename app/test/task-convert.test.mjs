@@ -4,7 +4,7 @@ import { EditorState, Text } from '@codemirror/state'
 
 import { MENU_HINT, createLostText, hasTaskLink, historyLinkChange, leftoverText, notLinkedText, planAfterCreate, undoneText } from '../src/task-convert.mjs'
 import { canUndoDirectly, createFailedText, createdText, linkChange, linkRemoval, lineStillThere, menuForLine, reasonText, taskForDocLine, taskLinkText, taskRequestBody } from '../src/task-convert.mjs'
-import { expectedTaskPath, moveChanges, moveUndoChange, movedBody, checkboxRemoval, periodicRootOf } from '../src/task-convert.mjs'
+import { expectedTaskPath, moveChanges, moveUndoChange, movedBody, checkboxRemoval, periodicRootOf, checkboxLeftOut, sameLineAfterWait } from '../src/task-convert.mjs'
 import { EditorSelection, Transaction } from '@codemirror/state'
 import { history, isolateHistory, redo, undo, undoDepth } from '@codemirror/commands'
 import { noteMarkdown } from '../src/markdown-ext.mjs'
@@ -51,27 +51,45 @@ test('タスクにできる行だけメニューを出す', () => {
   assert.equal(menuForLine(taskForDocLine(doc, 5, { ...ctx, periodicRoot: null, periodicUnknown: true })), false)
 })
 
-test('note のノートでは、選べない行と画像の行ではメニューを横取りしない', () => {
-  const text = ['# 見出し', '買い物に行く', '![[写真.png]]', '- ![](a.png) ![[b.png]]', '画像のあと ![[c.png]]', '', '| a | b |', '|---|---|', '| c | d |'].join('\n')
+test('note のノートでは、箇条書きの行で文字を選んでいないときだけメニューを出す。画像の行では、どのノートでも横取りしない', () => {
+  const text = ['# 見出し', '買い物に行く', '![[写真.png]]', '- ![](a.png) ![[b.png]]', '- 画像のあと ![[c.png]]', '', '| a | b |', '|---|---|', '| c | d |', '- 箇条書きの行', '文のあと ![[d.png]]'].join('\n')
   const doc = Text.of(text.split('\n'))
   const ctx = { path: 'Notes/メモ.md', periodicRoot: ROOT, known }
   const menu = (line, opts) => menuForLine(taskForDocLine(doc, line, ctx), opts)
-  assert.equal(menu(2), true) // ただの文の行
+  assert.equal(menu(10), true) // 箇条書きの行
+  assert.equal(menu(10, { selected: true }), false) // 文字を選んでいるときは、ブラウザーのメニュー（コピー・貼り付けなど）のまま
+  assert.equal(menu(2), false) // ただの文の行もブラウザーのメニューのまま（0.1.5 G のレビュー中3）
+  assert.equal(menu(11), false) // 画像もあるただの文の行
   assert.equal(menu(1), false) // 見出し
   assert.equal(menu(6), false) // 空の行
   assert.equal(menu(9), false) // 表の行
   assert.equal(menu(3), false) // 画像だけの行
   assert.equal(menu(4), false) // 画像だけの箇条書きの行
-  assert.equal(menu(5), true) // 文もある行
+  assert.equal(menu(5), true) // 文もある箇条書きの行
   assert.equal(menu(5, { onMedia: true }), false) // 画像の上で右クリック
-  assert.equal(menu(2, { onMedia: true }), false)
-  // 画像だけの行も、ボタンやキーでは今までどおりタスクにできる
+  assert.equal(menu(10, { onMedia: true }), false)
+  // ただの文の行・画像だけの行も、ボタンやキーでは今までどおりタスクにできる
+  assert.equal(taskForDocLine(doc, 2, ctx).ok, true)
   assert.equal(taskForDocLine(doc, 3, ctx).ok, true)
-  // 月のノートとタスクのノートは今までどおり（画像だけの行でも出す）
-  const month = Text.of(['- ![[写真.png]]'])
-  assert.equal(menuForLine(taskForDocLine(month, 1, { ...ctx, path: MONTH }), { onMedia: true }), true)
-  // 置き場がまだ分からないときは、画像だけの行でも出す（選んだあとで問い合わせて待つ）
-  assert.equal(menuForLine(taskForDocLine(doc, 3, { ...ctx, periodicRoot: null, periodicUnknown: true })), true)
+  // 月のノートは、ただの文の行と文字を選んでいるときも今までどおり出す
+  const month = Text.of(['- ![[写真.png]]', '- 箇条書き', 'ただの文'])
+  const monthMenu = (line, opts) => menuForLine(taskForDocLine(month, line, { ...ctx, path: MONTH }), opts)
+  assert.equal(monthMenu(2, { selected: true }), true)
+  assert.equal(monthMenu(3), true)
+  // 画像の上・画像だけの行では、月のノートでも出さない（どのノートでも。レビュー小1）
+  assert.equal(monthMenu(2, { onMedia: true }), false)
+  assert.equal(monthMenu(1), false)
+  // タスクのノートも同じ
+  const task = buildTaskNote({ title: '親', due: '2026-06-04' }) + 'ただの文\n- ![[写真.png]]\n'
+  const taskDoc = Text.of(task.split('\n'))
+  const taskMenu = (needle, opts) => menuForLine(taskForDocLine(taskDoc, task.split('\n').findIndex((l) => l.includes(needle)) + 1, { ...ctx, path: 'Tasks/親.md' }), opts)
+  assert.equal(taskMenu('ただの文', { selected: true }), true)
+  assert.equal(taskMenu('写真'), false)
+  // 置き場がまだ分からないときは、ただの文の行でも出す（選んだあとで問い合わせて待つ）。画像だけの行と画像の上では出さない
+  const unknown = { ...ctx, periodicRoot: null, periodicUnknown: true }
+  assert.equal(menuForLine(taskForDocLine(doc, 2, unknown)), true)
+  assert.equal(menuForLine(taskForDocLine(doc, 3, unknown)), false)
+  assert.equal(menuForLine(taskForDocLine(doc, 10, unknown), { onMedia: true }), false)
 })
 
 test('週のリンクの下の行は (M/D-M/D) の終わりの日が期日になる', () => {
@@ -427,7 +445,7 @@ test('チェックボックスを外す位置（記号・引用・字下げ）�
     ['1. [ ] 目標', '1. 目標 [[Tasks/x|→タスク]]'],
     ['> - [/] 目標', '> - 目標 [[Tasks/x|→タスク]]'],
     ['>> 2) [-]\t目標', '>> 2) 目標 [[Tasks/x|→タスク]]'],
-    ['\t\t- [X] 目標  ', '\t\t- 目標 [[Tasks/x|→タスク]]  '],
+    ['   - [X] 目標  ', '   - 目標 [[Tasks/x|→タスク]]  '],
     ['- 目標', '- 目標 [[Tasks/x|→タスク]]'],
     ['買い物に行く', '買い物に行く [[Tasks/x|→タスク]]'],
     ['> 引用の中の文', '> 引用の中の文 [[Tasks/x|→タスク]]'],
@@ -480,7 +498,7 @@ test('送る中身：外したチェックボックスの記号に合わせた s
 })
 
 test('新しい理由の知らせの文', () => {
-  for (const reason of ['indented', 'table', 'html', 'math', 'comment', 'link-reference', 'periodic-unknown', 'rule', 'no-source']) {
+  for (const reason of ['indented', 'table', 'html', 'math', 'comment', 'link-reference', 'periodic-unknown', 'rule', 'no-source', 'alpha-list', 'footnote']) {
     assert.notEqual(reasonText(reason), 'この行はタスクにできません。', reason)
   }
   assert.doesNotMatch(reasonText('no-source'), /週・月・四半期/)
@@ -491,4 +509,56 @@ test('作ったあとの知らせ：チェックボックスを外したとき�
   assert.equal(createdText('', { checkbox: true }), '期日なしでタスクを作りました。「取り消す」を押すと、行のリンクを外して、チェックボックスを元に戻します。タスクのノートは Tasks フォルダーに残ります。')
   assert.match(createdText('2026-05-31', { moved: 2, checkbox: true }), /リンクを外して、チェックボックスと行を元に戻します/)
   assert.match(createdText(''), /行のリンクだけを外します/)
+})
+
+test('ただの文の行では、下の字下げした行を移さず、行の終わりにリンクを足すだけ（レビュー中2）', () => {
+  const cases = [
+    // 文の下の字下げした箇条書き
+    ['買い物に行く\n  - 牛乳\n  - 卵', 1, '買い物に行く [[Tasks/x|→タスク]]\n  - 牛乳\n  - 卵'],
+    // 段落の続きの行（字下げした続き）
+    ['段落の1行目\n  段落の続き', 1, '段落の1行目 [[Tasks/x|→タスク]]\n  段落の続き'],
+    // 「- item」の続きの文の下の sub
+    ['- item\n  続きの文\n    - sub', 2, '- item\n  続きの文 [[Tasks/x|→タスク]]\n    - sub'],
+  ]
+  for (const [text, line, want] of cases) {
+    const found = taskForDocLine(docOf(text), line, ctxOf('Notes/a.md'))
+    assert.equal(found.ok, true, text)
+    assert.equal(found.children, null, text)
+    const plan = planAfterCreate({ sameNote: true, canWrite: true, doc: docOf(text), found })
+    assert.equal(plan.children, undefined, text)
+    assert.equal(applyChanges(text, moveChanges(plan.at, 'Tasks/x.md', plan.children)), want, text)
+    assert.equal(movedBody(found, { notePath: 'Notes/a.md', taskPath: 'Tasks/x.md', known: [] }), '', text)
+    assert.match(createdText('', { moved: 0 }), /行のリンクだけを外します/)
+  }
+  // 箇条書きの行は今までどおり子の行を移す
+  const list = taskForDocLine(docOf('- 親\n  - 子'), 1, ctxOf('Notes/a.md'))
+  assert.equal(list.children.count, 1)
+})
+
+test('代わりの「取り消す」でチェックボックスを戻さなかったときだけ、知らせに書く（レビュー小3）', () => {
+  const link = ' [[Tasks/x|→タスク]]'
+  // 戻せる
+  assert.equal(checkboxLeftOut('- 目標' + link + ' 追記', 'Tasks/x.md', '[x] '), false)
+  // 箇条書きでなくなった・もうチェックボックスがある：戻さない
+  assert.equal(checkboxLeftOut('目標' + link, 'Tasks/x.md', '[ ] '), true)
+  assert.equal(checkboxLeftOut('- [ ] 目標' + link, 'Tasks/x.md', '[x] '), true)
+  // もともとチェックボックスがない・リンクが見つからない
+  assert.equal(checkboxLeftOut('目標' + link, 'Tasks/x.md', ''), false)
+  assert.equal(checkboxLeftOut('目標', 'Tasks/x.md', '[ ] '), false)
+  assert.equal(undoneText({ checkboxKept: true }), '取り消しました。チェックボックスは戻していません。タスクのノートは Tasks フォルダーに残っています。いらなければ、サイドバーの「リンクが外れたタスク」からゴミ箱へ移せます。')
+  assert.match(undoneText({ moved: true, checkboxKept: true }), /^取り消しました。チェックボックスは戻していません。タスクのノートは、戻した行と同じ行が入ったまま/)
+  assert.doesNotMatch(undoneText({ moved: true }), /チェックボックス/)
+})
+
+test('置き場を待っている間に、ノートや行が変わったか（レビュー小5）', () => {
+  const view = {}
+  const doc = docOf('一\n- 二\n三')
+  const before = { path: 'Notes/a.md', view, lineNumber: 2, text: '- 二' }
+  assert.equal(sameLineAfterWait(before, { path: 'Notes/a.md', view, doc }), true)
+  assert.equal(sameLineAfterWait(before, { path: 'Notes/b.md', view, doc }), false) // 別のノート
+  assert.equal(sameLineAfterWait(before, { path: 'Notes/a.md', view: {}, doc }), false) // 別のエディター
+  assert.equal(sameLineAfterWait(before, { path: 'Notes/a.md', view, doc: docOf('一\n- 二を直した\n三') }), false) // 行が書き換わった
+  assert.equal(sameLineAfterWait(before, { path: 'Notes/a.md', view, doc: docOf('- 二') }), false) // 行が減った
+  assert.equal(sameLineAfterWait(before, { path: 'Notes/a.md', view, doc: null }), false)
+  assert.equal(sameLineAfterWait({ ...before, lineNumber: 0 }, { path: 'Notes/a.md', view, doc }), false)
 })

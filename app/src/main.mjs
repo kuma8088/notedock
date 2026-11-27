@@ -50,7 +50,7 @@ import { checkNewTask, dailyDateOf } from './task-buckets.mjs'
 import { createTaskSide } from './task-side.mjs'
 import { createTaskPanel } from './task-panel.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
-import { MENU_HINT, canUndoDirectly, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, taskForDocLine, taskRequestBody, historyLinkChange, undoneText } from './task-convert.mjs'
+import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, taskForDocLine, taskRequestBody, historyLinkChange, undoneText } from './task-convert.mjs'
 import { checkboxOf } from './task-line.mjs'
 import { setProperty } from './yaml-lite.mjs'
 
@@ -2948,9 +2948,10 @@ function taskContextMenu(event, target) {
   if (pos == null) return false
   const lineNumber = target.state.doc.lineAt(pos).number
   const onMedia = Boolean(event.target.closest?.('img, video, audio, iframe, .cm-image-box'))
-  if (!menuForLine(taskAtLine(lineNumber), { onMedia })) return false
-  event.preventDefault()
   const selection = target.state.sliceDoc(target.state.selection.main.from, target.state.selection.main.to)
+  // ふつうのノートでは、文字を選んでいるときと、ただの文の行では出さない（menuForLine）。
+  if (!menuForLine(taskAtLine(lineNumber), { onMedia, selected: Boolean(selection) })) return false
+  event.preventDefault()
   const items = [{ label: 'タスクにする', run: () => makeTask(lineNumber) }]
   // 自前のメニューを出すと標準のメニューが出ないので、選んだ文字があるときだけ「コピー」も置く。
   if (selection) items.push('-', { label: 'コピー', run: () => copyText(selection, { clipboard: navigator.clipboard, execCopy }) })
@@ -3053,14 +3054,13 @@ async function makeTask(lineNumber) {
   taskBusy = true
   if (!found.ok) {
     // 日付のノートの置き場がまだ分からない：問い合わせて待ち、そのあとで行を調べ直す（待っている間にノートや行が変わることがある）。
-    const before = { path: currentPath, target: view, text: view.state.doc.line(lineNumber).text }
+    const before = { path: currentPath, view, lineNumber, text: view.state.doc.line(lineNumber).text }
     try {
       await ensurePeriodicRootNow()
     } catch {
       // 問い合わせられなければ、下の調べ直しで「分からない」のまま知らせる。
     }
-    const same = before.path === currentPath && before.target === view && lineNumber <= view.state.doc.lines && view.state.doc.line(lineNumber).text === before.text
-    if (!same || !canConvertNow()) {
+    if (!sameLineAfterWait(before, { path: currentPath, view, doc: view?.state.doc }) || !canConvertNow()) {
       taskBusy = false
       showMessage('作る前にノートか行が変わったので、タスクにしませんでした。もう一度、行を選んでください。')
       return
@@ -3136,6 +3136,8 @@ function undoLastTask() {
     showMessage('ノートを切り替えたので、取り消せません。リンクを手で消してください。')
     return
   }
+  // 代わりの「取り消す」で、外したチェックボックスを戻せなかったか（知らせに書く）。
+  let checkboxKept = false
   if (canUndoDirectly(last, { doc: view.state.doc, depth: undoDepth(view.state) })) {
     historyStep(view, 0)
   } else {
@@ -3147,13 +3149,14 @@ function undoLastTask() {
       showMessage('リンクが見つからないので、取り消せません。')
       return
     }
+    checkboxKept = checkboxLeftOut(text, last.taskPath, last.checkbox)
     view.dispatch({ changes: change, annotations: [isolateHistory.of('full'), Transaction.userEvent.of('delete.task')] })
   }
   lastTask = null
   saver?.save()
   tasksSaved()
   // 取り消してもタスクのノートは残る（移した行も入ったまま）ので、消し方といっしょに知らせる。
-  showTaskNotice(undoneText({ moved: Boolean(last.removedText) }), { undo: false, task: last })
+  showTaskNotice(undoneText({ moved: Boolean(last.removedText), checkboxKept }), { undo: false, task: last })
 }
 
 // undo: false なら「取り消す」のボタンを出さない（取り消したあとの知らせ）。そのときの task は、取り消したタスク。

@@ -408,7 +408,7 @@ test('チェックボックスの位置と記号ごとの status（作るとき�
     ['1. [/] 目標', '/', '進行中', 3],
     ['+ [-] 目標', '-', '保留', 2],
     ['> - [ ] 目標', ' ', '未着手', 4],
-    ['\t\t- [x] 目標', 'x', '完了', 4],
+    ['- 親\n\t- 子\n\t\t- [x] 目標', 'x', '完了', 4],
     ['  > 10) [ ]\t目標', ' ', '未着手', 8],
   ]
   for (const [text, symbol, status, from] of cases) {
@@ -417,7 +417,7 @@ test('チェックボックスの位置と記号ごとの status（作るとき�
     assert.equal(found.checkbox.symbol, symbol, text)
     assert.equal(found.status, status, text)
     assert.equal(found.checkbox.from, from, text)
-    assert.equal(text.slice(found.checkbox.to), '目標', text)
+    assert.equal(found.lineText.slice(found.checkbox.to), '目標', text)
     assert.equal(found.title, '目標', text)
   }
   // チェックボックスのない行・知らない記号は status なし（サーバーの初期値の未着手）
@@ -627,9 +627,11 @@ test('さかのぼる途中の箇条書きでない行は飛ばす。見出し�
     '\t- [ ] 注記の下の行',
     '- [[2026-W11]] (3/9-3/15)',
     '## 見出し',
+    '- 見出しの下の項目',
     '\t- [ ] 見出しの下の行',
     '- [[2026-W12]] (3/16-3/22)',
     '* * *',
+    '- 区切り線の下の項目',
     '\t- [ ] 区切り線の下の行',
     '- [[2026-W13]] (3/23-3/29)',
     '> \t- [ ] 引用の中の行',
@@ -640,6 +642,9 @@ test('さかのぼる途中の箇条書きでない行は飛ばす。見出し�
   assert.equal(due('見出しの下の行'), '2026-03-31')
   assert.equal(due('区切り線の下の行'), '2026-03-31')
   assert.equal(due('引用の中の行'), '2026-03-31')
+  // 見出しや区切り線のすぐ下にタブで字下げした行は、エディターが字下げのコードと読むので選べない（レビュー中1）
+  assert.equal(at(path, '## 見出し\n\t- [ ] 行', '行').reason, 'indented')
+  assert.equal(at(path, '* * *\n\t- [ ] 行', '行').reason, 'indented')
   assert.deepEqual(ancestorsOf(analyzeLines('- a\n\tメモ\n\t\t- b'), 2).map((row) => row.body), ['a'])
 })
 
@@ -1038,4 +1043,55 @@ test('タブで字下げしたただの文の行：リストの中なら選べ�
   // 項目の下に字下げして書いた見出しと区切り線は、今までどおり選べない
   assert.equal(pick('- 項目\n\n\t# 見出し', '見出し').reason, 'heading')
   assert.equal(pick('- 項目\n\n\t---', '---').reason, 'rule')
+})
+
+test('箇条書きの行も、コメント・HTML・数式・字下げのコードのかたまりの中では選べない。入れ子の箇条書きは選べる（レビュー中1）', () => {
+  const path = 'Notes/a.md'
+  const pick = (text, needle) => at(path, text, needle)
+  const reason = (text, needle) => pick(text, needle).reason
+  assert.equal(reason('%%\n- [ ] 隠したタスク\n%%', '隠したタスク'), 'comment')
+  assert.equal(reason('<!--\n- コメントの中\n-->', 'コメントの中'), 'html')
+  assert.equal(reason('<div>\n- HTML の中\n</div>', 'HTML の中'), 'html')
+  assert.equal(reason('$$\n- 数式の中\n$$', '数式の中'), 'math')
+  assert.equal(reason('    - 字下げのコード', '字下げのコード'), 'indented')
+  assert.equal(reason('段落\n\n    - 字下げのコード', '字下げのコード'), 'indented')
+  assert.equal(reason('- 項目\n  \x60\x60\x60\n  - 囲みの中\n  \x60\x60\x60', '囲みの中'), 'code')
+  // 入れ子の箇条書きの行（2スペース・タブ・4スペース・引用の中）は今までどおり選べる
+  const nested = '- 一\n  - 二\n    - 三\n\t- タブの子\n\t\t- タブの孫\n- 四\n    - 4スペースの子\n> - 引用\n>   - 引用の子'
+  for (const needle of ['二', '三', 'タブの子', 'タブの孫', '4スペースの子', '引用の子']) assert.equal(pick(nested, needle).ok, true, needle)
+  // 項目の中身が HTML や見出しの形でも、箇条書きの行なら今までどおり選べる
+  assert.equal(pick('- <iframe src="a"></iframe>', 'iframe').ok, true)
+  assert.equal(pick('- # 見出しの形', '見出しの形').ok, true)
+  assert.equal(pick('- [参照]: https://example.com', '参照').ok, true)
+  // 箇条書きの行のあとのコメントは、ほかの行に関わらない
+  assert.equal(pick('- 前の行\n\n%%\nメモ\n%%', '前の行').ok, true)
+})
+
+test('英字の箇条書きの行と脚注の行は選べない（レビュー小4）', () => {
+  const path = 'Notes/a.md'
+  const pick = (text, needle) => at(path, text, needle)
+  assert.equal(pick('a. 英字の項目', '英字の項目').reason, 'alpha-list')
+  assert.equal(pick('a. [ ] チェックつき', 'チェックつき').reason, 'alpha-list')
+  assert.equal(pick('1. 番号\n\ta. 字下げした英字の項目', '字下げした英字').reason, 'alpha-list')
+  assert.equal(pick('[^1]: これは 長い 脚注', '脚注').reason, 'footnote')
+  assert.equal(pick('[^note]: An English sentence here.', 'English').reason, 'footnote')
+  // 英字の項目の中の続きの行と子の行、英字の項目と読まない行は、今までどおり選べる
+  assert.equal(pick('a. 項目\n   続きの文', '続きの文').ok, true)
+  assert.equal(pick('a. 項目\n\t- 子の行', '子の行').ok, true)
+  assert.equal(pick('本文\ne. g. これは例', 'これは例').ok, true)
+  assert.equal(pick('- 箇条書きの中の [^1] の参照', '参照').ok, true)
+})
+
+test('ただの文の行は、下の字下げした行を子にしない（レビュー中2）', () => {
+  const path = 'Notes/a.md'
+  const pick = (text, needle) => at(path, text, needle)
+  for (const [text, needle] of [['買い物に行く\n  - 牛乳', '買い物'], ['段落の1行目\n  段落の続き', '1行目'], ['- item\n  続きの文\n    - sub', '続きの文']]) {
+    const found = pick(text, needle)
+    assert.deepEqual([found.ok, found.list, found.children], [true, false, null], text)
+  }
+  const list = pick('- item\n  - sub', 'item')
+  assert.deepEqual([list.list, list.children.count], [true, 1])
+  // 置き場がまだ分からないときも、メニューを決めるための title と list を返す
+  const unknown = taskFromLine({ path, text: 'ただの文', line: 1, periodicRoot: null, periodicUnknown: true })
+  assert.deepEqual(unknown, { ok: false, reason: 'periodic-unknown', title: 'ただの文', list: false })
 })
