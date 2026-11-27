@@ -120,48 +120,48 @@ export function sideTaskModel(tasks, today, { soonDays = TASK_SOON_DAYS } = {}) 
 // - parent が輪になっていたら、たどったノートを覚えて止める。輪の中では、最初にたどり着いたところが上の段になる。
 // list のタスクは、どれもちょうど1回だけ ghost でない行として出る。ghost の行の下には必ず子がある。
 // 大文字小文字や濁点の持ち方だけが違う別のノート（大文字小文字を区別するディスク）は、キーが同じになる。
-// その区分のタスクの行は、byKey の値ではなく、そのタスク自身から作る（list と all の並びが違っても、片方が消えないように）。
+// そのため、ノートはパスそのもので見分ける。parentPath はまずパスそのもので親を引き、見つからないときだけキー（treeKey）で引く
+// （サーバーが返す parentPath の書き方が、親のノートのパスと少し違うときのため）。
+// その区分のタスクの行は、そのタスク自身から作る（list と all の並びが違っても、片方が消えないように）。
 export function taskTree(list, all = list) {
+  const byPath = new Map()
   const byKey = new Map()
-  // list を先に入れる。キーが同じノートが list と all の両方にあれば、list のほう（その区分のタスク）を使う。
-  for (const task of list ?? []) if (task?.path && !byKey.has(treeKey(task.path))) byKey.set(treeKey(task.path), task)
-  for (const task of all ?? []) if (task?.path && !byKey.has(treeKey(task.path))) byKey.set(treeKey(task.path), task)
-  const inList = new Set((list ?? []).filter((task) => task?.path).map((task) => treeKey(task.path)))
+  // list を先に入れる。同じノートが list と all の両方にあれば、list のほう（その区分のタスク）を使う。
+  for (const task of [...(list ?? []), ...(all ?? [])]) {
+    if (!task?.path) continue
+    if (!byPath.has(task.path)) byPath.set(task.path, task)
+    if (!byKey.has(treeKey(task.path))) byKey.set(treeKey(task.path), task)
+  }
+  const find = (path) => (path ? byPath.get(path) ?? byKey.get(treeKey(path)) ?? null : null)
+  const inList = new Set((list ?? []).filter((task) => task?.path).map((task) => task.path))
   const nodes = new Map()
   const roots = []
-  // own：その区分のタスク自身（chain の先頭）。ないとき（上へたどった親）は byKey の値。
-  const nodeOf = (key, own = null) => {
-    let node = nodes.get(key)
+  // own：その区分のタスク自身（chain の先頭）。ないとき（上へたどった親）は byPath の値。
+  const nodeOf = (path, own = null) => {
+    let node = nodes.get(path)
     if (!node) {
-      node = { task: own ?? byKey.get(key), ghost: !inList.has(key), children: [], placed: false }
-      nodes.set(key, node)
+      node = { task: own ?? byPath.get(path), ghost: !inList.has(path), children: [], placed: false }
+      nodes.set(path, node)
     }
     return node
   }
   for (const task of list ?? []) {
-    if (!task?.path) continue
-    const key = treeKey(task.path)
-    const placed = nodes.get(key)
-    if (placed) {
-      // 大文字小文字や濁点の持ち方だけが違う別のノート（大文字小文字を区別するディスク）は、まとめずに一番上の段へ別に出す。
-      if (placed.task?.path !== task.path) roots.push({ task, ghost: false, children: [], placed: true })
-      continue
-    }
+    if (!task?.path || nodes.get(task.path)?.placed) continue
     // 自分から上へ、まだ置いていないノートをたどる。置いてあるノートに着いたら、その下につなぐ。
-    const chain = [key]
+    const chain = [task.path]
     const seen = new Set(chain)
     let anchor = null
     let cur = task
     for (;;) {
-      const up = cur?.parentPath ? treeKey(cur.parentPath) : null
-      if (!up || !byKey.has(up) || seen.has(up)) break
+      const up = find(cur?.parentPath)?.path ?? null
+      if (!up || seen.has(up)) break
       if (nodes.get(up)?.placed) {
         anchor = nodes.get(up)
         break
       }
       seen.add(up)
       chain.push(up)
-      cur = byKey.get(up)
+      cur = byPath.get(up)
     }
     // 上の段から順に置く。
     let parent = anchor

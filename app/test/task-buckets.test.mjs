@@ -425,6 +425,30 @@ test('taskTree：区分に片方だけがいるとき、区分のタスクの行
   }
 })
 
+test('taskTree：大文字小文字だけが違う2つのタスクがあると、子はパスがそのまま合う本当の親の下に出る', () => {
+  const a = T('Memo', { path: 'Tasks/Memo.md' })
+  const b = T('memo', { path: 'Tasks/memo.md' })
+  const kid = child('子', 'memo')
+  // list が Memo・memo・子 の順のとき。子の本当の親は memo.md。
+  for (const all of [[a, b, kid], [b, a, kid]]) {
+    checkTree([a, b, kid], all)
+    assert.deepEqual(rows([a, b, kid], all), ['Memo', 'memo', '  子'])
+  }
+  // 子だけが区分にいるとき。薄い行で出す親は memo.md。
+  for (const all of [[a, b, kid], [b, a, kid]]) {
+    checkTree([kid], all)
+    assert.deepEqual(rows([kid], all), ['memo（薄）', '  子'])
+  }
+})
+
+test('taskTree：parentPath とパスがそのまま合う親がいなければ、大文字小文字をそろえて照らす（区分のタスクを先に使う）', () => {
+  const a = T('Memo', { path: 'Tasks/Memo.md' })
+  const b = T('memo', { path: 'Tasks/memo.md' })
+  const kid = child('子', 'MEMO')
+  checkTree([b, kid], [a, b, kid])
+  assert.deepEqual(rows([b, kid], [a, b, kid]), ['memo', '  子'])
+})
+
 test('taskTree：パスは濁点の持ち方・大文字小文字・.md の有無の違いをそろえて照らす', () => {
   const parent = T('ノート'.normalize('NFD'), { path: 'tasks/ガイド'.normalize('NFD') + '.md' })
   const kid = T('子', { parentPath: 'Tasks/ガイド' })
