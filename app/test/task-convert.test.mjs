@@ -229,6 +229,8 @@ test('取り消し：作った直後と同じなら履歴で戻す。違えば�
   // 0.1.4 までの [[ ]] の行と、深さの違うノートの同じ文字には手を出さない
   assert.equal(linkRemoval('- 目標 [[Tasks/x|→タスク]]\n- 次', 'Tasks/x.md', 'Notes/a.md'), null)
   assert.equal(linkRemoval(text, 'Tasks/x.md', 'a/b/c.md'), null)
+  assert.equal(moveUndoChange('- 目標 [[Tasks/x|→タスク]]\n- 次', 'Tasks/x.md', 'Notes/a.md', '\n  - 子', '[ ] '), null)
+  assert.equal(checkboxLeftOut('目標 [[Tasks/x|→タスク]]', 'Tasks/x.md', 'Notes/a.md', '[ ] '), false)
 })
 
 test('POST のあと：同じ場所ならそこへ、ずれただけなら同じ文字の行へ、ほかはゴミ箱へ', () => {
