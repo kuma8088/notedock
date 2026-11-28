@@ -308,3 +308,23 @@ test('中1：1つしかないタスクは、押したときの綴りが大文字
   assert.equal(view.shown().tasks[0].status, TASK_DONE_STATUS)
   assert.equal(view.isPending('tasks/a.md'), false)
 })
+
+test('小1：コメント付きの status をプルダウンで完了にすると、コメントを外した値を覚え、チェックで外せる', () => {
+  const front = (status) => ['---', 'title: "a"', 'type: task', 'status: ' + status, '---'].join('\n')
+  const cases = [
+    ['進行中 # メモ', '進行中'],
+    ['進行中\t# メモ', '進行中'],
+    ['完了 # メモ', null],
+    ['"a # b"', null],
+    ['"進行中" # メモ', '進行中'],
+  ]
+  for (const [status, remembered] of cases) {
+    const next = statusChangeSource(front(status), TASK_DONE_STATUS)
+    assert.equal(readTaskProps(next).status_before || null, remembered, status)
+    assert.doesNotMatch(next, /status_before:.*#/, status)
+    // 往復：完了にしたあとは、いつでもチェックで外せる
+    const back = taskDoneChange(next + '\n本文\n', false)
+    assert.equal(back.ok, true, status)
+    assert.equal(back.status, remembered ?? '未着手', status)
+  }
+})

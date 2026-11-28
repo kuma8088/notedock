@@ -13,6 +13,18 @@ export { TASK_DONE_STATUS }
 
 // 行末のコメント（「status: 進行中 # メモ」）。コメントを消さないよう、そういう行は書き換えない。
 const LINE_COMMENT = /\s#/
+// 行末のコメントから行の終わりまで（引用符で囲んでいない値から、コメントを外すとき用。LINE_COMMENT と同じ決め方）。
+const COMMENT_TAIL = new RegExp(LINE_COMMENT.source + '.*$')
+
+// 項目の値から、行末のコメントを外したもの（引用符で囲んだ値はそのまま）。文字の値でなければ空。
+function valueWithoutComment(item) {
+  if (typeof item?.value !== 'string') return ''
+  if (item.quoted) return item.value.trim()
+  const stripped = item.value.replace(COMMENT_TAIL, '').trim()
+  // 「"進行中" # メモ」のように、コメントの前が引用符で囲んだ値なら、囲みを外して読む（読み方は parseFrontmatter に任せる）。
+  const reread = parseFrontmatter('---\nvalue: ' + stripped + '\n---').items[0]?.value
+  return typeof reread === 'string' ? reread.trim() : stripped
+}
 
 // 1行の値を書いたときの行（setProperty の書き方に任せる。前の状態の行を status のすぐ下に入れるため）。
 function renderedLine(key, value) {
@@ -79,15 +91,17 @@ function smallestChange(before, after) {
 // プロパティ欄のステータスのプルダウンで status を value にしたときの、新しいプロパティの文字（front は --- から --- まで）。
 // 完了にしたら、今の値を前の状態として同じ変更で書く（今の値が空なら前の状態の行を消す）。完了から外したら、前の状態の行を消す。
 // 完了どうし・完了でないものどうしの変更では、前の状態の行には触らない（K3、設計11）。
+// 今の値に行末のコメントがあれば、コメントを外した値で完了かを見て、外した値を覚える（コメントまで覚えると、チェックで外せなくなるため。小1）。
+// 外しても値に「 #」が残る（引用符で囲んだ値）ときは覚えない。チェックで外すと未着手に戻る。
 export function statusChangeSource(front, value) {
   const { items } = parseFrontmatter(front)
   const statusItem = items.find((item) => item.key === 'status')
-  const current = typeof statusItem?.value === 'string' ? statusItem.value.trim() : ''
+  const current = valueWithoutComment(statusItem)
   const nextValue = String(value ?? '')
   let next = setProperty(front, 'status', nextValue)
   const wasDone = isTaskDone(current)
   const nowDone = isTaskDone(nextValue.trim())
-  if (nowDone && !wasDone) next = current ? setBefore(next, current) : deleteProperty(next, TASK_STATUS_BEFORE)
+  if (nowDone && !wasDone) next = current && !LINE_COMMENT.test(current) ? setBefore(next, current) : deleteProperty(next, TASK_STATUS_BEFORE)
   else if (!nowDone && wasDone) next = deleteProperty(next, TASK_STATUS_BEFORE)
   return next
 }
