@@ -2315,25 +2315,31 @@ function syncBackButton() {
 // 上の帯の「戻る」（0.1.5 N3、設計3-2）。この枠で開いたノートの順番を1つさかのぼり、さかのぼった分は順番から外す（openNoteNow の trail: 'back'）。
 // 一覧を読み直してから選ぶ（エディターの外で消したノートを候補にしない）。開けなかった候補（読めない・読み直しのあとに消えた）は飛ばす。
 // 押している間にもう一度押したときは、何もしない（1回目が開き終わる前に、古い「今のノート」で2回目の候補を選ばないため）。
+// ほかのノートを開いている途中に押したときも、何もしない（削除の戻りと同じく start を -1 にする。開き終わったノートを「戻る」が上書きしたり、
+// 押した時のノートを開き直したのを「開けなかった」とみなして2つ前へ飛んだりしないため）。
 let backRunning = false
 async function goBack() {
   if (backRunning) return
   backRunning = true
+  let opened = true
   try {
-    const { opened } = await runBack({
-      start: openRequest,
+    ;({ opened } = await runBack({
+      start: openingCount > 0 ? -1 : openRequest,
       from: currentPath,
       refresh: () => refreshNotes(),
       candidates: backTries,
       open: (next) => openNote(next.path, { push: 'replace', trail: 'back', missing: 'skip' }),
       request: () => openRequest,
       current: () => currentPath,
-    })
-    if (!opened) showMessage('戻れるノートがありません。')
+    }))
   } finally {
     backRunning = false
     syncBackButton()
   }
+  if (opened) return
+  showMessage('戻れるノートがありません。')
+  // 一覧にはあっても開けなかった（読めない、サーバーの一覧が古い）ときも薄くする。次に開いたときや一覧を読み直したときに決め直す。
+  if ($('go-back')) $('go-back').disabled = true
 }
 
 // ゴミ箱へ移したノートが開いたままのとき、保存を止めて打てないようにする（打った文字が黙って消えないように）。

@@ -363,6 +363,21 @@ test('runBack：読み直しの間に本人が別のノートを開いたら、�
   assert.equal(pane.current, 'C.md')
 })
 
+test('runBack：ほかのノートを開いている途中に押したとき（start が -1）は、何も開かない', async () => {
+  const pane = fakeBackPane({ current: 'T.md' })
+  const result = await runBack({
+    refresh: pane.refresh,
+    candidates: () => backCandidates(['A.md', 'T.md'], { current: pane.current }),
+    open: pane.open,
+    request: pane.request,
+    current: pane.currentOf,
+    start: -1,
+    from: 'T.md',
+  })
+  assert.deepEqual(result, { opened: true, target: null })
+  assert.deepEqual(pane.opened, [])
+})
+
 test('runBack：開いている途中に本人が別のノートを開いたら、次の候補へ進まない（openReturn の決まりのまま）', async () => {
   const pane = fakeBackPane({ current: 'T.md' })
   pane.open = async (target) => {
@@ -393,7 +408,8 @@ test('main.mjs のつなぎ：「戻る」は順番を戻り先で切り、404 �
   assert.match(open, /focus: true, trail \}\)/)
   const back = main.slice(main.indexOf('async function goBack('), main.indexOf('function lockGoneNote('))
   assert.match(back, /open: \(next\) => openNote\(next\.path, \{ push: 'replace', trail: 'back', missing: 'skip' \}\)/)
-  assert.match(back, /start: openRequest,\n\s*from: currentPath,/)
+  assert.match(back, /start: openingCount > 0 \? -1 : openRequest,\n\s*from: currentPath,/)
+  assert.match(back, /if \(opened\) return\n\s*showMessage\('戻れるノートがありません。'\)\n(\s*\/\/.*\n)*\s*if \(\$\('go-back'\)\) \$\('go-back'\)\.disabled = true/)
   assert.match(main, /openNote\(path, \{ push: false, trail: 'pop' \}\)/)
   assert.equal((main.match(/\$\('go-back'\)\.addEventListener\('click', \(\) => goBack\(\)\)/g) ?? []).length, 2)
   const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')
