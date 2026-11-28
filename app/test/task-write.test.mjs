@@ -4,6 +4,7 @@ import test from 'node:test'
 import { createReplyWaiters } from '../src/pane.mjs'
 import { buildTaskTable, TASK_DONE_STATUS } from '../src/task-check.mjs'
 import {
+  MOVED_UNKNOWN,
   RIGHT_UNKNOWN,
   TASK_APPLY_MS,
   TASK_SAVE_MS,
@@ -21,9 +22,10 @@ const DONE = `---\ntitle: "a"\ntype: task\nstatus: ${TASK_DONE_STATUS}\nstatus_b
 const apply = (text, change) => text.slice(0, change.from) + change.insert + text.slice(change.to)
 
 // エディターの受け口のにせもの。onFlush(state) で保存の結果（state.clean）や、保存の間の本人の操作を決める。
-function fakeEditor({ path = 'Tasks/a.md', text = OPEN, busy = false, table = null, clean = true, blocked = false, onFlush = (state) => (state.clean = true) } = {}) {
+function fakeEditor({ path = 'Tasks/a.md', text = OPEN, busy = false, table = null, clean = true, blocked = false, onFlush = (state) => (state.clean = true), server = null } = {}) {
   const state = { path, doc: text, clean, view: 1, inserts: [], reverts: 0, flushes: 0 }
   const editor = {
+    read: (target) => (server ? server.read(target) : Promise.reject(new Error('no server'))),
     path: () => state.path,
     table: () => table,
     busy: () => busy,
@@ -292,4 +294,81 @@ test('書き換えられないとき（編集中など・変更が止められ�
   const comment = fakeEditor({ text: note('進行中 # メモ') })
   assert.equal((await applyTaskDoneInEditor('Tasks/a.md', true, comment.editor)).result, 'failed')
   assert.equal(comment.state.inserts.length, 0)
+})
+
+test('小2：保存の途中で別のノートに移ったら、サーバーを読み直して決める（書けていれば成功、エディターには触らない）', async () => {
+  const server = fakeServer({ 'Tasks/a.md': DONE })
+  const moved = fakeEditor({
+    server,
+    onFlush: (state) => {
+      state.view += 1
+      state.path = 'Notes/b.md'
+      state.doc = 'べつのノート\n'
+      state.clean = true
+    },
+  })
+  assert.deepEqual(await applyTaskDoneInEditor('Tasks/a.md', true, moved.editor), { result: 'ok', status: TASK_DONE_STATUS })
+  assert.equal(moved.state.reverts, 0)
+  assert.equal(moved.state.doc, 'べつのノート\n')
+  assert.deepEqual(server.log.reads, ['Tasks/a.md'])
+
+  // 書けていなければ、分からないと知らせる（戻す・残すとは言わない）
+  const stale = fakeServer({ 'Tasks/a.md': OPEN })
+  const lost = fakeEditor({
+    server: stale,
+    onFlush: (state) => {
+      state.view += 1
+      state.path = 'Notes/b.md'
+    },
+  })
+  assert.deepEqual(await applyTaskDoneInEditor('Tasks/a.md', true, lost.editor), { result: 'failed', message: MOVED_UNKNOWN })
+  assert.equal(lost.state.reverts, 0)
+  assert.equal(stale.log.writes.length, 0)
+})
+
+test('小3：もう目当ての状態でも、保存が済んでいなければ保存を待ってから決める', async () => {
+  // 保存できた
+  const saved = fakeEditor({ text: DONE, clean: false })
+  assert.deepEqual(await applyTaskDoneInEditor('Tasks/a.md', true, saved.editor), { result: 'ok', status: TASK_DONE_STATUS })
+  assert.equal(saved.state.flushes, 1)
+  assert.equal(saved.state.inserts.length, 0)
+  // 保存できなかった：書けたとしない。入れた変更はないので戻さない
+  const stuck = fakeEditor({ text: DONE, clean: false, onFlush: () => {} })
+  const result = await applyTaskDoneInEditor('Tasks/a.md', true, stuck.editor)
+  assert.equal(result.result, 'kept')
+  assert.equal(stuck.state.reverts, 0)
+  assert.equal(stuck.state.doc, DONE)
+  // 保存の間に本人が status を変えた：もう目当ての状態でないので失敗
+  const changed = fakeEditor({
+    text: DONE,
+    clean: false,
+    onFlush: (state) => {
+      state.doc = OPEN
+      state.clean = true
+    },
+  })
+  assert.equal((await applyTaskDoneInEditor('Tasks/a.md', true, changed.editor)).result, 'failed')
+  // 保存の間に別のノートへ移った：サーバーで決める
+  const server = fakeServer({ 'Tasks/a.md': DONE })
+  const moved = fakeEditor({
+    text: DONE,
+    clean: false,
+    server,
+    onFlush: (state) => {
+      state.view += 1
+      state.path = 'Notes/b.md'
+    },
+  })
+  assert.equal((await applyTaskDoneInEditor('Tasks/a.md', true, moved.editor)).result, 'ok')
+  assert.deepEqual(server.log.reads, ['Tasks/a.md'])
+})
+
+test('小4：衝突以外の理由の 409（ハッシュが返らない）は書けたとしない', async () => {
+  const server = fakeServer({ 'Tasks/a.md': OPEN }, { writeResult: { error: 'exists' } })
+  const result = await writeClosedTask('Tasks/a.md', true, server)
+  assert.equal(result.ok, false)
+  // 1回だけ読み直してやり直し、それでも書けなければ失敗
+  assert.equal(server.log.writes.length, 2)
+  const both = route({ server })
+  assert.equal((await chooseTaskWrite('Tasks/a.md', true, both.route)).ok, false)
 })

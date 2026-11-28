@@ -3307,6 +3307,7 @@ const taskEditor = {
     await session.saver?.flush()
   },
   savedClean: () => savedClean(),
+  read: (path) => api.read(path),
 }
 
 // 左の枠で、タスクのノートの status を書き換える道を選ぶ（設計12。道の選び方は task-write.mjs）。返り値：{ ok, status, message }。

@@ -17,6 +17,8 @@ const TASK_CHECK_REASONS = {
 }
 export const taskCheckMessage = (done, reason) => TASK_CHECK_FAILED(done) + (TASK_CHECK_REASONS[reason] ?? '')
 export const RIGHT_UNKNOWN = '右の枠でタスクのノートを書き換えられたか分かりません。今の一覧の状態を出します。'
+export const MOVED_UNKNOWN = '保存の途中で別のノートを開いたので、タスクのノートを書き換えられたか分かりません。今の一覧の状態を出します。'
+const KEPT = (done) => TASK_CHECK_FAILED(done) + 'タスクのノートの変更が保存できていません。競合を解いてください。'
 
 // エディターに入れたときの返事（{ result, status, message }）を、押した側の結果（{ ok, status, message }）にする。
 export const outcomeOf = (answer, done) =>
@@ -42,23 +44,41 @@ export async function decideFromServer(path, done, read, unknown) {
 // - session()：今のエディター・ノート・保存の仕組みを控えたもの。same(session)：まだ同じエディターで同じノートか。
 // - insert(change)：変更を1回入れる。止められたら null。入れたら { revert() }（入れた直後のままなら同じ印で戻して true、戻せなければ false）。
 // - flush(session)：控えた保存の仕組みで、保存し終えるまで待つ。savedClean()：保存し終えて、書きかけが残っていないか。
+// - read(path)：サーバーのノート（{ text }）。保存の途中で本人が別のノートに移ったとき、入ったかを確かめるのに使う。
 // 返り値：{ result: 'ok' | 'failed' | 'kept' | 'not-open', status, message }。'kept' は、入れた変更が保存できずにエディターに残ったとき。
 export async function applyTaskDoneInEditor(path, done, editor) {
   if (!sameTaskNote(editor.path(), path, editor.table())) return { result: 'not-open' }
   if (editor.busy()) return { result: 'failed', message: taskCheckMessage(done, 'busy') }
   const plan = taskDoneChange(editor.text(), done)
   if (!plan.ok) return { result: 'failed', message: taskCheckMessage(done, plan.reason) }
-  if (!plan.change) return { result: 'ok', status: plan.status }
   const session = editor.session()
+  if (!plan.change) {
+    // もう目当ての状態でも、そのノートの保存が済んでいなければ、保存し終えるのを待ってから決める（設計12。小3）。
+    // 入れた変更はないので、戻すものもない。
+    await editor.flush(session)
+    if (!editor.same(session)) return movedAway(session, path, done, editor)
+    const again = taskDoneChange(editor.text(), done)
+    if (!again.ok || again.change) return { result: 'failed', message: TASK_CHECK_FAILED(done) }
+    if (editor.savedClean()) return { result: 'ok', status: again.status }
+    return { result: 'kept', message: KEPT(done) }
+  }
   const edit = editor.insert(plan.change)
   // 欄を守る決まり（frontmatterGuard）などで変更が止められたら、書けなかったとする（保存済みのまま ok と返さないように）。
   if (!edit) return { result: 'failed', message: taskCheckMessage(done, 'busy') }
   await editor.flush(session)
-  const same = editor.same(session)
-  if (same && editor.savedClean()) return { result: 'ok', status: plan.status }
+  // 保存の途中で本人が別のノートに移った（小2）。エディターはもう別のノートなので触らず、サーバーを読み直して決める。
+  if (!editor.same(session)) return movedAway(session, path, done, editor)
+  if (editor.savedClean()) return { result: 'ok', status: plan.status }
   // 保存できなかった。文書が入れた直後のままなら、入れた変更を同じ印で戻し、何も変えなかったことにする。
-  if (same && edit.revert()) return { result: 'failed', message: TASK_CHECK_FAILED(done) + '保存できませんでした。' }
-  return { result: 'kept', message: TASK_CHECK_FAILED(done) + 'タスクのノートの変更が保存できていません。競合を解いてください。' }
+  if (edit.revert()) return { result: 'failed', message: TASK_CHECK_FAILED(done) + '保存できませんでした。' }
+  return { result: 'kept', message: KEPT(done) }
+}
+
+// 保存の途中で別のノートに移ったとき：控えたノートをサーバーで読み直し、目当ての状態なら書けたとする。
+async function movedAway(session, path, done, editor) {
+  const notePath = typeof session?.path === 'string' && session.path ? session.path : path
+  const outcome = await decideFromServer(notePath, done, editor.read, MOVED_UNKNOWN)
+  return outcome.ok ? { result: 'ok', status: outcome.status } : { result: 'failed', message: outcome.message }
 }
 
 // どちらの枠でも開いていないタスクのノートを、今の保存の道（ハッシュ照合）で書く。合わなければ1回だけ読み直してやり直す。
@@ -76,7 +96,8 @@ export async function writeClosedTask(path, done, server) {
     const saved = await Promise.resolve()
       .then(() => server.write(path, plan.text, fresh.hash))
       .catch(() => null)
-    if (saved && !saved.conflict) return { ok: true, status: plan.status }
+    // 書けたのは、衝突でなく新しいハッシュが返ったときだけ（衝突以外の理由の 409 を、書けたとしない。小4）。
+    if (saved && !saved.conflict && typeof saved.hash === 'string') return { ok: true, status: plan.status }
   }
   return { ok: false, message: TASK_CHECK_FAILED(done) + 'タスクのノートがちょうど書き換えられたか、保存できませんでした。' }
 }
