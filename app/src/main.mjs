@@ -3592,6 +3592,9 @@ async function deleteThisTask() {
       showMessage('確かめている間に別のノートを開いたので、削除をやめました。')
       return
     }
+    // これより後（リンクを外す・保存する・ゴミ箱へ移す間）に本人が別のノートを押したら、戻り先は開かない。
+    // 本人がもう別のノートを開いている途中なら（openingCount）、すぐやめる（右の知らせを受けたときと同じ。小5）。
+    const start = openingCount > 0 ? -1 : openRequest
     let unlinked = false
     if (unlink === 'source') {
       if (!(await unlinkInSource(source, task, sourceName))) return
@@ -3600,8 +3603,6 @@ async function deleteThisTask() {
     commitOpenField()
     await saver?.flush()
     const paths = [task.path, ...(choice === 'all' ? children.map((child) => child.path) : [])]
-    // ゴミ箱へ移している間（右の枠の askLeftToSave の待ちや trash の通信の間）に本人が別のノートを押したら、戻り先は開かない。
-    const start = openRequest
     const result = await trashTaskNotes(paths, { open: source?.exists ? source.path : null })
     if (result.moved.some((path) => pathKey(path) === pathKey(task.path))) {
       // 開いていたノートがなくなったので、この枠でその前に開いていたノートへ戻る。なければリンク元のノートを開く
