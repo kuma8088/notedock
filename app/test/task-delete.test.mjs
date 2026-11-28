@@ -471,6 +471,34 @@ test('小1：正規表現で数えない形のリンクも、同じ場所に同�
   assert.ok(relocateLink(t2, { from: f2, to: f2 + l2.length, linkText: l2, taskPath: 'Tasks/a.md' }, { notePath: MONTH, taskPath: 'Tasks/a.md', known: both, tasks: twins }))
 })
 
+test('小A：同じ場所の確かめは文書の全体を読み、画像・エスケープした [ をリンクとして外さない。リンクの表示名の中のリンクは外せる', () => {
+  const vault = new Set(['Tasks/a.md', 'Tasks/a b.md', MONTH])
+  const tasks = [T('Tasks/a.md'), T('Tasks/a b.md')]
+  // linkText は ! や \ のすぐ後ろから。外すと本文に1文字残るので外さない
+  const refused = [
+    ['- 画像 ![t](<../../../Tasks/a b.md>)', '[t](<../../../Tasks/a b.md>)', 'Tasks/a b.md'],
+    ['- 画像 ![t](../../../Tasks/a.md)', '[t](../../../Tasks/a.md)', 'Tasks/a.md'],
+    ['- 埋め込み ![[Tasks/a]]', '[[Tasks/a]]', 'Tasks/a.md'],
+    ['- エスケープ \\[t](<../../../Tasks/a b.md>)', '[t](<../../../Tasks/a b.md>)', 'Tasks/a b.md'],
+  ]
+  for (const [text, linkText, taskPath] of refused) {
+    const from = text.lastIndexOf(linkText)
+    assert.equal(relocateLink(text, { from, to: from + linkText.length, linkText, taskPath }, { notePath: MONTH, taskPath, known: vault, tasks }), null, text)
+  }
+  // 外のリンクの表示名の中にあるリンクは、プレビューでも内側がリンクになるので外せる
+  const text = '- 内側 [a [t](../../../Tasks/a.md) b](http://x)'
+  const linkText = '[t](../../../Tasks/a.md)'
+  const from = text.indexOf(linkText)
+  const found = relocateLink(text, { from, to: from + linkText.length, linkText, taskPath: 'Tasks/a.md' }, { notePath: MONTH, taskPath: 'Tasks/a.md', known: vault, tasks })
+  assert.ok(found)
+  assert.deepEqual([found.from, found.to, found.lineFrom, found.lineText], [from, from + linkText.length, 0, text])
+  // 2行目でも、行の頭と行の文字が合う
+  const two = '先頭\n' + text
+  const f2 = two.indexOf(linkText)
+  const found2 = relocateLink(two, { from: f2, to: f2 + linkText.length, linkText, taskPath: 'Tasks/a.md' }, { notePath: MONTH, taskPath: 'Tasks/a.md', known: vault, tasks })
+  assert.deepEqual([found2.lineFrom, found2.lineText], [3, text])
+})
+
 test('小3：リンク元が開いているノートか（sameOpenNote）。別々と決まるときだけ別', () => {
   assert.equal(sameOpenNote('Goals/G.md', 'Goals/G.md', new Set()), true)
   assert.equal(sameOpenNote('Goals/G', 'Goals/G.md', null), true)

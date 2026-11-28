@@ -228,45 +228,62 @@ export function relocateLink(text, { from, to, linkText, taskPath: clicked = nul
 
 // 同じ場所の linkText が、taskPath を指すリンクなら、その位置（taskLinksIn の1件と同じ形）。違う・決まらないなら null。
 function sameSpotLink(text, from, to, linkText, clicked, { notePath, taskPath, known, tasks }) {
-  const dest = linkDestOf(linkText, notePath, known)
+  const dest = linkDestAt(text, from, to, notePath, known)
   if (!dest) return null
-  // 今はコード・コメントなどの中に入っていて、リンクにならない場所なら外さない（scan で空白にされている）。
-  // 表示名の中の行内コードも空白になるので、全体ではなく、最初と最後の文字だけを見る。
-  const row = linkRows(text).findLast((item) => item.from <= from)
-  if (!row || to > row.from + row.text.length) return null
-  const a = from - row.from
-  const b = to - row.from - 1
-  if (row.scan[a] !== row.text[a] || row.scan[b] !== row.text[b]) return null
+  const lineFrom = text.lastIndexOf('\n', from - 1) + 1
+  const lineEnd = text.indexOf('\n', from)
+  const lineTo = lineEnd < 0 ? text.length : lineEnd
+  if (to > lineTo) return null
   const target = typeof clicked === 'string' && clicked ? clicked : dest.target
   if (!taskPathMatcher(taskPath, known, tasks)(target, dest.written)) return null
-  return { from, to, text: linkText, lineFrom: row.from, lineText: row.text }
+  return { from, to, text: linkText, lineFrom, lineText: text.slice(lineFrom, lineTo) }
 }
 
-// リンクの文字（linkText だけ）を読み、行き先 { target（known で解決したもの）, written（書いた綴りのまま） } を返す。読めなければ null。
-function linkDestOf(linkText, notePath, known) {
-  if (typeof linkText !== 'string' || linkText.startsWith('!')) return null
-  let node = null
-  linkParser.parse(linkText).iterate({
-    enter(item) {
-      if (node) return false
-      if ((item.name === 'Link' || item.name === 'WikiLink') && item.from === 0 && item.to === linkText.length) {
-        node = item.node
-        return false
-      }
-      return undefined
-    },
-  })
+// 文書の全体をプレビューと同じ読み取りで読み、ちょうど [from, to] を占めるリンク（Link か WikiLink）を探す。
+// 画像（![…](…)・![[…]]）、前の \ でエスケープした [、コード・HTML のコメントなどの中は、リンクの木にならないので見つからない。
+// Obsidian のコメント（%%…%%）の中は、linkRows と同じく %% を読まない読み取りで読み直して探す。
+// 見つかれば { name, url: [from, to] | null }（文書の位置）、なければ null。
+function linkNodeAt(source, from, to) {
+  let found = null
+  const look = (tree, base) => {
+    tree.iterate({
+      enter(node) {
+        if (found) return false
+        const a = base + node.from
+        const b = base + node.to
+        if (b < from || a > to) return false
+        if (HIDDEN.has(node.name)) return false
+        if (base === 0 && OBSIDIAN_COMMENT.has(node.name)) {
+          const part = source.slice(node.from, node.to)
+          if (hasLinkShape(part)) look(plainParser.parse(part), node.from)
+          return false
+        }
+        if ((node.name === 'Link' || node.name === 'WikiLink') && a === from && b === to) {
+          const url = node.node.getChild('URL')
+          found = { name: node.name, url: url ? [base + url.from, base + url.to] : null }
+          return false
+        }
+        return undefined
+      },
+    })
+  }
+  look(linkParser.parse(source), 0)
+  return found
+}
+
+// 文書の [from, to] にあるリンクの行き先 { target（known で解決したもの）, written（書いた綴りのまま） } を返す。リンクでない・読めなければ null。
+function linkDestAt(text, from, to, notePath, known) {
+  const node = linkNodeAt(text, from, to)
   if (!node) return null
   if (node.name === 'WikiLink') {
-    const parsed = parseWikiLink(linkText.slice(2, -2))
+    const parsed = parseWikiLink(text.slice(from + 2, to - 2))
     if (!parsed?.file) return null
     const target = resolveWikiTarget(notePath, parsed.file, known)?.path
     const written = resolveWikiTarget(notePath, parsed.file, null)?.path
     return target ? { target, written } : null
   }
-  const url = node.getChild('URL')
-  if (!url) return null
-  const href = linkText.slice(url.from, url.to)
+  if (!node.url) return null
+  const href = text.slice(node.url[0], node.url[1])
   if (isExternal(href)) return null
   const resolved = resolveHref(notePath, href)
   return resolved?.path ? { target: resolved.path, written: resolved.path } : null
