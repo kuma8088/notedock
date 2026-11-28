@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import test from 'node:test'
 
 import {
@@ -380,4 +381,23 @@ test('runBack：開いている途中に本人が別のノートを開いたら�
   })
   assert.deepEqual(result, { opened: true, target: null })
   assert.deepEqual(pane.opened, ['B.md'])
+})
+
+test('main.mjs のつなぎ：「戻る」は順番を戻り先で切り、404 では聞かずに次へ進み、履歴を置き換える。ブラウザーの「戻る」は trailAfterPop。ボタンは左右の帯の先頭', () => {
+  const main = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8')
+  const open = main.slice(main.indexOf('async function openNoteNow('), main.indexOf('function pushNoteUrl('))
+  // 404 で 'skip' なら、「新しく作りますか」より前に戻る。
+  assert.ok(open.indexOf("if (error.status === 404 && missing === 'skip') return") < open.indexOf('askConfirm('))
+  // 順番の扱いは開けたあとの1か所だけで分ける。作り直したあとの開き直しにも trail を渡す。
+  assert.match(open, /if \(trail === 'back'\) noteTrail = trailAfterReturn\(noteTrail, path\)\n\s*else if \(trail === 'pop'\) noteTrail = trailAfterPop\(noteTrail, path\)\n\s*else noteTrail = pushTrail\(noteTrail, path\)/)
+  assert.match(open, /focus: true, trail \}\)/)
+  const back = main.slice(main.indexOf('async function goBack('), main.indexOf('function lockGoneNote('))
+  assert.match(back, /open: \(next\) => openNote\(next\.path, \{ push: 'replace', trail: 'back', missing: 'skip' \}\)/)
+  assert.match(back, /start: openRequest,\n\s*from: currentPath,/)
+  assert.match(main, /openNote\(path, \{ push: false, trail: 'pop' \}\)/)
+  assert.equal((main.match(/\$\('go-back'\)\.addEventListener\('click', \(\) => goBack\(\)\)/g) ?? []).length, 2)
+  const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')
+  assert.match(html, /<header id="bar">\n\s*<button id="go-back" type="button"[^>]* disabled>← 戻る<\/button>\n\s*<button id="open-note"/)
+  const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
+  assert.match(css, /body\[data-pane='right'\] #bar > :not\(#go-back, /)
 })

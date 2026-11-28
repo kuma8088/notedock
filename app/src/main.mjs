@@ -53,7 +53,7 @@ import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLo
 import { checkboxOf } from './task-line.mjs'
 import { buildTaskTable, createLatestLoader, createTaskView, mayBeAmong, noteRelation, optimisticStatus, taskOfList } from './task-check.mjs'
 import { TASK_APPLY_MS, TASK_CHECK_FAILED, TASK_SAVE_MS, answerApplyRequest, answerCheckRequest, applyTaskDoneInEditor, chooseTaskWrite, createRightAsker } from './task-write.mjs'
-import { openReturn, pushTrail, returnCandidates, stillOnGone, trailAfterReturn } from './note-trail.mjs'
+import { backCandidates, openReturn, pushTrail, returnCandidates, runBack, stillOnGone, trailAfterPop, trailAfterReturn } from './note-trail.mjs'
 import { setProperty } from './yaml-lite.mjs'
 
 const $ = (id) => document.getElementById(id)
@@ -2146,18 +2146,22 @@ async function openNote(path, options) {
   }
 }
 
-async function openNoteNow(path, { push = true, anchor = '', startMode = 'live', focus = false } = {}) {
+// trail：開いたノートの順番（noteTrail）の扱い（0.1.5 N3、設計3-2・3-3）。'push' は末尾に足す（今まで）、
+// 'back' は上の帯の「戻る」で開いたとき（戻り先の所で切る）、'pop' はブラウザーの「戻る」「進む」で開いたとき（trailAfterPop）。
+// missing：'skip' なら、ノートがない（404）ときに「新しく作りますか」と聞かずに、何も開かずに戻る（「戻る」で、エディターの外で消したノートを飛ばすため）。
+async function openNoteNow(path, { push = true, anchor = '', startMode = 'live', focus = false, trail = 'push', missing = 'ask' } = {}) {
   openRequest += 1
   const thisRequest = openRequest
   let note
   try {
     note = await api.read(path)
   } catch (error) {
+    if (error.status === 404 && missing === 'skip') return
     if (error.status === 404 && (await askConfirm(`「${path}」はまだありません。新しく作りますか。`, '作る'))) {
       const created = await request(noteUrl(path), { method: 'POST', body: JSON.stringify({ text: '' }) })
       if (created.ok) {
         await refreshNotes()
-        return openNote(path, { push, anchor, startMode: 'live', focus: true })
+        return openNote(path, { push, anchor, startMode: 'live', focus: true, trail })
       }
       showMessage('このノートは作れません。')
       return
@@ -2173,7 +2177,9 @@ async function openNoteNow(path, { push = true, anchor = '', startMode = 'live',
   saver?.close()
   saver = null
   currentPath = path
-  noteTrail = pushTrail(noteTrail, path)
+  if (trail === 'back') noteTrail = trailAfterReturn(noteTrail, path)
+  else if (trail === 'pop') noteTrail = trailAfterPop(noteTrail, path)
+  else noteTrail = pushTrail(noteTrail, path)
   // 右の枠でゴミ箱へ移したノートの代わりに別のノートを開いたので、右の枠を閉じても読み込み直さない。
   reloadAfterSplit = false
   lastTask = null
@@ -2241,6 +2247,10 @@ async function openNoteNow(path, { push = true, anchor = '', startMode = 'live',
   jumpToAnchor(anchor)
   sendState()
   if (PANE === 'right') postOpened()
+  syncBackButton()
+  // エディターの外で作ったばかりのノートは、一覧にまだない。そのままだと「戻る」がこのノートを戻り先とみなさないので、
+  // 一覧を読み直す（待たない。読み終わると refreshNotes が「戻る」を押せるかを決め直す）。
+  if (!known?.has(normalizeKey(path))) refreshNotes().catch(() => {})
   // 既にあるノートでは、本文をクリックしてから書き始める。view は使い回すので、前のノートで本文（や表のマスなど）にフォーカスがあると、
   // そのまま残って開いた直後のキーが届く。残っていたら外す（リンクを押したとき、「探す」を閉じたとき、戻るボタンなど）。
   if (focus) view.focus()
@@ -2287,7 +2297,43 @@ async function openAfterTrash(fromPath, gone, fallback = null, start = openReque
   // 打ち切ったのに、消したノートが開いたまま（本人の押したノートがまだ開いていない・開けなかった）なら、打てないようにする。
   // 本人の押したノートが開けば、openNote が作り直すので元に戻る。
   if (opened && !target && stillOnGone(currentPath, goneAll)) lockGoneNote()
+  syncBackButton()
   return opened
+}
+
+// この枠で、上の帯の「戻る」で戻れるノート（0.1.5 N3）。今のノートと、一覧にないノートを飛ばす。
+function backTries() {
+  return backCandidates(noteTrail, { current: currentPath, exists: (path) => Boolean(known?.has(normalizeKey(path))) })
+}
+
+// 「戻る」を押せるか。戻れるノートがなければ薄くする。
+function syncBackButton() {
+  const button = $('go-back')
+  if (button) button.disabled = backTries().length === 0
+}
+
+// 上の帯の「戻る」（0.1.5 N3、設計3-2）。この枠で開いたノートの順番を1つさかのぼり、さかのぼった分は順番から外す（openNoteNow の trail: 'back'）。
+// 一覧を読み直してから選ぶ（エディターの外で消したノートを候補にしない）。開けなかった候補（読めない・読み直しのあとに消えた）は飛ばす。
+// 押している間にもう一度押したときは、何もしない（1回目が開き終わる前に、古い「今のノート」で2回目の候補を選ばないため）。
+let backRunning = false
+async function goBack() {
+  if (backRunning) return
+  backRunning = true
+  try {
+    const { opened } = await runBack({
+      start: openRequest,
+      from: currentPath,
+      refresh: () => refreshNotes(),
+      candidates: backTries,
+      open: (next) => openNote(next.path, { push: 'replace', trail: 'back', missing: 'skip' }),
+      request: () => openRequest,
+      current: () => currentPath,
+    })
+    if (!opened) showMessage('戻れるノートがありません。')
+  } finally {
+    backRunning = false
+    syncBackButton()
+  }
 }
 
 // ゴミ箱へ移したノートが開いたままのとき、保存を止めて打てないようにする（打った文字が黙って消えないように）。
@@ -2367,6 +2413,8 @@ async function refreshNotes() {
   known = new Set(result.data.known.map(normalizeKey))
   // 変わっていなければ描き直さない。キーボードの位置が外れないようにする。
   if (changed && PANE !== 'right') renderFiles()
+  // 一覧が変わると、「戻る」で戻れるノートも変わる（ゴミ箱へ移した・エディターの外で消した・作ったノート）。
+  syncBackButton()
 }
 
 const NARROW_WIDTH = 860
@@ -4167,7 +4215,7 @@ function bindChrome() {
   })
   window.addEventListener('popstate', () => {
     const path = new URLSearchParams(location.search).get('note')
-    if (path) openNote(path, { push: false })
+    if (path) openNote(path, { push: false, trail: 'pop' })
   })
   window.addEventListener('pagehide', () => {
     unloading = true
@@ -4206,6 +4254,8 @@ function bindPasteOpen() {
 }
 
 function bindLeftChrome() {
+  // 「戻る」は、右の枠が操作中でも、いつも左の枠に効く（右の枠の帯にも自分の「戻る」がある）。
+  $('go-back').addEventListener('click', () => goBack())
   $('open-note').addEventListener('click', openSwitcher)
   $('new-note').addEventListener('click', () => newNoteFromButton())
   bindFilesPanel()
@@ -4375,6 +4425,8 @@ function sendSelectionToChat() {
 }
 
 function bindRightChrome() {
+  // 右の枠の「戻る」は、右の枠で開いたノートの順番をさかのぼる（左に頼まない）。
+  $('go-back').addEventListener('click', () => goBack())
   $('pane-close').hidden = false
   $('pane-close').addEventListener('click', () => toLeft({ type: MSG.CLOSE }))
   // 右の枠を押したり打ったりしたら、左に操作中にしてもらう。

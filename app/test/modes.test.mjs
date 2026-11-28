@@ -265,12 +265,12 @@ test('ノートを開いたときに本文にフォーカスを入れるのは�
   const main = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8')
   const body = main.slice(main.indexOf('async function openNote('), main.indexOf('function pushNoteUrl('))
   // 決まりがないときは入れない。
-  assert.match(body, /startMode = 'live', focus = false \} = \{\}\) \{/)
+  assert.match(body, /startMode = 'live', focus = false, trail = 'push', missing = 'ask' \} = \{\}\) \{/)
   // 入れるのは focus のときだけ。前のノートから残ったフォーカスは外す。
   assert.match(body, /if \(focus\) view\.focus\(\)\n\s*else if \(\$\('editor'\)\.contains\(document\.activeElement\)\) document\.activeElement\.blur\(\)/)
   assert.equal((body.match(/view\.focus\(\)/g) ?? []).length, 1)
   // まだないノートを作ってから開くとき。
-  assert.match(body, /return openNote\(path, \{ push, anchor, startMode: 'live', focus: true \}\)/)
+  assert.match(body, /return openNote\(path, \{ push, anchor, startMode: 'live', focus: true, trail \}\)/)
   // 日付のノート（今作ったときだけ）、「新しいノート」（409 の既にあるノートは除く）、「新しいタスク」。
   assert.match(main, /path, \{ focus: created === true \}\)/)
   assert.match(main, /path, \{ focus: created\.ok \}\)/)

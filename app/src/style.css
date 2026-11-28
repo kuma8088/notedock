@@ -161,6 +161,10 @@ dialog button {
 #copy-path { flex: none; white-space: nowrap; }
 body[data-pane='right'] #copy-path { display: none !important; }
 #copy-path:disabled { opacity: 0.35; cursor: default; }
+/* 上の帯の「戻る」（0.1.5 N3）。戻れるノートがないときは薄くして押せなくする。 */
+#go-back { flex: none; white-space: nowrap; }
+#go-back:disabled { opacity: 0.35; cursor: default; }
+#go-back:disabled:hover { background: var(--surface); }
 
 #note-path {
   font-weight: 600;
@@ -227,10 +231,10 @@ body[data-pane='right'] #copy-path { display: none !important; }
   color: #fff;
 }
 
-/* 右の枠（?pane=right）では、上の帯にノートの場所、保存の状態、表示の切り替え、閉じるボタンだけを出す。
+/* 右の枠（?pane=right）では、上の帯に「戻る」、ノートの場所、保存の状態、表示の切り替え、閉じるボタンだけを出す。
    右端の一覧とチャットも出さない。書式のボタンは、編集のときに右の中に出す。
    貼り付けの案内は出す（右の枠でも Cmd+V でコピーしたパスのノートを開けるため）。 */
-body[data-pane='right'] #bar > :not(#path-row, #status, .spacer, #modes, #pane-close),
+body[data-pane='right'] #bar > :not(#go-back, #path-row, #status, .spacer, #modes, #pane-close),
 body[data-pane='right'] #side,
 body[data-pane='right'] #outline,
 body[data-pane='right'] #side-resize,
@@ -245,6 +249,7 @@ body[data-pane='right'] #note-path { flex: 0 1 auto; max-width: none; }
 /* 保存の状態は縮めない。縮むのはノートの場所だけ。
    つながらないときなどの長い表示だけは、帯の4割で切って「…」にし、表示の切り替えと×を押し出さない。 */
 body[data-pane='right'] #status { flex: none; max-width: 40%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body[data-pane='right'] #go-back,
 body[data-pane='right'] #modes,
 body[data-pane='right'] #pane-close { flex: none; }
 /* いつもの画面の幅では、右の枠は300px台しかない。ノートの名前が見えるよう、帯を詰める。
