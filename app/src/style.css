@@ -1639,7 +1639,8 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
 }
 
 #tasks-side .task-open {
-  flex: 1 1 12em;
+  /* 基準の幅を小さくして、狭いサイドバーでもチェックボックスと同じ行に残す。長い題名は中で折り返す。 */
+  flex: 1 1 5em;
   min-width: 0;
   color: var(--link);
   overflow-wrap: anywhere;
