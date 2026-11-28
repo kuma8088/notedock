@@ -230,9 +230,13 @@ export function relocateLink(text, { from, to, linkText, taskPath: clicked = nul
 function sameSpotLink(text, from, to, linkText, clicked, { notePath, taskPath, known, tasks }) {
   const dest = linkDestOf(linkText, notePath, known)
   if (!dest) return null
-  // 今はコード・コメントなどの中に入っていて、リンクにならない場所なら外さない。
+  // 今はコード・コメントなどの中に入っていて、リンクにならない場所なら外さない（scan で空白にされている）。
+  // 表示名の中の行内コードも空白になるので、全体ではなく、最初と最後の文字だけを見る。
   const row = linkRows(text).findLast((item) => item.from <= from)
-  if (!row || to > row.from + row.text.length || row.scan.slice(from - row.from, to - row.from) !== linkText) return null
+  if (!row || to > row.from + row.text.length) return null
+  const a = from - row.from
+  const b = to - row.from - 1
+  if (row.scan[a] !== row.text[a] || row.scan[b] !== row.text[b]) return null
   const target = typeof clicked === 'string' && clicked ? clicked : dest.target
   if (!taskPathMatcher(taskPath, known, tasks)(target, dest.written)) return null
   return { from, to, text: linkText, lineFrom: row.from, lineText: row.text }

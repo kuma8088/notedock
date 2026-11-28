@@ -436,6 +436,8 @@ test('小1：正規表現で数えない形のリンクも、同じ場所に同�
     ['- かっこ [t](../../../Tasks/a(1).md)', '[t](../../../Tasks/a(1).md)', 'Tasks/a(1).md'],
     ["- 題名 [t](../../../Tasks/a.md '題')", "[t](../../../Tasks/a.md '題')", 'Tasks/a.md'],
     ['- 前に [x [t](../../../Tasks/a.md)', '[t](../../../Tasks/a.md)', 'Tasks/a.md'],
+    // 表示名に行内コードがある山かっこの形
+    ['- 行内コード [`t`](<../../../Tasks/a b.md>)', '[`t`](<../../../Tasks/a b.md>)', 'Tasks/a b.md'],
   ]
   for (const [text, linkText, taskPath] of cases) {
     const from = text.lastIndexOf(linkText)
