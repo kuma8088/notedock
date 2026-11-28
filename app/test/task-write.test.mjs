@@ -372,3 +372,15 @@ test('小4：衝突以外の理由の 409（ハッシュが返らない）は書
   const both = route({ server })
   assert.equal((await chooseTaskWrite('Tasks/a.md', true, both.route)).ok, false)
 })
+
+test('保存の途中で投げても、保存できなかった扱いにする（戻す・残すを決める）', async () => {
+  const thrown = fakeEditor({
+    onFlush: () => {
+      throw new Error('save failed')
+    },
+  })
+  const result = await applyTaskDoneInEditor('Tasks/a.md', true, thrown.editor)
+  assert.equal(result.result, 'failed')
+  assert.equal(thrown.state.reverts, 1)
+  assert.equal(thrown.state.doc, OPEN)
+})

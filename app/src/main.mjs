@@ -51,7 +51,7 @@ import { createTaskSide } from './task-side.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
 import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, undoneText } from './task-convert.mjs'
 import { checkboxOf } from './task-line.mjs'
-import { buildTaskTable, createLatestLoader, createTaskView, optimisticStatus, taskInTable } from './task-check.mjs'
+import { buildTaskTable, createLatestLoader, createTaskView, optimisticStatus, taskOfList } from './task-check.mjs'
 import { TASK_APPLY_MS, TASK_CHECK_FAILED, TASK_SAVE_MS, answerApplyRequest, answerCheckRequest, applyTaskDoneInEditor, chooseTaskWrite, createRightAsker } from './task-write.mjs'
 import { openReturn, pushTrail, returnCandidates, stillOnGone, trailAfterReturn } from './note-trail.mjs'
 import { setProperty } from './yaml-lite.mjs'
@@ -3255,7 +3255,7 @@ function showTaskView() {
 // すぐ見た目を変え、書けなければ一覧の状態に戻して知らせる。書くのはタスクのノート1つだけ。道を選ぶのは左の枠（右は左に頼む）。
 async function checkTask(path, done) {
   if (typeof path !== 'string' || !path) return
-  const task = taskInTable(shownTaskTable(), path)
+  const task = taskOfList(taskView.shown()?.tasks, path)
   // 同じタスクを書いている途中に押したときは、何もしない（書き終わってから読み直した状態を見せる）。
   if (!taskView.begin(path, optimisticStatus(task, done))) return
   showTaskView()

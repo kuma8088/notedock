@@ -147,6 +147,13 @@ export function sameTaskNote(a, b, table) {
   return Boolean(found) && found === taskInTable(table, b)
 }
 
+// 一覧（GET /api/tasks の tasks）の生の1件を、パスで探す（status_before などの項目も持つ）。引き方は taskInTable と同じ。なければ null。
+export function taskOfList(tasks, path) {
+  if (!Array.isArray(tasks)) return null
+  const found = taskInTable(buildTaskTable(tasks), path)
+  return found ? (tasks.find((task) => task?.path === found.path) ?? null) : null
+}
+
 // 1つのタスクの状態だけを変えた、新しい表（押してすぐ見た目を変えるとき用。K3）。表にないタスクなら、同じ表を返す。
 export function withTaskStatus(table, path, status) {
   const found = taskInTable(table, path)

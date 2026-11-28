@@ -55,7 +55,7 @@ export async function applyTaskDoneInEditor(path, done, editor) {
   if (!plan.change) {
     // もう目当ての状態でも、そのノートの保存が済んでいなければ、保存し終えるのを待ってから決める（設計12。小3）。
     // 入れた変更はないので、戻すものもない。
-    await editor.flush(session)
+    await flushQuietly(editor, session)
     if (!editor.same(session)) return movedAway(session, path, done, editor)
     const again = taskDoneChange(editor.text(), done)
     if (!again.ok || again.change) return { result: 'failed', message: TASK_CHECK_FAILED(done) }
@@ -65,13 +65,22 @@ export async function applyTaskDoneInEditor(path, done, editor) {
   const edit = editor.insert(plan.change)
   // 欄を守る決まり（frontmatterGuard）などで変更が止められたら、書けなかったとする（保存済みのまま ok と返さないように）。
   if (!edit) return { result: 'failed', message: taskCheckMessage(done, 'busy') }
-  await editor.flush(session)
+  await flushQuietly(editor, session)
   // 保存の途中で本人が別のノートに移った（小2）。エディターはもう別のノートなので触らず、サーバーを読み直して決める。
   if (!editor.same(session)) return movedAway(session, path, done, editor)
   if (editor.savedClean()) return { result: 'ok', status: plan.status }
   // 保存できなかった。文書が入れた直後のままなら、入れた変更を同じ印で戻し、何も変えなかったことにする。
   if (edit.revert()) return { result: 'failed', message: TASK_CHECK_FAILED(done) + '保存できませんでした。' }
   return { result: 'kept', message: KEPT(done) }
+}
+
+// 保存し終えるまで待つ。投げても、保存できなかったとして先へ進む（あとの savedClean で見分ける）。
+async function flushQuietly(editor, session) {
+  try {
+    await editor.flush(session)
+  } catch {
+    // 何もしない
+  }
 }
 
 // 保存の途中で別のノートに移ったとき：控えたノートをサーバーで読み直し、目当ての状態なら書けたとする。

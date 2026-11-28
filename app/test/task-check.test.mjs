@@ -8,6 +8,7 @@ import {
   optimisticStatus,
   overlayTaskStatus,
   sameTaskNote,
+  taskOfList,
   sameTaskTable,
   statusChangeSource,
   taskDoneChange,
@@ -327,4 +328,18 @@ test('小1：コメント付きの status をプルダウンで完了にする�
     assert.equal(back.ok, true, status)
     assert.equal(back.status, remembered ?? '未着手', status)
   }
+})
+
+test('中1：押した直後の見た目は、一覧の生の1件の status_before から決める（外すと前の状態に見える）', () => {
+  const tasks = [
+    { path: 'Tasks/A.md', status: '完了', status_before: '待ち' },
+    { path: 'Tasks/a.md', status: '完了', status_before: '進行中' },
+  ]
+  assert.equal(taskOfList(tasks, 'Tasks/a.md'), tasks[1])
+  assert.equal(optimisticStatus(taskOfList(tasks, 'Tasks/a.md'), false), '進行中')
+  assert.equal(optimisticStatus(taskOfList(tasks, 'Tasks/A.md'), false), '待ち')
+  // 1つしかなければ、大文字小文字だけ違う綴りでも引ける。2つあって綴りが合わなければ引かない
+  assert.equal(taskOfList([tasks[0]], 'tasks/a.md'), tasks[0])
+  assert.equal(taskOfList(tasks, 'tasks/A.MD'), null)
+  assert.equal(taskOfList(null, 'Tasks/a.md'), null)
 })
