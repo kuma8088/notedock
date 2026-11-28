@@ -343,3 +343,21 @@ test('中1：押した直後の見た目は、一覧の生の1件の status_befo
   assert.equal(taskOfList(tasks, 'tasks/A.MD'), null)
   assert.equal(taskOfList(null, 'Tasks/a.md'), null)
 })
+
+test('小1：引用符で囲んだ値に行末のコメントがあるとき、囲みが閉じた値にならなければ前の状態として覚えない', () => {
+  const front = (status) => '---\ntype: task\nstatus: ' + status + '\n---'
+  const remembered = (status) => parseBefore(statusChangeSource(front(status), TASK_DONE_STATUS))
+  // 閉じた値にコメント：囲みを外して覚える
+  assert.equal(remembered('"進行中" # メモ'), '進行中')
+  assert.equal(remembered("'進行中' # メモ"), '進行中')
+  assert.equal(remembered('"a\\\\" # メモ'), 'a\\')
+  // 囲みの中に「 #」がある・囲みが閉じない・閉じたあとに文字が続く・\" で閉じたように見える：覚えない
+  for (const broken of ['"進行中 # x" # メモ', '"進行中 # メモ', '"a" b # c', '"a\\" # c" # d', '"a\\" # c']) {
+    assert.equal(remembered(broken), null, broken)
+  }
+})
+
+const parseBefore = (front) => {
+  const line = front.split('\n').find((l) => l.startsWith('status_before:'))
+  return line === undefined ? null : line.slice('status_before:'.length).trim()
+}

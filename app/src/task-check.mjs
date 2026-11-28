@@ -17,13 +17,31 @@ const LINE_COMMENT = /\s#/
 const COMMENT_TAIL = new RegExp(LINE_COMMENT.source + '.*$')
 
 // 項目の値から、行末のコメントを外したもの（引用符で囲んだ値はそのまま）。文字の値でなければ空。
+// 「"進行中" # メモ」のように、引用符で始まる値は、閉じる引用符を探し（二重引用符の中の \" と \\ は飛ばす。yaml-lite の unquote と同じ）、
+// そのあとが何もないか行末のコメントだけのときだけ、囲みを外して読む。そうでない（囲みが閉じない・閉じたあとに文字が続く）ときは空にする
+// （壊れた値を前の状態として覚えないように。チェックで外すと未着手に戻る。小1）。
 function valueWithoutComment(item) {
   if (typeof item?.value !== 'string') return ''
   if (item.quoted) return item.value.trim()
-  const stripped = item.value.replace(COMMENT_TAIL, '').trim()
-  // 「"進行中" # メモ」のように、コメントの前が引用符で囲んだ値なら、囲みを外して読む（読み方は parseFrontmatter に任せる）。
-  const reread = parseFrontmatter('---\nvalue: ' + stripped + '\n---').items[0]?.value
-  return typeof reread === 'string' ? reread.trim() : stripped
+  const raw = item.value.trim()
+  const quote = raw[0]
+  if (quote !== '"' && quote !== "'") return raw.replace(COMMENT_TAIL, '').trim()
+  let end = -1
+  for (let i = 1; i < raw.length; i += 1) {
+    if (quote === '"' && raw[i] === '\\' && (raw[i + 1] === '"' || raw[i + 1] === '\\')) {
+      i += 1
+      continue
+    }
+    if (raw[i] === quote) {
+      end = i
+      break
+    }
+  }
+  if (end < 0) return ''
+  const rest = raw.slice(end + 1)
+  if (rest.trim() !== '' && !/^\s+#/.test(rest)) return ''
+  const reread = parseFrontmatter('---\nvalue: ' + raw.slice(0, end + 1) + '\n---').items[0]
+  return reread?.quoted && typeof reread.value === 'string' ? reread.value.trim() : ''
 }
 
 // 1行の値を書いたときの行（setProperty の書き方に任せる。前の状態の行を status のすぐ下に入れるため）。
@@ -134,6 +152,16 @@ export function buildTaskTable(tasks) {
 export function taskInTable(table, path) {
   if (!table || typeof path !== 'string') return null
   return table.exact.get(exactKey(path)) ?? table.folded.get(pathKey(path)) ?? null
+}
+
+// 2つのパスが、大文字小文字だけ違うのに、表では別々のタスクと決まらない（表がない・どちらかが表にない・同じ1件）か。
+// そのときは、同じノートかもしれないので、裏からサーバーで書かない（開いているノートはエディター経由でだけ書く。設計12。小2）。
+export function maybeSameNote(a, b, table) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false
+  if (exactKey(a) === exactKey(b) || pathKey(a) !== pathKey(b)) return false
+  const x = table ? taskInTable(table, a) : null
+  const y = table ? taskInTable(table, b) : null
+  return !(x && y && x !== y)
 }
 
 // 2つのパス（開いているノートと押したタスクなど）が、同じタスクのノートか。

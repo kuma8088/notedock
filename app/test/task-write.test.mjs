@@ -384,3 +384,55 @@ test('保存の途中で投げても、保存できなかった扱いにする�
   assert.equal(thrown.state.reverts, 1)
   assert.equal(thrown.state.doc, OPEN)
 })
+
+test('小2：一覧が読めていないとき、大文字小文字だけ違う綴りで開いているノートを、サーバーで書かない', async () => {
+  // 左で開いている
+  const left = fakeEditor({ path: 'tasks/a.md' })
+  const server = fakeServer({ 'Tasks/a.md': OPEN, 'tasks/a.md': OPEN })
+  const { route: r, calls } = route({ left, server })
+  const result = await chooseTaskWrite('Tasks/a.md', true, r)
+  assert.equal(result.ok, false)
+  assert.match(result.message, /今は書き換えられません/)
+  assert.equal(calls.applyLeft, 0)
+  assert.equal(left.state.inserts.length, 0)
+  assert.deepEqual(server.log.reads, [])
+  assert.equal(server.log.writes.length, 0)
+
+  // 右で開いている
+  const right = route({ rightPath: 'TASKS/A.md', server })
+  assert.equal((await chooseTaskWrite('Tasks/a.md', true, right.route)).ok, false)
+  assert.equal(right.calls.askRight, 0)
+  assert.equal(server.log.writes.length, 0)
+
+  // エディターの側でも（右の枠が頼まれたときなど）、開いていないとは言わず、書けなかったとする
+  const own = fakeEditor({ path: 'tasks/a.md' })
+  const answer = await applyTaskDoneInEditor('Tasks/a.md', true, own.editor)
+  assert.equal(answer.result, 'failed')
+  assert.equal(own.state.inserts.length, 0)
+
+  // 表で別々のタスクと決まるなら、前と同じく開いていないノートとしてサーバーで書く
+  const table = buildTaskTable([{ path: 'Tasks/A.md', status: '進行中' }, { path: 'Tasks/a.md', status: '進行中' }])
+  const other = fakeEditor({ path: 'Tasks/A.md', table })
+  const both = fakeServer({ 'Tasks/a.md': OPEN })
+  assert.deepEqual(await chooseTaskWrite('Tasks/a.md', true, route({ left: other, server: both, table }).route), { ok: true, status: TASK_DONE_STATUS })
+  assert.equal(other.state.inserts.length, 0)
+  assert.equal(both.log.writes.length, 1)
+})
+
+test('小3：保存の途中で別のノートに移ったら、押したパスではなく、控えたノートのパスを読み直す', async () => {
+  const table = buildTaskTable([{ path: 'tasks/a.md', status: '進行中' }])
+  // 控えたパス（tasks/a.md）には書けていて、押したパス（Tasks/a.md）の綴りでは古いまま。読み違えれば結果が変わる
+  const server = fakeServer({ 'tasks/a.md': DONE, 'Tasks/a.md': OPEN })
+  const moved = fakeEditor({
+    path: 'tasks/a.md',
+    table,
+    server,
+    onFlush: (state) => {
+      state.view += 1
+      state.path = 'Notes/b.md'
+    },
+  })
+  assert.deepEqual(await applyTaskDoneInEditor('Tasks/a.md', true, moved.editor), { result: 'ok', status: TASK_DONE_STATUS })
+  assert.deepEqual(server.log.reads, ['tasks/a.md'])
+  assert.equal(server.log.writes.length, 0)
+})

@@ -1,7 +1,7 @@
 // チェックの連動（K3）で、タスクのノートの status を書く道を選ぶ処理。DOM にもエディターにも頼らない（設計10・12）。
 // エディター・サーバー・右の枠とのやり取りは、呼ぶ側（main.mjs）が関数で渡す。ここはどの道でどう書くか・どう結果を決めるかだけを持つ。
 // 書くファイルは、いつもタスクのノート1つだけ。1回押して、エディターへの変更とサーバーへの書き込みの両方が起きることはない。
-import { sameTaskNote, taskDoneChange } from './task-check.mjs'
+import { maybeSameNote, sameTaskNote, taskDoneChange } from './task-check.mjs'
 
 // 右の枠への頼みの期限と、保存にかかる時間の見込み（左は、この2つを足した長さだけ右の返事を待つ）。
 export const TASK_APPLY_MS = 3_000
@@ -47,7 +47,11 @@ export async function decideFromServer(path, done, read, unknown) {
 // - read(path)：サーバーのノート（{ text }）。保存の途中で本人が別のノートに移ったとき、入ったかを確かめるのに使う。
 // 返り値：{ result: 'ok' | 'failed' | 'kept' | 'not-open', status, message }。'kept' は、入れた変更が保存できずにエディターに残ったとき。
 export async function applyTaskDoneInEditor(path, done, editor) {
-  if (!sameTaskNote(editor.path(), path, editor.table())) return { result: 'not-open' }
+  if (!sameTaskNote(editor.path(), path, editor.table())) {
+    // 大文字小文字だけ違う綴りで開いていて、表で別のノートと決まらないときは、開いていないとは言わない（サーバーで書かれないように。小2）。
+    if (maybeSameNote(editor.path(), path, editor.table())) return { result: 'failed', message: taskCheckMessage(done, 'busy') }
+    return { result: 'not-open' }
+  }
   if (editor.busy()) return { result: 'failed', message: taskCheckMessage(done, 'busy') }
   const plan = taskDoneChange(editor.text(), done)
   if (!plan.ok) return { result: 'failed', message: taskCheckMessage(done, plan.reason) }
@@ -118,6 +122,12 @@ export async function writeClosedTask(path, done, server) {
 // - read(path)・write(path, text, baseHash)：サーバーのノート。
 export async function chooseTaskWrite(path, done, route) {
   const table = route.table()
+  // どちらかの枠で、大文字小文字だけ違う綴りのノートを開いていて、表で別のノートと決まらない（一覧が読めていない、など）ときは、
+  // 同じノートかもしれないので、エディターにもサーバーにも書かない（小2）。
+  if (!sameTaskNote(route.leftPath(), path, table) && !sameTaskNote(route.rightPath(), path, table) &&
+    [route.leftPath(), route.rightPath()].some((open) => maybeSameNote(open, path, table))) {
+    return { ok: false, message: taskCheckMessage(done, 'busy') }
+  }
   if (sameTaskNote(route.leftPath(), path, table)) {
     const answer = await route.applyLeft(path, done)
     if (answer?.result !== 'not-open') return outcomeOf(answer, done)
