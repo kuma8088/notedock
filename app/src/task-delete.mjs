@@ -304,18 +304,29 @@ export function sameOpenNote(open, other, known) {
 // 返り値：{ kind: 'parent' | 'goal', path, exists } か null。
 export function sourceNoteOf({ path, goal, parent }, known) {
   for (const [kind, value] of [['parent', parent], ['goal', goal]]) {
-    const target = propTarget(path, value, known)
+    const target = propTarget(path, value, known, kind)
     if (target) return { kind, path: target.path, exists: target.exists !== false }
   }
   return null
 }
 
-// プロパティ（goal・parent）の "[[…]]" が指すノート。書いていない・読めないときは null。
-function propTarget(path, value, known) {
-  const inner = /^\[\[([^\[\]]+)\]\]$/.exec(String(value ?? '').trim())?.[1] ?? String(value ?? '').trim()
+// プロパティ（goal・parent）の値（"[[…]]" か、"Tasks/a.md" のような素のパス）が指すノート。書いていない・読めないときは null。
+// path はタスクのノート、kind は 'goal' か 'parent'。
+// goal の素の値で、/ を含まず .md で終わるもの（根のノートから作ったときの "メモ.md"）は、まず Vault の根のノートとして探し、
+// あればそれにする。なければ今までの解き方（同じフォルダーを先に見る）に戻る。
+// parent は今までの解き方のまま（サーバーの一覧の parentPath と同じく、名前だけなら Tasks/ の親を先に選ぶ）。
+// ノートを動かしたときに goal・parent を書き直す所（relink.mjs）も、これで解く。
+export function propTarget(path, value, known, kind = 'goal') {
+  const text = String(value ?? '').trim()
+  const wiki = /^\[\[([^\[\]]+)\]\]$/.exec(text)
+  const inner = wiki?.[1] ?? text
   if (!inner) return null
   const parsed = parseWikiLink(inner)
   if (!parsed?.file) return null
+  if (kind === 'goal' && !wiki && known && !text.includes('/') && /\.md$/i.test(text)) {
+    const root = resolveWikiTarget('', parsed.file, known)
+    if (root?.exists && !root.path.includes('/')) return root
+  }
   return resolveWikiTarget(path, parsed.file, known)
 }
 
@@ -341,8 +352,8 @@ export function confirmedChildren(confirmed, now) {
 // 返り値：止めるときは知らせの文、止めないときは ''。
 export function unsavedBlockText(stuck, { paths = [], task = null, known, split = false }) {
   const related = new Set(paths.map(pathKey))
-  for (const value of [task?.parent, task?.goal]) {
-    const target = task?.path ? propTarget(task.path, value, known) : null
+  for (const [kind, value] of [['parent', task?.parent], ['goal', task?.goal]]) {
+    const target = task?.path ? propTarget(task.path, value, known, kind) : null
     if (target?.path) related.add(pathKey(target.path))
   }
   const hits = (stuck ?? []).filter((note) => note?.path && related.has(pathKey(note.path)))

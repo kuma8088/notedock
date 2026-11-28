@@ -259,7 +259,8 @@ const bad = (message) => Object.assign(new Error(message), { status: 400 })
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\x00-\x1f\x7f]/
 const LINK = /^\[\[[^\[\]]+\]\]$/
-const BARE = /^[^\[\]"]+$/
+// 素のパス（"Tasks/a.md"）。" はプロパティに書くときに \" にするので通す。
+const BARE = /^[^\[\]]+$/
 
 function linkField(value, name) {
   if (value === undefined || value === null || value === '') return ''

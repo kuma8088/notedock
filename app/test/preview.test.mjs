@@ -654,3 +654,28 @@ test('タスクのチェックボックスの部品：状態・場所・題名�
   const bare = makeTasks('x', { onTaskCheck: null })
   assert.doesNotThrow(() => widget.onCheck({ state: bare }, widget.path, true))
 })
+
+// ---- W：リンクの既定の形（行のリンクはノートからの相対パス） ----
+
+test('W：デイリーノートの [→タスク](../../../Tasks/…) の行は作った形の行になる。深さの違うノートでは出さない', () => {
+  const DAY = '90_Periodic/2026/Daily/2026-11-29.md'
+  const table = buildTaskTable([
+    { path: 'Tasks/2026-11-29-買い物 (急ぎ) #1.md', title: '買い物', status: '未着手' },
+    { path: 'Tasks/2026-11-29-古.md', title: '古', status: '完了' },
+  ])
+  const line = '- 買い物 [→タスク](../../../Tasks/2026-11-29-買い物%20%28急ぎ%29%20%231.md)'
+  const at = (doc, path) => {
+    const ctx = { path, known: new Set([DAY, '90_Periodic/2026/2026.md', 'Tasks/2026-11-29-買い物 (急ぎ) #1.md', 'Tasks/2026-11-29-古.md']), editable: true, onTaskCheck: () => {} }
+    return taskDecos(EditorState.create({ doc, selection: EditorSelection.cursor(doc.length), extensions: [noteMarkdown(), noteContext.of(ctx), taskTableField.init(() => table), previewField] }))
+  }
+  const day = at(line + '\n\n次', DAY)
+  assert.deepEqual(day.alias.map((item) => [item.from, item.path, item.inline]), [[2, 'Tasks/2026-11-29-買い物 (急ぎ) #1.md', false]])
+  // 0.1.4 の - [ ] の行でも、行のチェックボックスを隠して1つだけ出す
+  const boxed = at('- [ ] 買い物 [→タスク](../../../Tasks/2026-11-29-買い物%20%28急ぎ%29%20%231.md)\n\n次', DAY)
+  assert.deepEqual([boxed.alias.length, boxed.boxes.length], [1, 0])
+  // 同じ行を年のノートで描くと、タスクを指さないのでチェックボックスは出ない
+  assert.deepEqual(at(line + '\n\n次', '90_Periodic/2026/2026.md').alias, [])
+  // 古い [[…|→タスク]] の行も今までどおり
+  const old = at('- 古 [[Tasks/2026-11-29-古|→タスク]]\n\n次', DAY)
+  assert.deepEqual(old.alias.map((item) => [item.from, item.done, item.inline]), [[2, true, false]])
+})

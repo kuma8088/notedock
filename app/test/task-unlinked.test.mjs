@@ -177,8 +177,8 @@ test('T12：もうタスクの行を入れ子ごと移しても、S の parent �
   const body = movedBody(found, { notePath: MONTH, taskPath: NEW, known })
   // S へのリンクは T の本文へそのまま移る
   assert.equal(body, '- [ ] 下書き [[Tasks/2026-11-20-下書き|→タスク]]\n- 構成を決める\n')
-  const monthAfter = applyChanges(month, moveChanges(found, NEW, found.children))
-  assert.equal(monthAfter, '- 動画を出す [[Tasks/2026-11-25-動画を出す|→タスク]]\n- 別の目標\n')
+  const monthAfter = applyChanges(month, moveChanges(found, NEW, found.children, MONTH))
+  assert.equal(monthAfter, '- 動画を出す [→タスク](../../../Tasks/2026-11-25-動画を出す.md)\n- 別の目標\n')
   // S は月のノートを goal に持ち、parent はないまま（書き換えない）
   const tasks = [{ path: NEW, goal }, { path: S, goal }]
   const notes = { [MONTH]: monthAfter, [NEW]: '---\ntitle: "動画を出す"\ntype: task\ngoal: "' + goal + '"\n---\n' + body, [S]: '' }
@@ -190,4 +190,24 @@ test('T12：もうタスクの行を入れ子ごと移しても、S の parent �
   // T をゴミ箱へ移すと、S へのリンクはどこにもなくなり、S は「リンクが外れたタスク」に出る
   const { [NEW]: _gone, ...rest } = notes
   assert.deepEqual(judge([{ path: S, goal }], rest), { [S]: true })
+})
+
+test('W：linkRefsIn・linkedKeys は、相対パスのリンクを書いたノートから解く', () => {
+  const DAY = '90_Periodic/2026/Daily/2026-11-29.md'
+  const task = 'Tasks/2026-11-29-買い物 (急ぎ) #1.md'
+  const line = '- 買い物 [→タスク](../../../Tasks/2026-11-29-買い物%20%28急ぎ%29%20%231.md)\n- 子 [→タスク](2026-11-29-子.md)\n- 古 [[Tasks/2026-11-29-古|→タスク]]\n'
+  const refs = linkRefsIn(line)
+  assert.deepEqual(refs.slice(0, 2), [{ href: '../../../Tasks/2026-11-29-買い物%20%28急ぎ%29%20%231.md' }, { href: '2026-11-29-子.md' }])
+  const known = new Set([DAY, task, 'Tasks/2026-11-29-子.md', 'Tasks/2026-11-29-古.md'])
+  const fromDay = linkedKeys(refs, DAY, known)
+  assert.equal(fromDay.has(pathKey(task)), true)
+  assert.equal(fromDay.has(pathKey('Tasks/2026-11-29-古.md')), true)
+  // 同じ文字を、深さの違うノート（年のノート）のものとして解くと、タスクを指さない
+  assert.equal(linkedKeys(refs, '90_Periodic/2026/2026.md', known).has(pathKey(task)), false)
+  // タスクのノートの中のサブタスクの行は、そのノートから解く
+  assert.equal(linkedKeys(refs, 'Tasks/2026-11-28-親.md', known).has(pathKey('Tasks/2026-11-29-子.md')), true)
+  // 判定：goal が素のパスで行が相対のリンク
+  const tasks = [{ path: task, goal: DAY }, { path: 'Tasks/2026-11-29-古.md', goal: '[[90_Periodic/2026/Daily/2026-11-29]]' }]
+  assert.deepEqual(judge(tasks, { [DAY]: line }), { [task]: false, ['Tasks/2026-11-29-古.md']: false })
+  assert.deepEqual(judge(tasks, { [DAY]: '- 買い物\n' }), { [task]: true, ['Tasks/2026-11-29-古.md']: true })
 })

@@ -1,5 +1,6 @@
 // 「タスクにする」の画面の操作（段階1-C2）のうち、DOM に頼らない部分。
 // 行の判定は task-line.mjs の taskFromLine。ここでは、エディターの文書との突き合わせ、リンクの文字、知らせの文を決める。
+import { relativeHref } from './links.mjs'
 import { compileMoves, relinkText } from './relink.mjs'
 import { TASK_FOLDER } from './tasks.mjs'
 import { checkboxOf, childrenOf, taskFileName, taskFromLine } from './task-line.mjs'
@@ -109,16 +110,21 @@ function embedsOnly(text) {
   return String(text ?? '').replace(EMBEDS, '').trim() === ''
 }
 
-// 返った path（Tasks/2026-11-24-….md）から、行末に足すリンクを作る。
-export function taskLinkText(path) {
-  return '[[' + String(path).replace(/\.md$/i, '') + '|' + TASK_LINK_LABEL + ']]'
+// 返った path（Tasks/2026-11-24-….md）から、行末に足すリンクを作る。notePath はリンクを足すノート（元のノート）。
+// どの Markdown でも動くように、そのノートからの相対パスの Markdown のリンクにする（[→タスク](../../../Tasks/….md)）。
+// 区切りごとに、空白・かっこ・# などを % で包む（relativeHref。ノートを動かしたときに relinkText が書き直す形と同じ）。
+// notePath を渡し忘れたときは、ここで分かるエラーを投げる（取り消しの部品が、別の文字を探して黙って失敗しないように）。
+export function taskLinkText(path, notePath) {
+  if (typeof notePath !== 'string' || notePath === '') throw new TypeError('taskLinkText: notePath がありません')
+  return '[' + TASK_LINK_LABEL + '](' + relativeHref(notePath, String(path)) + ')'
 }
 
 // 行末にリンクを足す変更。行末に空白があれば、空白の前（文の直後）に「 リンク」を入れる。
 // 空白を残したまま後ろに足すと、リンクの前の空白が2つ以上になったり、行末の2つの空白（改行の印）が文の途中に来たりするため。
-export function linkChange({ from, lineText }, path) {
+// notePath はリンクを足すノート（taskLinkText と同じ）。
+export function linkChange({ from, lineText }, path, notePath) {
   const body = lineText.replace(/[\t ]+$/, '')
-  return { from: from + body.length, to: from + body.length, insert: ' ' + taskLinkText(path) }
+  return { from: from + body.length, to: from + body.length, insert: ' ' + taskLinkText(path, notePath) }
 }
 
 // 作るタスクのノートの、予想のパス（Tasks/作成日-目標の文.md）。サーバーは、同じ名前があれば -2 を付け、Tasks の大文字小文字が
@@ -150,10 +156,10 @@ export function checkboxRemoval({ from, lineText }) {
 // 子の行（children の from〜to。行の終わりから最後の子の行の終わりまで）を消す。
 // どれも変更の前の文書の位置で書き、前から順に並べる。チェックボックスは行の頭の記号のすぐあと、リンクは行の終わり以下、
 // 消すのは行の終わりから先なので、重ならない（中身のない行は選べないので、チェックボックスのあとには文字がある）。
-// at・children は planAfterCreate が返したもの。children がなければリンクだけ。
-export function moveChanges(at, taskPath, children) {
+// at・children は planAfterCreate が返したもの。children がなければリンクだけ。notePath はリンクを足すノート。
+export function moveChanges(at, taskPath, children, notePath) {
   const box = checkboxRemoval(at)
-  const link = linkChange(at, taskPath)
+  const link = linkChange(at, taskPath, notePath)
   return [...(box ? [box] : []), link, ...(children ? [{ from: children.from, to: children.to, insert: '' }] : [])]
 }
 
@@ -274,9 +280,9 @@ export function undoneText({ moved = false, checkboxKept = false } = {}) {
   return '取り消しました。' + (checkboxKept ? 'チェックボックスは戻していません。' : '') + left + 'いらなければ、サイドバーの「リンクが外れたタスク」からゴミ箱へ移せます。'
 }
 
-// 文書に、「タスクにする」で足したリンク（「 リンク」）があるか。
-export function hasTaskLink(text, path) {
-  return String(text).includes(' ' + taskLinkText(path))
+// 文書に、「タスクにする」で足したリンク（「 リンク」）があるか。notePath はリンクを足したノート（作ったときと同じもの）。
+export function hasTaskLink(text, path, notePath) {
+  return String(text).includes(' ' + taskLinkText(path, notePath))
 }
 
 // 履歴の undo・redo（Cmd+Z・Cmd+Shift+Z）で、足したリンクが文書から消えたか、戻ったか。
@@ -284,10 +290,11 @@ export function hasTaskLink(text, path) {
 // 変更の前（before）と後（after）の文書で、リンクがあるかどうかが変わったときだけ答える。
 // 'removed'：undo でリンクが消えた（「タスクにする」の変更まで戻った）。'restored'：undo か redo でリンクが戻った。
 // どちらでもない（打った・消した変更、リンクに関係のない undo・redo、選んだ範囲だけの undo）なら null。
-export function historyLinkChange(path, { undo = false, redo = false, before, after }) {
+// notePath はリンクを足したノート。
+export function historyLinkChange(path, notePath, { undo = false, redo = false, before, after }) {
   if (!path || (!undo && !redo) || typeof before !== 'string' || typeof after !== 'string') return null
-  const had = hasTaskLink(before, path)
-  const has = hasTaskLink(after, path)
+  const had = hasTaskLink(before, path, notePath)
+  const has = hasTaskLink(after, path, notePath)
   if (undo && had && !has) return 'removed'
   if (!had && has) return 'restored'
   return null
@@ -298,8 +305,8 @@ export function canUndoDirectly({ doc, depth }, now) {
   return Boolean(now?.doc && doc && now.doc.eq(doc) && now.depth === depth)
 }
 
-function linkRemovalOnly(text, path) {
-  const insert = ' ' + taskLinkText(path)
+function linkRemovalOnly(text, path, notePath) {
+  const insert = ' ' + taskLinkText(path, notePath)
   const first = text.indexOf(insert)
   if (first < 0 || text.indexOf(insert, first + 1) >= 0) return null
   return { from: first, to: first + insert.length, insert: '' }
@@ -322,9 +329,10 @@ function checkboxRestore(text, pos, checkbox) {
 
 // 代わりの「取り消す」（linkRemoval・moveUndoChange）で、外したチェックボックス（checkbox）を戻せないか。
 // 戻すものがない（checkbox が空）・リンクが見つからない（取り消せない）ときは false。
-export function checkboxLeftOut(text, path, checkbox = '') {
+// notePath はリンクを足したノート（linkRemoval・moveUndoChange も同じ）。
+export function checkboxLeftOut(text, path, notePath, checkbox = '') {
   if (!checkbox) return false
-  const removal = linkRemovalOnly(text, path)
+  const removal = linkRemovalOnly(text, path, notePath)
   return Boolean(removal) && !checkboxRestore(text, removal.from, checkbox)
 }
 
@@ -332,8 +340,8 @@ export function checkboxLeftOut(text, path, checkbox = '') {
 // 足した文字（「 リンク」）が文書にちょうど1つあるときだけ。見つからない・2つ以上なら null。
 // checkbox（作るときに外したチェックボックスの文字。例 '[ ] '）があれば、その行へ戻す変更も入れて、配列で返す
 // （行がもう箇条書きでない・もうチェックボックスがあるときは、リンクだけを外す）。checkbox がなければ、リンクを外す変更1つ。
-export function linkRemoval(text, path, checkbox = '') {
-  const removal = linkRemovalOnly(text, path)
+export function linkRemoval(text, path, notePath, checkbox = '') {
+  const removal = linkRemovalOnly(text, path, notePath)
   if (!removal) return null
   const restore = checkboxRestore(text, removal.from, checkbox)
   return restore ? [restore, removal] : removal
@@ -343,8 +351,8 @@ export function linkRemoval(text, path, checkbox = '') {
 // （removedText。先頭の改行を含む）をその行のすぐ下へ戻す changes。linkRemoval の子のある版。
 // 足した文字（「 リンク」）が文書にちょうど1つあるときだけ。見つからない・2つ以上なら null。
 // checkbox は linkRemoval と同じ（外したチェックボックスも戻す）。
-export function moveUndoChange(text, path, removedText, checkbox = '') {
-  const removal = linkRemovalOnly(text, path)
+export function moveUndoChange(text, path, notePath, removedText, checkbox = '') {
+  const removal = linkRemovalOnly(text, path, notePath)
   if (!removal) return null
   const next = text.indexOf('\n', removal.to)
   const end = next < 0 ? text.length : next

@@ -182,9 +182,11 @@ export function hasTaskLink(text, notePath, known, folder = TASK_FOLDER) {
 
 // ---- どのノートから作るか ----
 
-const linkOfPath = (path) => '[[' + path.replace(/\.md$/i, '') + ']]'
-// [[…]] の中に書けない文字（[ ] は囲みを閉じ、| は表示名、# は見出しへの印になる）。
+// goal・parent に書く値。Vault の根からのパスに .md を付けたもの（"Tasks/a.md"。囲む引用符はサーバーが付ける）。
+// 名前やフォルダー名に [ ] | # があるパスは書かない（''）。読む側（server/tasks.mjs の linkTarget、task-delete.mjs の propTarget）が
+// | と # で切るので、書くと別のノートを指すことがある（[[…]] の中でも、[ ] は囲みを閉じ、| は表示名、# は見出しへの印になる）。
 const UNLINKABLE = /[\[\]|#]/
+const linkOfPath = (path) => (UNLINKABLE.test(path.replace(/\.md$/i, '')) ? '' : path)
 
 // 開いているノートから、どんなタスクを作るか。週・月・四半期のノートなら kind: 'periodic'、
 // Tasks/ の下（フォルダー名の大文字小文字は問わない）の type: task のノートなら kind: 'task'、
@@ -201,8 +203,8 @@ export function taskSourceOf({ path, text, periodicRoot, periodicUnknown = false
   const props = underFolder(path) ? readTaskProps(text) : null
   if (props) return { kind: 'task', goal: props.goal, parent: linkOfPath(path), due: isValidDate(props.due) ? props.due : '' }
   if (periodicUnknown) return { kind: 'unknown' }
-  // 名前に [ ] | # があるノートは、[[…]] で正しく指せないので goal を書かない（書くと、作れないか別のノートを指す）。
-  return { kind: 'note', goal: UNLINKABLE.test(path.replace(/\.md$/i, '')) ? '' : linkOfPath(path), parent: '', due: '' }
+  // 名前に [ ] | # があるノートは、正しく指せないので goal を書かない（linkOfPath が '' を返す）。
+  return { kind: 'note', goal: linkOfPath(path), parent: '', due: '' }
 }
 
 // ---- 期日の初期値 ----

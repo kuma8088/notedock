@@ -510,3 +510,46 @@ test('小3：リンク元が開いているノートか（sameOpenNote）。別�
   assert.equal(sameOpenNote('Goals/H.md', 'Goals/G.md', new Set()), false)
   assert.equal(sameOpenNote(null, 'Goals/G.md', new Set()), false)
 })
+
+// ---- W：リンクの既定の形（goal・parent は .md 付きのパス、行のリンクは相対パス） ----
+
+test('W：goal の素の値 "メモ.md" は根から解き、parent の "親.md" は今までどおり Tasks/ を先に見る', () => {
+  const known = new Set(['メモ.md', 'Tasks/メモ.md', 'Tasks/x.md', '親.md', 'Tasks/親.md', 'Tasks/y.md', 'a/b.md', 'Tasks/z.md'])
+  // Tasks/ に同じ名前のノートがあっても、goal は根のノート
+  assert.deepEqual(sourceNoteOf({ path: 'Tasks/x.md', goal: 'メモ.md', parent: '' }, known), { kind: 'goal', path: 'メモ.md', exists: true })
+  // 根にない goal の "y.md" と、相対の "../a/b.md" は、今の解き方に戻って見つかる
+  assert.deepEqual(sourceNoteOf({ path: 'Tasks/x.md', goal: 'y.md', parent: '' }, known), { kind: 'goal', path: 'Tasks/y.md', exists: true })
+  assert.deepEqual(sourceNoteOf({ path: 'Tasks/x.md', goal: '../a/b.md', parent: '' }, known), { kind: 'goal', path: 'a/b.md', exists: true })
+  // parent の "親.md" は、根と Tasks/ の両方にあれば Tasks/（サーバーの parentPath と同じ）
+  assert.deepEqual(sourceNoteOf({ path: 'Tasks/x.md', goal: 'メモ.md', parent: '親.md' }, known), { kind: 'parent', path: 'Tasks/親.md', exists: true })
+  // .md のない素の値は、goal でも今の解き方のまま（同じフォルダーを先に見る）
+  assert.deepEqual(sourceNoteOf({ path: 'Tasks/x.md', goal: 'メモ', parent: '' }, known), { kind: 'goal', path: 'Tasks/メモ.md', exists: true })
+  // NoteDock が書く形（/ を含むパス）と、古い [[ ]] の形
+  assert.deepEqual(sourceNoteOf({ path: 'Tasks/x.md', goal: '', parent: 'Tasks/z.md' }, known), { kind: 'parent', path: 'Tasks/z.md', exists: true })
+  assert.deepEqual(sourceNoteOf({ path: 'Tasks/x.md', goal: '[[メモ]]', parent: '' }, known), { kind: 'goal', path: 'Tasks/メモ.md', exists: true })
+  // 保存が止まっているノートの判定も、goal と parent を同じに解く
+  const text = unsavedBlockText([{ pane: 'left', path: 'メモ.md' }], { task: { path: 'Tasks/x.md', goal: 'メモ.md', parent: '' }, known })
+  assert.match(text, /「メモ」に、まだ保存できていない変更があります/)
+  assert.equal(unsavedBlockText([{ pane: 'left', path: '親.md' }], { task: { path: 'Tasks/x.md', goal: '', parent: '親.md' }, known }), '')
+})
+
+test('W：削除でリンクを外すとき、相対パスのリンクは書いたノートから解く。両方の形があれば2つと数える', () => {
+  const DAY = '90_Periodic/2026/Daily/2026-11-29.md'
+  const task = 'Tasks/2026-11-29-買い物 (急ぎ).md'
+  const known = new Set([DAY, task, '90_Periodic/2026/2026.md'])
+  const line = '- 買い物 [→タスク](../../../Tasks/2026-11-29-買い物%20%28急ぎ%29.md)'
+  const plan = planUnlinkInNote(line + '\n', DAY, task, known)
+  assert.equal(plan.count, 1)
+  assert.deepEqual(plan.change, { from: '- 買い物'.length, to: line.length, insert: '' })
+  // 同じ文字を、深さの違うノートのものとして渡すと見つけない
+  assert.equal(planUnlinkInNote(line + '\n', '90_Periodic/2026/2026.md', task, known).count, 0)
+  assert.equal(planUnlinkInNote(line + '\n', '10_Projects/a/b/c/d.md', task, known).count, 0)
+  // 古い [[ ]] の行と新しい行が1つのノートにあれば2つ
+  const both = line + '\n- 同じ [[Tasks/2026-11-29-買い物 (急ぎ)|→タスク]]\n'
+  assert.deepEqual(planUnlinkInNote(both, DAY, task, known), { count: 2, change: null })
+  // 押した場所のリンクを探し直す（上に行を足した）
+  const [link] = taskLinksIn(line, DAY, task, known)
+  const at = { from: link.from, to: link.to, linkText: link.text }
+  assert.equal(relocateLink('上の行\n' + line, at, { notePath: DAY, taskPath: task, known }).from, link.from + '上の行\n'.length)
+  assert.equal(relocateLink(line, at, { notePath: '90_Periodic/2026/2026.md', taskPath: task, known }), null)
+})

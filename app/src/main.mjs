@@ -1038,13 +1038,13 @@ function taskNoticeAfterHistory(update) {
   const undone = taskNotice?.kind === 'undone' ? taskNotice.task : null
   if (!sameNote(lastTask) && !sameNote(undone)) return
   const step = { undo, redo, before: update.startState.doc.toString(), after: update.state.doc.toString() }
-  if (sameNote(lastTask) && historyLinkChange(lastTask.taskPath, step) === 'removed') {
+  if (sameNote(lastTask) && historyLinkChange(lastTask.taskPath, lastTask.path, step) === 'removed') {
     const last = lastTask
     lastTask = null
     if (taskNotice?.kind === 'created') showTaskNotice(undoneText({ moved: Boolean(last.removedText) }), { undo: false, task: last })
     return
   }
-  if (sameNote(undone) && historyLinkChange(undone.taskPath, step) === 'restored') hideTaskNotice()
+  if (sameNote(undone) && historyLinkChange(undone.taskPath, undone.path, step) === 'restored') hideTaskNotice()
 }
 
 function rememberFolds() {
@@ -3187,7 +3187,7 @@ async function makeTask(lineNumber) {
     known.add(normalizeKey(taskPath))
     // リンクを足すことと子の行を消すことを1回の変更にする（Cmd+Z 1回で両方が戻る）。plan.children は今の文書での子の行の位置。
     view.dispatch({
-      changes: moveChanges(plan.at, taskPath, plan.children),
+      changes: moveChanges(plan.at, taskPath, plan.children, path),
       // リンクを足した行を見える所へ出す（右クリックした行が画面の外へずれていることがあるため）。
       // 狭いペインでは下半分にチャットの欄が重なるので、真ん中ではなく上のほうに出す。
       effects: [contextSlot.reconfigure(noteContextFor(currentPath, editable)), EditorView.scrollIntoView(plan.at.from, { y: 'start', yMargin: 60 })],
@@ -3225,12 +3225,12 @@ function undoLastTask() {
     // あとで打った文字があるときは、それを消さないよう、足したリンクの文字だけを外し、移した子の行をその行の下へ戻す。
     const text = view.state.doc.toString()
     // 外したチェックボックスも、その行へ戻す（行がもう箇条書きでない・もうチェックボックスがあるときは、リンクだけを外す）。
-    const change = last.removedText ? moveUndoChange(text, last.taskPath, last.removedText, last.checkbox) : linkRemoval(text, last.taskPath, last.checkbox)
+    const change = last.removedText ? moveUndoChange(text, last.taskPath, last.path, last.removedText, last.checkbox) : linkRemoval(text, last.taskPath, last.path, last.checkbox)
     if (!change) {
       showMessage('リンクが見つからないので、取り消せません。')
       return
     }
-    checkboxKept = checkboxLeftOut(text, last.taskPath, last.checkbox)
+    checkboxKept = checkboxLeftOut(text, last.taskPath, last.path, last.checkbox)
     view.dispatch({ changes: change, annotations: [isolateHistory.of('full'), Transaction.userEvent.of('delete.task')] })
   }
   lastTask = null
