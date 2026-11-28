@@ -3479,7 +3479,7 @@ async function deleteTaskFromLink(info) {
     // 開いているノートがリンク元（parent があれば親、なければ goal）でなければ、参照として書いたリンクから消している。
     // そのときは、リンク元の中のリンクも「このタスクを削除」と同じ手順で外す（外せないときは理由を確認の文に書く）。
     const own = sourceNoteOf(task, known)
-    const extra = own && pathKey(own.path) !== pathKey(currentPath) ? await sourceUnlinkPlan(task) : null
+    const extra = own && pathKey(own.path) !== pathKey(currentPath) ? await sourceUnlinkPlan(task, list) : null
     const also = extra && extra.unlink !== 'none-source' ? extra : null
     const choice = await askChoice(deleteQuestion({ title, childCount: children.length, unlink: 'line', also }), deleteChoices(children.length))
     if (!choice) return
@@ -3487,21 +3487,21 @@ async function deleteTaskFromLink(info) {
       showMessage('確かめている間にノートが変わったので、削除をやめました。')
       return
     }
-    if (!relocateLink(view.state.doc.toString(), info, { notePath: currentPath, taskPath: task.path, known })) {
+    if (!relocateLink(view.state.doc.toString(), info, { notePath: currentPath, taskPath: task.path, known, tasks: list })) {
       showMessage('外すリンクが見つからない（または同じリンクが2つ以上ある）ので、削除をやめました。')
       return
     }
     // 先にリンク元のリンクを外す（外せなければ、何も変えずにやめる）。
     let sourceUnlinked = ''
     if (also?.unlink === 'source') {
-      if (!(await unlinkInSource(also.source, task, also.sourceName))) return
+      if (!(await unlinkInSource(also.source, task, also.sourceName, list))) return
       sourceUnlinked = also.sourceName
       if (path !== currentPath || target !== view || !canConvertNow()) {
         showMessage('「' + sourceUnlinked + '」の中のリンクは外しましたが、その間にノートが変わったので、行のリンクは外さず、ゴミ箱へも移していません。')
         return
       }
     }
-    const at = relocateLink(view.state.doc.toString(), info, { notePath: currentPath, taskPath: task.path, known })
+    const at = relocateLink(view.state.doc.toString(), info, { notePath: currentPath, taskPath: task.path, known, tasks: list })
     if (!at) {
       showMessage(sourceUnlinked
         ? '「' + sourceUnlinked + '」の中のリンクは外しましたが、行のリンクが見つからなくなったので、ゴミ箱へは移していません。'
@@ -3528,7 +3528,8 @@ async function deleteTaskFromLink(info) {
 
 // リンク元のノート（parent があれば親、なければ goal）の中のリンクを外せるか調べる。
 // unlink：'source'（ちょうど1つあるので外せる）・'none-count'（0 か 2つ以上）・'none-editable'（編集できない）・'none-missing'（見つからない）・'none-source'（goal も parent もない）。
-async function sourceUnlinkPlan(task) {
+// list：タスクの一覧（リンクがこのタスクを指すかを、一覧で1つに決まるときだけ大文字小文字を問わずに見るため）。
+async function sourceUnlinkPlan(task, list) {
   const source = sourceNoteOf(task, known)
   const sourceName = source ? source.path.split('/').at(-1).replace(/\.md$/i, '') : ''
   let unlink = source ? 'none-missing' : 'none-source'
@@ -3537,7 +3538,7 @@ async function sourceUnlinkPlan(task) {
     const note = await api.read(source.path).catch(() => null)
     if (note && !note.editable) unlink = 'none-editable'
     else if (note) {
-      const plan = planUnlinkInNote(note.text, source.path, task.path, known)
+      const plan = planUnlinkInNote(note.text, source.path, task.path, known, list)
       linkCount = plan.count
       unlink = plan.change ? 'source' : 'none-count'
     }
@@ -3547,9 +3548,9 @@ async function sourceUnlinkPlan(task) {
 
 // リンク元のノートの中のリンクを、今の保存の経路（PUT /api/note のハッシュ照合）で外す。外せなければ知らせて false。
 // 確かめている間に変わっていてもよいよう、読み直してから外す。ハッシュが合わなければ（書き換えられた）外さない。
-async function unlinkInSource(source, task, sourceName) {
+async function unlinkInSource(source, task, sourceName, list) {
   const fresh = await api.read(source.path).catch(() => null)
-  const plan = fresh?.editable ? planUnlinkInNote(fresh.text, source.path, task.path, known) : null
+  const plan = fresh?.editable ? planUnlinkInNote(fresh.text, source.path, task.path, known, list) : null
   if (!plan?.change) {
     showMessage('「' + sourceName + '」の中のリンクが見つからなくなったので、削除をやめました。')
     return false
@@ -3585,7 +3586,7 @@ async function deleteThisTask() {
     }
     const children = collectDescendants(list, task.path)
     const title = taskTitleOf(task)
-    const { source, sourceName, unlink, linkCount } = await sourceUnlinkPlan(task)
+    const { source, sourceName, unlink, linkCount } = await sourceUnlinkPlan(task, list)
     const choice = await askChoice(deleteQuestion({ title, childCount: children.length, unlink, sourceName, linkCount }), deleteChoices(children.length))
     if (!choice) return
     if (taskPath !== currentPath) {
@@ -3597,7 +3598,7 @@ async function deleteThisTask() {
     const start = openingCount > 0 ? -1 : openRequest
     let unlinked = false
     if (unlink === 'source') {
-      if (!(await unlinkInSource(source, task, sourceName))) return
+      if (!(await unlinkInSource(source, task, sourceName, list))) return
       unlinked = true
     }
     commitOpenField()

@@ -388,3 +388,39 @@ test('リンクの数え方：処理命令 <?…?> の中は数えない。%% �
   assert.equal(pct.slice(0, plan2.change.from) + pct.slice(plan2.change.to), '%%\n\x60\x60\x60\n[[Tasks/a]]\n\x60\x60\x60\n%%\n見る\n')
   for (const row of linkRows(pct)) assert.equal(row.scan.length, row.text.length)
 })
+
+test('中：大文字小文字だけ違う2つのタスク。a.md を消すとき、A.md を探し当てたり、子として集めたりしない', () => {
+  const tasks = [T('Tasks/A.md'), T('Tasks/a.md'), T('Tasks/A-child.md', 'Tasks/A.md'), T('Tasks/a-child.md', 'Tasks/a.md')]
+  assert.equal(findTask(tasks, 'Tasks/a.md').path, 'Tasks/a.md')
+  assert.equal(findTask(tasks, 'Tasks/A.md').path, 'Tasks/A.md')
+  // 綴りが一覧のどちらとも違うときは、どちらとも決めない
+  assert.equal(findTask(tasks, 'tasks/A.md'), null)
+  assert.deepEqual(collectDescendants(tasks, 'Tasks/a.md').map((t) => t.path), ['Tasks/a-child.md'])
+  assert.deepEqual(collectDescendants(tasks, 'Tasks/A.md').map((t) => t.path), ['Tasks/A-child.md'])
+  // 親の綴りが、一覧のどちらとも決まらない子は、どちらの子にもしない
+  const vague = [...tasks, T('Tasks/x.md', 'tasks/A')]
+  assert.deepEqual(collectDescendants(vague, 'Tasks/a.md').map((t) => t.path), ['Tasks/a-child.md'])
+  assert.deepEqual(collectDescendants(vague, 'Tasks/A.md').map((t) => t.path), ['Tasks/A-child.md'])
+  // 一覧の「ゴミ箱へ」：読み直した一覧でも、a.md のつもりで A.md を探し当てない
+  assert.equal(unlinkedTrashCheck([{ path: 'Tasks/A.md', unlinked: true }, { path: 'Tasks/a.md', unlinked: false }], 'Tasks/a.md').ok, false)
+  // 確認した子が a.md だけなら、A.md は移さない
+  assert.deepEqual(confirmedChildren([T('Tasks/a.md')], [T('Tasks/A.md'), T('Tasks/a.md')]).map((t) => t.path), ['Tasks/a.md'])
+})
+
+test('中：大文字小文字だけ違う2つのタスク。A.md を消しても、a.md へのリンクは外さない（known の並びによらない）', () => {
+  const tasks = [T('Tasks/A.md'), T('Tasks/a.md')]
+  const text = ['- 小 [[Tasks/a|→タスク]]', '- 大 [[Tasks/A|→タスク]]', '- md [小](../../../Tasks/a.md)'].join('\n')
+  for (const order of [['Tasks/A.md', 'Tasks/a.md'], ['Tasks/a.md', 'Tasks/A.md']]) {
+    const vault = new Set([...order, MONTH])
+    assert.deepEqual(taskLinksIn(text, MONTH, 'Tasks/A.md', vault, tasks).map((l) => l.text), ['[[Tasks/A|→タスク]]'])
+    assert.deepEqual(taskLinksIn(text, MONTH, 'Tasks/a.md', vault, tasks).map((l) => l.text), ['[[Tasks/a|→タスク]]', '[小](../../../Tasks/a.md)'])
+    const plan = planUnlinkInNote('- 小 [[Tasks/a|→タスク]]', MONTH, 'Tasks/A.md', vault, tasks)
+    assert.deepEqual(plan, { count: 0, change: null })
+    // 確認のあいだに見つけ直すときも、同じ場所の a.md へのリンクを A.md へのリンクとしない
+    const at = { from: 4, to: 4 + '[[Tasks/a|→タスク]]'.length, linkText: '[[Tasks/a|→タスク]]' }
+    assert.equal(relocateLink('- 小 [[Tasks/a|→タスク]]\n- 小 [[Tasks/a|→タスク]]', { ...at, from: 0 }, { notePath: MONTH, taskPath: 'Tasks/A.md', known: vault, tasks }), null)
+  }
+  // タスクが1つだけなら、前と同じく大文字小文字を問わずに数える
+  const one = [T('Tasks/a.md')]
+  assert.equal(taskLinksIn('- [[tasks/A]]\n- [x](../../../TASKS/a.md)', MONTH, 'Tasks/a.md', new Set(['Tasks/a.md', MONTH]), one).length, 2)
+})
