@@ -419,6 +419,9 @@ test('中：大文字小文字だけ違う2つのタスク。A.md を消して�
     // 確認のあいだに見つけ直すときも、同じ場所の a.md へのリンクを A.md へのリンクとしない
     const at = { from: 4, to: 4 + '[[Tasks/a|→タスク]]'.length, linkText: '[[Tasks/a|→タスク]]' }
     assert.equal(relocateLink('- 小 [[Tasks/a|→タスク]]\n- 小 [[Tasks/a|→タスク]]', { ...at, from: 0 }, { notePath: MONTH, taskPath: 'Tasks/A.md', known: vault, tasks }), null)
+    // 同じ場所に同じ文字があっても（右クリックで解決した先が A.md だったとき）、a.md へのリンクなら見つけたとしない
+    assert.equal(relocateLink('- 小 [[Tasks/a|→タスク]]', at, { notePath: MONTH, taskPath: 'Tasks/A.md', known: vault, tasks }), null)
+    assert.equal(relocateLink('- 小 [[Tasks/a|→タスク]]', at, { notePath: MONTH, taskPath: 'Tasks/a.md', known: vault, tasks }).from, 4)
   }
   // タスクが1つだけなら、前と同じく大文字小文字を問わずに数える
   const one = [T('Tasks/a.md')]

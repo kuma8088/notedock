@@ -213,12 +213,13 @@ export function planUnlinkInNote(text, notePath, taskPath, known, tasks = null) 
 // なければ、同じ文字で taskPath を指すリンクがちょうど1つあるときだけそこ。見つからない・2つ以上なら null。
 // tasks：タスクの一覧（taskLinksIn と同じ。同じ場所に同じ文字があっても、それがこのタスクへのリンクかを確かめる）。
 export function relocateLink(text, { from, to, linkText }, { notePath, taskPath, known, tasks = null }) {
-  if (text.slice(from, to) === linkText) {
-    const lineFrom = text.lastIndexOf('\n', from - 1) + 1
-    const end = text.indexOf('\n', to)
-    return { from, to, lineFrom, lineText: text.slice(lineFrom, end < 0 ? text.length : end) }
-  }
-  const same = taskLinksIn(text, notePath, taskPath, known, tasks).filter((link) => link.text === linkText)
+  // 同じ場所に同じ文字があっても、そこが taskPath を指すリンクと数えられるときだけ（右クリックで解決した先が、
+  // 大文字小文字だけ違う別のタスクだったときに、そのタスクを消さないように）。
+  const links = taskLinksIn(text, notePath, taskPath, known, tasks)
+  const here = links.find((link) => link.from === from && link.to === to && link.text === linkText)
+  if (here) return here
+  if (text.slice(from, to) === linkText) return null
+  const same = links.filter((link) => link.text === linkText)
   return same.length === 1 ? same[0] : null
 }
 
