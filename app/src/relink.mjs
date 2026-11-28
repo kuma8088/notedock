@@ -2,6 +2,9 @@
 // ファイルには触らない。サーバーが結果を見て書き込む。
 
 import { isExternal, relativeHref, resolveHref, resolveWikiTarget, splitHref } from './links.mjs'
+import { propTarget } from './task-delete.mjs'
+import { frontmatterBlock, isTaskItems } from './tasks.mjs'
+import { parseFrontmatter, setProperty } from './yaml-lite.mjs'
 
 const MD_LINK = /(!?\[(?:[^\]\\]|\\.)*\]\()(<[^>]*>|[^)\s]+)((?:\s+(?:"[^"]*"|'[^']*'))?\))/g
 // 参照の書き方の定義の行（[名前]: 行き先.md）。
@@ -138,6 +141,9 @@ export function relinkText(text, { note, after, move, knownBefore, knownAfter, e
     if (escaped) body = body.replace(/\|/g, '\\|')
     return `${open}${body}${close}`
   }
+  const props = relinkTaskProps(text, { note, move, knownBefore })
+  count += props.count
+  text = props.text
   let fence = null
   const lines = text.split('\n').map((line) => {
     const mark = line.match(FENCE)
@@ -157,6 +163,35 @@ export function relinkText(text, { note, after, move, knownBefore, knownAfter, e
     return outsideCode(line, (part) => part.replace(WIKI_LINK, fixWiki).replace(MD_LINK, fixMarkdown))
   })
   return { text: lines.join('\n'), count }
+}
+
+// type: task のノートの先頭のプロパティの goal・parent のうち、素のパス（"Tasks/a.md"。NoteDock が書く形）を、
+// 行き先のノートが動いたときに新しいパスへ書き直す。[[…]] の値は、下の行ごとの書き換え（WIKI_LINK）が今までどおり直す。
+// 書き直すのは、.md で終わる値を propTarget（goal と parent の違いも含めて、削除やサイドバーと同じ解き方）で解いた行き先の
+// パスが、値とぴったり同じ（濁点の持ち方だけそろえる）ときだけ。名前だけの値や相対の値など、手で書いた値は書き換えない。
+// 新しいパスの名前やフォルダー名に [ ] | # があるときも書き直さない（読む側が | と # で切るので、別のノートを指すことがあるため）。
+const UNLINKABLE = /[\[\]|#]/
+function relinkTaskProps(text, { note, move, knownBefore }) {
+  const front = frontmatterBlock(text)
+  if (!front) return { text, count: 0 }
+  const { items, simple } = parseFrontmatter(front)
+  // 入れ子や続きの行があるプロパティ（simple でない）は、1行だけ書き換えると壊すおそれがあるので触らない。
+  if (!simple || !isTaskItems(items)) return { text, count: 0 }
+  let next = front
+  let count = 0
+  for (const key of ['goal', 'parent']) {
+    const value = items.find((item) => item.key === key)?.value
+    if (typeof value !== 'string') continue
+    const bare = value.trim()
+    if (!/\.md$/i.test(bare) || /^\[\[[^\[\]]+\]\]$/.test(bare)) continue
+    const target = propTarget(note, bare, knownBefore, key)
+    if (!target || target.exists === false || target.path.normalize('NFC') !== bare.normalize('NFC')) continue
+    const moved = movedPath(target.path, move)
+    if (!moved || moved === target.path || UNLINKABLE.test(moved.replace(/\.md$/i, ''))) continue
+    next = setProperty(next, key, moved, { quote: true })
+    count += 1
+  }
+  return count ? { text: next + text.slice(front.length), count } : { text, count: 0 }
 }
 
 // notes: [{ path, text }]。動かす前の場所で渡す。書き換えが要るノートだけを返す。

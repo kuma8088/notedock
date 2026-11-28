@@ -79,3 +79,65 @@ test('脚注の説明や、ファイルに見えない定義の行は書き換�
   const plan = planRelink([{ path: 'a/n.md', text }], { from: 'a/n.md', to: 'b/c/n.md' }, ['a/n.md'])
   assert.equal(plan.length, 0)
 })
+
+// ---- W：タスクのノートの goal・parent の素のパスと、行の相対パスのリンク ----
+
+const taskNote = (props, body = '') => '---\ntitle: "t"\ntype: task\nstatus: 未着手\nstart:\ndue:\n' + Object.entries(props).map(([k, v]) => k + ': ' + v).join('\n') + '\n---\n' + body
+const W48 = '90_Periodic/2026/Weekly/2026-W48.md'
+const DAY = '90_Periodic/2026/Daily/2026-11-29.md'
+const wKnown = [W48, DAY, 'Tasks/2026-11-28-親.md', 'Tasks/2026-11-29-子.md', 'Tasks/2026-11-29-買い物.md', '親.md', 'Tasks/親.md', 'Notes/m.md']
+
+test('W：タスクの名前を変えたら、サブタスクの parent: "…" と本文の相対のリンクが直る', () => {
+  const sub = taskNote({ goal: '"' + W48 + '"', parent: '"Tasks/2026-11-28-親.md"' })
+  const parent = taskNote({ goal: '"' + W48 + '"' }, '- 子 [→タスク](2026-11-29-子.md)\n')
+  const day = '- 親 [→タスク](../../../Tasks/2026-11-28-親.md)\n'
+  const move = { from: 'Tasks/2026-11-28-親.md', to: 'Tasks/2026-11-28-親 改.md' }
+  const plan = planRelink([{ path: 'Tasks/2026-11-29-子.md', text: sub }, { path: 'Tasks/2026-11-28-親.md', text: parent }, { path: DAY, text: day }], move, wKnown)
+  const by = Object.fromEntries(plan.map((change) => [change.from, change]))
+  assert.match(by['Tasks/2026-11-29-子.md'].text, /^parent: "Tasks\/2026-11-28-親 改\.md"$/m)
+  assert.match(by['Tasks/2026-11-29-子.md'].text, /^goal: "90_Periodic\/2026\/Weekly\/2026-W48\.md"$/m)
+  assert.equal(by['Tasks/2026-11-29-子.md'].count, 1)
+  assert.equal(by[DAY].text, '- 親 [→タスク](../../../Tasks/2026-11-28-親%20改.md)\n')
+  // 名前を変えた親のノートの中のサブタスクの行は、同じフォルダーの中なので変わらない
+  assert.equal(by['Tasks/2026-11-28-親.md'], undefined)
+})
+
+test('W：週のノートを動かしたら goal: "…" が直る。type: task でないノートの goal は触らない', () => {
+  const sub = taskNote({ goal: '"' + W48 + '"' })
+  const memo = '---\ntype: memo\ngoal: "' + W48 + '"\n---\n'
+  const plan = planRelink([{ path: 'Tasks/2026-11-29-子.md', text: sub }, { path: 'Notes/m.md', text: memo }], { from: '90_Periodic', to: 'Old/90_Periodic' }, wKnown)
+  assert.equal(plan.length, 1)
+  assert.match(plan[0].text, /^goal: "Old\/90_Periodic\/2026\/Weekly\/2026-W48\.md"$/m)
+})
+
+test('W：元のノートを深さの違うフォルダーへ動かしたら、その中の相対のリンクが新しい場所から直る。同じフォルダーの中の名前の変更では変わらない', () => {
+  const day = '- 買い物 [→タスク](../../../Tasks/2026-11-29-買い物.md)\n'
+  const deeper = planRelink([{ path: DAY, text: day }], { from: DAY, to: '10_Projects/2026-11-29.md' }, wKnown)
+  assert.equal(deeper[0].text, '- 買い物 [→タスク](../Tasks/2026-11-29-買い物.md)\n')
+  assert.deepEqual(planRelink([{ path: DAY, text: day }], { from: DAY, to: '90_Periodic/2026/Daily/2026-11-29 改.md' }, wKnown), [])
+  // フォルダーごと動かしたとき（1段深くなる・深さは同じ）
+  const folder = planRelink([{ path: DAY, text: day }], { from: '90_Periodic', to: 'Old/90_Periodic' }, wKnown)
+  assert.equal(folder[0].text, '- 買い物 [→タスク](../../../../Tasks/2026-11-29-買い物.md)\n')
+  assert.deepEqual(planRelink([{ path: DAY, text: day }], { from: '90_Periodic', to: 'P' }, wKnown), [])
+  const tasks = planRelink([{ path: DAY, text: day }], { from: 'Tasks', to: 'Archive/Tasks' }, wKnown)
+  assert.equal(tasks[0].text, '- 買い物 [→タスク](../../../Archive/Tasks/2026-11-29-買い物.md)\n')
+})
+
+test('W：プロパティを書き直さないとき（新しい名前に # がある、手で書いた値、古い [[ ]] は今までどおり直る）', () => {
+  const sub = taskNote({ parent: '"Tasks/2026-11-28-親.md"' })
+  const hash = planRelink([{ path: 'Tasks/2026-11-29-子.md', text: sub }], { from: 'Tasks/2026-11-28-親.md', to: 'Tasks/C#.md' }, wKnown)
+  assert.deepEqual(hash, [])
+  // 手で書いた parent: 親.md は、根と Tasks/ の両方に 親.md があると Tasks/ の親に解けるので、根の 親.md の名前を変えても書き換えない
+  const hand = taskNote({ parent: '親.md' })
+  assert.deepEqual(planRelink([{ path: 'Tasks/2026-11-29-子.md', text: hand }], { from: '親.md', to: '親x.md' }, wKnown), [])
+  // 名前だけの値（.md なし）と相対の値も書き換えない
+  for (const value of ['"2026-11-28-親"', '"../Tasks/2026-11-28-親.md"', '"2026-11-28-親.md"']) {
+    assert.deepEqual(planRelink([{ path: 'Tasks/2026-11-29-子.md', text: taskNote({ parent: value }) }], { from: 'Tasks/2026-11-28-親.md', to: 'Tasks/x.md' }, wKnown), [], value)
+  }
+  // 古い goal: "[[…]]" は今までどおり直る
+  const old = taskNote({ goal: '"[[90_Periodic/2026/Weekly/2026-W48]]"' })
+  const fixed = planRelink([{ path: 'Tasks/2026-11-29-子.md', text: old }], { from: W48, to: '90_Periodic/2026/Weekly/x.md' }, wKnown)
+  assert.match(fixed[0].text, /^goal: "\[\[90_Periodic\/2026\/Weekly\/x\]\]"$/m)
+  // プロパティのないノートや、本文の中の goal: の行には手を出さない（relinkText）
+  assert.equal(relinkText('goal: "Tasks/2026-11-28-親.md"\n', { note: 'Notes/m.md', after: 'Notes/m.md', move: { from: 'Tasks/2026-11-28-親.md', to: 'Tasks/x.md' }, knownBefore: wKnown, knownAfter: wKnown }).count, 0)
+})
