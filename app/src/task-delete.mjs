@@ -212,15 +212,71 @@ export function planUnlinkInNote(text, notePath, taskPath, known, tasks = null) 
 // 確認のあいだに文書が変わっていても、外すリンクを見つけ直す。同じ場所に同じ文字があればそこ。
 // なければ、同じ文字で taskPath を指すリンクがちょうど1つあるときだけそこ。見つからない・2つ以上なら null。
 // tasks：タスクの一覧（taskLinksIn と同じ。同じ場所に同じ文字があっても、それがこのタスクへのリンクかを確かめる）。
-export function relocateLink(text, { from, to, linkText }, { notePath, taskPath, known, tasks = null }) {
+// clicked：右クリックで解決したリンク先（info.taskPath）。
+export function relocateLink(text, { from, to, linkText, taskPath: clicked = null }, { notePath, taskPath, known, tasks = null }) {
   // 同じ場所に同じ文字があっても、そこが taskPath を指すリンクと数えられるときだけ（右クリックで解決した先が、
   // 大文字小文字だけ違う別のタスクだったときに、そのタスクを消さないように）。
   const links = taskLinksIn(text, notePath, taskPath, known, tasks)
   const here = links.find((link) => link.from === from && link.to === to && link.text === linkText)
   if (here) return here
-  if (text.slice(from, to) === linkText) return null
+  // 正規表現では数えない形（山かっこの href、かっこ入りの href、題名つき、前に [ がある形など）は、
+  // その文字をプレビューと同じ読み取りで読み、行き先と書いた綴りが taskPath のタスクかを、taskLinksIn と同じ決め方で見る（小1）。
+  if (text.slice(from, to) === linkText) return sameSpotLink(text, from, to, linkText, clicked, { notePath, taskPath, known, tasks })
   const same = links.filter((link) => link.text === linkText)
   return same.length === 1 ? same[0] : null
+}
+
+// 同じ場所の linkText が、taskPath を指すリンクなら、その位置（taskLinksIn の1件と同じ形）。違う・決まらないなら null。
+function sameSpotLink(text, from, to, linkText, clicked, { notePath, taskPath, known, tasks }) {
+  const dest = linkDestOf(linkText, notePath, known)
+  if (!dest) return null
+  // 今はコード・コメントなどの中に入っていて、リンクにならない場所なら外さない。
+  const row = linkRows(text).findLast((item) => item.from <= from)
+  if (!row || to > row.from + row.text.length || row.scan.slice(from - row.from, to - row.from) !== linkText) return null
+  const target = typeof clicked === 'string' && clicked ? clicked : dest.target
+  if (!taskPathMatcher(taskPath, known, tasks)(target, dest.written)) return null
+  return { from, to, text: linkText, lineFrom: row.from, lineText: row.text }
+}
+
+// リンクの文字（linkText だけ）を読み、行き先 { target（known で解決したもの）, written（書いた綴りのまま） } を返す。読めなければ null。
+function linkDestOf(linkText, notePath, known) {
+  if (typeof linkText !== 'string' || linkText.startsWith('!')) return null
+  let node = null
+  linkParser.parse(linkText).iterate({
+    enter(item) {
+      if (node) return false
+      if ((item.name === 'Link' || item.name === 'WikiLink') && item.from === 0 && item.to === linkText.length) {
+        node = item.node
+        return false
+      }
+      return undefined
+    },
+  })
+  if (!node) return null
+  if (node.name === 'WikiLink') {
+    const parsed = parseWikiLink(linkText.slice(2, -2))
+    if (!parsed?.file) return null
+    const target = resolveWikiTarget(notePath, parsed.file, known)?.path
+    const written = resolveWikiTarget(notePath, parsed.file, null)?.path
+    return target ? { target, written } : null
+  }
+  const url = node.getChild('URL')
+  if (!url) return null
+  const href = linkText.slice(url.from, url.to)
+  if (isExternal(href)) return null
+  const resolved = resolveHref(notePath, href)
+  return resolved?.path ? { target: resolved.path, written: resolved.path } : null
+}
+
+// 開いているノート（open）と、ほかのノート（other。リンク元など、タスクでないことが多い）が同じノートか。
+// パスそのものが同じなら同じ。大文字小文字だけ違うときは、Vault のノートの集まり（known）に両方の綴りが別々にあるときだけ別とする。
+// 決まらないときは同じとする（開いているノートを、裏からサーバーで書かないように）。
+export function sameOpenNote(open, other, known) {
+  if (typeof open !== 'string' || typeof other !== 'string' || !open || !other) return false
+  if (exactKey(open) === exactKey(other)) return true
+  if (pathKey(open) !== pathKey(other)) return false
+  const keys = new Set([...(known ?? [])].filter((path) => typeof path === 'string').map(exactKey))
+  return !(keys.has(exactKey(open)) && keys.has(exactKey(other)))
 }
 
 // タスクのノートの goal・parent から、リンクを外しに行くノートを決める。parent があれば親のノート、なければ goal のノート。

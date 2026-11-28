@@ -7,6 +7,8 @@ import {
   createTaskView,
   optimisticStatus,
   overlayTaskStatus,
+  mayBeAmong,
+  noteRelation,
   sameTaskNote,
   taskOfList,
   sameTaskTable,
@@ -361,3 +363,37 @@ const parseBefore = (front) => {
   const line = front.split('\n').find((l) => l.startsWith('status_before:'))
   return line === undefined ? null : line.slice('status_before:'.length).trim()
 }
+
+test('小2・小3：開いているノートが移したノートかは、移す前の一覧の表で決める（mayBeAmong・noteRelation）', () => {
+  // 移す前の一覧に A.md と a.md の両方がある：a.md を移しても、開いている A.md は移したノートではない
+  const twins = buildTaskTable([{ path: 'Tasks/A.md' }, { path: 'Tasks/a.md' }])
+  assert.equal(noteRelation('Tasks/A.md', 'Tasks/a.md', twins), 'other')
+  assert.equal(mayBeAmong('Tasks/A.md', ['Tasks/a.md'], twins), false)
+  assert.equal(mayBeAmong('Tasks/a.md', ['Tasks/a.md'], twins), true)
+  // 移したあとの一覧（a.md が消えた）で作ると、a.md が A.md に引かれて取り違える。だから移す前の表を渡す
+  assert.equal(sameTaskNote('Tasks/A.md', 'Tasks/a.md', buildTaskTable([{ path: 'Tasks/A.md' }])), true)
+  // ふつうの Mac で、開いたときの綴りが違うだけ（一覧には1件）：移したノートとみなす
+  const one = buildTaskTable([{ path: 'Tasks/a.md' }])
+  assert.equal(noteRelation('tasks/A.md', 'Tasks/a.md', one), 'same')
+  assert.equal(mayBeAmong('tasks/A.md', ['Tasks/a.md'], one), true)
+  // 移したあとの一覧（空）では決まらないが、そのときも同じノートとみなす側に倒す
+  assert.equal(noteRelation('tasks/A.md', 'Tasks/a.md', buildTaskTable([])), 'maybe')
+  assert.equal(mayBeAmong('tasks/A.md', ['Tasks/a.md'], buildTaskTable([])), true)
+  // 表がない：大文字小文字だけ違うなら、前と同じく同じノートとみなす。パスがまるで違えば別
+  assert.equal(mayBeAmong('Tasks/A.md', ['Tasks/a.md'], null), true)
+  assert.equal(mayBeAmong('Tasks/A.md', ['Tasks/A'], null), true)
+  assert.equal(mayBeAmong('Tasks/b.md', ['Tasks/a.md'], twins), false)
+  assert.equal(mayBeAmong('Tasks/a.md', null, twins), false)
+  assert.equal(mayBeAmong(null, ['Tasks/a.md'], twins), false)
+})
+
+test('中1：「リンクが外れたタスク」から開いているノートへ渡すかは、一覧の表で決める（noteRelation）', () => {
+  // A.md を開いたまま a.md の「ゴミ箱へ」：開いている A.md へは渡さない
+  const twins = buildTaskTable([{ path: 'Tasks/A.md' }, { path: 'Tasks/a.md' }])
+  assert.equal(noteRelation('Tasks/A.md', 'Tasks/a.md', twins), 'other')
+  assert.equal(noteRelation('Tasks/a.md', 'Tasks/a.md', twins), 'same')
+  // 双子がいて、開いているノートの綴りがどちらとも違う：決まらないので、渡しも裏から移しもしない
+  assert.equal(noteRelation('tasks/A.md', 'Tasks/a.md', twins), 'maybe')
+  // 1件だけなら、綴りが違っても渡す
+  assert.equal(noteRelation('tasks/a.md', 'Tasks/A.md', buildTaskTable([{ path: 'Tasks/A.md' }])), 'same')
+})

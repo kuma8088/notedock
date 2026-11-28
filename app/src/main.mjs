@@ -48,10 +48,10 @@ import { beginTableCell, historyStep, showMenu } from './widgets.mjs'
 import { TASK_FOLDER, isTaskNote } from './tasks.mjs'
 import { checkNewTask, dailyDateOf } from './task-buckets.mjs'
 import { createTaskSide } from './task-side.mjs'
-import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
+import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sameOpenNote, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
 import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, undoneText } from './task-convert.mjs'
 import { checkboxOf } from './task-line.mjs'
-import { buildTaskTable, createLatestLoader, createTaskView, optimisticStatus, taskOfList } from './task-check.mjs'
+import { buildTaskTable, createLatestLoader, createTaskView, mayBeAmong, noteRelation, optimisticStatus, taskOfList } from './task-check.mjs'
 import { TASK_APPLY_MS, TASK_CHECK_FAILED, TASK_SAVE_MS, answerApplyRequest, answerCheckRequest, applyTaskDoneInEditor, chooseTaskWrite, createRightAsker } from './task-write.mjs'
 import { openReturn, pushTrail, returnCandidates, stillOnGone, trailAfterReturn } from './note-trail.mjs'
 import { setProperty } from './yaml-lite.mjs'
@@ -3358,8 +3358,10 @@ function savedClean() {
 // タスクのノートを順にゴミ箱へ移す。先頭（消すタスク）を移せなければ、子は移さない。
 // 右の枠でそのノートを開いていれば、先に右の書きかけを保存して右の枠を閉じる（trashItem と同じ流れ）。
 // open：右の枠から移したとき、左でそのどれかを開いていれば左で開き直すノート（リンク元。なければ null で何も開いていない画面）。
-async function trashTaskNotes(paths, { open = null } = {}) {
-  if (PANE !== 'right' && split?.isOpen() && rightState.path && paths.some((path) => pathKey(path) === pathKey(rightState.path))) await closeSplit()
+// tasks：移す前に読んだタスクの一覧。開いているノートが移すノートかを、照合の表で決める（大文字小文字だけ違う別のタスクと取り違えない。小2・小3）。
+async function trashTaskNotes(paths, { open = null, tasks = null } = {}) {
+  const table = buildTaskTable(tasks)
+  if (PANE !== 'right' && split?.isOpen() && rightState.path && mayBeAmong(rightState.path, paths, table)) await closeSplit()
   // 右の枠から移すときは、左で同じノートを開いていれば、先に左の書きかけを保存してもらう（ゴミ箱のノートに入れるため）。
   // 保存しきれなかったときは、左の一時保存に残る（打った文字をなくさない）。
   if (PANE === 'right') await askLeftToSave(paths)
@@ -3374,11 +3376,13 @@ async function trashTaskNotes(paths, { open = null } = {}) {
     } else failed.push(path)
   }
   // 「取り消す」の相手がゴミ箱へ行ったら、もう取り消せないので知らせを閉じる。
-  if (lastTask && moved.some((path) => pathKey(path) === pathKey(lastTask.taskPath))) {
+  if (lastTask && mayBeAmong(lastTask.taskPath, moved, table)) {
     lastTask = null
     hideTaskNotice()
   }
-  if (PANE === 'right' && moved.length) toLeft({ type: MSG.TRASHED, paths: moved, open })
+  // 左が、開いているノートが移したノートかを移す前の表で決められるよう、移す前の一覧のパスも渡す。
+  const taskPaths = Array.isArray(tasks) ? tasks.map((task) => task?.path).filter((path) => typeof path === 'string') : null
+  if (PANE === 'right' && moved.length) toLeft({ type: MSG.TRASHED, paths: moved, open, taskPaths })
   return { moved, failed }
 }
 
@@ -3386,11 +3390,13 @@ async function trashTaskNotes(paths, { open = null } = {}) {
 // 開き直すノートがないときは、何も開いていない画面に戻す。右の枠が知らせを見せている間は、枠が閉じるまで待つ
 // （すぐ読み込み直すと、右の枠の知らせごと消えるため）。
 let reloadAfterSplit = false
-async function trashedElsewhere({ paths, open }) {
+async function trashedElsewhere({ paths, open, taskPaths }) {
   if (PANE === 'right' || !Array.isArray(paths)) return
   // 左のファイル一覧・サイドバー・リンクの見た目は、開いているノートに関係なく読み直す。
   refreshAfterTasks().catch(() => {})
-  if (!currentPath || !paths.some((path) => typeof path === 'string' && pathKey(path) === pathKey(currentPath))) return
+  // 比べるのは、右の枠が移す前に読んだ一覧の表（なければ表なし。大文字小文字だけ違うときは、前と同じく同じノートとみなす）。
+  const table = Array.isArray(taskPaths) ? buildTaskTable(taskPaths.map((path) => ({ path }))) : null
+  if (!currentPath || !mayBeAmong(currentPath, paths.filter((path) => typeof path === 'string'), table)) return
   // 本人が左でもう別のノートを開きにいっていれば（右でゴミ箱へ移している間に押した）、戻り先は開かない（-1 で始めると、すぐやめる）。
   const start = openingCount > 0 ? -1 : openRequest
   saver?.close()
@@ -3479,7 +3485,7 @@ async function deleteTaskFromLink(info) {
     // 開いているノートがリンク元（parent があれば親、なければ goal）でなければ、参照として書いたリンクから消している。
     // そのときは、リンク元の中のリンクも「このタスクを削除」と同じ手順で外す（外せないときは理由を確認の文に書く）。
     const own = sourceNoteOf(task, known)
-    const extra = own && pathKey(own.path) !== pathKey(currentPath) ? await sourceUnlinkPlan(task, list) : null
+    const extra = own && !sameOpenNote(currentPath, own.path, known) ? await sourceUnlinkPlan(task, list) : null
     const also = extra && extra.unlink !== 'none-source' ? extra : null
     const choice = await askChoice(deleteQuestion({ title, childCount: children.length, unlink: 'line', also }), deleteChoices(children.length))
     if (!choice) return
@@ -3517,7 +3523,7 @@ async function deleteTaskFromLink(info) {
       return
     }
     const paths = [task.path, ...(choice === 'all' ? children.map((child) => child.path) : [])]
-    const result = await trashTaskNotes(paths, { open: path })
+    const result = await trashTaskNotes(paths, { open: path, tasks: list })
     await afterTaskTrash({ title, rootPath: task.path, result, undo: true, unlinked: true, sourceName: sourceUnlinked })
   } catch {
     showMessage('タスクを削除する途中で失敗しました。ファイル一覧で、残っているものを確かめてください。')
@@ -3567,7 +3573,8 @@ async function unlinkInSource(source, task, sourceName, list) {
 // 開いているタスクのノートを削除する（プロパティ欄の「このタスクを削除」）。
 // リンクを外す相手は parent があれば親のノート、なければ goal のノート。その中でこのタスクを指すリンクがちょうど1つなら外す。
 // 開いていないノートなので、今の保存の経路（PUT /api/note のハッシュ照合）で書き換える。
-async function deleteThisTask() {
+// expected：「リンクが外れたタスク」から渡されたときの、そのタスクのパス。開いているノートが一覧でそのタスクでなければやめる（中1）。
+async function deleteThisTask(expected = null) {
   if (taskBusy) return
   if (!view || !currentPath || !editable || !saver || saver.isStopped()) {
     showMessage('今はこのノートを削除できません。')
@@ -3582,6 +3589,10 @@ async function deleteThisTask() {
     const task = list ? findTask(list, taskPath) : null
     if (!task) {
       showMessage(list ? 'このノートはタスクの一覧にない（Tasks の下の type: task のノートではない）ので、削除できません。' : 'タスクの一覧を読めなかったので、削除できません。')
+      return
+    }
+    if (typeof expected === 'string' && task.path !== expected) {
+      showMessage('開いているノートが、選んだタスクと別のノートだったので、ゴミ箱へ移すのをやめました。')
       return
     }
     const children = collectDescendants(list, task.path)
@@ -3604,7 +3615,7 @@ async function deleteThisTask() {
     commitOpenField()
     await saver?.flush()
     const paths = [task.path, ...(choice === 'all' ? children.map((child) => child.path) : [])]
-    const result = await trashTaskNotes(paths, { open: source?.exists ? source.path : null })
+    const result = await trashTaskNotes(paths, { open: source?.exists ? source.path : null, tasks: list })
     if (result.moved.some((path) => pathKey(path) === pathKey(task.path))) {
       // 開いていたノートがなくなったので、この枠でその前に開いていたノートへ戻る。なければリンク元のノートを開く
       // （0.1.5 J。openNote が今の保存の仕組みを閉じる）。どちらも開けなければ、左は知らせを見せてから何も開いていない画面に戻し、
@@ -3698,7 +3709,7 @@ async function saveOpenNotes() {
 async function trashUnlinkedTask(path) {
   if (taskBusy) return
   taskBusy = true
-  let handOff = false
+  let handOff = null
   try {
     // 判定はサーバーのファイルで決まるので、開いているノート（左と右）の書きかけを先に保存する。
     // 判定に関わるノート（このタスクと移すサブタスク、その goal・parent のノート）を保存しきれなければやめる。
@@ -3714,7 +3725,14 @@ async function trashUnlinkedTask(path) {
     const children = collectDescendants(list, task.path)
     // 左で開いているノートで、書き換えられるなら「このタスクを削除」と同じ流れにする。編集できない（BOM つきなど）ときは、
     // 開いていないノートと同じ流れで移す（移したあとは何も開いていない画面に戻す）。
-    const handing = Boolean(currentPath) && pathKey(currentPath) === pathKey(path) && editable && saver && !saver.isStopped()
+    // 開いているノートがこのタスクかは、一覧の表で決める（A.md を開いたまま a.md を押したときに、A.md を消さないように。中1）。
+    // 大文字小文字だけ違い、表で同じとも別とも決まらないときは、開いているかもしれないノートを裏から移さないよう、やめる。
+    const relation = currentPath ? noteRelation(currentPath, task.path, buildTaskTable(list)) : 'other'
+    if (relation === 'maybe') {
+      showMessage('開いているノートがこのタスクのノートかどうか決められないので、ゴミ箱へ移すのをやめました。')
+      return
+    }
+    const handing = relation === 'same' && editable && saver && !saver.isStopped()
     // サブタスクは、ふだんは移すと決めてから（確認のあとで）確かめる。「このタスクを削除」へ渡すときは、そちらでは確かめないのでここで。
     const blocked = unsavedBlockText(stuck, { paths: [task.path, ...(handing ? children.map((child) => child.path) : [])], task, known, split: Boolean(split?.isOpen()) })
     if (blocked) {
@@ -3722,7 +3740,7 @@ async function trashUnlinkedTask(path) {
       return
     }
     if (handing) {
-      handOff = true
+      handOff = task.path
       return
     }
     const title = taskTitleOf(task)
@@ -3749,9 +3767,11 @@ async function trashUnlinkedTask(path) {
       return
     }
     // 左で開いているノートを一緒に移すときは、移したあとは何も開いていない画面に戻す（保存は上で済ませた）。
-    const openGoes = Boolean(currentPath) && paths.some((item) => pathKey(item) === pathKey(currentPath))
-    const result = await trashTaskNotes(paths)
-    if (openGoes && result.moved.some((item) => pathKey(item) === pathKey(currentPath))) {
+    // 比べるのは、移す前の一覧（fresh）の表（移したあとの一覧では、消えた方がもう一方に引かれてしまう。小2）。
+    const freshTable = buildTaskTable(fresh)
+    const openGoes = Boolean(currentPath) && mayBeAmong(currentPath, paths, freshTable)
+    const result = await trashTaskNotes(paths, { tasks: fresh })
+    if (openGoes && mayBeAmong(currentPath, result.moved, freshTable)) {
       // 移せなかったサブタスクがあれば、同じ知らせに書き添える（このあと画面を移るので、afterTaskTrash は通らない）。
       const failed = result.failed.length ? '\n' + trashFailedNotice({ failed: result.failed, rootMoved: true, keyLabel }) : ''
       await showMessage(deletedText({ title, movedChildren: result.moved.length - 1, undo: false, unlinked: false }) + failed)
@@ -3766,7 +3786,7 @@ async function trashUnlinkedTask(path) {
   } finally {
     taskBusy = false
     // 「このタスクを削除」は taskBusy が立っていると何もしないので、下ろしてからすぐ渡す（間に await を挟まない）。
-    if (handOff) deleteThisTask()
+    if (handOff) deleteThisTask(handOff)
   }
 }
 

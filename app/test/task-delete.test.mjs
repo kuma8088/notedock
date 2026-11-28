@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, linkRows, planUnlinkInNote, relocateLink, sourceLinkNote, sourceNoteOf, taskLinksIn, trashFailedNotice, trashFailedText, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from '../src/task-delete.mjs'
+import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, linkRows, planUnlinkInNote, relocateLink, sameOpenNote, sourceLinkNote, sourceNoteOf, taskLinksIn, trashFailedNotice, trashFailedText, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from '../src/task-delete.mjs'
 import { linkRefsIn } from '../src/task-unlinked.mjs'
 
 const T = (path, parentPath = null, title = '') => ({ path, parentPath, title })
@@ -426,4 +426,57 @@ test('中：大文字小文字だけ違う2つのタスク。A.md を消して�
   // タスクが1つだけなら、前と同じく大文字小文字を問わずに数える
   const one = [T('Tasks/a.md')]
   assert.equal(taskLinksIn('- [[tasks/A]]\n- [x](../../../TASKS/a.md)', MONTH, 'Tasks/a.md', new Set(['Tasks/a.md', MONTH]), one).length, 2)
+})
+
+test('小1：正規表現で数えない形のリンクも、同じ場所に同じ文字があり、このタスクを指すなら見つけ直す', () => {
+  const vault = new Set(['Tasks/a.md', 'Tasks/a b.md', 'Tasks/a(1).md', MONTH])
+  const tasks = [T('Tasks/a.md'), T('Tasks/a b.md'), T('Tasks/a(1).md')]
+  const cases = [
+    ['- 山かっこ [t](<../../../Tasks/a b.md>)', '[t](<../../../Tasks/a b.md>)', 'Tasks/a b.md'],
+    ['- かっこ [t](../../../Tasks/a(1).md)', '[t](../../../Tasks/a(1).md)', 'Tasks/a(1).md'],
+    ["- 題名 [t](../../../Tasks/a.md '題')", "[t](../../../Tasks/a.md '題')", 'Tasks/a.md'],
+    ['- 前に [x [t](../../../Tasks/a.md)', '[t](../../../Tasks/a.md)', 'Tasks/a.md'],
+  ]
+  for (const [text, linkText, taskPath] of cases) {
+    const from = text.lastIndexOf(linkText)
+    const at = { from, to: from + linkText.length, linkText, taskPath }
+    // 正規表現の数え方では、この場所のリンクとして数えない（だから前は断っていた）
+    assert.equal(taskLinksIn(text, MONTH, taskPath, vault, tasks).some((l) => l.from === from && l.text === linkText), false, text)
+    const found = relocateLink(text, at, { notePath: MONTH, taskPath, known: vault, tasks })
+    assert.ok(found, text)
+    assert.deepEqual([found.from, found.to, found.lineFrom, found.lineText], [from, from + linkText.length, 0, text])
+    // info.taskPath を渡さなくても、文字から読んだ行き先で決める
+    assert.ok(relocateLink(text, { ...at, taskPath: undefined }, { notePath: MONTH, taskPath, known: vault, tasks }), text)
+    // 別のタスクを消すときには使わない
+    assert.equal(relocateLink(text, at, { notePath: MONTH, taskPath: 'Tasks/b.md', known: new Set([...vault, 'Tasks/b.md']), tasks: [...tasks, T('Tasks/b.md')] }), null, text)
+    // 確認のあいだにコードの中へ入った（今はリンクにならない）なら外さない
+    const coded = text.slice(0, from) + '`' + linkText + '`'
+    assert.equal(relocateLink(coded, { ...at, from: from + 1, to: from + 1 + linkText.length }, { notePath: MONTH, taskPath, known: vault, tasks }), null, text)
+  }
+  // ふつうの Mac（タスクは1件）で、綴りが大文字小文字だけ違っても外せる
+  const one = [T('Tasks/a.md')]
+  const text = "- 題名 [t](../../../TASKS/a.md '題')"
+  const linkText = "[t](../../../TASKS/a.md '題')"
+  const from = text.indexOf(linkText)
+  assert.ok(relocateLink(text, { from, to: from + linkText.length, linkText, taskPath: 'TASKS/a.md' }, { notePath: MONTH, taskPath: 'Tasks/a.md', known: new Set(['Tasks/a.md', MONTH]), tasks: one }))
+  // A.md と a.md の両方があるとき、a.md と書いたリンクを A.md として外さない（右クリックで A.md に解決されても）
+  const twins = [T('Tasks/A.md'), T('Tasks/a.md')]
+  const both = new Set(['Tasks/A.md', 'Tasks/a.md', MONTH])
+  const t2 = "- 題名 [t](../../../Tasks/a.md '題')"
+  const l2 = "[t](../../../Tasks/a.md '題')"
+  const f2 = t2.indexOf(l2)
+  assert.equal(relocateLink(t2, { from: f2, to: f2 + l2.length, linkText: l2, taskPath: 'Tasks/A.md' }, { notePath: MONTH, taskPath: 'Tasks/A.md', known: both, tasks: twins }), null)
+  assert.ok(relocateLink(t2, { from: f2, to: f2 + l2.length, linkText: l2, taskPath: 'Tasks/a.md' }, { notePath: MONTH, taskPath: 'Tasks/a.md', known: both, tasks: twins }))
+})
+
+test('小3：リンク元が開いているノートか（sameOpenNote）。別々と決まるときだけ別', () => {
+  assert.equal(sameOpenNote('Goals/G.md', 'Goals/G.md', new Set()), true)
+  assert.equal(sameOpenNote('Goals/G', 'Goals/G.md', null), true)
+  // ふつうの Mac で綴りだけ違う：Vault には1つだけなので同じノート（裏からサーバーで書かない）
+  assert.equal(sameOpenNote('goals/g.md', 'Goals/G.md', new Set(['Goals/G.md'])), true)
+  assert.equal(sameOpenNote('goals/g.md', 'Goals/G.md', null), true)
+  // 両方の綴りが Vault に別々にある：別のノート
+  assert.equal(sameOpenNote('Goals/g.md', 'Goals/G.md', new Set(['Goals/G.md', 'Goals/g.md'])), false)
+  assert.equal(sameOpenNote('Goals/H.md', 'Goals/G.md', new Set()), false)
+  assert.equal(sameOpenNote(null, 'Goals/G.md', new Set()), false)
 })

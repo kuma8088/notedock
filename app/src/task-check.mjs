@@ -175,6 +175,20 @@ export function sameTaskNote(a, b, table) {
   return Boolean(found) && found === taskInTable(table, b)
 }
 
+// 2つのパスの間柄。'same'（sameTaskNote で同じ）・'maybe'（大文字小文字だけ違い、表で別々と決まらない。maybeSameNote）・'other'（別のノート）。
+export function noteRelation(a, b, table) {
+  if (sameTaskNote(a, b, table)) return 'same'
+  return maybeSameNote(a, b, table) ? 'maybe' : 'other'
+}
+
+// path が、paths のどれかと同じノートかもしれないか（表で別々と決まるものだけを外す）。
+// ゴミ箱へ移したノートが開いているか・右の枠を閉じるか・「取り消す」の知らせを消すかを決めるときに使う。
+// 表は、移す前の一覧から作ったものを渡す（移したあとの一覧では、消えた方が表にないので、もう一方に引かれてしまう）。
+// 表がない・決まらないときは、前と同じく同じノートとみなす（消えたノートを開いたまま書き続けないように）。
+export function mayBeAmong(path, paths, table) {
+  return Array.isArray(paths) && paths.some((item) => noteRelation(item, path, table) !== 'other')
+}
+
 // 一覧（GET /api/tasks の tasks）の生の1件を、パスで探す（status_before などの項目も持つ）。引き方は taskInTable と同じ。なければ null。
 export function taskOfList(tasks, path) {
   if (!Array.isArray(tasks)) return null
