@@ -2320,6 +2320,11 @@ function syncBackButton() {
 let backRunning = false
 async function goBack() {
   if (backRunning) return
+  // ほかのノートを開いている途中に押したときは、押したことが伝わるよう、短い知らせを出して何もしない。
+  if (openingCount > 0) {
+    setStatusHint('ノートを開いているところです')
+    return
+  }
   backRunning = true
   let opened = true
   try {
@@ -4432,6 +4437,10 @@ function sendSelectionToChat() {
 
 function bindRightChrome() {
   // 右の枠の「戻る」は、右の枠で開いたノートの順番をさかのぼる（左に頼まない）。
+  // 右の枠の帯は300px台しかなく、「← 戻る」だと、ノートの名前が見えなくなり、狭いと閉じる × も外へ押し出されるため、「←」だけにする。
+  $('go-back').textContent = '←'
+  $('go-back').setAttribute('aria-label', '戻る')
+  $('go-back').title = '前に開いていたノートへ戻る'
   $('go-back').addEventListener('click', () => goBack())
   $('pane-close').hidden = false
   $('pane-close').addEventListener('click', () => toLeft({ type: MSG.CLOSE }))

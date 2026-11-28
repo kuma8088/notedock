@@ -408,6 +408,8 @@ test('main.mjs のつなぎ：「戻る」は順番を戻り先で切り、404 �
   assert.match(open, /focus: true, trail \}\)/)
   const back = main.slice(main.indexOf('async function goBack('), main.indexOf('function lockGoneNote('))
   assert.match(back, /open: \(next\) => openNote\(next\.path, \{ push: 'replace', trail: 'back', missing: 'skip' \}\)/)
+  assert.match(back, /if \(backRunning\) return\n\s*(\/\/.*\n\s*)?if \(openingCount > 0\) \{\n\s*setStatusHint\('ノートを開いているところです'\)\n\s*return\n\s*\}/)
+  assert.match(main, /\$\('go-back'\)\.textContent = '←'\n\s*\$\('go-back'\)\.setAttribute\('aria-label', '戻る'\)/)
   assert.match(back, /start: openingCount > 0 \? -1 : openRequest,\n\s*from: currentPath,/)
   assert.match(back, /if \(opened\) return\n\s*showMessage\('戻れるノートがありません。'\)\n(\s*\/\/.*\n)*\s*if \(\$\('go-back'\)\) \$\('go-back'\)\.disabled = true/)
   assert.match(main, /openNote\(path, \{ push: false, trail: 'pop' \}\)/)
