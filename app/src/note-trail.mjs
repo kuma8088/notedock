@@ -1,4 +1,4 @@
-// 枠ごとに覚える「開いたノートの順番」と、タスクを削除したあとの戻り先の選び方（0.1.5 J）。DOM に頼らない。
+// 枠ごとに覚える「開いたノートの順番」と、タスクを削除したあとの戻り先の選び方（0.1.5 J）、上の帯の「戻る」ボタンの戻り先（0.1.5 N3）。DOM に頼らない。
 // 覚えるのはメモリーの中だけ（読み込み直すと消える）。左右の枠はそれぞれ別のページなので、枠ごとに別々に持つ。
 import { pathKey } from './task-delete.mjs'
 
@@ -62,6 +62,53 @@ export function trailAfterReturn(trail, target) {
     }
   }
   return pushTrail(list.slice(0, at), path)
+}
+
+// 「戻る」ボタンで開いてみるノートの順（0.1.5 N3、設計3-2）。順番を新しいほうからさかのぼり、
+// 今のノート（current。順番の途中に何回出てきても）と、もうないノート（exists が false）を飛ばして、新しい順に重ならないよう返す。
+// 飛ばし方は pickReturnNote と同じ。返り値：[{ path, index }]（index は trail の中の位置）。
+// 同じノート（pathKey が同じ）は、いちばん新しい所の1つだけにする。ただし、その書き方では exists が false で、古い所の書き方なら true のときは、古い所を使う。
+export function backCandidates(trail, { current = null, exists = () => true } = {}) {
+  const list = Array.isArray(trail) ? trail : []
+  const seen = new Set()
+  if (typeof current === 'string' && current) seen.add(pathKey(current))
+  const out = []
+  for (let index = list.length - 1; index >= 0; index--) {
+    const path = list[index]
+    if (typeof path !== 'string' || !path) continue
+    const key = pathKey(path)
+    if (seen.has(key)) continue
+    if (!exists(path)) continue
+    seen.add(key)
+    out.push({ path, index })
+  }
+  return out
+}
+
+// ブラウザーの「戻る」「進む」（popstate）で開いたあとの順番（0.1.5 N3、設計3-3）。
+// 開いたノートが順番の1つ前（末尾の1つ前）と同じなら、ブラウザーも1つさかのぼったとみなし、末尾を外す（trailAfterReturn と同じ形）。
+// 違えば（「進む」や、履歴の一覧から何個も前へ飛んだとき）、今までどおり pushTrail で末尾に足す。
+export function trailAfterPop(trail, path) {
+  const list = Array.isArray(trail) ? trail.slice() : []
+  if (typeof path !== 'string' || !path) return list
+  if (list.length >= 2 && typeof list.at(-2) === 'string' && pathKey(list.at(-2)) === pathKey(path)) return pushTrail(list.slice(0, -2), path)
+  return pushTrail(list, path)
+}
+
+// 「戻る」ボタンを押したときの流れ（0.1.5 N3）。DOM に頼らない。
+// refresh()：ノートの一覧を読み直す（エディターの外で消したノートを候補にしないため。失敗しても続ける）。
+// candidates()：読み直したあとの候補（backCandidates の結果）。open・request・current は openReturn と同じ。
+// start・from：押した時の request() と、開いていたノート。呼んだ側が押した時に控えて渡す（読み直しの間に本人が押した分を見分けるため）。
+// 読み直しの間に本人が別のノートを開いたら、何も開かずに { opened: true, target: null } を返す。
+// 返り値は openReturn と同じ。候補がない・どれも開けなければ { opened: false, target: null }。
+export async function runBack({ refresh, candidates, open, request, current, start = request(), from = current() }) {
+  try {
+    await refresh?.()
+  } catch {
+    // 読み直せなくても、今の一覧で選ぶ。
+  }
+  if (request() !== start) return { opened: true, target: null }
+  return openReturn(candidates() ?? [], { fromPath: from, open, request, current, start })
 }
 
 // 削除したあと、tries（returnCandidates の順）を1つずつ開いてみる。DOM に頼らない。

@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { TRAIL_MAX, openReturn, pickReturnNote, pushTrail, returnCandidates, stillOnGone, trailAfterReturn } from '../src/note-trail.mjs'
+import {
+  TRAIL_MAX,
+  backCandidates,
+  openReturn,
+  pickReturnNote,
+  pushTrail,
+  returnCandidates,
+  runBack,
+  stillOnGone,
+  trailAfterPop,
+  trailAfterReturn,
+} from '../src/note-trail.mjs'
 
 test('pushTrail：開いた順に末尾へ足す。直前と同じノートは足さずに書き方だけ新しくする。上限を超えたら古いものから捨てる', () => {
   let trail = []
@@ -153,4 +164,220 @@ test('stillOnGone：打ち切ったあと、消したノートが開いたまま
   assert.equal(stillOnGone('b.md', ['Tasks/t.md']), false)
   assert.equal(stillOnGone(null, ['Tasks/t.md']), false)
   assert.equal(stillOnGone('Tasks/t.md', null), false)
+})
+
+// ---- 0.1.5 N3 「戻る」ボタン ----
+
+test('backCandidates：新しいほうからさかのぼり、今のノート（途中に出てきても）と、ないノートを飛ばし、重ならないよう並べる', () => {
+  const trail = ['a.md', 'T.md', 'b.md', 'T.md', 'gone.md', 'a.md', 'T.md']
+  const exists = (path) => path !== 'gone.md'
+  assert.deepEqual(backCandidates(trail, { current: 'T.md', exists }), [
+    { path: 'a.md', index: 5 },
+    { path: 'b.md', index: 2 },
+  ])
+  // 今のノートは大文字小文字・濁点・.md の違いもそろえて飛ばす。
+  assert.deepEqual(backCandidates(['Tasks/ガ.md', 'Tasks/t.md'], { current: 'tasks/T' }), [{ path: 'Tasks/ガ.md', index: 0 }])
+  assert.deepEqual(backCandidates(['Tasks/ガ.md', 'x.md'], { current: 'x.md' }), [{ path: 'Tasks/ガ.md', index: 0 }])
+  assert.deepEqual(backCandidates(['Tasks/ガ.md'.normalize('NFD'), 'x.md'], { current: 'Tasks/ガ.md' }), [{ path: 'x.md', index: 1 }])
+})
+
+test('backCandidates：空・今のノートだけ・どれもないときは空。current がなくても動く', () => {
+  assert.deepEqual(backCandidates([], { current: 'a.md' }), [])
+  assert.deepEqual(backCandidates(null), [])
+  assert.deepEqual(backCandidates(['a.md'], { current: 'a.md' }), [])
+  assert.deepEqual(backCandidates(['a.md', 'b.md'], { current: 'c.md', exists: () => false }), [])
+  assert.deepEqual(backCandidates(['a.md', '', null, 'b.md']), [
+    { path: 'b.md', index: 3 },
+    { path: 'a.md', index: 0 },
+  ])
+})
+
+test('backCandidates：新しい所の書き方ではないノートでも、古い所の書き方であれば、そちらを使う', () => {
+  const trail = ['Notes/A.md', 'x.md', 'notes/a.md', 'T.md']
+  assert.deepEqual(backCandidates(trail, { current: 'T.md', exists: (path) => path !== 'notes/a.md' }), [
+    { path: 'x.md', index: 1 },
+    { path: 'Notes/A.md', index: 0 },
+  ])
+})
+
+test('trailAfterPop：開いたノートが1つ前と同じなら末尾を外す。違えば末尾に足す。大文字小文字だけの違いは同じとみなす', () => {
+  assert.deepEqual(trailAfterPop(['a.md', 'b.md', 'T.md'], 'b.md'), ['a.md', 'b.md'])
+  assert.deepEqual(trailAfterPop(['a.md', 'b.md', 'T.md'], 'c.md'), ['a.md', 'b.md', 'T.md', 'c.md'])
+  // 書き方は新しいものにする（pushTrail と同じ）。
+  assert.deepEqual(trailAfterPop(['a.md', 'Notes/B.md', 'T.md'], 'notes/b.md'), ['a.md', 'notes/b.md'])
+  // 末尾と同じ（「戻る」ボタンで置き換えた履歴を、ブラウザーの「戻る」で開き直したとき）は、足さない。
+  assert.deepEqual(trailAfterPop(['a.md'], 'a.md'), ['a.md'])
+  assert.deepEqual(trailAfterPop([], 'a.md'), ['a.md'])
+  assert.deepEqual(trailAfterPop(['a.md', 'b.md'], ''), ['a.md', 'b.md'])
+  // もとの配列は変えない。
+  const before = ['a.md', 'b.md', 'c.md']
+  trailAfterPop(before, 'b.md')
+  assert.deepEqual(before, ['a.md', 'b.md', 'c.md'])
+})
+
+// 「戻る」ボタン1回分を、main.mjs と同じ組み合わせで計算する（開けたら trailAfterReturn で切る）。
+function pressBack(trail, current, exists = () => true) {
+  const [first] = backCandidates(trail, { current, exists })
+  if (!first) return { trail, current }
+  return { trail: trailAfterReturn(trail, first.path), current: first.path }
+}
+
+test('続けた操作：A→B→T で「戻る」を2回押すと B、A の順に戻り、A と T を行き来しない。そのあとは戻れない', () => {
+  let state = { trail: ['A.md', 'B.md', 'Tasks/T.md'], current: 'Tasks/T.md' }
+  state = pressBack(state.trail, state.current)
+  assert.deepEqual(state, { trail: ['A.md', 'B.md'], current: 'B.md' })
+  state = pressBack(state.trail, state.current)
+  assert.deepEqual(state, { trail: ['A.md'], current: 'A.md' })
+  assert.deepEqual(backCandidates(state.trail, { current: state.current }), [])
+})
+
+test('続けた操作：タスクを削除して前のノートへ戻ったあとの「戻る」は、そのさらに前のノートへ行く', () => {
+  const before = ['A.md', 'B.md', 'Tasks/T.md']
+  // openAfterTrash と同じ：消した T を飛ばして B へ戻り、B の所で切る。
+  const pick = pickReturnNote(before, { gone: ['Tasks/T.md'] })
+  const trail = trailAfterReturn(before, pick.path)
+  assert.deepEqual(trail, ['A.md', 'B.md'])
+  const exists = (path) => path !== 'Tasks/T.md'
+  assert.deepEqual(pressBack(trail, 'B.md', exists), { trail: ['A.md'], current: 'A.md' })
+})
+
+test('続けた操作：ブラウザーの「戻る」と「戻る」ボタンを混ぜても、どちらも前へさかのぼる', () => {
+  let trail = []
+  for (const path of ['A.md', 'B.md', 'C.md', 'D.md']) trail = pushTrail(trail, path)
+  // ブラウザーの「戻る」で C。
+  trail = trailAfterPop(trail, 'C.md')
+  assert.deepEqual(trail, ['A.md', 'B.md', 'C.md'])
+  // 「戻る」ボタンで B。
+  let state = pressBack(trail, 'C.md')
+  assert.deepEqual(state, { trail: ['A.md', 'B.md'], current: 'B.md' })
+  // ブラウザーの「戻る」：「戻る」ボタンが C の履歴を B で置き換えたので、最初は同じ B を開き直すだけ（順番は変わらない）。
+  trail = trailAfterPop(state.trail, 'B.md')
+  assert.deepEqual(trail, ['A.md', 'B.md'])
+  // 「戻る」ボタンで A。
+  state = pressBack(trail, 'B.md')
+  assert.deepEqual(state, { trail: ['A.md'], current: 'A.md' })
+})
+
+test('続けた操作：50件の上限を超えても、「戻る」は新しいほうから1つずつさかのぼる', () => {
+  let trail = []
+  for (let i = 0; i < TRAIL_MAX + 5; i++) trail = pushTrail(trail, `n${i}.md`)
+  let state = { trail, current: `n${TRAIL_MAX + 4}.md` }
+  state = pressBack(state.trail, state.current)
+  assert.equal(state.current, `n${TRAIL_MAX + 3}.md`)
+  assert.equal(state.trail.length, TRAIL_MAX - 1)
+  // いちばん古く残っているノートまで戻れる。
+  for (let i = 0; i < TRAIL_MAX - 2; i++) state = pressBack(state.trail, state.current)
+  assert.equal(state.current, 'n5.md')
+  assert.deepEqual(backCandidates(state.trail, { current: state.current }), [])
+})
+
+// runBack の試験用の枠。open は、開けるノートなら current を変え、開けないノート（404 で聞かずに戻る・読めない）なら変えない。
+function fakeBackPane({ current, openable = () => true, onRefresh = () => {} }) {
+  const pane = { current, requests: 0, opened: [] }
+  pane.request = () => pane.requests
+  pane.currentOf = () => pane.current
+  pane.open = async (target) => {
+    pane.requests += 1
+    pane.opened.push(target.path)
+    if (openable(target.path)) pane.current = target.path
+  }
+  pane.refresh = async () => onRefresh(pane)
+  return pane
+}
+
+test('runBack：読み直しで消えたと分かったノートを候補にしない（一覧は読み直したあとのものを使う）', async () => {
+  let known = new Set(['A.md', 'B.md', 'T.md'])
+  const trail = ['A.md', 'B.md', 'T.md']
+  const pane = fakeBackPane({ current: 'T.md', onRefresh: () => (known = new Set(['A.md', 'T.md'])) })
+  const result = await runBack({
+    refresh: pane.refresh,
+    candidates: () => backCandidates(trail, { current: pane.current, exists: (path) => known.has(path) }),
+    open: pane.open,
+    request: pane.request,
+    current: pane.currentOf,
+  })
+  assert.deepEqual(result, { opened: true, target: { path: 'A.md', index: 0 } })
+  assert.deepEqual(pane.opened, ['A.md'])
+})
+
+test('runBack：開けなかった候補（404 で聞かずに戻った）は飛ばして次へ進む。どれも開けなければ opened: false', async () => {
+  const trail = ['A.md', 'B.md', 'T.md']
+  const pane = fakeBackPane({ current: 'T.md', openable: (path) => path !== 'B.md' })
+  const args = {
+    refresh: pane.refresh,
+    candidates: () => backCandidates(trail, { current: pane.current }),
+    open: pane.open,
+    request: pane.request,
+    current: pane.currentOf,
+  }
+  assert.deepEqual(await runBack(args), { opened: true, target: { path: 'A.md', index: 0 } })
+  assert.deepEqual(pane.opened, ['B.md', 'A.md'])
+  const stuck = fakeBackPane({ current: 'T.md', openable: () => false })
+  const none = await runBack({
+    refresh: stuck.refresh,
+    candidates: () => backCandidates(trail, { current: stuck.current }),
+    open: stuck.open,
+    request: stuck.request,
+    current: stuck.currentOf,
+  })
+  assert.deepEqual(none, { opened: false, target: null })
+  assert.deepEqual(stuck.opened, ['B.md', 'A.md'])
+})
+
+test('runBack：候補がなければ何も開かずに opened: false。読み直しが失敗しても今の一覧で選ぶ', async () => {
+  const pane = fakeBackPane({ current: 'A.md' })
+  const empty = await runBack({ refresh: pane.refresh, candidates: () => [], open: pane.open, request: pane.request, current: pane.currentOf })
+  assert.deepEqual(empty, { opened: false, target: null })
+  assert.deepEqual(pane.opened, [])
+  const result = await runBack({
+    refresh: async () => {
+      throw new Error('fetch failed')
+    },
+    candidates: () => backCandidates(['B.md', 'A.md'], { current: pane.current }),
+    open: pane.open,
+    request: pane.request,
+    current: pane.currentOf,
+  })
+  assert.deepEqual(result, { opened: true, target: { path: 'B.md', index: 0 } })
+})
+
+test('runBack：読み直しの間に本人が別のノートを開いたら、戻らない（押した時の start を控えて渡す）', async () => {
+  const pane = fakeBackPane({ current: 'T.md' })
+  const start = pane.request()
+  const from = pane.currentOf()
+  const result = await runBack({
+    refresh: async () => {
+      // 読み直しの間に本人がサイドバーで C を開いた。
+      await pane.open({ path: 'C.md' })
+    },
+    candidates: () => backCandidates(['A.md', 'T.md', 'C.md'], { current: pane.current }),
+    open: pane.open,
+    request: pane.request,
+    current: pane.currentOf,
+    start,
+    from,
+  })
+  assert.deepEqual(result, { opened: true, target: null })
+  assert.deepEqual(pane.opened, ['C.md'])
+  assert.equal(pane.current, 'C.md')
+})
+
+test('runBack：開いている途中に本人が別のノートを開いたら、次の候補へ進まない（openReturn の決まりのまま）', async () => {
+  const pane = fakeBackPane({ current: 'T.md' })
+  pane.open = async (target) => {
+    pane.requests += 1
+    pane.opened.push(target.path)
+    // 1つ目を開いている間に、本人が D を開いた（1つ目は開けなかった）。
+    pane.requests += 1
+    pane.current = 'D.md'
+  }
+  const result = await runBack({
+    refresh: pane.refresh,
+    candidates: () => backCandidates(['A.md', 'B.md', 'T.md'], { current: 'T.md' }),
+    open: pane.open,
+    request: pane.request,
+    current: pane.currentOf,
+  })
+  assert.deepEqual(result, { opened: true, target: null })
+  assert.deepEqual(pane.opened, ['B.md'])
 })
