@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, linkRows, planUnlinkInNote, relocateLink, sameOpenNote, sourceLinkNote, sourceNoteOf, taskLinksIn, trashFailedNotice, trashFailedText, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from '../src/task-delete.mjs'
+import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, linkRows, planUnlinkInNote, propLinkTarget, relocateLink, sameOpenNote, sourceLinkNote, sourceNoteOf, taskLinksIn, trashFailedNotice, trashFailedText, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from '../src/task-delete.mjs'
 import { linkRefsIn } from '../src/task-unlinked.mjs'
 
 const T = (path, parentPath = null, title = '') => ({ path, parentPath, title })
@@ -552,4 +552,70 @@ test('W：削除でリンクを外すとき、相対パスのリンクは書い�
   const at = { from: link.from, to: link.to, linkText: link.text }
   assert.equal(relocateLink('上の行\n' + line, at, { notePath: DAY, taskPath: task, known }).from, link.from + '上の行\n'.length)
   assert.equal(relocateLink(line, at, { notePath: '90_Periodic/2026/2026.md', taskPath: task, known }), null)
+})
+
+// ---- N1：プロパティ欄の goal・parent のリンク ----
+
+test('N1：propLinkTarget は [[ ]]・別名・素のパス・.md 付きのパスを、削除と同じ解き方で解く', () => {
+  const known = new Set(['notes/a.md', 'Tasks/x.md', 'Tasks/親.md', 'Tasks/2026-11-28-買い物.md', '90_Periodic/2026/Weekly/2026-W48.md'])
+  const of = (key, value) => propLinkTarget({ notePath: 'Tasks/x.md', key, value, known })
+  assert.deepEqual(of('goal', '[[notes/a]]'), { path: 'notes/a.md', exists: true, label: 'notes/a' })
+  assert.deepEqual(of('goal', '[[notes/a|別名]]'), { path: 'notes/a.md', exists: true, label: '別名' })
+  assert.deepEqual(of('parent', 'Tasks/親'), { path: 'Tasks/親.md', exists: true, label: '親' })
+  assert.deepEqual(of('parent', 'Tasks/2026-11-28-買い物.md'), { path: 'Tasks/2026-11-28-買い物.md', exists: true, label: '2026-11-28-買い物' })
+  assert.deepEqual(of('goal', '90_Periodic/2026/Weekly/2026-W48.md'), { path: '90_Periodic/2026/Weekly/2026-W48.md', exists: true, label: '2026-W48' })
+  // 前後の空白は見ない
+  assert.deepEqual(of('goal', '  [[notes/a]] '), { path: 'notes/a.md', exists: true, label: 'notes/a' })
+})
+
+test('N1：propLinkTarget は名前だけの値を、goal と parent で sourceNoteOf と同じに解く', () => {
+  const known = new Set(['メモ.md', 'Tasks/メモ.md', 'Tasks/x.md', '親.md', 'Tasks/親.md'])
+  const of = (key, value) => propLinkTarget({ notePath: 'Tasks/x.md', key, value, known })
+  // goal の .md 付きの名前だけの値は、Tasks/ に同じ名前があっても根を先に見る（W-2 の2）
+  assert.equal(of('goal', 'メモ.md').path, 'メモ.md')
+  // .md のない値と parent は、同じフォルダー（Tasks/）を先に見る
+  assert.equal(of('goal', 'メモ').path, 'Tasks/メモ.md')
+  assert.equal(of('goal', '[[メモ]]').path, 'Tasks/メモ.md')
+  assert.equal(of('parent', '親.md').path, 'Tasks/親.md')
+  assert.equal(of('parent', '親').path, 'Tasks/親.md')
+  // 根になければ今の解き方に戻る
+  assert.equal(of('goal', 'x.md').path, 'Tasks/x.md')
+  // 削除でリンクを外しに行くノートと同じ
+  for (const [goal, parent] of [['メモ.md', ''], ['メモ', ''], ['', '親.md'], ['[[メモ]]', '']]) {
+    const source = sourceNoteOf({ path: 'Tasks/x.md', goal, parent }, known)
+    const key = parent ? 'parent' : 'goal'
+    assert.equal(of(key, parent || goal).path, source.path, goal + ' / ' + parent)
+  }
+})
+
+test('N1：propLinkTarget は、ないノートを exists: false で返し、空・リンクでない文字・知らない項目は null', () => {
+  const known = new Set(['Tasks/x.md'])
+  const of = (key, value) => propLinkTarget({ notePath: 'Tasks/x.md', key, value, known })
+  assert.deepEqual(of('goal', '消えたノート.md'), { path: '消えたノート.md', exists: false, label: '消えたノート' })
+  assert.deepEqual(of('parent', 'Tasks/ない.md'), { path: 'Tasks/ない.md', exists: false, label: 'ない' })
+  assert.equal(of('parent', '[[Tasks/ない]]').exists, false)
+  assert.equal(of('goal', ''), null)
+  assert.equal(of('goal', '   '), null)
+  assert.equal(of('goal', '[[a'), null)
+  assert.equal(of('goal', 'a]]'), null)
+  assert.equal(of('goal', '[[a]] と [[b]]'), null)
+  assert.equal(of('goal', '[x](a.md)'), null)
+  assert.equal(of('goal', '[[#見出し]]'), null)
+  assert.equal(of('goal', ['a']), null)
+  assert.equal(of('title', 'Tasks/x.md'), null)
+  // key の渡し忘れは goal として解かない
+  assert.equal(propLinkTarget({ notePath: 'Tasks/x.md', value: 'Tasks/x.md', known }), null)
+  assert.equal(propLinkTarget({ key: 'goal', value: 'Tasks/x.md', known }), null)
+  assert.equal(propLinkTarget(), null)
+  // 一覧がないときは、resolveWikiTarget と同じく「ある」とみなす
+  assert.deepEqual(propLinkTarget({ notePath: 'Tasks/x.md', key: 'parent', value: 'Tasks/y.md', known: null }), { path: 'Tasks/y.md', exists: true, label: 'y' })
+})
+
+test('N1：propLinkTarget は濁点の持ち方と大文字小文字の違いをそろえて、一覧のパスを返す', () => {
+  const nfc = 'Tasks/がっこう.md'
+  const known = new Set([nfc, 'Notes/Plan.md'])
+  const nfd = 'Tasks/がっこう.md'.normalize('NFD')
+  assert.notEqual(nfd, nfc)
+  assert.deepEqual(propLinkTarget({ notePath: 'Tasks/x.md', key: 'parent', value: nfd, known }), { path: nfc, exists: true, label: 'がっこう'.normalize('NFD') })
+  assert.equal(propLinkTarget({ notePath: 'Tasks/x.md', key: 'goal', value: 'notes/plan.md', known }).path, 'Notes/Plan.md')
 })

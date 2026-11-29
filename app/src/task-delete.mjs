@@ -330,6 +330,26 @@ export function propTarget(path, value, known, kind = 'goal') {
   return resolveWikiTarget(path, parsed.file, known)
 }
 
+// プロパティ欄で goal・parent を押せるリンクにするときの行き先（N1）。解き方は propTarget そのもので、
+// 削除でリンクを外すノート、「リンクが外れたタスク」、名前を変えたときの書き直しと同じノートを指す。
+// 引数は1つのオブジェクトで受ける。notePath（タスクのノートのパス）と value はどちらも文字なので、並べて渡すと順をまちがえても気づけないため。
+// key は 'goal' か 'parent'。ほかの項目と、key を渡し忘れたときは null（黙って goal として解かない）。
+// known はノートの一覧（null なら、resolveWikiTarget と同じく「ある」とみなす）。
+// 返り値：{ path, exists, label } か null。null は、空・文字でない（リストなど）・[ か ] が [[ ]] の外にある（[[ が片方だけなど）値。
+// label は、[[ ]] なら別名か中身（本文の [[ ]] のリンクと同じ）、素のパスなら .md を外した最後の名前。
+export function propLinkTarget({ notePath, key, value, known = null } = {}) {
+  if (key !== 'goal' && key !== 'parent') return null
+  if (typeof notePath !== 'string' || typeof value !== 'string') return null
+  const text = value.trim()
+  const wiki = /^\[\[([^\[\]]+)\]\]$/.exec(text)
+  if (!wiki && /[\[\]]/.test(text)) return null
+  const target = propTarget(notePath, text, known, key)
+  if (!target) return null
+  const parsed = parseWikiLink(wiki?.[1] ?? text)
+  const label = wiki ? parsed.alias || parsed.file : parsed.file.split('/').at(-1).replace(/\.md$/i, '')
+  return { path: target.path, exists: target.exists !== false, label: label || parsed.file }
+}
+
 // 確認の文で数えた子（confirmed）のうち、読み直した一覧でもまだ子孫のもの（now の中のもの）だけを返す。
 // 確認の間に増えたサブタスクは移さない（件数を超えて移さないように）。ほかの親へ移した・消えたものも移さない。
 // 比べるのはパスそのもの。大文字小文字だけ違う（名前を変えた）ものは、確認した子と今の子の両方で、そのキーが1件ずつのときだけ同じとする。
