@@ -2143,6 +2143,14 @@ let openRequest = 0
 // push：true ならブラウザーの履歴に積む。'replace' なら今の履歴を置き換える（削除したあとに戻ったとき）。false なら履歴は変えない。
 // 開いている途中の openNote の数（右の枠で消したと左が知ったときに、本人がもう別のノートを開きにいっているかを見る）。
 let openingCount = 0
+// ノートがあるか。ない（404）ときだけ false。読めないなどほかの失敗は true にして、今までどおり開く処理に任せる。
+async function noteExists(path) {
+  return api.read(path).then(
+    () => true,
+    (error) => error.status !== 404,
+  )
+}
+
 async function openNote(path, options) {
   openingCount += 1
   try {
@@ -2371,7 +2379,10 @@ function rememberRecent(path) {
   storage.set(`recent:${vaultName}`, recent.slice(0, 20))
 }
 
-function openHref(href, newTab) {
+// propLink：プロパティ欄の goal・parent のリンク（widgets.mjs の propLinkBox の data-prop-link）。開く前にノートがあるかを確かめ、
+// なければ「新しく作りますか」と聞かずに「このノートは見つかりません」と知らせるだけにする（N1、設計1-3）。
+// 空のノートを作ると、タスクが空のノートにつながって「リンクが外れたタスク」に出なくなるため。Cmd を押しながら押したときも同じ。
+async function openHref(href, newTab, { propLink = false } = {}) {
   if (isExternal(href)) {
     if (/^https?:|^mailto:/i.test(href)) window.open(href, '_blank', 'noopener')
     return
@@ -2391,6 +2402,10 @@ function openHref(href, newTab) {
     } else {
       showMessage(`「${target.path}」はエディターで開けません。`)
     }
+    return
+  }
+  if (propLink && !(await noteExists(target.path))) {
+    showMessage('このノートは見つかりません。')
     return
   }
   if (newTab && PANE === 'right') {
@@ -4198,7 +4213,7 @@ function bindChrome() {
       if (!link) return
       event.preventDefault()
       event.stopPropagation()
-      openHref(link.dataset.href, event.metaKey || event.ctrlKey)
+      openHref(link.dataset.href, event.metaKey || event.ctrlKey, { propLink: link.dataset.propLink !== undefined })
     },
     true,
   )

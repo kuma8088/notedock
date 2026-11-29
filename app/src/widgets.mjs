@@ -923,13 +923,15 @@ export function samePropLinks(a, b) {
 }
 
 // goal・parent の値を、押せばそのノートが開くリンクで出す（N1）。開く処理は本文のリンクと同じ（main.mjs の #editor の mousedown が [data-href] を拾う）。
+// data-prop-link の目印があるリンクは、開くときにノートがなければ「新しく作りますか」と聞かずに知らせるだけにする（main.mjs の openHref）。
+// ノートを開いている間に、行き先のノートが外でゴミ箱へ移されたときのため。
 // 行き先のノートがないときは押せない薄い文字にする。開けないノートを押して空のノートを作ると、タスクが空のノートにつながって、
 // 「リンクが外れたタスク」に出なくなるため。
 // 値を直せるとき（editable）は横に「直す」を置き、押すと今までどおりの文字の欄（input）に入れ替える。確定のしかたは欄のまま（change）。
 function propLinkBox(view, { label, href, missing }, input, editable) {
   const target = missing
     ? element('span', { class: 'cm-link cm-link-missing', title: 'このノートは見つかりません' }, [label])
-    : element('a', { class: 'cm-link', 'data-href': href, title: label }, [label])
+    : element('a', { class: 'cm-link', 'data-href': href, 'data-prop-link': '', title: label }, [label])
   const box = element('div', { class: 'cm-props-linkbox' }, [target])
   if (editable) {
     const fix = element('button', { type: 'button', class: 'cm-props-fix', 'aria-label': `${input.getAttribute('aria-label')}を直す` }, ['直す'])

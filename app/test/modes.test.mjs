@@ -535,6 +535,17 @@ test('エディターに欄を守る決まりを入れ、欄の何もない所�
   assert.ok(box > 0 && box < down.indexOf("partKind(part) === 'props'"))
 })
 
+test('N1：プロパティ欄の goal・parent のリンクは、ないノートなら「新しく作りますか」と聞かずに知らせる（普通の押し方と Cmd の両方）', () => {
+  const main = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8')
+  const widgets = fs.readFileSync(new URL('../src/widgets.mjs', import.meta.url), 'utf8')
+  assert.match(widgets, /element\('a', \{ class: 'cm-link', 'data-href': href, 'data-prop-link': '', title: label \}/)
+  assert.match(main, /openHref\(link\.dataset\.href, event\.metaKey \|\| event\.ctrlKey, \{ propLink: link\.dataset\.propLink !== undefined \}\)/)
+  const open = main.slice(main.indexOf('async function openHref('), main.indexOf('// 左右どちらかの枠でノートを開く。'))
+  const check = open.indexOf("if (propLink && !(await noteExists(target.path))) {\n    showMessage('このノートは見つかりません。')\n    return")
+  // 枠を選ぶ（Cmd で反対の枠へ送る）より前で確かめる
+  assert.ok(check > 0 && check < open.indexOf('if (newTab && PANE === \'right\')') && check < open.indexOf('openNote(target.path'))
+})
+
 test('欄だけのノート：閉じの --- のすぐあとで打った文字は、改行を1つ足して次の行に入る（開いただけではファイルを変えない）', () => {
   const only = '---\na: 1\n---'
   const state = guarded(only, only.length)
