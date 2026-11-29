@@ -246,11 +246,48 @@ test('``` で始まる長い行の真ん中に ` があっても、縮めたと�
 
 test('縮めた行が、どの長いものにも行の中を読まないかたまりにも入らないときは、もとの文字のまま読む（入れ忘れた名前の守り）', () => {
   const MARKDOWN_ONLY = { longLine: Infinity, longBlock: Infinity }
+  // 試験の中だけ、チェックボックスの行（Task）を LEAVES から外したことにして、入れ忘れたときの守りを確かめる。
   let uncovered = 0
-  // 横線（HorizontalRule）は、LEAVES にも NO_INLINE にも入れていない。
-  const text = '- - ' + '- '.repeat(LONG_LINE) + '\n\n#横線のあと\n\n' + 'あ'.repeat(LONG_LINE + 500) + ' #長い段落\n'
-  assert.deepEqual(tagsIn(text, { onUncovered: () => uncovered++ }).sort(), tagsIn(text, MARKDOWN_ONLY).sort())
+  const text = '- [ ] ' + 'あ'.repeat(LONG_LINE + 500) + ' #長いタスク\n\n' + 'い'.repeat(LONG_LINE + 500) + ' #長い段落\n'
+  assert.deepEqual(tagsIn(text, { withoutNames: ['Task'], onUncovered: () => uncovered++ }).sort(), tagsIn(text, MARKDOWN_ONLY).sort())
   assert.equal(uncovered, 1)
+  // ふだんは守りが働かない（長い横線の行も、行の中を読まないかたまり）。
+  uncovered = 0
+  const rule = '- - ' + '- '.repeat(LONG_LINE) + '\n\n#横線のあと\n\n' + 'あ'.repeat(LONG_LINE + 500) + ' #長い段落\n'
+  assert.deepEqual(tagsIn(rule, { onUncovered: () => uncovered++ }).sort(), tagsIn(rule, MARKDOWN_ONLY).sort())
+  assert.deepEqual(tagsIn(text, { onUncovered: () => uncovered++ }).sort(), tagsIn(text, MARKDOWN_ONLY).sort())
+  assert.equal(uncovered, 0)
+})
+
+test('閉じの印が、縮めるときに残す頭と終わりの200文字の境をまたいでも消さない', () => {
+  const MARKDOWN_ONLY = { longLine: Infinity, longBlock: Infinity }
+  // 前に長い段落があると、縮めた文字で読むので、閉じの印が消えると、そのあとのタグが消える。
+  const before = 'う'.repeat(LONG_LINE + 500) + ' #前の長い段落\n\n'
+  const after = '\n#閉じたあと\n'
+  for (const text of [
+    before + '<!--\n' + 'あ'.repeat(198) + '-->' + 'あ'.repeat(LONG_LINE) + after,
+    before + '<!--\n' + 'あ'.repeat(LONG_LINE) + '-->' + 'あ'.repeat(199) + after,
+    before + '<script>\n' + 'あ'.repeat(195) + '</script>' + 'あ'.repeat(LONG_LINE) + after,
+    before + '%%\n' + 'あ'.repeat(199) + '%%' + 'あ'.repeat(LONG_LINE) + after,
+  ]) {
+    const got = tagsIn(text).sort()
+    assert.deepEqual(got, tagsIn(text, MARKDOWN_ONLY).sort(), text.slice(before.length, before.length + 12))
+    assert.ok(got.includes('閉じたあと'))
+  }
+})
+
+test('終わりの200文字が空白だけの長い行を縮めても、段落を HTML のかたまりに変えない', () => {
+  const MARKDOWN_ONLY = { longLine: Infinity, longBlock: Infinity }
+  const before = 'う'.repeat(LONG_LINE + 500) + ' #前の長い段落\n\n'
+  // <span> と空白で始まり、真ん中だけに文字があり、終わりが空白だけの行。縮めて文字が消えると、タグだけの行（HTML のかたまり）になる。
+  for (const text of [
+    before + '<span>' + ' '.repeat(194) + 'あ'.repeat(LONG_LINE) + ' #中のタグ ' + 'い'.repeat(300) + ' '.repeat(300) + '\n#次の行\n\n#あと\n',
+    before + '<span>' + ' '.repeat(194) + 'あ'.repeat(LONG_LINE + 300) + ' '.repeat(300) + '\n#次の行\n\n#あと\n',
+  ]) {
+    const got = tagsIn(text).sort()
+    assert.deepEqual(got, tagsIn(text, MARKDOWN_ONLY).sort())
+    assert.ok(got.includes('次の行'))
+  }
 })
 
 test('長い1行・長い段落でも、長さに比べて時間がかからない（$ の金額・[a]・リンク・閉じない [ や ` が並ぶもの）', () => {

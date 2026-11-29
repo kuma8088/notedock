@@ -32,9 +32,8 @@ export const LONG_BLOCK = 10_000
 // チェックボックスの行（Task）だけ。noteSyntaxExtensions で足したかたまり（Frontmatter・MathBlock・ObsidianCommentBlock・AlphaItem）は、
 // 行の中を読まないか、中に段落などを入れる入れ物。
 const LEAVES = /^(?:Paragraph|ATXHeading[1-6]|SetextHeading[12]|TableHeader|TableRow|Task)$/
-// 行の中を読まないかたまり。縮めた行がこの中にあれば、タグはない。表の区切りの行（TableDelimiter）も、行の中を読まない。
-// 横線（HorizontalRule）は入れていない（長い横線の行は守りの形で、もとの文字のまま読む）。
-const NO_INLINE = /^(?:FencedCode|CodeBlock|HTMLBlock|CommentBlock|ProcessingInstructionBlock|LinkReference|MathBlock|ObsidianCommentBlock|Frontmatter|TableDelimiter)$/
+// 行の中を読まないかたまり。縮めた行がこの中にあれば、タグはない。表の区切りの行（TableDelimiter）と横線（HorizontalRule）も、行の中を読まない。
+const NO_INLINE = /^(?:FencedCode|CodeBlock|HTMLBlock|CommentBlock|ProcessingInstructionBlock|LinkReference|MathBlock|ObsidianCommentBlock|Frontmatter|TableDelimiter|HorizontalRule)$/
 
 // タグを比べるときのキー。頭の # を外し、大文字小文字と濁点の持ち方（NFC と NFD）をそろえる。
 // 大文字小文字をまとめるのは Obsidian と同じ。濁点の持ち方をまとめるのは、NoteDock で決めたこと（見た目が同じで、Mac のファイル名などで混ざるため）。
@@ -249,12 +248,26 @@ const KEEP = 200
 const CLOSERS = ['-->', '?>', ']]>', '%%', '>']
 const END_TAG = /<\/(?:script|pre|style|textarea)>/i
 const FENCE_START = /^[\t >]*(?:(?:[-*+]|\d{1,9}[.)])[\t ]+)?(?:```|~~~)/
+// 閉じの印は、頭と終わりの境をまたぐもの（頭の終わりに -- 、真ん中の始まりに > など）も見つけるよう、境の前後 EDGE 文字も含めて探す
+// （いちばん長い印の </textarea> は11文字なので、片側に10文字までまたぐ）。
+// 終わりの KEEP 文字が空白だけのときは、行の最後の空白でない文字も残す（真ん中の文字が消えて、<span> のようなタグと空白だけの行
+// になると、段落の行が HTML のかたまりに変わるため）。
+const EDGE = 12
+function lastVisible(line) {
+  for (let i = line.length - 1; i >= 0; i--) if (line[i] !== ' ' && line[i] !== '\t') return line[i]
+  return ''
+}
+
 function shrinkLine(line) {
   const mid = line.slice(KEEP, line.length - KEEP)
-  if (/^(.)\1*$/s.test(mid)) return line.slice(0, KEEP) + line.slice(-KEEP)
-  const keep = [(mid.match(/\\\||\|/g) ?? []).join(''), ...CLOSERS.filter((mark) => mid.includes(mark)), END_TAG.exec(mid)?.[0] ?? '']
+  const tail = line.slice(-KEEP)
+  const visible = tail.trim() === '' ? lastVisible(line) : ''
+  if (/^(.)\1*$/s.test(mid)) return line.slice(0, KEEP) + visible + tail
+  const edges = line.slice(KEEP - EDGE, line.length - KEEP + EDGE)
+  const keep = [(mid.match(/\\\||\|/g) ?? []).join(''), ...CLOSERS.filter((mark) => edges.includes(mark)), END_TAG.exec(edges)?.[0] ?? '']
   if (mid.includes('`') && FENCE_START.test(line)) keep.push('`')
-  return line.slice(0, KEEP) + ' ' + keep.filter(Boolean).join(' ') + ' ' + line.slice(-KEEP)
+  keep.push(visible)
+  return line.slice(0, KEEP) + ' ' + keep.filter(Boolean).join(' ') + ' ' + tail
 }
 
 // 返す lines は、縮めた行の番号（空白だけの行は入れない）。
@@ -367,6 +380,7 @@ function* bodySteps(text, found, limits) {
     const cursor = tree.cursor()
     const covered = []
     do {
+      if (limits.withoutNames?.includes(cursor.name)) continue
       const plain = NO_INLINE.test(cursor.name)
       if (!plain && !LEAVES.test(cursor.name)) continue
       const firstLine = lineOf(shownStarts, cursor.from)
@@ -420,8 +434,9 @@ function* bodySteps(text, found, limits) {
 }
 
 // 先頭のプロパティの tags を集め、本文の手順を返す。本文に # がなければ、本文の手順は null。
-// onUncovered は試験用（縮めた行が、どの長いものにも行の中を読まないかたまりにも入らず、もとの文字のまま読んだときに呼ぶ）。
-function startTags(text, { longLine = LONG_LINE, longBlock = LONG_BLOCK, onUncovered = null } = {}) {
+// onUncovered と withoutNames は試験用。onUncovered は、縮めた行が、どの長いものにも行の中を読まないかたまりにも入らず、もとの文字の
+// まま読んだときに呼ぶ。withoutNames は、その名前を LEAVES と NO_INLINE から外したことにする（入れ忘れたときの守りを試すため）。
+function startTags(text, { longLine = LONG_LINE, longBlock = LONG_BLOCK, onUncovered = null, withoutNames = null } = {}) {
   let normal = String(text ?? '')
   if (normal.startsWith(BOM)) normal = normal.slice(1)
   normal = normal.replace(/\r\n?/g, '\n')
@@ -437,7 +452,7 @@ function startTags(text, { longLine = LONG_LINE, longBlock = LONG_BLOCK, onUncov
     }
   }
   // 本文に # が1つもなければ、読み取りを省く（プロパティの tags は上で読んだ）。
-  return { found, steps: normal.includes('#') ? bodySteps(normal, found, { longLine, longBlock, onUncovered }) : null }
+  return { found, steps: normal.includes('#') ? bodySteps(normal, found, { longLine, longBlock, onUncovered, withoutNames }) : null }
 }
 
 // 1つのノートの文字から、書いてあるタグの名前（頭の # なし、NFC）を返す。同じ書き方は1回だけ。
