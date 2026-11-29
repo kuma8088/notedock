@@ -1036,26 +1036,40 @@ function onUpdate(update) {
 }
 
 // 履歴の undo・redo（Cmd+Z・Cmd+Shift+Z）のあとに、タスクの知らせを文書に合わせる。履歴の深さではなく、足したリンクがあるかで決める。
-// - undo で「タスクにする」の変更まで戻った（リンクが消えた）：「取り消す」の相手を忘れて、取り消したあとの知らせ（「取り消す」の
-//   ボタンと同じ中身。タスクのノートが Tasks に残ること）を出す。作ったときの知らせが出ていなくても（「閉じる」で閉じた、タスクの削除など
-//   ほかの知らせに変わった）出す。黙っていると、タスクのノートが残ったことが分からないため（0.1.5）。
-// - 取り消したあとの知らせが出ている間に、undo か redo でリンクが戻った（行が移った状態に戻った）：その知らせを閉じる。
+// 見るのは、このノートで作ったタスク全部（madeTasks）。最後に作ったタスク（lastTask）だけを見ると、2つ作ったあとに Cmd+Z を重ねたとき、
+// 1つ目のタスクを作る前まで戻っても知らせが出ないため（0.1.5）。
+// - undo で「タスクにする」の変更まで戻った（リンクが消えた）：そのタスクが「取り消す」の相手なら忘れて、取り消したあとの知らせ
+//   （「取り消す」のボタンと同じ中身。タスクのノートが Tasks に残ること）を出す。作ったときの知らせが出ていなくても（「閉じる」で閉じた、
+//   ほかのタスクを作った・削除したなどでほかの知らせに変わった、やり直したあとにもう一度戻した）出す。黙っていると、タスクのノートが
+//   残ったことが分からないため（0.1.5）。
+// - 取り消したあとの知らせが出ている間に、undo か redo でそのタスクのリンクが戻った（行が移った状態に戻った）：その知らせを閉じる。
 // どちらも、作ったノートを開いているときだけ（エディターはノートを切り替えても同じ画面を使い回すため）。
 function taskNoticeAfterHistory(update) {
   const undo = update.transactions.some((tr) => tr.isUserEvent('undo'))
   const redo = update.transactions.some((tr) => tr.isUserEvent('redo'))
   if (!undo && !redo) return
   const sameNote = (task) => Boolean(task) && update.view === task.view && task.path === currentPath
-  const undone = taskNotice?.kind === 'undone' ? taskNotice.task : null
-  if (!sameNote(lastTask) && !sameNote(undone)) return
+  const tasks = madeTasks.filter(sameNote)
+  if (!tasks.length) return
   const step = { undo, redo, before: update.startState.doc.toString(), after: update.state.doc.toString() }
-  if (sameNote(lastTask) && historyLinkChange(lastTask.taskPath, lastTask.path, step) === 'removed') {
-    const last = lastTask
-    lastTask = null
-    showTaskNotice(undoneText({ moved: Boolean(last.removedText) }), { undo: false, task: last })
-    return
+  const undone = taskNotice?.kind === 'undone' ? taskNotice.task : null
+  for (const task of tasks) {
+    const change = historyLinkChange(task.taskPath, task.path, step)
+    // ほかの所（ファイル欄、「リンクが外れたタスク」など）でゴミ箱へ移したタスクのノートは、一覧にないので「Tasks に残っています」とは言わない。
+    if (change === 'removed' && known && !known.has(normalizeKey(task.taskPath))) {
+      if (lastTask === task) lastTask = null
+      continue
+    }
+    if (change === 'removed') {
+      if (lastTask === task) lastTask = null
+      showTaskNotice(undoneText({ moved: Boolean(task.removedText) }), { undo: false, task })
+      return
+    }
+    if (change === 'restored' && undone && undone.taskPath === task.taskPath && undone.path === task.path) {
+      hideTaskNotice()
+      return
+    }
   }
-  if (sameNote(undone) && historyLinkChange(undone.taskPath, undone.path, step) === 'restored') hideTaskNotice()
 }
 
 function rememberFolds() {
@@ -2202,6 +2216,7 @@ async function openNoteNow(path, { push = true, anchor = '', startMode = 'live',
   // 右の枠でゴミ箱へ移したノートの代わりに別のノートを開いたので、右の枠を閉じても読み込み直さない。
   reloadAfterSplit = false
   lastTask = null
+  madeTasks = []
   hideTaskNotice()
   // 右の枠では、カレンダーとファイルの一覧を使わない（左の一覧の開閉の記録も書き換えない）。
   if (PANE !== 'right') renderCalendar()
@@ -3150,6 +3165,9 @@ let taskBusy = false
 // removedText：タスクのノートへ移した子の行（元のノートから消した文字。先頭の改行を含む）。移していなければ null。
 // checkbox：行から外したチェックボックスの文字（例 '[ ] '）。なければ ''。
 let lastTask = null
+// このノートで「タスクにする」で作ったタスク（lastTask と同じ形）。新しく作っても前のものを残す。Cmd+Z・Cmd+Shift+Z で、どれかのタスクを
+// 作る前まで戻ったかを見るため（taskNoticeAfterHistory）。ノートを開き直すと空にし、ゴミ箱へ移したタスクは外す。
+let madeTasks = []
 // 出ているタスクの知らせ（#task-notice）の種類。'created'（作ったとき。「取り消す」あり）・'undone'（取り消したあと）・
 // 'deleted'（タスクを削除したあと）。閉じていれば null。undone のときは、取り消したタスク（task: { view, path, taskPath }）も覚える
 // （undo・redo でリンクが戻ったら閉じるため）。
@@ -3229,6 +3247,7 @@ async function makeTask(lineNumber) {
     })
     linked = true
     lastTask = { view, path, taskPath, doc: view.state.doc, depth: undoDepth(view.state), removedText: plan.children?.text ?? null, checkbox: checkboxOf(plan.at.lineText)?.text ?? '' }
+    madeTasks.push(lastTask)
     saver?.save()
     showTaskNotice(createdText(created.data.due ?? found.due, { moved: plan.children ? found.children.count : 0, checkbox: Boolean(lastTask.checkbox) }))
     await refreshNotes()
@@ -3547,6 +3566,8 @@ async function trashTaskNotes(paths, { open = null, tasks = null } = {}) {
     lastTask = null
     hideTaskNotice()
   }
+  // ゴミ箱へ移したタスクは、Cmd+Z で作る前まで戻っても「Tasks に残っています」とは言えないので、見るのをやめる。
+  madeTasks = madeTasks.filter((task) => !mayBeAmong(task.taskPath, moved, table))
   // 左が、開いているノートが移したノートかを移す前の表で決められるよう、移す前の一覧のパスも渡す。
   const taskPaths = Array.isArray(tasks) ? tasks.map((task) => task?.path).filter((path) => typeof path === 'string') : null
   if (PANE === 'right' && moved.length) toLeft({ type: MSG.TRASHED, paths: moved, open, taskPaths })
