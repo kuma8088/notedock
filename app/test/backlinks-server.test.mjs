@@ -265,6 +265,82 @@ test('既定の待ち（setTimeout）で、読んでいる途中にほかの処�
   assert.deepEqual(order, ['other', 'done'])
 })
 
+test('読み直しの途中に来た問い合わせには、終わったあとにもう1回だけ読み直してから答える（途中で保存したノートも入る）', async () => {
+  const root = makeRoot()
+  for (let i = 0; i < 6; i++) put(root, `n${i}.md`, 'まえ\n')
+  let lists = 0
+  let gate = null
+  let arrive = null
+  const arrived = new Promise((resolve) => { arrive = resolve })
+  const memo = createNoteMemo(root, {
+    list: () => {
+      lists++
+      return scanVault(root)
+    },
+    extract: (text) => text.trim(),
+    batch: 2,
+    pause: async () => {
+      arrive()
+      if (gate) await gate.promise
+    },
+  })
+  let release
+  gate = { promise: new Promise((resolve) => { release = resolve }) }
+  const first = memo.refresh()
+  await arrived
+  // 読み終わったノート（n0）を書き換えてから、問い合わせを3つ送る。
+  put(root, 'n0.md', 'あと\n')
+  const later = [memo.refresh(), memo.refresh(), memo.refresh()]
+  assert.equal(later[0], later[1])
+  assert.equal(later[1], later[2])
+  gate = null
+  release()
+  const before = await first
+  assert.equal(before.entries.get('n0.md'), 'まえ')
+  const answers = await Promise.all(later)
+  for (const answer of answers) assert.equal(answer.entries.get('n0.md'), 'あと')
+  assert.equal(lists, 2)
+  assert.equal(memo.busy(), false)
+  // 待っていない問い合わせは、すぐ1回だけ読み直す。
+  await memo.refresh()
+  assert.equal(lists, 3)
+})
+
+test('読み直しの途中に来た問い合わせは、先の読み直しが失敗しても、あとの読み直しの答えを受け取る', async () => {
+  const root = makeRoot()
+  for (let i = 0; i < 4; i++) put(root, `n${i}.md`, '本文\n')
+  // 失敗させるのは1回目の読み直しだけ。
+  let runs = 0
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  let arrive
+  const arrived = new Promise((resolve) => { arrive = resolve })
+  const memo = createNoteMemo(root, {
+    list: () => {
+      runs++
+      return scanVault(root)
+    },
+    extract: (text, rel) => {
+      if (runs === 1 && rel === 'n3.md') throw new Error('読めない')
+      return text.length
+    },
+    batch: 1,
+    pause: async () => {
+      arrive()
+      await gate
+    },
+  })
+  const first = memo.refresh()
+  await arrived
+  const second = memo.refresh()
+  const failed = assert.rejects(first, /読めない/)
+  release()
+  await failed
+  const { entries } = await second
+  assert.equal(entries.size, 4)
+  assert.equal(runs, 2)
+})
+
 // ---- サーバー：読み直しの途中にも、ほかの問い合わせが返る ----
 
 test('GET /api/backlinks：初めての読み込みと、たくさん変わったあとの読み直しの途中にも、ほかの問い合わせが返る', { timeout: 10_000 }, async () => {

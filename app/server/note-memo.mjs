@@ -3,7 +3,8 @@
 // 読むのは同期の関数（readNote）なので、一度にたくさん読むと、その間ほかの問い合わせ（保存など）が止まる。
 // そこで、batch 件読むごと（印だけなら statBatch 件ごと）に pause を待ち、ほかの処理へ順番を譲る。
 // 待ちは setTimeout(0)。setImmediate は、Deno（配る実行ファイル）では届いた問い合わせより先に回り続け、順番を譲れなかった。
-// 読み直しは1本にまとめる。途中で来た refresh() は、同じ作業の終わりを待つ。
+// 読み直しは1本にまとめる。途中で来た refresh() は、その作業が終わったあとにもう1回だけ読み直してから答える
+// （途中で保存したノートの新しいリンクを、答えに入れるため）。途中で何回来ても、足すのは1回。
 import path from 'node:path'
 
 import { readNote } from './notes.mjs'
@@ -19,6 +20,8 @@ export function createNoteMemo(root, { list, extract, batch = 50, statBatch = 10
   const memo = new Map()
   let reads = 0
   let running = null
+  // 動いている読み直しのあとに、もう1回だけ読み直す約束（途中で来た refresh() がみな待つ）。
+  let queued = null
 
   async function run() {
     const listed = list()
@@ -60,15 +63,28 @@ export function createNoteMemo(root, { list, extract, batch = 50, statBatch = 10
     return { entries, listed }
   }
 
-  function refresh() {
-    if (!running) {
-      // 失敗しても、次の refresh() でやり直せるよう、終わったら外す。
-      running = run().finally(() => {
-        running = null
-      })
-    }
+  function start() {
+    // 失敗しても、次の refresh() でやり直せるよう、終わったら外す。
+    running = run().finally(() => {
+      running = null
+    })
     return running
   }
 
-  return { refresh, reads: () => reads, busy: () => running !== null }
+  function refresh() {
+    if (!running) return start()
+    if (!queued) {
+      // 前の読み直しが失敗しても、待っている側には、あとの読み直しの答えを返す。
+      queued = running.then(
+        () => {},
+        () => {},
+      ).then(() => {
+        queued = null
+        return running ?? start()
+      })
+    }
+    return queued
+  }
+
+  return { refresh, reads: () => reads, busy: () => running !== null || queued !== null }
 }
