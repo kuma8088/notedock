@@ -187,3 +187,27 @@ test('W：大文字小文字だけ違う goal・parent も直す。そろえる�
   const folded = taskNote({ parent: '"tasks/p.md"' })
   assert.deepEqual(planRelink([{ path: 'Tasks/2026-11-29-子.md', text: folded }], { from: 'Tasks/p.md', to: 'Tasks/p2.md' }, both), [])
 })
+
+test('W：親のノートを Vault の一番上へ動かして、子と同じフォルダーに同じ名前の別のノートがあるときは、goal・parent も [[ ]] も書き直さない（別のノートを指さないように）', () => {
+  const known = ['Tasks/c.md', 'Tasks/p.md', 'Archive/p.md']
+  const move = { from: 'Archive/p.md', to: 'p.md' }
+  // 素のパスの parent と、古い [[ ]] の parent は、書き直すと "p.md"・[[p]] になり、Tasks/p.md を指してしまう
+  assert.deepEqual(planRelink([{ path: 'Tasks/c.md', text: taskNote({ parent: '"Archive/p.md"' }) }], move, known), [])
+  assert.deepEqual(planRelink([{ path: 'Tasks/c.md', text: taskNote({ parent: '"[[Archive/p]]"' }) }], move, known), [])
+  // 本文の場所付きの [[ ]] も同じ道を通るので、書き直さない
+  assert.deepEqual(planRelink([{ path: 'Tasks/c.md', text: '- [[Archive/p]]\n' }], move, known), [])
+  // Tasks の下のフォルダーでも同じ
+  const sub = ['Tasks/sub/c.md', 'Tasks/sub/p.md', 'Archive/p.md']
+  assert.deepEqual(planRelink([{ path: 'Tasks/sub/c.md', text: taskNote({ parent: '"Archive/p.md"' }) }], move, sub), [])
+  // goal は根のノートを先に探すので、"p.md" に書き直しても動かした先を指す。今までどおり直る
+  const goal = planRelink([{ path: 'Tasks/c.md', text: taskNote({ goal: '"Archive/p.md"' }) }], move, known)
+  assert.equal(goal.length, 1)
+  assert.match(goal[0].text, /^goal: "p\.md"$/m)
+  // 同じ名前の別のノートがなければ、parent も [[ ]] も今までどおり直る
+  const alone = ['Tasks/c.md', 'Archive/p.md']
+  const bare = planRelink([{ path: 'Tasks/c.md', text: taskNote({ parent: '"Archive/p.md"' }) }], move, alone)
+  assert.match(bare[0].text, /^parent: "p\.md"$/m)
+  const wiki = planRelink([{ path: 'Tasks/c.md', text: taskNote({ parent: '"[[Archive/p]]"' }) + '- [[Archive/p]]\n' }], move, alone)
+  assert.match(wiki[0].text, /^parent: "\[\[p\]\]"$/m)
+  assert.match(wiki[0].text, /^- \[\[p\]\]$/m)
+})

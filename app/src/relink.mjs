@@ -136,12 +136,14 @@ export function relinkText(text, { note, after, move, knownBefore, knownAfter, e
       nextFile = `${file.startsWith('/') ? '/' : ''}${shape(target)}`
     }
     if (nextFile === file) return whole
+    // 書き直した値を、動かしたあとの一覧で解き直す。動かした先にならない（同じ名前の別のノートを指す）ときは書き直さない。
+    if (knownAfter && resolveWikiTarget(after, nextFile, knownAfter)?.path !== target) return whole
     count += 1
     let body = `${nextFile}${anchor}${tail}`
     if (escaped) body = body.replace(/\|/g, '\\|')
     return `${open}${body}${close}`
   }
-  const props = relinkTaskProps(text, { note, move, knownBefore })
+  const props = relinkTaskProps(text, { note, after, move, knownBefore, knownAfter })
   count += props.count
   text = props.text
   let fence = null
@@ -171,6 +173,8 @@ export function relinkText(text, { note, after, move, knownBefore, knownAfter, e
 // パスが、値と同じパス（濁点の持ち方と大文字小文字をそろえて比べる）のときだけ。名前だけの値や相対の値など、手で書いた値は書き換えない。
 // 大文字小文字だけ違う値は、そろえたときに同じになるノートが一覧に1つだけのときに限る（a.md と A.md が両方あれば、取り違えないよう触らない）。
 // 新しいパスの名前やフォルダー名に [ ] | # があるときも書き直さない（読む側が | と # で切るので、別のノートを指すことがあるため）。
+// 書き直した値を動かしたあとの一覧で解き直して、動かした先にならないときも書き直さない（親のノートを Vault の一番上へ動かし、
+// 子と同じフォルダーに同じ名前の別のノートがあるときなど。名前だけの値は、同じフォルダーを先に探すため）。
 // ほかの項目に入れ子や複数行の値があっても、goal・parent が1行で書いてあれば、その行だけを書き直す。
 // goal・parent の値が次の行へ続いている（字下げした行がある）ときと、同じ名前の項目が2つあるときは触らない。
 // BOM は外して見分けて、書き戻すときに付け直す。行末の \r（改行が混ざったノート）も、外して見分けて付け直す。
@@ -178,7 +182,7 @@ export function relinkText(text, { note, after, move, knownBefore, knownAfter, e
 const UNLINKABLE = /[\[\]|#]/
 const BOM = String.fromCharCode(0xfeff)
 const CONTINUED = /^\s+\S/
-function relinkTaskProps(text, { note, move, knownBefore }) {
+function relinkTaskProps(text, { note, after, move, knownBefore, knownAfter }) {
   const bom = text.startsWith(BOM) ? BOM : ''
   const rest = bom ? text.slice(1) : text
   const raw = frontmatterBlock(rest)
@@ -202,6 +206,8 @@ function relinkTaskProps(text, { note, move, knownBefore }) {
     if (!target || target.exists === false || !samePath(target.path, bare, known)) continue
     const moved = movedPath(target.path, move)
     if (!moved || moved === target.path || UNLINKABLE.test(moved.replace(/\.md$/i, ''))) continue
+    // 書き直した値を、動かしたあとの一覧で解き直す。動かした先にならない（同じ名前の別のノートを指す）ときは書き直さない。
+    if (knownAfter && propTarget(after ?? note, moved, knownAfter, key)?.path !== moved) continue
     front = setProperty(front, key, moved, { quote: true })
     count += 1
   }
