@@ -299,7 +299,7 @@ test('押した所が本文の中の部品かを見分ける。編集できな�
 })
 
 test('部品の種類：ノートの情報の欄、表、それ以外', () => {
-  assert.equal(partKind(fakeEl({ '.cm-props, .cm-frontmatter': {} })), 'props')
+  assert.equal(partKind(fakeEl({ '.cm-props, .cm-frontmatter, .cm-task-related': {} })), 'props')
   assert.equal(partKind(fakeEl({ '.cm-table-wrap': {} })), 'table')
   assert.equal(partKind(fakeEl({})), 'other')
 })
@@ -516,12 +516,40 @@ test('欄を壊す変更を止めるのは編集の表示だけ。ソースの�
 })
 
 test('ノートの情報の欄の何もない所：入力欄・選ぶ欄・ボタン・リンクは数えない', () => {
-  const at = (inside, hit = '') => ({ closest: (sel) => (sel === '.cm-props' ? (inside ? {} : null) : sel.split(', ').some((s) => s === hit) ? {} : null) })
+  const at = (inside, hit = '') => ({ closest: (sel) => (sel === '.cm-props, .cm-task-related' ? (inside ? {} : null) : sel.split(', ').some((s) => s === hit) ? {} : null) })
   assert.equal(propsBlankAt(at(true)), true)
   for (const hit of ['input', 'select', 'textarea', 'button', 'a', '.cm-props-linkbox']) assert.equal(propsBlankAt(at(true, hit)), false, hit)
   assert.equal(propsBlankAt(at(false)), false)
   assert.equal(propsBlankAt({ parentElement: at(true) }), true)
   assert.equal(propsBlankAt(null), false)
+})
+
+test('N2b：「関連」の欄の何もない所は、プロパティ欄と同じく props の何もない所。中のリンクは数えない', () => {
+  // chain：押した要素とその祖先が当てはまる目印。closest は、目印の並び（a, b）のどれかが当てはまれば見つかったとする。
+  const inside = (...chain) => ({ closest: (sel) => (sel.split(',').map((s) => s.trim()).some((s) => chain.includes(s)) ? {} : null) })
+  assert.equal(partKind(inside('.cm-task-related')), 'props')
+  assert.equal(propsBlankAt(inside('.cm-task-related')), true)
+  assert.equal(propsBlankAt(inside('.cm-task-related', 'a', '[data-href]')), false)
+  // 見つからないノートの親の文字（押せない span）は、何もない所に数える
+  assert.equal(propsBlankAt(inside('.cm-task-related', '.cm-link-missing')), true)
+  // プロパティ欄は今までどおり
+  assert.equal(partKind(inside('.cm-props')), 'props')
+  assert.equal(propsBlankAt(inside('.cm-props')), true)
+  assert.equal(propsBlankAt(inside('.cm-props', '.cm-props-linkbox')), false)
+  assert.equal(propsBlankAt(inside('.cm-table-wrap')), false)
+})
+
+test('N2b：「関連」の欄の上の右クリックはブラウザーのメニュー。左で保存したら右へ知らせ、右は送り返さない', () => {
+  const main = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8')
+  assert.match(main, /event\.target\.closest\?\.\('\.cm-props, \.cm-table-wrap, \.cm-task-related'\)\) return/)
+  const saved = main.slice(main.indexOf('function noteSaved() {'), main.indexOf('// 「新しいタスク」：題名と期日を聞いて'))
+  assert.match(saved, /if \(split\?\.isOpen\(\)\) split\.post\(\{ type: MSG\.NOTE_SAVED \}\)/)
+  // 右の枠の受け口（MSG.FOCUS の手前）：NOTE_SAVED では読み直すだけ
+  const right = main.slice(main.lastIndexOf('} else if (data.type === MSG.NOTE_SAVED) {'), main.lastIndexOf('} else if (data.type === MSG.FOCUS) {'))
+  assert.ok(right.includes('refreshTaskSide()') && !right.includes('noteSaved('))
+  // 欄の中身は、開いたとき・一覧を読み直したときに組み立てる
+  assert.ok(main.includes("refreshRelated().catch(() => {})\n  renderCrumbs(path)"))
+  assert.match(main.slice(main.indexOf('async function refreshTasks() {'), main.indexOf('// サーバーのタスクの一覧（GET /api/tasks の tasks）。')), /refreshRelated\(\)/)
 })
 
 test('エディターに欄を守る決まりを入れ、欄の何もない所を押したら印があってもなくても本文の最初の行へ', () => {

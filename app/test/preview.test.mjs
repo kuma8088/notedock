@@ -8,10 +8,11 @@ import { headingsOf, linkCompletion } from '../src/complete.mjs'
 import { relativeHref, resolveHref, slugify } from '../src/links.mjs'
 import { noteMarkdown } from '../src/markdown-ext.mjs'
 import { editableExtensions } from '../src/modes.mjs'
-import { atNoteStart, findCallouts, headingPlace, hiddenRanges, noteContext, noteMode, previewField, propLinksOf, setComposing, setMode, setNoteBusy, setTaskTable, taskTableField, togglePropsPanel } from '../src/preview.mjs'
+import { atNoteStart, findCallouts, headingPlace, hiddenRanges, noteContext, noteMode, previewField, propLinksOf, setComposing, setMode, setNoteBusy, setTaskRelated, setTaskTable, taskRelatedField, taskTableField, togglePropsPanel } from '../src/preview.mjs'
+import { relatedView } from '../src/task-related.mjs'
 import { buildTaskTable, withTaskStatus } from '../src/task-check.mjs'
 import { addColumn, addRow, deleteRow, parseTable, replaceCell, setAlign, sortRows, splitRow } from '../src/table-model.mjs'
-import { CheckboxWidget, FrontmatterWidget, TaskAliasWidget, TableWidget, cleanCss, hasExternalRef, imagePlan, isExternalHref, keepHref, samePropLinks } from '../src/widgets.mjs'
+import { CheckboxWidget, FrontmatterWidget, TaskAliasWidget, TaskRelatedWidget, TableWidget, cleanCss, hasExternalRef, imagePlan, isExternalHref, keepHref, samePropLinks } from '../src/widgets.mjs'
 import { deleteProperty, inferType, parseFrontmatter, renameProperty, setProperty } from '../src/yaml-lite.mjs'
 
 function make(doc, cursor = doc.length) {
@@ -747,4 +748,74 @@ test('N1：propLinksOf は ctx の path から名前だけの値を解く', () =
     goal: { label: 'メモ', href: '/メモ.md', missing: false },
     parent: { label: 'メモ', href: '/Tasks/メモ.md', missing: false },
   })
+})
+
+// ---- N2b：タスクのノートの「関連」の欄 ----
+
+const RELATED_TASK = '---\ntitle: "x"\ntype: task\nstatus: 未着手\n---\n本文'
+const relatedModel = (notes = ['Notes/a.md'], path = 'Tasks/x.md') =>
+  relatedView(path, { taskList: { tasks: [{ path: 'Tasks/x.md', title: 'x', status: '未着手' }], truncated: false }, links: { notes, truncated: false } })
+function relatedState(doc, { path = 'Tasks/x.md', model = relatedModel(), tooltip = false, cursor = doc.length, open = true, field = true } = {}) {
+  const base = EditorState.create({
+    doc,
+    selection: EditorSelection.cursor(cursor),
+    extensions: [noteMarkdown(), noteContext.of({ path, known: new Set(), editable: true, ...(tooltip ? { isTooltip: true } : {}) }), ...(field ? [taskRelatedField] : []), previewField, editableExtensions(true)],
+  })
+  return base.update({ effects: [setMode.of(tooltip ? 'reading' : 'live'), togglePropsPanel.of(open), setTaskRelated.of(model)] }).state
+}
+function relatedAt(state) {
+  const found = []
+  state.field(previewField).deco.between(0, state.doc.length, (from, to, value) => {
+    if (value.spec.widget instanceof TaskRelatedWidget) found.push({ from, side: value.spec.side, block: value.spec.block, widget: value.spec.widget })
+  })
+  return found
+}
+
+test('N2b：「関連」の欄は、タスクのノートのプロパティ欄のすぐ後ろ（閉じの --- の行の終わり）に出る', () => {
+  const state = relatedState(RELATED_TASK)
+  const found = relatedAt(state)
+  assert.equal(found.length, 1)
+  assert.equal(found[0].from, RELATED_TASK.indexOf('---\n本文') + 3)
+  assert.equal(state.doc.lineAt(found[0].from).text, '---')
+  assert.deepEqual([found[0].side, found[0].block], [1, true])
+  // プロパティ欄を閉じても出したまま
+  assert.equal(relatedAt(relatedState(RELATED_TASK, { open: false })).length, 1)
+  // カーソルがプロパティの中にあって文字のまま見せているときも、同じ所に出す
+  const inside = relatedAt(relatedState(RELATED_TASK, { cursor: 5 }))
+  assert.equal(inside.length, 1)
+  assert.equal(inside[0].from, found[0].from)
+})
+
+test('N2b：タスクのノートだけに出る。小窓・ソースの表示・欄のない状態・別のノートの中身では出ない', () => {
+  assert.equal(relatedAt(relatedState('---\ntitle: "x"\n---\n本文')).length, 0)
+  assert.equal(relatedAt(relatedState('本文だけ')).length, 0)
+  assert.equal(relatedAt(relatedState(RELATED_TASK, { tooltip: true })).length, 0)
+  const source = relatedState(RELATED_TASK).update({ effects: setMode.of('source') }).state
+  assert.equal(relatedAt(source).length, 0)
+  // ソースの表示から編集の表示へ戻すと、また出る
+  assert.equal(relatedAt(source.update({ effects: setMode.of('live') }).state).length, 1)
+  // 中身を渡していない（null）
+  assert.equal(relatedAt(relatedState(RELATED_TASK, { model: null })).length, 0)
+  // 欄そのものがない状態（チャット欄など）
+  const bare = EditorState.create({ doc: RELATED_TASK, extensions: [noteMarkdown(), noteContext.of({ path: 'Tasks/x.md', known: new Set() }), previewField] })
+  assert.equal(relatedAt(bare.update({ effects: setMode.of('live') }).state).length, 0)
+  // ほかのノートの中身
+  assert.equal(relatedAt(relatedState(RELATED_TASK, { model: relatedModel(['Notes/a.md'], 'Tasks/y.md') })).length, 0)
+})
+
+test('N2b：中身が同じなら入れ替えず eq が true、変われば描き直す。プロパティ欄の eq には響かない', () => {
+  const state = relatedState(RELATED_TASK)
+  const [before] = relatedAt(state)
+  const [frontBefore] = widgetsOf(state, FrontmatterWidget)
+  // 同じ中身（別のオブジェクト）を入れても、欄の値は前のまま
+  const same = state.update({ effects: setTaskRelated.of(relatedModel()) }).state
+  assert.equal(same.field(taskRelatedField), state.field(taskRelatedField))
+  assert.equal(relatedAt(same)[0].widget.eq(before.widget), true)
+  // 中身が変わる
+  const changed = state.update({ effects: setTaskRelated.of(relatedModel(['Notes/a.md', 'Notes/b.md'])) }).state
+  const [after] = relatedAt(changed)
+  assert.equal(after.widget.eq(before.widget), false)
+  assert.equal(after.widget.model.notes.length, 2)
+  // プロパティ欄は同じ部品のまま（打っている途中の欄を作り直さない）
+  assert.equal(widgetsOf(changed, FrontmatterWidget)[0].eq(frontBefore), true)
 })

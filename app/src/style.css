@@ -924,7 +924,8 @@ a.cm-link-missing {
 .cm-content > .cm-table-wrap,
 .cm-content > .cm-math-block,
 .cm-content > .cm-mermaid,
-.cm-content > .cm-props { margin-left: 6px; margin-right: 2px; }
+.cm-content > .cm-props,
+.cm-content > .cm-task-related { margin-left: 6px; margin-right: 2px; }
 .cm-table-scroll { overflow-x: auto; min-width: 0; }
 .cm-table-add {
   border: 1px dashed var(--line);
@@ -982,6 +983,17 @@ select.cm-props-select:disabled { cursor: default; opacity: 1; }
 .cm-props-trash { border: 0; background: none; cursor: pointer; color: var(--muted); padding: 2px 4px; border-radius: 4px; margin-left: 8px; }
 .cm-props-trash:hover { background: var(--hover); color: var(--danger, #c0392b); }
 
+/* タスクのノートの「関連」の欄（0.1.5 N2b）。プロパティ欄のすぐ下に、同じ文字の大きさと色で出す。 */
+.cm-task-related { font-family: var(--ui); font-size: 12.5px; color: var(--muted); padding: 2px 4px 10px; border-top: 1px solid var(--line); }
+.cm-task-related-head { padding: 6px 0 2px; font-weight: 600; }
+.cm-task-related-group { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 6px; padding: 2px 0; }
+.cm-task-related-title { padding: 2px 0; }
+.cm-task-related ul { list-style: none; margin: 0; padding: 0; min-width: 0; }
+.cm-task-related li { padding: 2px 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.cm-task-related li.cm-task-related-wait { color: var(--muted); }
+.cm-task-related .cm-link-missing { cursor: default; }
+.cm-task-related-note { margin: 4px 0; }
+
 .cm-panels { background: var(--surface) !important; color: var(--text) !important; border-color: var(--line) !important; font-family: var(--ui); font-size: 12.5px; }
 .cm-panel.cm-search input,
 .cm-panel.cm-search button { font-size: 12.5px; }
@@ -1038,6 +1050,7 @@ dialog::backdrop { background: rgb(0 0 0 / 30%); }
     box-shadow: -4px 0 16px rgb(0 0 0 / 18%);
   }
   body:not([data-pane='right']) .cm-props-row { grid-template-columns: 90px minmax(0, 1fr) 24px; }
+  body:not([data-pane='right']) .cm-task-related-group { grid-template-columns: 90px minmax(0, 1fr); }
 }
 
 #history { width: min(960px, calc(100vw - 32px)); padding: 12px; }

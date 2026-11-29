@@ -4,7 +4,7 @@ import { runScopeHandlers, WidgetType } from '@codemirror/view'
 import { fileUrl } from './access.mjs'
 import { askText, showMessage } from './dialogs.mjs'
 import { historyKey, isCommandKey } from './keys.mjs'
-import { isExternal, resolveHref, wikiLinkOf } from './links.mjs'
+import { encodePathPart, isExternal, resolveHref, wikiLinkOf } from './links.mjs'
 import {
   addColumn,
   addRow,
@@ -943,6 +943,62 @@ function propLinkBox(view, { label, href, missing }, input, editable) {
     box.append(fix)
   }
   return box
+}
+
+// タスクのノートの「関連」の欄（0.1.5 N2b、設計2-4）。プロパティ欄のすぐ下に、別の部品として置く（preview.mjs）。
+// 中身は task-related.mjs の relatedView。中身が同じなら描き直さない（60秒ごとの読み直しで、プロパティ欄も含めて何も作り直さない）。
+// 行は本文やプロパティ欄のリンクと同じ <a class="cm-link" data-href>。開く処理は #editor の mousedown（main.mjs）に任せる。
+// 欄に出したあとでノートがゴミ箱へ移されることがあるので、プロパティ欄のリンクと同じ data-prop-link を付け、
+// 押したときにノートがなければ「新しく作りますか」と聞かずに知らせるだけにする。
+// 何もない所を押したときは、document の mousedown が、プロパティ欄と同じく本文の最初の行へカーソルを置く（modes.mjs の partKind・propsBlankAt）。
+export class TaskRelatedWidget extends WidgetType {
+  constructor(model) {
+    super()
+    this.model = model
+  }
+  eq(other) {
+    return other.model === this.model || JSON.stringify(other.model) === JSON.stringify(this.model)
+  }
+  toDOM() {
+    const m = this.model
+    const wrap = element('div', { class: 'cm-task-related' })
+    wrap.append(element('div', { class: 'cm-task-related-head' }, ['関連']))
+    if (m.empty) {
+      wrap.append(element('p', { class: 'cm-task-related-note' }, ['関連するノートはありません']))
+      return wrap
+    }
+    const link = ({ path, label, done }) => {
+      const a = element('a', { class: done ? 'cm-link cm-task-done' : 'cm-link', 'data-href': '/' + path.split('/').map(encodePathPart).join('/'), 'data-prop-link': '', title: path }, [label])
+      return element('li', {}, [a])
+    }
+    const group = (title, items) => {
+      const box = element('div', { class: 'cm-task-related-group' }, [element('div', { class: 'cm-task-related-title' }, [title])])
+      box.append(element('ul', {}, items))
+      wrap.append(box)
+    }
+    const note = (text) => wrap.append(element('p', { class: 'cm-task-related-note' }, [text]))
+    if (m.tasks === 'ok') {
+      if (m.parent?.missing) group('親のタスク', [element('li', {}, [element('span', { class: 'cm-link cm-link-missing', title: 'このノートは見つかりません' }, [m.parent.label])])])
+      else if (m.parent) group('親のタスク', [link(m.parent)])
+      if (m.children.length) group('サブタスク', m.children.map(link))
+      if (m.tasksTruncated) note('タスクが多すぎて一覧が途中までなので、親のタスクやサブタスクが欠けていることがあります。')
+    } else {
+      note(m.tasks === 'failed' ? 'タスクの一覧を読めませんでした。' : 'タスクの一覧を読み込み中です。')
+    }
+    if (m.links === 'ok') {
+      if (m.notes.length) group('このタスクがあるノート', m.notes.map(link))
+      if (m.linksTruncated) note('ノートが多すぎて、全部のノートは調べていません。')
+    } else {
+      group('このタスクがあるノート', [element('li', { class: 'cm-task-related-wait' }, [m.links === 'failed' ? '読めませんでした。' : '読み込み中です。'])])
+    }
+    return wrap
+  }
+  get estimatedHeight() {
+    return 60
+  }
+  ignoreEvent() {
+    return true
+  }
 }
 
 export class FrontmatterWidget extends WidgetType {

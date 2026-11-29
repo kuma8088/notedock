@@ -5,6 +5,7 @@ import { Decoration, EditorView } from '@codemirror/view'
 import { alphaItemsIn } from './alpha-list.mjs'
 import { encodePathPart, isExternal, normalizeKey, parseWikiLink, resolveHref, wikiLinkOf } from './links.mjs'
 import { sameTaskTable, taskOfLink } from './task-check.mjs'
+import { sameRelated } from './task-related.mjs'
 import { TASK_LINK_LABEL } from './task-convert.mjs'
 import { propLinkTarget } from './task-delete.mjs'
 import { isTaskItems } from './tasks.mjs'
@@ -21,6 +22,7 @@ import {
   MermaidWidget,
   TableWidget,
   TaskAliasWidget,
+  TaskRelatedWidget,
   WikiLinkWidget,
 } from './widgets.mjs'
 
@@ -103,6 +105,20 @@ export const taskTableField = StateField.define({
     for (const effect of tr.effects) {
       // 見た目が同じ表なら、前の表のまま（60秒ごとの読み直しで、どのエディターも描き直さないように）。
       if (effect.is(setTaskTable)) value = sameTaskTable(value, effect.value ?? null) ? value : effect.value ?? null
+    }
+    return value
+  },
+})
+
+// タスクのノートの「関連」の欄の中身（task-related.mjs の relatedView。0.1.5 N2b）。出さないときは null。
+// main.mjs が、ノートを開いたときと一覧・リンクを読み直したときに setTaskRelated で入れる。中身が同じなら入れ替えない。
+// この欄のない状態（マウスを乗せたときの小窓、チャット欄、テスト）では、欄を出さない。
+export const setTaskRelated = StateEffect.define()
+export const taskRelatedField = StateField.define({
+  create: () => null,
+  update(value, tr) {
+    for (const effect of tr.effects) {
+      if (effect.is(setTaskRelated)) value = sameRelated(value, effect.value ?? null) ? value : effect.value ?? null
     }
     return value
   },
@@ -192,6 +208,9 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
   // チェックの連動（K2）。行き先がタスクのリンクと、本物のチェックボックスは、木をたどったあとで行ごとに決める
   // （同じ行では本物のチェックボックスがリンクより先に来るので、たどっている途中では、作った形の行かが分からない）。
   const taskTable = state.field(taskTableField, false) ?? null
+  // 「関連」の欄（N2b）。小窓には出さない。今のノートの中身でなければ出さない（別のノートへ移った直後に、前のタスクの欄を出さない）。
+  const related = state.field(taskRelatedField, false) ?? null
+  const relatedShown = related && !ctx.isTooltip && normalizeKey(related.path ?? '') === normalizeKey(ctx.path ?? '') ? related : null
   const taskLinks = []
   const taskMarkers = []
   const taskLocked = reading || checksLocked || typeof ctx.onTaskCheck !== 'function'
@@ -232,6 +251,11 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
       const { name, from, to } = node
       switch (name) {
         case 'Frontmatter': {
+          // 「関連」の欄は、閉じの --- のすぐ後ろに置く。プロパティを文字のまま見せているとき（カーソルが中にある）も、
+          // プロパティ欄を閉じているときも出したままにする（カーソルを動かすたびに本文がずれないように。設計2-4）。
+          if (relatedShown && from === 0 && isTaskItems(parseFrontmatter(doc.sliceString(from, to)).items)) {
+            add(to, to, Decoration.widget({ widget: new TaskRelatedWidget(relatedShown), block: true, side: 1 }))
+          }
           if (touches(from, to)) {
             eachLine(state, from, to, (line) => addLine(line.from, 'cm-frontmatter-line'))
             return false
@@ -675,6 +699,8 @@ export const previewField = StateField.define({
     }
     // タスクの照合の表が入れ替わったとき（taskTableField は、見た目が同じ表なら入れ替えない）。
     if (tr.startState.field(taskTableField, false) !== tr.state.field(taskTableField, false)) changed = true
+    // 「関連」の欄の中身が入れ替わったとき（taskRelatedField は、同じ中身なら入れ替えない）。
+    if (tr.startState.field(taskRelatedField, false) !== tr.state.field(taskRelatedField, false)) changed = true
     // 日本語の変換中は表示を切り替えない。変換が終わってからまとめて直す。
     // 印は変換中も覚えておく（開いてすぐ日本語を打ったときに、印が残ったままにならないように）。
     if (composing) return { ...value, composing, mode, propsOpen, busy, quiet, deco: value.deco.map(tr.changes) }
