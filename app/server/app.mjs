@@ -107,7 +107,7 @@ export function statusOf(error) {
 
 // preferredPort は、--port なしで起動したときにVaultから決まる番号。違う番号で動いたら health の portMoved で知らせる。
 // lockNonce はロックと同じ値。起動情報のファイルに書き、どのロックの持ち主が書いたかを分かるようにする。終わってもファイルは消さない。
-export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUBLIC_DIR, sameAs, noToken = false, ticketMs = TICKET_MS, scanLimits = {}, backlinkOptions = {}, tagOptions = {}, preferredPort, lockNonce = null, onShutdown = null }) {
+export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUBLIC_DIR, sameAs, noToken = false, ticketMs = TICKET_MS, scanLimits = {}, backlinkOptions = {}, tagOptions = {}, trashRun = null, preferredPort, lockNonce = null, onShutdown = null }) {
   if (!stateDir) throw new Error('stateDir is required')
   if (!vaultDir) throw new Error('vaultDir is required')
   // VaultごとのファイルはvaultDir、全Vault共通の設定（見た目）はstateDirに置く。
@@ -520,7 +520,8 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       }
       case 'POST /api/trash': {
         const { path: target } = JSON.parse(await readBody(req, MAX_JSON))
-        const trashed = trashItem(root, target)
+        // trashRun はテスト用に、Mac のごみ箱（/usr/bin/trash）を呼ぶ代わりの処理を渡すため。Windows では使わない。
+        const trashed = trashItem(root, target, trashRun ? { run: trashRun } : undefined)
         notesCache = null
         tagIndex.invalidate()
         return send(res, 200, trashed)

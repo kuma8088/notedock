@@ -378,6 +378,55 @@ test('NoteDock がノートを保存・作成したら、前の答えを使わ�
   }
 })
 
+test('NoteDock がノートを移動・ゴミ箱へ移動したとき、タスクを作ったとき、日々のノートを作ったときも読み直す', async () => {
+  const root = makeRoot()
+  put(root, 'a.md', '#移す\n')
+  put(root, 'b.md', '#消す\n')
+  put(root, 'Templates/daily.md', '---\ntags: [日記]\n---\n# {{title}}\n')
+  fs.mkdirSync(path.join(root, 'Moved'))
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tags-state-'))
+  const vaultDir = path.join(stateDir, 'vault')
+  fs.mkdirSync(vaultDir, { recursive: true })
+  fs.writeFileSync(path.join(vaultDir, 'settings.json'), JSON.stringify({ periodic: { root: 'Periodic', templates: { daily: 'Templates/daily.md' } } }))
+  // Mac のごみ箱の代わりに、Vault の外の一時フォルダーへ移す（Windows はもともと Vault の .trash へ移すので使われない）。
+  const trashDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tags-trash-'))
+  const trashRun = (_cmd, [file]) => fs.renameSync(file, path.join(trashDir, path.basename(file)))
+  const app = createApp({ root, backupDir: stateDir, stateDir, vaultDir, noToken: true, trashRun, tagOptions: { waitMs: Infinity, freshMs: 60_000 } })
+  const server = await app.listen(0)
+  const base = `http://127.0.0.1:${server.address().port}`
+  const call = async (method, pathname, body) => {
+    const res = await fetch(base + pathname, { method, headers: { 'x-note-editor': '1', 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
+    return { status: res.status, json: await res.json().catch(() => null) }
+  }
+  const tagNames = async () => (await call('GET', '/api/tags')).json.tags.map((t) => t.name).sort()
+  const notesOf = async (name) => (await call('GET', `/api/tags?name=${encodeURIComponent(name)}`)).json.notes
+  try {
+    assert.deepEqual(await tagNames(), ['日記', '消す', '移す'])
+    // 移動：同じタグが新しい場所のノートとして出る。
+    assert.equal((await call('POST', '/api/move', { from: 'a.md', to: 'Moved/a.md' })).status, 200)
+    assert.deepEqual(await notesOf('移す'), ['Moved/a.md'])
+    // ゴミ箱：そのノートのタグが消える。
+    assert.equal((await call('POST', '/api/trash', { path: 'b.md' })).status, 200)
+    assert.deepEqual(await tagNames(), ['日記', '移す'])
+    // タスクの作成：本文に移した行のタグが出る。
+    const task = await call('POST', '/api/tasks', { title: '買い物', created: '2026-11-29', body: '- 牛乳 #買い物\n' })
+    assert.equal(task.status, 201)
+    assert.deepEqual(await notesOf('買い物'), [task.json.path])
+    // 日々のノートの作成：ひな形のプロパティの tags が出る。
+    const daily = await call('POST', '/api/periodic/open', { period: 'daily', date: '2026-11-29', now: '2026-11-29T08:00' })
+    assert.equal(daily.status, 201)
+    assert.deepEqual(await notesOf('日記'), ['Templates/daily.md', daily.json.path].sort())
+    // 比べるため：ほかのアプリが書いたものは、前の答えを使う間は出ない。
+    put(root, 'outside.md', '#外から\n')
+    assert.ok(!(await tagNames()).includes('外から'))
+  } finally {
+    await new Promise((resolve) => {
+      server.closeAllConnections()
+      server.close(resolve)
+    })
+  }
+})
+
 test('GET /api/tags：初めての読み込みの途中にも、ほかの問い合わせが返る', { timeout: 10_000 }, async () => {
   const root = makeRoot()
   for (let i = 0; i < 20; i++) put(root, `Notes/n${String(i).padStart(2, '0')}.md`, `#t${i % 4}\n`)
