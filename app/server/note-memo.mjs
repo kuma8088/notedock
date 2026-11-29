@@ -15,16 +15,23 @@ const yieldTurn = () => new Promise((resolve) => setTimeout(resolve, 0))
 // list()：{ known, truncated }（app.mjs の notes() と同じもの）。known は Vault の根からのパス（ディスクの上の名前）。
 // extract(text, rel)：ノートの本文から覚えるものを取り出す。
 // 返す refresh() は Promise<{ entries: Map(rel → 取り出したもの), listed }>。listed はその読み直しで使った一覧。
+// peek() は、読み直しの途中でも待たずに、今まで読めた分を返す（タグの索引が、読み終わる前に読めた分だけで答えるため）。
 export function createNoteMemo(root, { list, extract, batch = 50, statBatch = 1000, pause = yieldTurn } = {}) {
   // rel → { fp, value }
   const memo = new Map()
   let reads = 0
   let running = null
+  // 覚えたものが変わるたびに1つ増やす（peek() を使う側が、まとめ直しを省くため）。
+  let version = 0
+  // いちばん新しい読み直しで使った一覧と、一巡を終えた読み直しの数。
+  let lastListed = null
+  let completed = 0
   // 動いている読み直しのあとに、もう1回だけ読み直す約束（途中で来た refresh() がみな待つ）。
   let queued = null
 
   async function run() {
     const listed = list()
+    lastListed = listed
     const rels = (listed?.known ?? []).filter((rel) => typeof rel === 'string' && rel.toLowerCase().endsWith('.md'))
     const seen = new Set()
     let readsSince = 0
@@ -51,14 +58,20 @@ export function createNoteMemo(root, { list, extract, batch = 50, statBatch = 10
         text = readNote(root, rel).text
       } catch {
         // 読めなかったことは覚えない（一時的な失敗のあと、ファイルが変わるまで読まないままにならないように）。
-        memo.delete(rel)
+        if (memo.delete(rel)) version++
         seen.delete(rel)
         continue
       }
       // 読む前に取った印で覚える。読んでいる間に変わっても、次の読み直しで読み直される。
       memo.set(rel, { fp, value: extract(text, rel) })
+      version++
     }
-    for (const rel of [...memo.keys()]) if (!seen.has(rel)) memo.delete(rel)
+    for (const rel of [...memo.keys()]) {
+      if (seen.has(rel)) continue
+      memo.delete(rel)
+      version++
+    }
+    completed++
     const entries = new Map([...memo].map(([rel, entry]) => [rel, entry.value]))
     return { entries, listed }
   }
@@ -86,5 +99,11 @@ export function createNoteMemo(root, { list, extract, batch = 50, statBatch = 10
     return queued
   }
 
-  return { refresh, reads: () => reads, busy: () => running !== null || queued !== null }
+  // 待たずに、今覚えている分を返す。読み直しの途中なら、一覧の全部はまだ読めていない（もうないノートも、終わるまで残る）。
+  // listed：いちばん新しい読み直しで使った一覧（まだ一度も読み直していなければ null）。completed：一巡を終えた読み直しの数。
+  function peek() {
+    return { entries: new Map([...memo].map(([rel, entry]) => [rel, entry.value])), listed: lastListed, version, completed }
+  }
+
+  return { refresh, peek, version: () => version, reads: () => reads, busy: () => running !== null || queued !== null }
 }
