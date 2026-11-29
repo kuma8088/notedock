@@ -13,7 +13,7 @@ import { fingerprint } from './watch.mjs'
 const yieldTurn = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 // list()：{ known, truncated }（app.mjs の notes() と同じもの）。known は Vault の根からのパス（ディスクの上の名前）。
-// extract(text, rel)：ノートの本文から覚えるものを取り出す。
+// extract(text, rel)：ノートの本文から覚えるものを取り出す。Promise を返してもよい（タグの索引は、大きいノートを読む途中で順番を譲る）。
 // 返す refresh() は Promise<{ entries: Map(rel → 取り出したもの), listed }>。listed はその読み直しで使った一覧。
 // peek() は、読み直しの途中でも待たずに、今まで読めた分を返す（タグの索引が、読み終わる前に読めた分だけで答えるため）。
 // sliceMs：続けて読む時間の上限（ミリ秒）。渡したときは、件数に届かなくても、この時間を超えたら順番を譲る
@@ -68,7 +68,8 @@ export function createNoteMemo(root, { list, extract, batch = 50, statBatch = 10
         continue
       }
       // 読む前に取った印で覚える。読んでいる間に変わっても、次の読み直しで読み直される。
-      memo.set(rel, { fp, value: extract(text, rel) })
+      const value = await extract(text, rel)
+      memo.set(rel, { fp, value })
       version++
     }
     for (const rel of [...memo.keys()]) {

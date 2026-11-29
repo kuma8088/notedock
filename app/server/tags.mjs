@@ -7,7 +7,7 @@
 // waitMs まで待ち、終わらなければ読めた分だけで答えて loading: true を付ける。読み直しが終わってから freshMs の間は、
 // 読み直さずに前の答えを使う（ほかのアプリで足したタグが出るまで、そのぶん遅れる）。NoteDock がノートを書いたとき
 // （invalidate()）は、次の問い合わせで読み直す。
-import { tagKey, tagsIn } from '../src/tags.mjs'
+import { tagKey, tagsInAsync } from '../src/tags.mjs'
 import { createNoteMemo } from './note-memo.mjs'
 
 // GET /api/tags?name=… で受け付けるタグの名前の長さの上限。
@@ -74,16 +74,18 @@ function buildGroups(entries, listed) {
 // notes()：{ notes, truncated }（app.mjs の notes()）。batch・statBatch・pause は note-memo.mjs に渡す（テストで小さくする）。
 // freshMs：読み直しが終わってから、前の答えを使う長さ。waitMs：問い合わせが読み直しを待つ長さ（Infinity なら終わるまで）。
 // sliceMs：続けて読む時間の上限。タグは本文を全部読み取るので、1件が1ミリ秒ほど（10KB のノート）、大きいノートでは
-// 数十ミリ秒かかる。件数だけで区切ると1回に止める長さがノートの大きさで変わるので、時間でも区切る。
+// 数十ミリ秒かかる。件数だけで区切ると1回に止める長さがノートの大きさで変わるので、時間でも区切る。1つのノートを読む途中でも、
+// この時間を超えたら順番を譲る（tagsInAsync。大きいノート1つでほかの返事を止めないため）。
 export function createTagIndex(root, { notes, freshMs = 3000, waitMs = 300, batch = 50, statBatch, sliceMs = 15, pause, now = () => Date.now() } = {}) {
   const list = () => {
     const listed = notes()
     return { known: Array.isArray(listed?.notes) ? listed.notes : [], truncated: listed?.truncated === true }
   }
   // 1つのノートで読み取りが失敗しても、索引の全部を失敗にしない（そのノートはタグなしとして覚える）。
-  const extract = (text) => {
+  const yieldTurn = pause ?? (() => new Promise((resolve) => setTimeout(resolve, 0)))
+  const extract = async (text) => {
     try {
-      return tagsIn(text)
+      return await tagsInAsync(text, { pause: yieldTurn, sliceMs })
     } catch {
       return []
     }
