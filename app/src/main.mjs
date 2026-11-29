@@ -46,7 +46,7 @@ import { linesFrom, selectedLines } from './lines.mjs'
 import { applyMention, headingTarget, mentionCandidates, mentionQuery, sectionsOf, unwritableCount } from './mention.mjs'
 import { beginTableCell, historyStep, showMenu } from './widgets.mjs'
 import { TASK_FOLDER, frontmatterBlock, isTaskItems, isTaskNote } from './tasks.mjs'
-import { relatedView } from './task-related.mjs'
+import { nextRelatedLinks, relatedView } from './task-related.mjs'
 import { checkNewTask, dailyDateOf } from './task-buckets.mjs'
 import { createTaskSide } from './task-side.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sameOpenNote, propLinkTarget, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
@@ -3297,7 +3297,11 @@ let taskListFailed = false
 let relatedLinks = null
 // リンクを読めなかったノートのパス（前の中身がないときだけ「読めませんでした」と出す）。
 let relatedLinksFailed = null
-// 問い合わせは、呼んだときに開いていたノートについて聞き、返事にそのパスを付ける。最後に頼んだものの返事だけを使う。
+// 使っているリンクの返事を頼んだ順の番号と、これまでに頼んだ数（古い返事で新しい中身を上書きしないため）。
+let relatedLinksSeq = 0
+let relatedAsked = 0
+// 問い合わせは、呼んだときに開いていたノートについて聞き、返事にそのパスを付ける。
+// 成功は、今のノートについてのものなら最後に頼んだものでなくても使い、失敗は最後に頼んだものだけを見る（nextRelatedLinks）。
 const relatedLoader = createLatestLoader(
   async () => {
     const path = currentPath
@@ -3380,14 +3384,15 @@ function showRelated() {
 async function refreshRelated() {
   showRelated()
   if (!view?.state.field(taskRelatedField, false)) return
-  const { data, latest } = await relatedLoader.load()
-  if (!latest || !currentPath) return
-  if (data && pathKey(data.path) === pathKey(currentPath)) {
-    relatedLinks = { path: data.path, notes: data.notes, truncated: data.truncated === true }
-    relatedLinksFailed = null
-  } else if (!data && !(relatedLinks && pathKey(relatedLinks.path) === pathKey(currentPath))) {
-    relatedLinksFailed = currentPath
-  }
+  const seq = ++relatedAsked
+  const answer = await relatedLoader.load()
+  if (!currentPath) return
+  const state = { links: relatedLinks, linksSeq: relatedLinksSeq, failed: relatedLinksFailed }
+  const next = nextRelatedLinks(state, { ...answer, seq }, currentPath)
+  if (next === state && !answer.latest) return
+  relatedLinks = next.links
+  relatedLinksSeq = next.linksSeq
+  relatedLinksFailed = next.failed
   showRelated()
 }
 

@@ -107,6 +107,28 @@ export function relatedView(path, { taskList = null, taskFailed = false, links =
   }
 }
 
+// リンクの返事（GET /api/backlinks）を、持っているものに重ねる（main.mjs の refreshRelated）。
+// - state：{ links, linksSeq, failed }。links は使っている返事（{ path, notes, truncated }）か null、linksSeq はその返事を頼んだ順の番号、
+//   failed はリンクを読めなかったノートのパスか null。
+// - answer：{ data, latest, seq }。data は返事に問い合わせたパスを付けたもの（読めなければ null）、latest は最後に頼んだものか、seq は頼んだ順の番号。
+// - 今のノートについての成功なら、最後に頼んだものでなくても使う（あとから頼んだものが失敗しても、中身を出せるように）。
+//   ただし、今のノートについてもっとあとに頼んだ返事をもう使っていれば、古い返事で上書きしない。
+// - 失敗は、最後に頼んだものだけを見る。今のノートの前の中身がなければ、failed に今のノートを入れる。
+// 変わらないときは、渡された state をそのまま返す。
+export function nextRelatedLinks(state, answer, currentPath) {
+  if (!currentPath) return state
+  const { links = null, linksSeq = 0 } = state ?? {}
+  const sameNote = (p) => typeof p === 'string' && pathKey(p) === pathKey(currentPath)
+  const { data = null, latest = false, seq = 0 } = answer ?? {}
+  const haveCurrent = Boolean(links && sameNote(links.path))
+  if (data && sameNote(data.path)) {
+    if (haveCurrent && linksSeq > seq) return state
+    return { links: { path: data.path, notes: data.notes, truncated: data.truncated === true }, linksSeq: seq, failed: null }
+  }
+  if (!data && latest && !haveCurrent) return { ...state, links, linksSeq, failed: currentPath }
+  return state
+}
+
 // 中身が同じか（60秒ごとの読み直しで、同じなら欄を描き直さない）。中身は文字・真偽・配列・オブジェクトだけなので、JSON で比べる。
 export function sameRelated(a, b) {
   if (a === b) return true

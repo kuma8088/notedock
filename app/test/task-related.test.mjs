@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { compareRelatedNotes, relatedOf, relatedView, sameRelated } from '../src/task-related.mjs'
+import { compareRelatedNotes, nextRelatedLinks, relatedOf, relatedView, sameRelated } from '../src/task-related.mjs'
 
 const T = (path, extra = {}) => ({ path, title: '', status: '未着手', due: '', parentPath: null, ...extra })
 const paths = (items) => items.map((item) => item.path)
@@ -143,4 +143,49 @@ test('N2b：欄の中身（relatedView）：読み込み中・読めなかった
   assert.equal(sameRelated(empty, other), false)
   assert.equal(sameRelated(null, null), true)
   assert.equal(sameRelated(null, empty), false)
+})
+
+// ---- リンクの返事を持っているものに重ねる（nextRelatedLinks） ----
+
+const empty = { links: null, linksSeq: 0, failed: null }
+const ok = (path, notes, seq, latest) => ({ data: { path, notes, truncated: false }, latest, seq })
+const ng = (seq, latest) => ({ data: null, latest, seq })
+
+test('リンク：先の問い合わせが成功し、あとの問い合わせが失敗したら、先の答えを中身に使う（順に届いても、逆に届いても）', () => {
+  const t = 'Tasks/a.md'
+  // あとのもの（最後）の失敗が先に届き、先の成功があとから届く。
+  let s = nextRelatedLinks(empty, ng(2, true), t)
+  assert.equal(s.failed, t)
+  s = nextRelatedLinks(s, ok(t, ['Daily/1.md'], 1, false), t)
+  assert.deepEqual(s, { links: { path: t, notes: ['Daily/1.md'], truncated: false }, linksSeq: 1, failed: null })
+  // 先の成功が先に届き、最後の失敗があとから届く。前の中身があるので「読めませんでした」にしない。
+  let u = nextRelatedLinks(empty, ok(t, ['Daily/1.md'], 1, false), t)
+  u = nextRelatedLinks(u, ng(2, true), t)
+  assert.equal(u.failed, null)
+  assert.deepEqual(u.links.notes, ['Daily/1.md'])
+  const view = relatedView(t, { taskList: { tasks: [{ path: t, title: 'A', status: '未着手' }] }, links: u.links, linksFailed: false })
+  assert.equal(view.links, 'ok')
+})
+
+test('リンク：古い成功があとから届いても、あとに頼んだ成功を上書きしない', () => {
+  const t = 'Tasks/a.md'
+  let s = nextRelatedLinks(empty, ok(t, ['Daily/new.md'], 2, true), t)
+  const kept = nextRelatedLinks(s, ok(t, ['Daily/old.md'], 1, false), t)
+  assert.equal(kept, s)
+  assert.deepEqual(kept.links.notes, ['Daily/new.md'])
+})
+
+test('リンク：ほかのノートについての返事は使わない。最後でない失敗は見ない', () => {
+  const t = 'Tasks/a.md'
+  assert.equal(nextRelatedLinks(empty, ok('Tasks/b.md', ['x.md'], 1, true), t), empty)
+  assert.equal(nextRelatedLinks(empty, ng(1, false), t), empty)
+  assert.equal(nextRelatedLinks(empty, ok(t, [], 1, true), null), empty)
+  // 前の中身がほかのノートのものなら、最後の失敗で「読めませんでした」にする。
+  const other = nextRelatedLinks(empty, ok('Tasks/b.md', ['x.md'], 1, true), 'Tasks/b.md')
+  assert.equal(nextRelatedLinks(other, ng(2, true), t).failed, t)
+  // 前の中身がほかのノートのもので番号が新しくても、今のノートの成功は使う。
+  const later = nextRelatedLinks(other, ok(t, ['y.md'], 0, false), t)
+  assert.deepEqual(later.links, { path: t, notes: ['y.md'], truncated: false })
+  // 大文字小文字と濁点の持ち方だけ違うパスは、同じノート。
+  assert.deepEqual(nextRelatedLinks(empty, ok('tasks/A.md', ['z.md'], 1, false), 'Tasks/a.md').links.notes, ['z.md'])
 })
