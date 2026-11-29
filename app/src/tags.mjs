@@ -2,7 +2,7 @@
 // 本文は、エディターと同じ Markdown の読み取り（noteSyntaxExtensions の Tag）で読む。コードの囲み・行内コード・HTML のかたまり・
 // 見出しの記号・URL の中の #（前が空白でない）は、エディターと同じ決まりで外れる。Obsidian のコメント（%%…%%）の中も外れる。
 // プレビューと同じく、リンクの文字の中は数えない（プレビューは親が Link のときだけ外すが、ここでは Link と Image の中を全部外す）。
-// プロパティは tags の3つの書き方（下に - で並べる、[a, b]、tags: a）を読み、値の頭の # を外す。
+// プロパティは tags の3つの書き方（下に - で並べる、[a, b]、tags: a）を読み、値の頭の # を外す。1つの値（tags: a, b）はカンマで分ける。
 import { parser as markdownParser } from '@lezer/markdown'
 
 import { isTagText, noteSyntaxExtensions } from './markdown-syntax.mjs'
@@ -14,7 +14,8 @@ const parser = markdownParser.configure(noteSyntaxExtensions)
 // 中のタグを数えないもの。Link と Image は、リンクの文字（画像の説明の文字）の中。Frontmatter はプロパティとして別に読む。
 const SKIP = new Set(['Link', 'Image', 'Frontmatter'])
 
-// タグを比べるときのキー。頭の # を外し、濁点の持ち方（NFC）と大文字小文字をそろえる（Obsidian と同じく、まとめて1つのタグ）。
+// タグを比べるときのキー。頭の # を外し、大文字小文字と濁点の持ち方（NFC と NFD）をそろえる。
+// 大文字小文字をまとめるのは Obsidian と同じ。濁点の持ち方をまとめるのは、NoteDock で決めたこと（見た目が同じで、Mac のファイル名などで混ざるため）。
 export function tagKey(name) {
   return String(name ?? '').replace(/^#/, '').normalize('NFC').toLowerCase()
 }
@@ -24,6 +25,12 @@ function propTag(value) {
   if (typeof value !== 'string') return null
   const name = value.trim().replace(/^#/, '').normalize('NFC')
   return isTagText(name) ? name : null
+}
+
+// プロパティの tags の値。一覧ならそのまま、1つの値（プロパティ欄の文字の欄で「仕事, 読書」と打ったもの）ならカンマで分ける。
+function propValues(value) {
+  if (Array.isArray(value)) return value
+  return typeof value === 'string' ? value.split(',') : []
 }
 
 // 1つのノートの文字から、書いてあるタグの名前（頭の # なし、NFC）を返す。同じ書き方は1回だけ。
@@ -37,7 +44,7 @@ export function tagsIn(text) {
   if (front) {
     for (const item of parseFrontmatter(front).items) {
       if (item.key.toLowerCase() !== 'tags') continue
-      for (const value of Array.isArray(item.value) ? item.value : [item.value]) {
+      for (const value of propValues(item.value)) {
         const name = propTag(value)
         if (name) found.add(name)
       }

@@ -71,8 +71,28 @@ test('プロパティの tags の、タグとして読めない値（空・空�
   assert.deepEqual(tagsIn('---\ntags:\n---\n'), [])
   assert.deepEqual(tagsIn('---\ntags: []\n---\n'), [])
   assert.deepEqual(sorted('---\ntags: [ok, "a b", 123, "x,y", "#"]\n---\n'), ['ok'])
-  // 1つの値に並べた「仕事, 読書」は、カンマ区切りの一覧としては読まない（空白とカンマが入るのでタグにしない）。
-  assert.deepEqual(tagsIn('---\ntags: 仕事, 読書\n---\n'), [])
+})
+
+test('プロパティの tags の1つの値に並べた「仕事, 読書」は、カンマで分けて読む', () => {
+  assert.deepEqual(sorted('---\ntags: 仕事, 読書\n---\n'), ['仕事', '読書'])
+  assert.deepEqual(sorted('---\ntags: "#仕事, #読書,"\n---\n'), ['仕事', '読書'])
+  // 分けたあとの値も、タグとして読めないもの（空白入り・数字だけ）は入れない。
+  assert.deepEqual(sorted('---\ntags: 仕事, a b, 2026\n---\n'), ['仕事'])
+})
+
+test('プロパティ欄の文字の欄で打った tags（空の tags に「仕事, 読書」、tags: 仕事 に「, 読書」を足す）を読める', () => {
+  // 空の tags: や tags: 仕事 は一覧ではないので、プロパティ欄は文字の欄で出し、打った文字をそのまま1つの値として書く（setProperty）。
+  const empty = '---\ntags:\n---'
+  assert.deepEqual(sorted(setProperty(empty, 'tags', '仕事, 読書') + '\n'), ['仕事', '読書'])
+  const one = '---\ntags: 仕事\n---'
+  const added = setProperty(one, 'tags', '仕事, 読書')
+  assert.match(added, /^tags: 仕事, 読書$/m)
+  assert.deepEqual(sorted(added + '\n'), ['仕事', '読書'])
+  // 頭に # を付けて打つと、二重引用符で囲んで書かれる。
+  const hashed = setProperty(empty, 'tags', '#仕事, #読書')
+  assert.match(hashed, /^tags: "#仕事, #読書"$/m)
+  assert.deepEqual(sorted(hashed + '\n'), ['仕事', '読書'])
+  assert.deepEqual(sorted(setProperty(empty, 'tags', '仕事, #読書') + '\n'), ['仕事', '読書'])
 })
 
 test('NoteDock のプロパティ欄が書いた tags（カンマで区切った欄から、下に - で並べる形で書く）を読める', () => {
