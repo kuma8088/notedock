@@ -2,14 +2,14 @@
 // リンクの索引（backlinks.mjs）が使う。のちのタグの索引も、取り出す関数（extract）を替えて同じものを使う。
 // 読むのは同期の関数（readNote）なので、一度にたくさん読むと、その間ほかの問い合わせ（保存など）が止まる。
 // そこで、batch 件読むごと（印だけなら statBatch 件ごと）に pause を待ち、ほかの処理へ順番を譲る。
+// 待ちは setTimeout(0)。setImmediate は、Deno（配る実行ファイル）では届いた問い合わせより先に回り続け、順番を譲れなかった。
 // 読み直しは1本にまとめる。途中で来た refresh() は、同じ作業の終わりを待つ。
 import path from 'node:path'
-import { setImmediate } from 'node:timers'
 
 import { readNote } from './notes.mjs'
 import { fingerprint } from './watch.mjs'
 
-const yieldTurn = () => new Promise((resolve) => setImmediate(resolve))
+const yieldTurn = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 // list()：{ known, truncated }（app.mjs の notes() と同じもの）。known は Vault の根からのパス（ディスクの上の名前）。
 // extract(text, rel)：ノートの本文から覚えるものを取り出す。

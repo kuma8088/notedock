@@ -253,14 +253,14 @@ test('読み直しは何件かずつで順番を譲り、途中で失敗して�
   assert.equal(pauses, 2)
 })
 
-test('既定の待ち（setImmediate）で、読んでいる途中にほかの処理へ順番を譲る', async () => {
+test('既定の待ち（setTimeout）で、読んでいる途中にほかの処理へ順番を譲る', async () => {
   const root = makeRoot()
   put(root, 'Tasks/a.md', task('A'))
   for (let i = 0; i < 10; i++) put(root, `Notes/n${i}.md`, '[[Tasks/a]]\n')
   const index = indexOf(root, { batch: 2 })
   const order = []
   const done = index.query('Tasks/a.md').then(() => order.push('done'))
-  setImmediate(() => order.push('other'))
+  setTimeout(() => order.push('other'), 0)
   await done
   assert.deepEqual(order, ['other', 'done'])
 })

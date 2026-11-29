@@ -465,6 +465,55 @@ async function main(argv) {
       check(health.status === 200, `health with the previous token: ${health.status} (new server.json token ${info.token === token ? 'same' : 'differs'})`)
     })
 
+    // リンクの索引（GET /api/backlinks）を初めて作っている途中にも、ほかの問い合わせが先に返るか。
+    // 実行ファイル（Deno）と Node で、順番の譲り方が違ったことがあるので、作った実行ファイルで確かめる。
+    // 時間の長さでは判定しない（遅いパソコンで揺れるため）。索引より先にノートの読み込みが返るかだけを見る。
+    await item('backlinks-yield', async () => {
+      const many = path.join(vault, 'many-notes')
+      const count = 3000
+      fs.mkdirSync(path.join(vault, 'Tasks'), { recursive: true })
+      fs.writeFileSync(path.join(vault, 'Tasks', 'smoke-task.md'), '---\ntitle: smoke\ntype: task\nstatus: 未着手\n---\n')
+      const line = '本文の行です。[[ほか]] と [x](../Tasks/other.md)\n'.repeat(20)
+      for (let i = 0; i < count; i++) {
+        const dir = path.join(many, String(i % 30))
+        if (i < 30) fs.mkdirSync(dir, { recursive: true })
+        fs.writeFileSync(path.join(dir, `n${i}.md`), `# ${i}\n${line}${i % 100 === 0 ? '- [ ] [→タスク](../../Tasks/smoke-task.md)\n' : ''}`)
+      }
+      try {
+        // ノートの一覧は10秒覚えるので、書いたノートが一覧に入るように、サーバーを起動し直す。
+        const before = await ensureServer()
+        const port = before.info.port
+        await stopGracefully(before.child)
+        check(await waitPortFree(port, 10000), 'old server did not release its port')
+        const child = startServer()
+        const info = await waitServing((i) => i.pid === child.pid, { child })
+        current = { child, info, token: info.token }
+        const started = Date.now()
+        let indexDone = null
+        const index = api('GET', `/api/backlinks?path=${q('Tasks/smoke-task.md')}`).then((res) => {
+          indexDone = Date.now() - started
+          return res
+        })
+        await sleep(20)
+        if (indexDone !== null) {
+          await index
+          return `SKIP the index was built before the probe was sent (${indexDone} ms)`
+        }
+        const sent = Date.now() - started
+        const note = await api('GET', '/api/note?path=home.md')
+        const noteMs = Date.now() - started - sent
+        const pendingAtNote = indexDone === null
+        const res = await index
+        console.log(`INFO backlinks-yield: note took ${noteMs} ms (sent at ${sent} ms), index of ${count} notes took ${indexDone} ms`)
+        check(note.status === 200, `note: ${note.status}`)
+        check(res.status === 200 && Array.isArray(res.json?.notes), `backlinks: ${res.status} ${res.text.slice(0, 200)}`)
+        check(res.json.notes.length === count / 100, `backlinks found ${res.json.notes.length}, expected ${count / 100}`)
+        check(pendingAtNote, `the note waited until the index was built (note ${noteMs} ms, index ${indexDone} ms)`)
+      } finally {
+        fs.rmSync(many, { recursive: true, force: true })
+      }
+    })
+
     await item('single', async () => {
       await ensureServer()
       const second = startServer()
