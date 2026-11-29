@@ -201,9 +201,9 @@ export const ObsidianComment = {
 }
 
 // Obsidianのタグ「#仕事」「#受信箱/読む」。前が空白か行の頭のときだけ。数字だけのものはタグにしない。
-const TAG_CHAR = /[\p{L}\p{N}\p{M}_\-/\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d\ufe0f\u20e3]/u
+export const TAG_CHAR = /[\p{L}\p{N}\p{M}_\-/\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d\ufe0f\u20e3]/u
 // タグの前に来てよい文字。日本語の文章でよく使う全角の空白も入れる。
-const beforeTag = (ch) => isSpace(ch) || ch === 0x3000 || ch === 0xa0
+export const beforeTag = (ch) => isSpace(ch) || ch === 0x3000 || ch === 0xa0
 
 // 頭の # を外したタグの名前が、本文の #tag と同じ決まりで読める名前か（使える文字だけで、数字だけではない）。
 // プロパティの tags の値を、本文のタグと同じ決まりで確かめるのに使う（src/tags.mjs）。

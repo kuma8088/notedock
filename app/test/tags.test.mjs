@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { isTagText } from '../src/markdown-syntax.mjs'
-import { tagKey, tagsIn } from '../src/tags.mjs'
+import { LIGHT_CHARS, lightTagsIn, tagKey, tagsIn } from '../src/tags.mjs'
 import { setProperty } from '../src/yaml-lite.mjs'
 
 const BOM = String.fromCharCode(0xfeff)
@@ -114,6 +114,69 @@ test('BOM つきと CRLF のノートでも、プロパティと本文を読む'
 
 test('閉じのないプロパティは、プロパティとして読まない', () => {
   assert.deepEqual(tagsIn('---\ntags: [a]\n本文\n'), [])
+})
+
+// ---- 大きいノート（軽い読み方） ----
+
+// Markdown の読み取りで数えたものと、軽い読み方で数えたものが同じになる書き方。
+const SAME_CASES = [
+  '#行の頭\n本文 #本文\n',
+  '# 見出し #見出しの中\n##くっついた\n',
+  '```\n#囲み\n```\n~~~~\n#波\n~~~\n#まだ囲み\n~~~~\n#外\n',
+  '> ```\n> #引用の囲み\n> ```\n- ```js\n  #箇条書きの囲み\n  ```\n#後\n',
+  '文 `#行内` と ``a ` #二重`` と ` 閉じない #開いたまま\n',
+  'https://example.com/#frag と a#b と \\#逃がす と #ok\n',
+  '[#リンクの文字](a.md) ![#画像](b.png) [[ノート#見出し]] [[#見出し]] [a](b)#くっつく #後ろ\n',
+  '[閉じない #かっこ と [a] (b) #ok2\n',
+  '文 %% #コメント %% #残る\n%% 閉じない #これも残る\n',
+  '%%\n#複数行のコメント\n\n#空行のあとも\n%%\n#外のタグ\n',
+  '<!-- #コメント --> #外1\n<!--\n#かたまり\n\n#空行のあと\n--> #閉じた行の残り\n#外2\n',
+  '文 <!-- 閉じない #後ろ1\n#後ろ2\n',
+  '`<!--` #コードの中の印のあと\n',
+  '- #箇条書き\n- [ ] #チェック\n> #引用\n| a | #表 |\n',
+  '#123 #12a #a/b #Work #work 文　#全角\n',
+]
+
+test('軽い読み方は、ふつうの書き方では Markdown の読み取りと同じタグを数える', () => {
+  for (const text of SAME_CASES) assert.deepEqual(lightTagsIn(text).sort(), tagsIn(text).sort(), text)
+})
+
+test('本文が LIGHT_CHARS を超えるノートは軽い読み方にする。プロパティの tags も読む', () => {
+  const filler = 'あいうえお かきくけこ。\n'.repeat(Math.ceil(LIGHT_CHARS / 12) + 10)
+  const front = '---\ntags: [プロパティ]\n---\n'
+  const small = front + SAME_CASES.join('\n\n')
+  const big = front + filler + '\n' + SAME_CASES.join('\n\n')
+  assert.ok(small.length < LIGHT_CHARS && big.length > LIGHT_CHARS)
+  const want = tagsIn(small).sort()
+  // 並べた書き方どうしがつながる（閉じないコメントが次の書き方まで続くなど）ので、並べたものを Markdown の読み取りで数えた答えと比べる。
+  assert.ok(want.includes('プロパティ') && want.length > 10, want.join(' '))
+  assert.deepEqual(tagsIn(big).sort(), want)
+})
+
+test('軽い読み方で、Markdown の読み取りと違って数えるもの（字下げ4つのコード、HTML のかたまり、行をまたぐ HTML のコメント）', () => {
+  assert.deepEqual(tagsIn('    #字下げ\n'), [])
+  assert.deepEqual(lightTagsIn('    #字下げ\n'), ['字下げ'])
+  assert.deepEqual(tagsIn('<div>\n#かたまり\n</div>\n'), [])
+  assert.deepEqual(lightTagsIn('<div>\n#かたまり\n</div>\n'), ['かたまり'])
+  assert.deepEqual(tagsIn('文 <!--\n#中\n--> #外\n'), ['外'])
+  assert.deepEqual(lightTagsIn('文 <!--\n#中\n--> #外\n').sort(), ['中', '外'])
+})
+
+test('大きいノートでも、長さに比べて時間がかからない（1つの段落にリンク・閉じない [ や ` が並ぶ 3MB）', () => {
+  const repeat = (unit, bytes) => unit.repeat(Math.ceil(bytes / Buffer.byteLength(unit)))
+  // Markdown の読み取りでは、リンクが並ぶ 3MB の段落に8秒ほどかかった。軽い読み方では数十ミリ秒。
+  // 遅いパソコン（Windows の Actions など）でも通るよう、上限は2秒にする。長さの2乗の時間がかかるなら、ここで分かる。
+  for (const text of [
+    repeat('[文字](https://example.com/a) ', 3_000_000) + ' #最後',
+    '> ' + repeat('[文字](https://example.com/a) #t ', 3_000_000),
+    repeat('[a ` %% <!-- ', 3_000_000) + ' #最後',
+  ]) {
+    const started = performance.now()
+    const tags = tagsIn(text)
+    const took = performance.now() - started
+    assert.ok(took < 2000, `${took} ms`)
+    assert.ok(tags.length >= 1)
+  }
 })
 
 test('tagKey：頭の # を外し、NFC と小文字にそろえる', () => {

@@ -273,6 +273,24 @@ test('note-memo の peek()：読み直しの途中でも、待たずに読めた
   assert.equal(memo.peek().version, end.version + 1)
 })
 
+test('大きいノート（1つの段落にリンクが並ぶ 1MB、引用の 1MB）も読み、ほかのノートと同じく数える', async () => {
+  const root = makeRoot()
+  const repeat = (unit, bytes) => unit.repeat(Math.ceil(bytes / Buffer.byteLength(unit)))
+  put(root, 'big/para.md', '---\ntags: [大きい]\n---\n' + repeat('[文字](https://example.com/a) ', 1_000_000) + ' #段落の最後\n')
+  put(root, 'big/quote.md', '> ' + repeat('[文字](https://example.com/a) #引用 ', 1_000_000) + '\n')
+  put(root, 'small.md', '#段落の最後 #小さい\n')
+  const index = indexOf(root)
+  const started = performance.now()
+  assert.deepEqual(await names(index), [
+    { name: '段落の最後', count: 2 },
+    { name: '大きい', count: 1 },
+    { name: '小さい', count: 1 },
+    { name: '引用', count: 1 },
+  ])
+  // Markdown の読み取りのままだと、1MB の段落だけで1秒ほどかかった。遅いパソコンでも通るよう、上限は2秒にする。
+  assert.ok(performance.now() - started < 2000)
+})
+
 test('note-memo の sliceMs：件数に届かなくても、続けて読んだ時間が上限を超えたら順番を譲る', async () => {
   const root = makeRoot()
   for (let i = 0; i < 4; i++) put(root, `n${i}.md`, `本文${i}\n`)
