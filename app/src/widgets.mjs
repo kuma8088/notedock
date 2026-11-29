@@ -885,10 +885,69 @@ export class TableWidget extends WidgetType {
   }
 }
 
+// プロパティ欄の欄（input・select）に付けるキーの扱い。打った文字をエディター本体へ抜かさない、Cmd+Z・Cmd+S・検索のキー。
+// 行を作るとき（row）と、goal・parent の「直す」で文字の欄を差し込んだとき（propLinkBox）の両方から呼ぶ。
+function bindFieldKeys(view, input) {
+  watchTyping(input)
+  // ブラウザーが補正した値もあるので、属性ではなく今の値と比べる。
+  const initial = input.value
+  input.addEventListener('keydown', (event) => {
+    if (!isCommandKey(event) || event.isComposing) {
+      event.stopPropagation()
+      return
+    }
+    if (runFieldHistory(event, view, input, input.value !== initial, () => {})) return
+    if (isSaveKey(event)) {
+      event.preventDefault()
+      // 欄の中身は、フォーカスが外れたときに本文へ書き戻される。
+      input.blur()
+      runScopeHandlers(view, event, 'editor')
+    } else if (isSearchKey(event)) {
+      event.preventDefault()
+      view.focus()
+      runScopeHandlers(view, event, 'editor')
+    }
+  })
+}
+
+// goal・parent の行き先が同じか（60秒ごとの読み直しなどで、同じなら描き直さない）。
+export function samePropLinks(a, b) {
+  if (a === b) return true
+  if (!a || !b) return false
+  return ['goal', 'parent'].every((key) => {
+    const x = a[key]
+    const y = b[key]
+    if (!x || !y) return !x && !y
+    return x.label === y.label && x.href === y.href && x.missing === y.missing
+  })
+}
+
+// goal・parent の値を、押せばそのノートが開くリンクで出す（N1）。開く処理は本文のリンクと同じ（main.mjs の #editor の mousedown が [data-href] を拾う）。
+// 行き先のノートがないときは押せない薄い文字にする。開けないノートを押して空のノートを作ると、タスクが空のノートにつながって、
+// 「リンクが外れたタスク」に出なくなるため。
+// 値を直せるとき（editable）は横に「直す」を置き、押すと今までどおりの文字の欄（input）に入れ替える。確定のしかたは欄のまま（change）。
+function propLinkBox(view, { label, href, missing }, input, editable) {
+  const target = missing
+    ? element('span', { class: 'cm-link cm-link-missing', title: 'このノートは見つかりません' }, [label])
+    : element('a', { class: 'cm-link', 'data-href': href, title: label }, [label])
+  const box = element('div', { class: 'cm-props-linkbox' }, [target])
+  if (editable) {
+    const fix = element('button', { type: 'button', class: 'cm-props-fix', 'aria-label': `${input.getAttribute('aria-label')}を直す` }, ['直す'])
+    fix.addEventListener('click', () => {
+      box.replaceWith(input)
+      bindFieldKeys(view, input)
+      input.focus()
+    })
+    box.append(fix)
+  }
+  return box
+}
+
 export class FrontmatterWidget extends WidgetType {
   // noteEditable: ノートそのものが編集できるか（「このタスクを削除」を出すか）。
   // viewEditable: 画面が編集できるか（EditorView.editable）。busy: ノートを動かしている間など、欄をすべて止めるとき。
-  constructor(source, open, pos, { noteEditable = false, viewEditable = false, busy = false } = {}) {
+  // links: タスクのノートの goal・parent の行き先（preview.mjs の propLinksOf。{ goal?, parent? } か null）。あれば押せるリンクで出す（N1）。
+  constructor(source, open, pos, { noteEditable = false, viewEditable = false, busy = false, links = null } = {}) {
     super()
     this.source = source
     this.open = open
@@ -896,6 +955,7 @@ export class FrontmatterWidget extends WidgetType {
     this.noteEditable = noteEditable
     this.viewEditable = viewEditable
     this.busy = busy
+    this.links = links
   }
   eq(other) {
     return (
@@ -903,7 +963,8 @@ export class FrontmatterWidget extends WidgetType {
       other.open === this.open &&
       other.noteEditable === this.noteEditable &&
       other.viewEditable === this.viewEditable &&
-      other.busy === this.busy
+      other.busy === this.busy &&
+      samePropLinks(other.links, this.links)
     )
   }
   // その行の名前と値を直せるか。
@@ -964,37 +1025,16 @@ export class FrontmatterWidget extends WidgetType {
     const name = element('input', { class: 'cm-props-key', value: item.key, 'aria-label': '項目の名前' })
     name.disabled = !editable
     name.addEventListener('change', () => apply(renameProperty(this.source, item.key, name.value)))
-    row.append(name, this.valueInput(item, valueEditable, apply, task))
+    row.append(name, this.valueInput(view, item, valueEditable, apply, task))
     if (editable) {
       const remove = element('button', { type: 'button', class: 'cm-props-del', 'aria-label': '項目を削除' }, ['×'])
       remove.addEventListener('click', () => apply(deleteProperty(this.source, item.key)))
       row.append(remove)
     }
-    for (const input of row.querySelectorAll('input, select')) {
-      watchTyping(input)
-      // ブラウザーが補正した値もあるので、属性ではなく今の値と比べる。
-      const initial = input.value
-      input.addEventListener('keydown', (event) => {
-        if (!isCommandKey(event) || event.isComposing) {
-          event.stopPropagation()
-          return
-        }
-        if (runFieldHistory(event, view, input, input.value !== initial, () => {})) return
-        if (isSaveKey(event)) {
-          event.preventDefault()
-          // 欄の中身は、フォーカスが外れたときに本文へ書き戻される。
-          input.blur()
-          runScopeHandlers(view, event, 'editor')
-        } else if (isSearchKey(event)) {
-          event.preventDefault()
-          view.focus()
-          runScopeHandlers(view, event, 'editor')
-        }
-      })
-    }
+    for (const input of row.querySelectorAll('input, select')) bindFieldKeys(view, input)
     return row
   }
-  valueInput(item, editable, apply, task = false) {
+  valueInput(view, item, editable, apply, task = false) {
     let input
     const commit = (value, refocus = false) => {
       if (JSON.stringify(value) !== JSON.stringify(item.value)) apply(propsValueSource(this.source, item.key, value, task), refocus ? item.key : null)
@@ -1040,7 +1080,8 @@ export class FrontmatterWidget extends WidgetType {
       input.addEventListener('change', () => commit(input.value))
     }
     input.disabled = !editable
-    return input
+    const link = task && typeof item.value === 'string' ? this.links?.[item.key] : null
+    return link ? propLinkBox(view, link, input, editable) : input
   }
   get estimatedHeight() {
     return this.open ? 200 : 30

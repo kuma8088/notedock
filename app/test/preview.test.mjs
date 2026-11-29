@@ -8,10 +8,10 @@ import { headingsOf, linkCompletion } from '../src/complete.mjs'
 import { relativeHref, resolveHref, slugify } from '../src/links.mjs'
 import { noteMarkdown } from '../src/markdown-ext.mjs'
 import { editableExtensions } from '../src/modes.mjs'
-import { atNoteStart, findCallouts, headingPlace, hiddenRanges, noteContext, noteMode, previewField, setComposing, setMode, setNoteBusy, setTaskTable, taskTableField, togglePropsPanel } from '../src/preview.mjs'
+import { atNoteStart, findCallouts, headingPlace, hiddenRanges, noteContext, noteMode, previewField, propLinksOf, setComposing, setMode, setNoteBusy, setTaskTable, taskTableField, togglePropsPanel } from '../src/preview.mjs'
 import { buildTaskTable, withTaskStatus } from '../src/task-check.mjs'
 import { addColumn, addRow, deleteRow, parseTable, replaceCell, setAlign, sortRows, splitRow } from '../src/table-model.mjs'
-import { CheckboxWidget, FrontmatterWidget, TaskAliasWidget, TableWidget, cleanCss, hasExternalRef, imagePlan, isExternalHref, keepHref } from '../src/widgets.mjs'
+import { CheckboxWidget, FrontmatterWidget, TaskAliasWidget, TableWidget, cleanCss, hasExternalRef, imagePlan, isExternalHref, keepHref, samePropLinks } from '../src/widgets.mjs'
 import { deleteProperty, inferType, parseFrontmatter, renameProperty, setProperty } from '../src/yaml-lite.mjs'
 
 function make(doc, cursor = doc.length) {
@@ -678,4 +678,73 @@ test('W：デイリーノートの [→タスク](../../../Tasks/…) の行は�
   // 古い [[…|→タスク]] の行も今までどおり
   const old = at('- 古 [[Tasks/2026-11-29-古|→タスク]]\n\n次', DAY)
   assert.deepEqual(old.alias.map((item) => [item.from, item.done, item.inline]), [[2, true, false]])
+})
+
+// ---- N1：プロパティ欄の goal・parent のリンク ----
+
+test('N1：タスクのノートのプロパティ欄に、goal・parent の行き先が渡る。タスクでないノートには渡らない', () => {
+  const known = new Set(['Tasks/x.md', 'Tasks/親.md', '90_Periodic/2026/Weekly/2026-W48.md', 'Notes/a b (1).md'])
+  const stateOf = (doc, { open = true, k = known } = {}) => {
+    const base = EditorState.create({
+      doc,
+      selection: EditorSelection.cursor(doc.length),
+      extensions: [noteMarkdown(), noteContext.of({ path: 'Tasks/x.md', known: k, editable: true }), previewField, editableExtensions(true)],
+    })
+    return base.update({ effects: [setMode.of('live'), togglePropsPanel.of(open)] }).state
+  }
+  const task = '---\ntitle: "x"\ntype: task\nstatus: 未着手\ngoal: "90_Periodic/2026/Weekly/2026-W48.md"\nparent: "[[Tasks/親|親のタスク]]"\n---\n本文'
+  const [w] = widgetsOf(stateOf(task), FrontmatterWidget)
+  assert.deepEqual(w.links, {
+    goal: { label: '2026-W48', href: '/90_Periodic/2026/Weekly/2026-W48.md', missing: false },
+    parent: { label: '親のタスク', href: '/Tasks/親.md', missing: false },
+  })
+  // href は本文の [[ ]] と同じく、空白やかっこを % で包む
+  const spaced = '---\ntype: task\ngoal: "Notes/a b (1).md"\n---\n'
+  assert.equal(widgetsOf(stateOf(spaced), FrontmatterWidget)[0].links.goal.href, '/Notes/a%20b%20%281%29.md')
+  // ないノートは missing
+  const gone = '---\ntype: task\nparent: "Tasks/消した.md"\n---\n'
+  assert.deepEqual(widgetsOf(stateOf(gone), FrontmatterWidget)[0].links, { parent: { label: '消した', href: '/Tasks/消した.md', missing: true } })
+  // タスクでないノートには渡らない
+  const plain = '---\ntitle: "x"\ngoal: "Tasks/親.md"\n---\n本文'
+  assert.equal(widgetsOf(stateOf(plain), FrontmatterWidget)[0].links, null)
+  // 欄を閉じているときは解かない
+  assert.equal(widgetsOf(stateOf(task, { open: false }), FrontmatterWidget)[0].links, null)
+  // 空・リスト・リンクでない文字・同じ項目が2つあるときは入れない（文字の欄のまま）
+  const odd = '---\ntype: task\ngoal:\nparent:\n  - a\n---\n'
+  assert.deepEqual(widgetsOf(stateOf(odd), FrontmatterWidget)[0].links, {})
+  const twice = '---\ntype: task\ngoal: "Tasks/親.md"\ngoal: "Tasks/x.md"\nparent: "[[a"\n---\n'
+  assert.deepEqual(widgetsOf(stateOf(twice), FrontmatterWidget)[0].links, {})
+})
+
+test('N1：goal・parent の行き先が変われば eq は false、同じなら true（読み直しで描き直さない）', () => {
+  const doc = '---\ntype: task\nparent: "Tasks/親.md"\n---\n本文'
+  const widgetWith = (known) => {
+    const base = EditorState.create({
+      doc,
+      selection: EditorSelection.cursor(doc.length),
+      extensions: [noteMarkdown(), noteContext.of({ path: 'Tasks/x.md', known, editable: true }), previewField, editableExtensions(true)],
+    })
+    return widgetsOf(base.update({ effects: [setMode.of('live'), togglePropsPanel.of(true)] }).state, FrontmatterWidget)[0]
+  }
+  const before = widgetWith(new Set(['Tasks/x.md']))
+  const after = widgetWith(new Set(['Tasks/x.md', 'Tasks/親.md']))
+  assert.equal(before.links.parent.missing, true)
+  assert.equal(after.links.parent.missing, false)
+  assert.equal(before.eq(after), false)
+  // 一覧を読み直して別の Set になっても、行き先が同じなら作り直さない
+  assert.equal(after.eq(widgetWith(new Set(['Tasks/親.md', 'Tasks/x.md', 'Notes/y.md']))), true)
+  assert.equal(samePropLinks(null, null), true)
+  assert.equal(samePropLinks(null, {}), false)
+  assert.equal(samePropLinks({ goal: { label: 'a', href: '/a.md', missing: false } }, { goal: { label: 'a', href: '/a.md', missing: false } }), true)
+  assert.equal(samePropLinks({ goal: { label: 'a', href: '/a.md', missing: false } }, { goal: { label: 'b', href: '/a.md', missing: false } }), false)
+  assert.equal(samePropLinks({ goal: { label: 'a', href: '/a.md', missing: false } }, {}), false)
+})
+
+test('N1：propLinksOf は ctx の path から名前だけの値を解く', () => {
+  const known = new Set(['メモ.md', 'Tasks/メモ.md'])
+  const src = '---\ntype: task\ngoal: "メモ.md"\nparent: "メモ"\n---'
+  assert.deepEqual(propLinksOf(src, { path: 'Tasks/x.md', known }), {
+    goal: { label: 'メモ', href: '/メモ.md', missing: false },
+    parent: { label: 'メモ', href: '/Tasks/メモ.md', missing: false },
+  })
 })

@@ -3,9 +3,12 @@ import { Facet, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, EditorView } from '@codemirror/view'
 
 import { alphaItemsIn } from './alpha-list.mjs'
-import { isExternal, normalizeKey, parseWikiLink, resolveHref, wikiLinkOf } from './links.mjs'
+import { encodePathPart, isExternal, normalizeKey, parseWikiLink, resolveHref, wikiLinkOf } from './links.mjs'
 import { sameTaskTable, taskOfLink } from './task-check.mjs'
 import { TASK_LINK_LABEL } from './task-convert.mjs'
+import { propLinkTarget } from './task-delete.mjs'
+import { isTaskItems } from './tasks.mjs'
+import { parseFrontmatter } from './yaml-lite.mjs'
 import {
   BulletWidget,
   CalloutTitleWidget,
@@ -108,6 +111,23 @@ export const taskTableField = StateField.define({
 export const noteContext = Facet.define({
   combine: (values) => values[0] ?? { path: 'note.md', known: null, api: null },
 })
+
+// タスクのノートのプロパティ欄で、goal・parent を押せるリンクにするための行き先（N1）。
+// 返り値：{ goal?, parent? }（それぞれ { label, href, missing }）か、タスクのノートでなければ null。
+// href は本文の [[ ]] のリンク（links.mjs の wikiLinkOf）と同じ、Vault の一番上からの /フォルダー/名前.md の形。
+// 同じ項目が2つある・リンクとして読めない値の項目は入れない（今までどおりの文字の欄で出す）。
+export function propLinksOf(source, ctx) {
+  const { items } = parseFrontmatter(source)
+  if (!isTaskItems(items)) return null
+  const links = {}
+  for (const key of ['goal', 'parent']) {
+    const found = items.filter((item) => item.key === key)
+    if (found.length !== 1) continue
+    const target = propLinkTarget({ notePath: ctx?.path ?? '', key, value: found[0].value, known: ctx?.known ?? null })
+    if (target) links[key] = { label: target.label, href: '/' + target.path.split('/').map(encodePathPart).join('/'), missing: !target.exists }
+  }
+  return links
+}
 
 export const CALLOUT_KINDS = ['note', 'tip', 'important', 'warning', 'caution']
 const CALLOUT_LINE = /^\s*>\s*\[!(note|tip|important|warning|caution)\]\s*$/i
@@ -217,7 +237,9 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
             return false
           }
           const text = doc.sliceString(from, to)
-          add(from, to, Decoration.replace({ widget: new FrontmatterWidget(text, propsOpen, from, { noteEditable: ctx.editable === true, viewEditable: state.facet(EditorView.editable), busy }), block: true }))
+          // goal・parent の行き先は、欄を開いているときだけ解く（閉じていれば行を描かない）。
+          const links = propsOpen ? propLinksOf(text, ctx) : null
+          add(from, to, Decoration.replace({ widget: new FrontmatterWidget(text, propsOpen, from, { noteEditable: ctx.editable === true, viewEditable: state.facet(EditorView.editable), busy, links }), block: true }))
           return false
         }
         case 'ATXHeading1':

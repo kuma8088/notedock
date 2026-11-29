@@ -972,6 +972,12 @@ input[type='checkbox'].cm-props-value { justify-self: start; accent-color: var(-
 select.cm-props-select { justify-self: start; max-width: 100%; font: inherit; cursor: pointer; padding: 2px 4px; }
 select.cm-props-select:disabled { cursor: default; opacity: 1; }
 .cm-props-note { margin: 4px; }
+/* goal・parent のリンクと「直す」（N1）。文字の欄の文字と同じ位置に名前が来るよう、欄の枠と余白の分だけ空ける。 */
+.cm-props-linkbox { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 7px; }
+.cm-props-linkbox .cm-link { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cm-props-linkbox .cm-link-missing { cursor: default; }
+.cm-props-fix { flex: none; border: 0; background: none; cursor: pointer; color: var(--muted); padding: 1px 4px; border-radius: 4px; font: inherit; }
+.cm-props-fix:hover { background: var(--hover); color: var(--text); }
 /* タスクのノートの「このタスクを削除」。ほかのボタンと同じく控えめにし、触れたときだけ注意の色にする。 */
 .cm-props-trash { border: 0; background: none; cursor: pointer; color: var(--muted); padding: 2px 4px; border-radius: 4px; margin-left: 8px; }
 .cm-props-trash:hover { background: var(--hover); color: var(--danger, #c0392b); }
