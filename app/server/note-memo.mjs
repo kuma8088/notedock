@@ -3,10 +3,10 @@
 // 読むのは同期の関数（readNote）なので、一度にたくさん読むと、その間ほかの問い合わせ（保存など）が止まる。
 // そこで、batch 件読むごと（印だけなら statBatch 件ごと）に pause を待ち、ほかの処理へ順番を譲る。
 // 読み直しは1本にまとめる。途中で来た refresh() は、同じ作業の終わりを待つ。
+import path from 'node:path'
 import { setImmediate } from 'node:timers'
 
 import { readNote } from './notes.mjs'
-import { resolveNotePath } from './paths.mjs'
 import { fingerprint } from './watch.mjs'
 
 const yieldTurn = () => new Promise((resolve) => setImmediate(resolve))
@@ -33,14 +33,10 @@ export function createNoteMemo(root, { list, extract, batch = 50, statBatch = 10
         await pause()
       }
       statsSince++
-      let full
-      try {
-        full = resolveNotePath(root, rel)
-      } catch {
-        continue
-      }
+      // 一覧は scanVault がシンボリックリンクと隠しファイルを除いたもの。読むときは readNote が場所を確かめるので、
+      // 印を取るだけのここでは確かめ直さない（createTaskIndex と同じ。全部のノートに lstat を重ねないため）。
       // 一覧は少し前のもの（app.mjs で10秒覚える）なので、もうないノートは覚えから外す。
-      const fp = fingerprint(full)
+      const fp = fingerprint(path.join(root, rel))
       if (fp === 'missing') continue
       seen.add(rel)
       const hit = memo.get(rel)
