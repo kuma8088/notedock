@@ -2,7 +2,7 @@
 // ファイルには触らない。サーバーが結果を見て書き込む。
 
 import { isExternal, relativeHref, resolveHref, resolveWikiTarget, splitHref } from './links.mjs'
-import { propTarget } from './task-delete.mjs'
+import { pathKey, propTarget } from './task-delete.mjs'
 import { frontmatterBlock, isTaskItems } from './tasks.mjs'
 import { parseFrontmatter, setProperty } from './yaml-lite.mjs'
 
@@ -168,30 +168,55 @@ export function relinkText(text, { note, after, move, knownBefore, knownAfter, e
 // type: task のノートの先頭のプロパティの goal・parent のうち、素のパス（"Tasks/a.md"。NoteDock が書く形）を、
 // 行き先のノートが動いたときに新しいパスへ書き直す。[[…]] の値は、下の行ごとの書き換え（WIKI_LINK）が今までどおり直す。
 // 書き直すのは、.md で終わる値を propTarget（goal と parent の違いも含めて、削除やサイドバーと同じ解き方）で解いた行き先の
-// パスが、値とぴったり同じ（濁点の持ち方だけそろえる）ときだけ。名前だけの値や相対の値など、手で書いた値は書き換えない。
+// パスが、値と同じパス（濁点の持ち方と大文字小文字をそろえて比べる）のときだけ。名前だけの値や相対の値など、手で書いた値は書き換えない。
+// 大文字小文字だけ違う値は、そろえたときに同じになるノートが一覧に1つだけのときに限る（a.md と A.md が両方あれば、取り違えないよう触らない）。
 // 新しいパスの名前やフォルダー名に [ ] | # があるときも書き直さない（読む側が | と # で切るので、別のノートを指すことがあるため）。
+// ほかの項目に入れ子や複数行の値があっても、goal・parent が1行で書いてあれば、その行だけを書き直す。
+// goal・parent の値が次の行へ続いている（字下げした行がある）ときと、同じ名前の項目が2つあるときは触らない。
+// BOM は外して見分けて、書き戻すときに付け直す。行末の \r（改行が混ざったノート）も、外して見分けて付け直す。
+// BOM つきや改行が混ざったノートは編集できないので、サーバー（fileops.mjs の planMove）が blocked として知らせる。
 const UNLINKABLE = /[\[\]|#]/
+const BOM = String.fromCharCode(0xfeff)
+const CONTINUED = /^\s+\S/
 function relinkTaskProps(text, { note, move, knownBefore }) {
-  const front = frontmatterBlock(text)
-  if (!front) return { text, count: 0 }
-  const { items, simple } = parseFrontmatter(front)
-  // 入れ子や続きの行があるプロパティ（simple でない）は、1行だけ書き換えると壊すおそれがあるので触らない。
-  if (!simple || !isTaskItems(items)) return { text, count: 0 }
-  let next = front
+  const bom = text.startsWith(BOM) ? BOM : ''
+  const rest = bom ? text.slice(1) : text
+  const raw = frontmatterBlock(rest)
+  if (!raw) return { text, count: 0 }
+  const rawLines = raw.split('\n')
+  const cr = rawLines.map((line) => line.endsWith('\r'))
+  let front = rawLines.map((line, i) => (cr[i] ? line.slice(0, -1) : line)).join('\n')
+  const { items, lines } = parseFrontmatter(front)
+  if (!isTaskItems(items)) return { text, count: 0 }
+  const known = [...(knownBefore ?? [])]
   let count = 0
   for (const key of ['goal', 'parent']) {
-    const value = items.find((item) => item.key === key)?.value
-    if (typeof value !== 'string') continue
-    const bare = value.trim()
+    const same = items.filter((item) => item.key === key)
+    if (same.length !== 1) continue
+    const [item] = same
+    if (typeof item.value !== 'string' || item.end !== item.start + 1) continue
+    if (item.end < lines.length - 1 && CONTINUED.test(lines[item.end])) continue
+    const bare = item.value.trim()
     if (!/\.md$/i.test(bare) || /^\[\[[^\[\]]+\]\]$/.test(bare)) continue
     const target = propTarget(note, bare, knownBefore, key)
-    if (!target || target.exists === false || target.path.normalize('NFC') !== bare.normalize('NFC')) continue
+    if (!target || target.exists === false || !samePath(target.path, bare, known)) continue
     const moved = movedPath(target.path, move)
     if (!moved || moved === target.path || UNLINKABLE.test(moved.replace(/\.md$/i, ''))) continue
-    next = setProperty(next, key, moved, { quote: true })
+    front = setProperty(front, key, moved, { quote: true })
     count += 1
   }
-  return count ? { text: next + text.slice(front.length), count } : { text, count: 0 }
+  if (!count) return { text, count: 0 }
+  const out = front.split('\n').map((line, i) => (cr[i] ? `${line}\r` : line)).join('\n')
+  return { text: bom + out + rest.slice(raw.length), count }
+}
+
+// 解いた行き先（path）が、値（value）に書いたパスそのものか。濁点の持ち方が同じなら同じ。
+// 大文字小文字だけ違うときは、そろえたときに同じになるノートが一覧に1つだけのときだけ同じとする。
+function samePath(path, value, known) {
+  if (path.normalize('NFC') === value.normalize('NFC')) return true
+  const key = pathKey(value)
+  if (pathKey(path) !== key) return false
+  return known.filter((item) => typeof item === 'string' && pathKey(item) === key).length === 1
 }
 
 // notes: [{ path, text }]。動かす前の場所で渡す。書き換えが要るノートだけを返す。

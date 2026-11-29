@@ -151,3 +151,21 @@ test('読めないフォルダーは、計画の unreadable に入る', (t) => {
     fs.chmodSync(path.join(root, 'locked'), 0o755)
   }
 })
+
+test('W：BOM のあるノートと改行が混ざったノートの goal・parent の素のパスは、書き換えずに blocked で知らせる。入れ子のあるノートは書き換える', () => {
+  const BOM = String.fromCharCode(0xfeff)
+  put('Tasks/p.md', '---\ntype: task\n---\n')
+  put('Tasks/bom.md', BOM + '---\ntitle: "b"\ntype: task\nparent: "Tasks/p.md"\n---\n')
+  put('Tasks/mixed.md', '---\r\ntitle: "m"\r\ntype: task\r\nparent: "Tasks/p.md"\r\n---\n本文\n')
+  const nested = '---\ntitle: "n"\ntype: task\nparent: "Tasks/p.md"\nmemo: |\n  1行目\n---\n'
+  put('Tasks/nested.md', nested)
+  const plan = planMove(root, 'Tasks/p.md', 'Tasks/q.md')
+  assert.deepEqual(plan.changes.map((change) => change.path), ['Tasks/nested.md'])
+  assert.deepEqual(plan.blocked.map((change) => change.path).sort(), ['Tasks/bom.md', 'Tasks/mixed.md'])
+  const bomBefore = fs.readFileSync(path.join(root, 'Tasks/bom.md'))
+  const result = moveItem(root, 'Tasks/p.md', 'Tasks/q.md', { relink: true, backups })
+  assert.deepEqual(result.rewritten, [{ path: 'Tasks/nested.md', count: 1 }])
+  assert.deepEqual(result.skipped.sort(), ['Tasks/bom.md', 'Tasks/mixed.md'])
+  assert.equal(read('Tasks/nested.md'), nested.replace('"Tasks/p.md"', '"Tasks/q.md"'))
+  assert.deepEqual(fs.readFileSync(path.join(root, 'Tasks/bom.md')), bomBefore)
+})

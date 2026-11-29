@@ -141,3 +141,49 @@ test('W：プロパティを書き直さないとき（新しい名前に # が�
   // プロパティのないノートや、本文の中の goal: の行には手を出さない（relinkText）
   assert.equal(relinkText('goal: "Tasks/2026-11-28-親.md"\n', { note: 'Notes/m.md', after: 'Notes/m.md', move: { from: 'Tasks/2026-11-28-親.md', to: 'Tasks/x.md' }, knownBefore: wKnown, knownAfter: wKnown }).count, 0)
 })
+
+test('W：ほかの項目に入れ子や複数行の値があっても、1行で書いた goal・parent は直る。入れ子の行は1文字も変えない', () => {
+  const nested = '---\ntitle: "t"\ntype: task\nstatus: 未着手\ngoal: "' + W48 + '"\nparent: "Tasks/2026-11-28-親.md"\nmemo: |\n  1行目\n  2行目\ntags:\n  - a\nextra:\n  sub: 1\n---\n本文\n'
+  const plan = planRelink([{ path: 'Tasks/2026-11-29-子.md', text: nested }], { from: 'Tasks/2026-11-28-親.md', to: 'Tasks/2026-11-28-親 改.md' }, wKnown)
+  assert.equal(plan.length, 1)
+  assert.equal(plan[0].count, 1)
+  assert.equal(plan[0].text, nested.replace('parent: "Tasks/2026-11-28-親.md"', 'parent: "Tasks/2026-11-28-親 改.md"'))
+})
+
+test('W：goal・parent の値が次の行へ続いているときと、同じ名前の項目が2つあるときは、書き直さない', () => {
+  const move = { from: 'Tasks/2026-11-28-親.md', to: 'Tasks/x.md' }
+  const continued = '---\ntype: task\nparent: "Tasks/2026-11-28-親.md"\n  つづき\n---\n'
+  assert.deepEqual(planRelink([{ path: 'Tasks/2026-11-29-子.md', text: continued }], move, wKnown), [])
+  const twice = '---\ntype: task\nparent: "Tasks/2026-11-28-親.md"\nparent: "Tasks/2026-11-29-買い物.md"\n---\n'
+  assert.deepEqual(planRelink([{ path: 'Tasks/2026-11-29-子.md', text: twice }], move, wKnown), [])
+})
+
+test('W：BOM のあるノートと、行末に \\r がある（改行が混ざった）ノートでも、goal・parent を見分けて直し、BOM と \\r は付け直す', () => {
+  const BOM = String.fromCharCode(0xfeff)
+  const move = { from: 'Tasks/2026-11-28-親.md', to: 'Tasks/2026-11-28-親 改.md' }
+  const bom = BOM + taskNote({ parent: '"Tasks/2026-11-28-親.md"' }, '本文\n')
+  const a = planRelink([{ path: 'Tasks/2026-11-29-子.md', text: bom }], move, wKnown)
+  assert.equal(a.length, 1)
+  assert.equal(a[0].text, bom.replace('親.md"', '親 改.md"'))
+  assert.ok(a[0].text.startsWith(BOM + '---\n'))
+  const mixed = '---\r\ntitle: "t"\r\ntype: task\r\nparent: "Tasks/2026-11-28-親.md"\r\n---\n本文\n'
+  const b = planRelink([{ path: 'Tasks/2026-11-29-子.md', text: mixed }], move, wKnown)
+  assert.equal(b.length, 1)
+  assert.equal(b[0].text, '---\r\ntitle: "t"\r\ntype: task\r\nparent: "Tasks/2026-11-28-親 改.md"\r\n---\n本文\n')
+})
+
+test('W：大文字小文字だけ違う goal・parent も直す。そろえると同じになるノートが2つあるときは触らない', () => {
+  const move = { from: 'Tasks/2026-11-28-親.md', to: 'Tasks/2026-11-28-親 改.md' }
+  const lower = taskNote({ parent: '"tasks/2026-11-28-親.md"' })
+  const plan = planRelink([{ path: 'Tasks/2026-11-29-子.md', text: lower }], move, wKnown)
+  assert.equal(plan.length, 1)
+  assert.match(plan[0].text, /^parent: "Tasks\/2026-11-28-親 改\.md"$/m)
+  // 大文字小文字を区別するディスクで、Tasks/p.md と Tasks/P.md が両方あるとき
+  const both = [...wKnown, 'Tasks/p.md', 'Tasks/P.md']
+  const upper = taskNote({ parent: '"Tasks/P.md"' })
+  assert.deepEqual(planRelink([{ path: 'Tasks/2026-11-29-子.md', text: upper }], { from: 'Tasks/p.md', to: 'Tasks/p2.md' }, both), [])
+  const fixed = planRelink([{ path: 'Tasks/2026-11-29-子.md', text: upper }], { from: 'Tasks/P.md', to: 'Tasks/P2.md' }, both)
+  assert.match(fixed[0].text, /^parent: "Tasks\/P2\.md"$/m)
+  const folded = taskNote({ parent: '"tasks/p.md"' })
+  assert.deepEqual(planRelink([{ path: 'Tasks/2026-11-29-子.md', text: folded }], { from: 'Tasks/p.md', to: 'Tasks/p2.md' }, both), [])
+})
