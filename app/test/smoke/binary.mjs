@@ -516,6 +516,69 @@ async function main(argv) {
       }
     })
 
+    // タグの索引（GET /api/tags）を初めて作っている途中にも、ほかの問い合わせが待たされないか。
+    // /api/tags は読み終わる前でも、読めた分だけで loading: true を付けてすぐ返るので、索引より先に返ったかでは比べられない。
+    // そこで、loading が消えるまで /api/tags を聞き続ける間に /api/note を何度か送り、いちばん長い待ちを索引にかかった時間と比べる。
+    await item('tags-yield', async () => {
+      const many = path.join(vault, 'many-tags')
+      const count = 3000
+      const line = '本文の行です。 #仕事 と [[ほか]] と `#コード` と [#リンク](a.md)。\n'.repeat(20)
+      for (let i = 0; i < count; i++) {
+        const dir = path.join(many, String(i % 30))
+        if (i < 30) fs.mkdirSync(dir, { recursive: true })
+        fs.writeFileSync(path.join(dir, `n${i}.md`), `---\ntags: [t${i % 50}]\n---\n# ${i}\n${line}`)
+      }
+      try {
+        // ノートの一覧は10秒覚えるので、書いたノートが一覧に入るように、サーバーを起動し直す。
+        const before = await ensureServer()
+        const port = before.info.port
+        await stopGracefully(before.child)
+        check(await waitPortFree(port, 10000), 'old server did not release its port')
+        const child = startServer()
+        const info = await waitServing((i) => i.pid === child.pid, { child })
+        current = { child, info, token: info.token }
+        const started = Date.now()
+        let indexMs = null
+        let first = null
+        let last = null
+        const poll = (async () => {
+          for (;;) {
+            const res = await api('GET', '/api/tags')
+            if (!first) first = res
+            last = res
+            if (res.status !== 200 || res.json?.loading !== true) break
+            if (Date.now() - started > 120000) break
+            await sleep(20)
+          }
+          indexMs = Date.now() - started
+        })()
+        await sleep(20)
+        const waits = []
+        while (indexMs === null && waits.length < 50) {
+          const sent = Date.now()
+          const note = await api('GET', '/api/note?path=home.md')
+          check(note.status === 200, `note: ${note.status}`)
+          waits.push(Date.now() - sent)
+          await sleep(30)
+        }
+        await poll
+        const longest = waits.length ? Math.max(...waits) : null
+        console.log(`INFO tags-yield: index of ${count} notes took ${indexMs} ms; ${waits.length} note requests while loading, longest ${longest} ms; first answer loading=${first?.json?.loading}`)
+        check(last.status === 200 && Array.isArray(last.json?.tags), `tags: ${last.status} ${last.text.slice(0, 200)}`)
+        check(last.json.loading === false, 'tags still loading after 120 s')
+        const work = last.json.tags.find((t) => t.name === '仕事')
+        check(work?.count === count, `#仕事 count ${work?.count}, expected ${count}`)
+        const props = last.json.tags.filter((t) => /^t\d+$/.test(t.name))
+        check(props.length === 50 && props.every((t) => t.count === count / 50), `property tags: ${JSON.stringify(props.slice(0, 5))} (${props.length})`)
+        check(!last.json.tags.some((t) => t.name === 'コード' || t.name === 'リンク'), 'counted a tag inside code or link text')
+        if (!waits.length) return `SKIP the index was built before the probe was sent (${indexMs} ms)`
+        check(first.json?.loading === true, 'the first answer was not marked as loading')
+        check(longest * 2 < indexMs, `a note request waited more than half of the index time (longest ${longest} ms, index ${indexMs} ms)`)
+      } finally {
+        fs.rmSync(many, { recursive: true, force: true })
+      }
+    })
+
     await item('single', async () => {
       await ensureServer()
       const second = startServer()
