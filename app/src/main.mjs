@@ -49,7 +49,7 @@ import { TASK_FOLDER, frontmatterBlock, isTaskItems, isTaskNote } from './tasks.
 import { nextRelatedLinks, relatedView } from './task-related.mjs'
 import { checkNewTask, dailyDateOf } from './task-buckets.mjs'
 import { createTaskSide } from './task-side.mjs'
-import { createTagSide } from './tag-side.mjs'
+import { createTagSide, tagsShownAtStart } from './tag-side.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sameOpenNote, propLinkTarget, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
 import { keptLinesText } from './relink.mjs'
 import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, taskLinkCount, goneFromList, trashedWith, undoFailedText, undoneText } from './task-convert.mjs'
@@ -4969,7 +4969,8 @@ async function start() {
   showTasksSide(tasksShown, { remember: false })
   // サイドバーを隠していても、タスクへのリンクのチェックボックスの表のために一覧を読む（K3）。
   if (!tasksShown) refreshTaskSide()
-  showTagsSide(storage.get('tags-shown', !narrow), { remember: false })
+  // タグの欄は、覚えた値がなければ広い窓でも隠す（本人の決定、2026-11-30）。隠しているときは /api/tags を読まない。
+  showTagsSide(tagsShownAtStart(storage), { remember: false })
   // カレンダーをたたんでいても、今日のノートのボタンを出すか隠すかは起動時に決める。
   await drawCalendar()
   const params = new URLSearchParams(location.search)

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 
-import { TAGS_LOADING_TEXT, TAGS_STALLED_TEXT, TAGS_TRUNCATED_TEXT, createTagSide, sortTags, tagNoteRows } from '../src/tag-side.mjs'
+import { TAGS_LOADING_TEXT, TAGS_STALLED_TEXT, TAGS_TRUNCATED_TEXT, createTagSide, sortTags, tagNoteRows, tagsShownAtStart } from '../src/tag-side.mjs'
 
 
 // task-side.mjs が使う分だけの、小さな DOM のまね。
@@ -520,6 +520,37 @@ test('読み込みの途中で失敗し続けても、隠したら止める。�
   await side.refresh()
   assert.equal(timers.pending.size, 0)
   assert.equal(box.querySelector('.tag-stalled'), null)
+})
+
+test('初めて開いたとき（保存領域に何もない）はタグの欄を隠す。出した・隠したを覚えていれば、それに従う（本人の決定、2026-11-30）', () => {
+  const s = memoryStore()
+  assert.equal(tagsShownAtStart(s), false)
+  s.set('tags-shown', true)
+  assert.equal(tagsShownAtStart(s), true)
+  s.set('tags-shown', false)
+  assert.equal(tagsShownAtStart(s), false)
+  // 壊れた値は、隠す。
+  s.set('tags-shown', 'yes')
+  assert.equal(tagsShownAtStart(s), false)
+})
+
+test('空の途中までの一覧のあとで失敗したら、「途中で止まりました」だけを出し、「タグはありません」とは言わない', async () => {
+  loadTags.set({ tags: [], truncated: false, loading: true }, null, { tags: [], truncated: false, loading: false })
+  await side.refresh()
+  assert.ok(box.querySelector('.tag-loading'))
+  assert.doesNotMatch(box.textContent, /タグはありません/)
+  timers.fire()
+  await tick()
+  assert.ok(box.querySelector('.tag-stalled'))
+  assert.equal(box.querySelector('.tag-loading'), null)
+  assert.doesNotMatch(box.textContent, /タグはありません/)
+  assert.equal([...timers.pending.values()][0].ms, 3000)
+  // 読み終わって本当に空なら、そのときは「タグはありません」と出す。
+  timers.fire()
+  await tick()
+  assert.equal(box.querySelector('.tag-stalled'), null)
+  assert.match(box.textContent, /タグはありません/)
+  assert.equal(timers.pending.size, 0)
 })
 
 test('ノートの一覧が読めなかったときは、前の一覧を残す。一度も読めていなければそう出す', async () => {

@@ -2,7 +2,8 @@
 // 開くタグは1つだけで、開いたタグは覚える（Vault ごと）。入れ子のタグ（#仕事/会議）は木にせず、そのままの名前で並べる。
 // 絞り込みの欄は入れない。多いときはスクロールする。
 // 作りは task-side.mjs の createTaskSide と同じで、中身が変わらなければ描き直さない。ただし、問い合わせと読み直しの決まりもここに持つ
-// （初めは名前と件数だけを読み、ノートの一覧は開いたタグの分だけ読む。答えに loading が付いている間は retryMs ごとに読み直す）。
+// （初めは名前と件数だけを読み、ノートの一覧は開いたタグの分だけ読む。答えに loading が付いている間は retryMs ごとに読み直し、
+// 読み込みの途中で問い合わせが失敗したら、読み終わった一覧が届くまで stalledRetryMs ごとに読み直す）。
 // 問い合わせとタイマーは外から渡すので、DOM のまねで確かめられる。
 import { tagKey } from './tags.mjs'
 
@@ -29,6 +30,12 @@ export const TAGS_LOADING_TEXT = '読み込んでいます。読めたノート�
 export const TAGS_STALLED_TEXT = '読み込みが途中で止まりました。読めたノートの分だけを出しています。少しあとで読み直します'
 // 読み込みの途中で問い合わせが失敗したときに、次に読み直すまでの間（loading の間の retryMs より長くあける）。
 export const TAG_STALLED_RETRY_MS = 3000
+
+// 起動したときにタグの欄を出すか。覚えた値（tags-shown。出す・隠すのボタンで書く）がなければ、広い窓でも隠す
+// （本人の決定、2026-11-30。ファイルの一覧やタスクの欄の場所を、使わない人の分まで取らないため）。
+export function tagsShownAtStart(store) {
+  return store.get('tags-shown', false) === true
+}
 
 // タグの並べ方：件数の多い順、同じなら名前の順。名前が文字でないもの・件数が数でないものは捨てる。
 export function sortTags(list) {
@@ -62,7 +69,8 @@ export function tagNoteRows(paths) {
 // loadTags(): GET /api/tags の答え（{ tags, truncated, loading }）。読めなければ null。
 // loadNotes(name): GET /api/tags?name=… の答え（{ name, notes, truncated, loading }）。読めなければ null。
 // onOpen(path, event): ノートの名前を押したとき（Cmd キーを押しながらなら右の枠。タスクの欄と同じ）。
-// schedule(fn, ms)・cancel(id): loading の間の読み直しのタイマー（試験で差し替える）。
+// retryMs: 答えに loading が付いている間に読み直すまでの間。stalledRetryMs: 読み込みの途中で問い合わせが失敗したときに読み直すまでの間。
+// schedule(fn, ms)・cancel(id): その2つの読み直しのタイマー（試験で差し替える）。
 export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, retryMs = TAG_RETRY_MS, stalledRetryMs = TAG_STALLED_RETRY_MS, schedule = (fn, ms) => setTimeout(fn, ms), cancel = (id) => clearTimeout(id) }) {
   let tags = null
   let truncated = false
@@ -192,7 +200,8 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
       // 途中までの一覧を、全部そろったように見せない（レビューの指摘D）。
       else if (stalled) parts.push(el('p', 'task-panel-note tag-stalled', TAGS_STALLED_TEXT))
       if (tags.length === 0) {
-        if (!loading) parts.push(el('p', 'task-empty', 'タグはありません'))
+        // 読み込みの途中・途中で止まったときは、まだ読めていないだけのことがあるので「ありません」と言わない。
+        if (!loading && !stalled) parts.push(el('p', 'task-empty', 'タグはありません'))
       } else {
         const openKey = open === null ? null : tagKey(open)
         const ul = el('ul', 'task-list tag-list')
@@ -209,7 +218,8 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
   }
 
   // 読み直す。隠しているときは読まない（予約も消す）。読んでいる途中に呼ばれたら、重ねて問い合わせずに印を付け、終わったあとにもう1回読む。
-  // loading が付いた答えのあとだけ、retryMs のあとにもう1回読む予約をする。読めなかったとき・隠したとき・loading が外れたときは予約しない。
+  // 予約するのは、欄が見えているときの次の2つだけ。loading が付いた答えのあとは retryMs のあと。読み込みの途中の一覧を出しているときに
+  // 問い合わせが失敗したら stalledRetryMs のあと。読み終わった一覧のあとの失敗・一度も読めていないときの失敗・隠したときは予約しない。
   async function refresh() {
     if (box.hidden) {
       stop()
@@ -232,9 +242,9 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
       }
       if (box.hidden) return
       if (!list || !Array.isArray(list.tags)) {
-        // 読めなかった。前の一覧があればそのまま残す。読み直しの予約はしない（次のきっかけで読む）。
-        // 読み込みの途中だったときも「読み込んでいます」は外す（予約をしないので、次のきっかけまで出たままになるため。レビューの指摘3）。
-        // 途中までの一覧を出しているときだけ、欄が見えている間は stalledRetryMs あけて読み直す（読み終わった一覧が届くまで）。
+        // 読めなかった。前の一覧があればそのまま残し、「読み込んでいます」は外す（読み直しがいつ来るか分からないため）。
+        // 途中までの一覧を出しているときは「途中で止まりました」と出し、欄が見えている間は stalledRetryMs あけて読み直す
+        // （読み終わった一覧が届くまで）。それ以外の失敗では予約せず、次のきっかけで読む。
         failed = tags === null
         loading = false
         if (incomplete && tags !== null) {
