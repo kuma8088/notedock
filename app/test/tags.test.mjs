@@ -223,6 +223,8 @@ test('長いチェックボックスの行（ほかに長い段落がある形�
     across('> ') + '\n>#次の行\n',
     across('- ') + '\n  #続き\n',
     '| a | b |\n|---|---|\n' + across('| x | ') + ' |\n',
+    // 長い表の区切りの行（行の中を読まないかたまり）。
+    '| a | b |\n|' + '-'.repeat(LONG_LINE + 500) + '|---|\n| #一 | #二 |\n\n' + 'あ'.repeat(LONG_LINE + 500) + ' #長い段落\n',
   ]) {
     assert.deepEqual(tagsIn(text, counted).sort(), tagsIn(text, MARKDOWN_ONLY).sort(), text.slice(0, 30))
   }
@@ -245,8 +247,8 @@ test('``` で始まる長い行の真ん中に ` があっても、縮めたと�
 test('縮めた行が、どの長いものにも行の中を読まないかたまりにも入らないときは、もとの文字のまま読む（入れ忘れた名前の守り）', () => {
   const MARKDOWN_ONLY = { longLine: Infinity, longBlock: Infinity }
   let uncovered = 0
-  // 表の区切りの行（TableDelimiter）は、行の中を読まないので LEAVES にも NO_INLINE にも入れていない。
-  const text = '| a | b |\n|' + '-'.repeat(LONG_LINE + 500) + '|---|\n| #一 | #二 |\n\n' + 'あ'.repeat(LONG_LINE + 500) + ' #長い段落\n'
+  // 横線（HorizontalRule）は、LEAVES にも NO_INLINE にも入れていない。
+  const text = '- - ' + '- '.repeat(LONG_LINE) + '\n\n#横線のあと\n\n' + 'あ'.repeat(LONG_LINE + 500) + ' #長い段落\n'
   assert.deepEqual(tagsIn(text, { onUncovered: () => uncovered++ }).sort(), tagsIn(text, MARKDOWN_ONLY).sort())
   assert.equal(uncovered, 1)
 })

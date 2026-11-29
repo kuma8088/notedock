@@ -32,8 +32,9 @@ export const LONG_BLOCK = 10_000
 // チェックボックスの行（Task）だけ。noteSyntaxExtensions で足したかたまり（Frontmatter・MathBlock・ObsidianCommentBlock・AlphaItem）は、
 // 行の中を読まないか、中に段落などを入れる入れ物。
 const LEAVES = /^(?:Paragraph|ATXHeading[1-6]|SetextHeading[12]|TableHeader|TableRow|Task)$/
-// 行の中を読まないかたまり。縮めた行がこの中にあれば、タグはない。
-const NO_INLINE = /^(?:FencedCode|CodeBlock|HTMLBlock|CommentBlock|ProcessingInstructionBlock|LinkReference|MathBlock|ObsidianCommentBlock|Frontmatter)$/
+// 行の中を読まないかたまり。縮めた行がこの中にあれば、タグはない。表の区切りの行（TableDelimiter）も、行の中を読まない。
+// 横線（HorizontalRule）は入れていない（長い横線の行は守りの形で、もとの文字のまま読む）。
+const NO_INLINE = /^(?:FencedCode|CodeBlock|HTMLBlock|CommentBlock|ProcessingInstructionBlock|LinkReference|MathBlock|ObsidianCommentBlock|Frontmatter|TableDelimiter)$/
 
 // タグを比べるときのキー。頭の # を外し、大文字小文字と濁点の持ち方（NFC と NFD）をそろえる。
 // 大文字小文字をまとめるのは Obsidian と同じ。濁点の持ち方をまとめるのは、NoteDock で決めたこと（見た目が同じで、Mac のファイル名などで混ざるため）。
