@@ -3074,6 +3074,8 @@ async function refreshAfterTasks() {
   await refreshNotes()
   redrawLinks()
   refreshTaskSide()
+  // 右の枠で Tasks/ の下のノートを保存した・タスクを作った・ゴミ箱へ移したときも、タグの欄を読み直す（0.1.5 M3 のレビューの指摘2・5）。
+  refreshTagSide()
 }
 
 // リンクの解決に使う情報を作り直し、表示も作り直す。previewField は setMode・文書の変更・選択の変更でしか描き直さないので、
@@ -3082,8 +3084,12 @@ function redrawLinks() {
   if (view && currentPath) view.dispatch({ effects: [contextSlot.reconfigure(noteContextFor(currentPath, editable)), setMode.of(mode)] })
 }
 
+// タスクの一覧が変わったとき。タグの欄も読み直す（0.1.5 M3 のレビューの指摘2・5）。Tasks/ の下のノートの保存は noteSaved ではなく
+// ここを通る。ゴミ箱へ移したとき・名前を変えたとき（動かしたとき）、タスクを作った・消したときも、refreshNotes のあとにここを通る。
+// 右の枠では、タグの欄は隠れているので読まず、左に MSG.TASKS で知らせる（左は refreshAfterTasks で読み直す）。
 function tasksSaved() {
   refreshTaskSide()
+  refreshTagSide()
   if (PANE === 'right') toLeft({ type: MSG.TASKS })
   else if (split?.isOpen()) split.post({ type: MSG.TASKS })
 }

@@ -222,7 +222,9 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
       if (box.hidden) return
       if (!list || !Array.isArray(list.tags)) {
         // 読めなかった。前の一覧があればそのまま残す。読み直しの予約はしない（次のきっかけで読む）。
+        // 読み込みの途中だったときも「読み込んでいます」は外す（予約をしないので、次のきっかけまで出たままになるため。レビューの指摘3）。
         failed = tags === null
+        loading = false
         draw()
         return
       }

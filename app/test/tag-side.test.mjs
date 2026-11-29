@@ -418,7 +418,48 @@ test('読めなかったときは、前の一覧を残し、loading の読み直
   await tick()
   assert.equal(timers.pending.size, 0)
   assert.deepEqual(heads().map((n) => n.textContent), ['▸#a1'])
-  assert.equal(box.querySelector('.tag-loading').textContent, TAGS_LOADING_TEXT)
+  // 読めなかったら、読み込みの途中の表示は外す（レビューの指摘3）。
+  assert.equal(box.querySelector('.tag-loading'), null)
+})
+
+test('loading の途中で読めなかったら「読み込んでいます」を外す。隠して出し直す・次のきっかけで正しく戻る', async () => {
+  loadTags.set({ tags: [{ name: 'a', count: 1 }], truncated: false, loading: true }, null)
+  await side.refresh()
+  assert.ok(box.querySelector('.tag-loading'))
+  timers.fire()
+  await tick()
+  assert.equal(box.querySelector('.tag-loading'), null)
+  assert.deepEqual(heads().map((n) => n.textContent), ['▸#a1'])
+  assert.equal(timers.pending.size, 0)
+  // 隠して出し直すと（main.mjs は欄を出したときに読み直す）、まだ読み込みの途中なら表示と予約が戻る。
+  box.hidden = true
+  side.stop()
+  box.hidden = false
+  loadTags.set({ tags: [{ name: 'a', count: 2 }, { name: 'b', count: 1 }], truncated: false, loading: true }, { tags: [{ name: 'a', count: 3 }, { name: 'b', count: 1 }], truncated: false, loading: false })
+  await side.refresh()
+  assert.ok(box.querySelector('.tag-loading'))
+  assert.equal(timers.pending.size, 1)
+  timers.fire()
+  await tick()
+  assert.equal(box.querySelector('.tag-loading'), null)
+  assert.deepEqual(heads().map((n) => n.textContent), ['▸#a3', '▸#b1'])
+  assert.equal(timers.pending.size, 0)
+})
+
+test('一度も読めていないうちに失敗し、次のきっかけで読み込みの途中の答えが来たら、「読み込んでいます」と一覧を出す', async () => {
+  loadTags.set(() => {
+    throw new Error('network')
+  })
+  await side.refresh()
+  assert.equal(box.querySelector('.task-empty').textContent, 'タグの一覧を読めませんでした')
+  assert.equal(box.querySelector('.tag-loading'), null)
+  loadTags.set({ tags: [{ name: 'x', count: 1 }], truncated: true, loading: true })
+  await side.refresh()
+  assert.ok(box.querySelector('.tag-loading'))
+  assert.equal(box.querySelector('.task-panel-note').textContent, TAGS_TRUNCATED_TEXT)
+  assert.doesNotMatch(box.textContent, /読めませんでした/)
+  assert.equal(timers.pending.size, 1)
+  side.stop()
 })
 
 test('ノートの一覧が読めなかったときは、前の一覧を残す。一度も読めていなければそう出す', async () => {
