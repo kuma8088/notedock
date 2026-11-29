@@ -4,11 +4,12 @@ import { test } from 'node:test'
 import { CompletionContext } from '@codemirror/autocomplete'
 import { EditorSelection, EditorState } from '@codemirror/state'
 
-import { HEADING_NAMES, hashContext, mergeTags, tagChoices, tagCompletion } from '../src/complete.mjs'
+import { HEADING_NAMES, hashContext, mergeTags, nextHashMark, tagChoices, tagCompletion } from '../src/complete.mjs'
 import { noteMarkdown } from '../src/markdown-ext.mjs'
 
 // # の補完（M2）。候補の出し方は DOM に頼らないので、本物の CompletionContext で確かめる。
-// キー（Enter・Tab・矢印）と見た目は、画面の確認で確かめる。
+// 印の移り変わり（nextHashMark）もここで確かめる。キー（Enter・Tab・矢印）と見た目は、EditorView が要る（node には DOM がない）ので、
+// 画面の確認のスクリプトで確かめ、項目ごとの期待と実際を証拠のフォルダーに残す。
 
 const SERVER = [
   { name: '家仕事', count: 10 },
@@ -151,6 +152,49 @@ test('見出しを選ぶと、打った # を「# 」〜「#### 」に置き換�
   assert.equal(pick('#本文', '見出し2', { server: [], cursor: 1 }), '## 本文', 'カーソルのあとの文字は残す')
 })
 
+test('今ある見出しの行の頭で # を打っても、候補を出さない（見出しを選ぶと「### # 見出し」に崩れるため）', () => {
+  // 「## 見出し」の頭で # を打った形（後ろに # が続く）。
+  assert.equal(complete('前\n\n### 見出し', { cursor: 4 }).result, null)
+  // 「# 見出し」の # のあとで # を打った形（後ろに空白が続く）。
+  assert.equal(complete('前\n\n## 見出し', { cursor: 5 }).result, null)
+  assert.equal(complete('前\n\n#\t見出し', { cursor: 4 }).result, null, 'タブ')
+  // 文の途中の #タグ の前で # を打った形。
+  assert.equal(complete('前 ##仕事', { cursor: 3 }).result, null)
+  // 後ろが空白でも、文の途中ならタグの候補は出す。
+  assert.deepEqual(labels(complete('前 # 後', { cursor: 3 }).result), TAGS_ALL)
+})
+
+test('タグの途中で候補を選ぶと、そのタグの終わりまでを置き換える', () => {
+  assert.equal(pick('前 #仕事 後', '#仕組み', { cursor: 4 }), '前 #仕組み 後')
+  assert.equal(pick('前 #仕事', '#仕組み', { cursor: 4 }), '前 #仕組み ')
+  assert.equal(pick('前 #仕x。', '#仕事', { cursor: 4 }), '前 #仕事 。', 'タグの文字でないところで止める')
+})
+
+test('閉じていないプロパティの中でも出さない（1行目が --- で、まだ閉じていない）', () => {
+  assert.equal(complete('---\ntags: #').result, null)
+  assert.equal(complete('---\n#').result, null)
+  assert.equal(complete('---\na: 1\n\n前 #').result, null, '閉じるまでは、どこでも出さない')
+  assert.deepEqual(labels(complete('本文\n---\n前 #').result), TAGS_ALL, '2行目からの --- はプロパティではない')
+})
+
+test('印の移り変わり（nextHashMark）', () => {
+  const OFF = { hash: false, unpicked: false }
+  const ON = { hash: true, unpicked: true }
+  const PICKED = { hash: true, unpicked: false }
+  const step = (value, opts) => nextHashMark(value, { status: 'active', kind: 'tag', docChanged: false, picked: false, ...opts })
+  assert.deepEqual(step(OFF, {}), ON, '# の候補が開いたら付ける')
+  assert.deepEqual(step(ON, { docChanged: true }), ON, '打ち足して絞られても残る')
+  assert.deepEqual(step(ON, { picked: true }), PICKED, '矢印のキーで外す')
+  assert.deepEqual(step(PICKED, {}), PICKED, '外したあとは、そのまま')
+  assert.deepEqual(step(PICKED, { docChanged: true }), ON, '選んだあとに打ち足したら、付け直す')
+  assert.deepEqual(step(PICKED, { status: 'pending', kind: null, docChanged: true }), ON, '読み直しの途中でも、打ち足したら付け直す')
+  assert.deepEqual(step(ON, { status: 'pending', kind: null }), ON, '読み直しの途中は、そのまま')
+  assert.deepEqual(step(OFF, { status: 'pending', kind: null, docChanged: true }), OFF, 'まだ # の候補が出ていない')
+  assert.deepEqual(step(ON, { status: null, kind: null }), OFF, '閉じたら外す')
+  assert.deepEqual(step(ON, { kind: undefined }), OFF, '[[ と ]( の候補では付けない')
+  assert.deepEqual(step(OFF, { kind: 'heading' }), ON, '見出しの候補でも付ける')
+})
+
 test('タグを選ぶと #名前 と空白が入る。すぐあとが空白なら空白は足さない', () => {
   assert.equal(pick('前 #仕', '#仕事'), '前 #仕事 ')
   assert.equal(pick('#', '#読書'), '#読書 ')
@@ -159,7 +203,7 @@ test('タグを選ぶと #名前 と空白が入る。すぐあとが空白な�
 })
 
 test('hashContext の中身', () => {
-  assert.deepEqual(hashContext(make('# x'), 1), { from: 0, heading: 1, tags: true, typed: '', wordEnd: 1 })
+  assert.deepEqual(hashContext(make('#'), 1), { from: 0, heading: 1, tags: true, typed: '', wordEnd: 1 })
   assert.deepEqual(hashContext(make('前 #仕事 後'), 4), { from: 2, heading: 0, tags: true, typed: '仕', wordEnd: 5 })
   assert.equal(hashContext(make('##'), 2).tags, false)
 })

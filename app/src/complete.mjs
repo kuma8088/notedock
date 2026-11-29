@@ -164,12 +164,16 @@ export function hashContext(state, pos) {
   if (!head && !tail) return null
   // 前が英数字や記号（URL の #、[[# と ](# のあと、## のあとの # など）。
   if (!head && tail.index > 0 && !beforeTag(before.charCodeAt(tail.index - 1))) return null
-  // 先頭のプロパティの中（YAML のコメントの # など）。
+  // 先頭のプロパティの中（YAML のコメントの # など）。1行目が --- で、まだ閉じていないときも、プロパティを打っている途中とみなす。
   const front = frontmatterEnd(state.doc)
   if (front !== null && pos <= front) return null
+  if (front === null && state.doc.line(1).text.trimEnd() === '---' && line.number > 1) return null
   // コードの中（字下げのコードも入る）。
   if (insideCode(state, pos)) return null
   const after = state.doc.sliceString(pos, line.to)
+  // 後ろに # が続く（今ある見出しの頭で # を打って、レベルを上げている、など）。行の頭で、後ろに空白が続くときも、
+  // もう見出しの形なので出さない（見出しを選ぶと「### # 見出し」のように崩れるため）。
+  if (after.startsWith('#') || (head && /^[\t ]/.test(after))) return null
   const level = head ? head[2].length : 0
   return {
     from: head ? line.from + head[1].length : line.from + tail.index,
@@ -211,12 +215,14 @@ export function mergeTags(server, local) {
   return [...merged.values()]
 }
 
-// タグを選んだら、#名前 のあとに空白を1つ入れる（すぐあとが空白なら入れない）。
+// タグを選んだら、#名前 のあとに空白を1つ入れる（すぐあとが空白なら入れない）。カーソルのあとにタグの文字が続くとき
+// （今あるタグの途中で選んだとき）は、そのタグの終わりまでを置き換える。
 function applyTag(view, completion, from, to) {
-  const next = view.state.sliceDoc(to, to + 1)
+  const end = to + TAG_HEAD.exec(view.state.sliceDoc(to, view.state.doc.lineAt(to).to))[0].length
+  const next = view.state.sliceDoc(end, end + 1)
   const insert = completion.label + (TAG_GAP.test(next) ? '' : ' ')
   view.dispatch({
-    changes: { from, to, insert },
+    changes: { from, to: end, insert },
     selection: { anchor: from + insert.length },
     annotations: pickedCompletion.of(completion),
     userEvent: 'input.complete',
@@ -257,21 +263,34 @@ export function tagCompletion({ tags }) {
 // unpicked：まだ選んでいない。開いたとき、文字を打ち足したときに付け、矢印のキーで外す。
 const hashPicked = StateEffect.define()
 const HASH_OFF = { hash: false, unpicked: false }
+// 印の移り変わり（DOM に頼らないので、試験で直接確かめる）。status：completionStatus、kind：出ている候補の先頭の hashKind
+// （候補が出ていなければ null、# の候補でなければ undefined）、docChanged：文字が変わったか、picked：矢印のキーで印を外したか。
+export function nextHashMark(value, { status, kind, docChanged, picked }) {
+  // 候補が閉じた。
+  if (!status) return HASH_OFF
+  // 読み直しの途中（前の候補が押せない形で出ているか、まだ何も出ていない）。# の候補なら、打ち足したときに印を付け直す。
+  if (kind === null) {
+    if (!value.hash) return value
+    return docChanged && !value.unpicked ? { hash: true, unpicked: true } : value
+  }
+  // # の候補でない（[[ と ]( の候補）。
+  if (!kind) return HASH_OFF
+  if (picked) return value.unpicked ? { hash: true, unpicked: false } : value
+  // 開いたとき、選んだあとに打ち足したとき。
+  if (!value.hash || (docChanged && !value.unpicked)) return { hash: true, unpicked: true }
+  return value
+}
+
 export const hashMarkField = StateField.define({
   create: () => HASH_OFF,
   update(value, tr) {
-    const status = completionStatus(tr.state)
-    if (!status) return HASH_OFF
     const list = currentCompletions(tr.state)
-    // 読み直しの途中（前の候補が押せない形で出ているか、まだ何も出ていない）。
-    if (!list.length) {
-      if (!value.hash) return value
-      return tr.docChanged && !value.unpicked ? { hash: true, unpicked: true } : value
-    }
-    if (!list[0].hashKind) return HASH_OFF
-    if (tr.effects.some((effect) => effect.is(hashPicked))) return value.unpicked ? { hash: true, unpicked: false } : value
-    if (!value.hash || (tr.docChanged && !value.unpicked)) return { hash: true, unpicked: true }
-    return value
+    return nextHashMark(value, {
+      status: completionStatus(tr.state),
+      kind: list.length ? list[0].hashKind : null,
+      docChanged: tr.docChanged,
+      picked: tr.effects.some((effect) => effect.is(hashPicked)),
+    })
   },
 })
 
@@ -286,14 +305,13 @@ export function hashTooltipClass(state) {
 }
 
 // completionKeymap の前に置くキー。印がないとき・# の候補でないときは、何もせずに今のキーに渡す。
-// newline は Tab で改行するときに使う（Enter と同じ続け方）。
-export function hashKeys(newline) {
+export function hashKeys() {
   const clear = (view) => view.dispatch({ effects: hashPicked.of(null) })
   return [
     // Enter：候補を閉じて、今の Enter（箇条書きの続きなど）に渡す。
     { key: 'Enter', run: (view) => (unpicked(view) && closeCompletion(view), false) },
-    // Tab：候補を閉じて、Enter と同じく改行する（字下げにはしない）。
-    { key: 'Tab', run: (view) => (unpicked(view) ? (closeCompletion(view), newline(view)) : false) },
+    // Tab：候補を閉じて、今の Tab（字下げ）に渡す。
+    { key: 'Tab', run: (view) => (unpicked(view) && closeCompletion(view), false) },
     // 下の矢印の最初の1回：印を外すだけ（選ばれている先頭が、選んだ見た目になる）。
     {
       key: 'ArrowDown',
