@@ -193,7 +193,8 @@ export function relinkText(text, { note, after, move, knownBefore, knownAfter, e
 // ほかの項目に入れ子や複数行の値があっても、goal・parent が1行で書いてあれば、その行だけを書き直す。
 // goal・parent の値が次の行へ続いている（字下げした行がある）ときと、同じ名前の項目が2つあるときは触らない。
 // BOM は外して見分けて、書き戻すときに付け直す。行末の \r（改行が混ざったノート）も、外して見分けて付け直す。
-// BOM つきや改行が混ざったノートは編集できないので、サーバー（fileops.mjs の planMove）が blocked として知らせる。
+// BOM つきや改行が混ざったノートは編集できないので、サーバー（fileops.mjs の planMove）が知らせる。ほかに書き換えるリンクがあるノートは
+// blocked、goal・parent や残すリンクだけのノートは keptLocked（ほかのアプリで直すように書く）として返す。
 const UNLINKABLE = /[\[\]|#]/
 const BOM = String.fromCharCode(0xfeff)
 const CONTINUED = /^\s+\S/

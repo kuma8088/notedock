@@ -300,6 +300,22 @@ export function historyLinkChange(path, notePath, { undo = false, redo = false, 
   return null
 }
 
+// ファイル欄で path（ノートかフォルダー）をゴミ箱へ移したとき、taskPath のタスクのノートもいっしょに移ったかもしれないか。
+// 濁点の持ち方と大文字小文字はそろえて比べる。迷ったら移ったとみなす（タスクを見るのをやめるだけで、ノートは何も変えないため）。
+export function trashedWith(taskPath, path) {
+  const fold = (value) => String(value ?? '').normalize('NFC').toLowerCase()
+  const task = fold(taskPath)
+  const gone = fold(path).replace(/\/+$/, '')
+  return Boolean(task && gone) && (task === gone || task.startsWith(`${gone}/`))
+}
+
+// Cmd+Z で作る前まで戻ったタスクのノートを、ほかの所でゴミ箱へ移したものと見なすか。key はタスクのノートのパス（normalizeKey したもの）、
+// known はノートの一覧（normalizeKey したパスの Set。まだ読めていなければ null）。一覧を最後まで作れていて、そこにないときだけ true。
+// 一覧が途中まで（truncated。ノートが多すぎるとき）なら、ないのは上限で切れたためかもしれないので、移したとは見なさない。
+export function goneFromList(key, known, { truncated = false } = {}) {
+  return Boolean(known) && !truncated && !known.has(key)
+}
+
 // 「取り消す」で、履歴の undo をそのまま使ってよいか。作った直後の文書と同じで、履歴の深さも同じときだけ。
 export function canUndoDirectly({ doc, depth }, now) {
   return Boolean(now?.doc && doc && now.doc.eq(doc) && now.depth === depth)

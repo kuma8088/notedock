@@ -51,7 +51,7 @@ import { checkNewTask, dailyDateOf } from './task-buckets.mjs'
 import { createTaskSide } from './task-side.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sameOpenNote, propLinkTarget, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
 import { keptLinesText } from './relink.mjs'
-import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, taskLinkCount, undoFailedText, undoneText } from './task-convert.mjs'
+import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, taskLinkCount, goneFromList, trashedWith, undoFailedText, undoneText } from './task-convert.mjs'
 import { checkboxOf } from './task-line.mjs'
 import { buildTaskTable, createLatestLoader, createTaskView, mayBeAmong, noteRelation, optimisticStatus, taskOfList } from './task-check.mjs'
 import { TASK_APPLY_MS, TASK_CHECK_FAILED, TASK_SAVE_MS, answerApplyRequest, answerCheckRequest, applyTaskDoneInEditor, chooseTaskWrite, createRightAsker } from './task-write.mjs'
@@ -357,6 +357,8 @@ let saver = null
 let events = null
 let notes = []
 let known = null
+// ノートの一覧（known）が途中まで（ノートが多すぎるとき）か。GET /api/notes の truncated。
+let notesTruncated = false
 let currentPath = null
 // この枠で開いたノートの順番（0.1.5 J。タスクを削除したあとの戻り先に使う）。メモリーの中だけ。左右の枠は別のページなので、枠ごとに別。
 let noteTrail = []
@@ -1055,9 +1057,14 @@ function taskNoticeAfterHistory(update) {
   const undone = taskNotice?.kind === 'undone' ? taskNotice.task : null
   for (const task of tasks) {
     const change = historyLinkChange(task.taskPath, task.path, step)
-    // ほかの所（ファイル欄、「リンクが外れたタスク」など）でゴミ箱へ移したタスクのノートは、一覧にないので「Tasks に残っています」とは言わない。
-    if (change === 'removed' && known && !known.has(normalizeKey(task.taskPath))) {
-      if (lastTask === task) lastTask = null
+    // ほかの所（右の枠、ほかのアプリなど）でゴミ箱へ移したタスクのノートは、一覧にないので「Tasks に残っています」とは言わない。
+    // 「作りました」の知らせが出ていれば、その「取り消す」はもう使えないので閉じる。一覧が途中までのときは、ないのが上限で切れたためかも
+    // しれないので、ゴミ箱へ移したとは見なさず、ふつうの取り消しの知らせを出す。
+    if (change === 'removed' && goneFromList(normalizeKey(task.taskPath), known, { truncated: notesTruncated })) {
+      if (lastTask === task) {
+        lastTask = null
+        if (taskNotice?.kind === 'created') hideTaskNotice()
+      }
       continue
     }
     if (change === 'removed') {
@@ -2465,6 +2472,7 @@ async function refreshNotes() {
   $('files-notice').hidden = !result.data.truncated
   const changed = JSON.stringify([result.data.notes, folders]) !== filesRendered
   known = new Set(result.data.known.map(normalizeKey))
+  notesTruncated = result.data.truncated === true
   // 変わっていなければ描き直さない。キーボードの位置が外れないようにする。
   if (changed && PANE !== 'right') renderFiles()
   // 一覧が変わると、「戻る」で戻れるノートも変わる（ゴミ箱へ移した・エディターの外で消した・作ったノート）。
@@ -2776,6 +2784,13 @@ async function trashItem(path, kind) {
     showMessage('ゴミ箱に入れられませんでした。')
     return
   }
+  // 「タスクにする」で作ったタスクのノートもゴミ箱へ移ったら、trashTaskNotes と同じく、「取り消す」の相手と Cmd+Z で見る相手から外す。
+  // そのタスクの「作りました」の知らせが出ていれば、「取り消す」はもう使えないので閉じる。
+  if (lastTask && trashedWith(lastTask.taskPath, path)) {
+    lastTask = null
+    if (taskNotice?.kind === 'created') hideTaskNotice()
+  }
+  madeTasks = madeTasks.filter((task) => !trashedWith(task.taskPath, path))
   if (holdsCurrent) {
     // 開いていたノートがなくなったので、何も開いていない画面に戻す。
     saver?.close()

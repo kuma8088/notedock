@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EditorState, Text } from '@codemirror/state'
 
-import { MENU_HINT, createLostText, hasTaskLink, historyLinkChange, leftoverText, notLinkedText, planAfterCreate, undoneText } from '../src/task-convert.mjs'
+import { MENU_HINT, createLostText, hasTaskLink, historyLinkChange, leftoverText, goneFromList, trashedWith, notLinkedText, planAfterCreate, undoneText } from '../src/task-convert.mjs'
 import { canUndoDirectly, createFailedText, createdText, linkChange, linkRemoval, lineStillThere, menuForLine, reasonText, selectedAt, taskForDocLine, taskLinkText, taskRequestBody } from '../src/task-convert.mjs'
 import { expectedTaskPath, moveChanges, moveUndoChange, movedBody, checkboxRemoval, periodicRootOf, checkboxLeftOut, sameLineAfterWait, taskLinkCount, undoFailedText } from '../src/task-convert.mjs'
 import { EditorSelection, Transaction } from '@codemirror/state'
@@ -662,4 +662,34 @@ test('取り消せなかったときの知らせ：リンクが見つからな�
   // チェックボックスを外して作った行なら、それも戻していないことを書く
   assert.equal(undoFailedText(0, { checkbox: true }), 'リンクが見つからないので、取り消せません。書き換えたリンクが残っていれば、手で消してください。チェックボックスも戻していません。')
   assert.equal(undoFailedText(2, { moved: true, checkbox: true }), '同じタスクへのリンクが2か所あり、どれを外すか決められないので、取り消せません。いらないリンクを手で消してください。タスクのノートへ移した行は、元のノートに戻していません。チェックボックスも戻していません。')
+})
+
+test('trashedWith: ファイル欄でゴミ箱へ移したノートかフォルダーに、タスクのノートが入っていたか', () => {
+  const task = 'Tasks/2026-11-25-目標.md'
+  // タスクのノートそのもの、Tasks フォルダー、その上のフォルダー
+  assert.equal(trashedWith(task, 'Tasks/2026-11-25-目標.md'), true)
+  assert.equal(trashedWith(task, 'Tasks'), true)
+  assert.equal(trashedWith(task, 'Tasks/'), true)
+  // 大文字小文字と濁点の持ち方の違いは、同じとみなす
+  assert.equal(trashedWith(task, 'tasks'), true)
+  assert.equal(trashedWith('Tasks/が.md', 'Tasks/' + 'が'.normalize('NFD') + '.md'), true)
+  // 名前の頭が同じだけの別のフォルダー・別のノートは違う
+  assert.equal(trashedWith(task, 'Task'), false)
+  assert.equal(trashedWith(task, 'Tasks2'), false)
+  assert.equal(trashedWith(task, 'Tasks/2026-11-25-目標2.md'), false)
+  assert.equal(trashedWith(task, 'メモ.md'), false)
+  // 空のときは移っていない
+  assert.equal(trashedWith('', 'Tasks'), false)
+  assert.equal(trashedWith(task, ''), false)
+  assert.equal(trashedWith(null, null), false)
+})
+
+test('goneFromList: 一覧を最後まで作れていて、そこにないときだけ、ほかの所でゴミ箱へ移したと見なす', () => {
+  const key = 'Tasks/a.md'
+  assert.equal(goneFromList(key, new Set(['メモ.md'])), true)
+  assert.equal(goneFromList(key, new Set(['メモ.md', key])), false)
+  // 一覧が途中まで：ないのは上限で切れたためかもしれないので、移したとは見なさない
+  assert.equal(goneFromList(key, new Set(['メモ.md']), { truncated: true }), false)
+  // 一覧をまだ読めていない
+  assert.equal(goneFromList(key, null), false)
 })
