@@ -120,9 +120,10 @@ export function partCursor(state, { pos, kind, length = 0 }) {
 }
 
 // ノートの情報の欄で押した所が、何もない所（入力欄・選ぶ欄・ボタンでない所）か。
+// goal・parent のリンクの箱（.cm-props-linkbox。ないノートの押せない文字も入る）も、何もない所に数えない（N1）。
 export function propsBlankAt(target) {
   const el = target?.closest ? target : target?.parentElement
-  return Boolean(el?.closest?.('.cm-props')) && !el.closest('input, select, textarea, button, a, [data-href]')
+  return Boolean(el?.closest?.('.cm-props')) && !el.closest('input, select, textarea, button, a, [data-href], .cm-props-linkbox')
 }
 
 // ノートの先頭の frontmatter（「---」で始まり「---」の行で閉じる部分）の終わり（閉じの --- の行の終わり）。なければ null。

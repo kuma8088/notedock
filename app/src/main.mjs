@@ -826,6 +826,12 @@ document.addEventListener(
   (event) => {
     if (event.button !== 0 || !view || !view.contentDOM.contains(event.target)) return
     if (event.target.closest?.('[data-href]')) return
+    // プロパティ欄の goal・parent のリンクの箱で、リンクと「直す」の外（ないノートの押せない文字など）を押したときは、何もしない（N1）。
+    // ブラウザーに任せると本文にフォーカスが入り、カーソルが本文の1行目へ動いて、そのまま打つと本文に文字が入るため。
+    if (event.target.closest?.('.cm-props-linkbox') && !event.target.closest('button')) {
+      event.preventDefault()
+      return
+    }
     const target = view
     const part = pressedPart(event.target, target.contentDOM)
     // ノートの情報の欄の何もない所を押したときは、印があってもなくても、本文の最初の行（閉じの --- の次の行）の typingStart へカーソルを置く。

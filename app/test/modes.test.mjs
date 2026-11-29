@@ -518,7 +518,7 @@ test('欄を壊す変更を止めるのは編集の表示だけ。ソースの�
 test('ノートの情報の欄の何もない所：入力欄・選ぶ欄・ボタン・リンクは数えない', () => {
   const at = (inside, hit = '') => ({ closest: (sel) => (sel === '.cm-props' ? (inside ? {} : null) : sel.split(', ').some((s) => s === hit) ? {} : null) })
   assert.equal(propsBlankAt(at(true)), true)
-  for (const hit of ['input', 'select', 'textarea', 'button', 'a']) assert.equal(propsBlankAt(at(true, hit)), false, hit)
+  for (const hit of ['input', 'select', 'textarea', 'button', 'a', '.cm-props-linkbox']) assert.equal(propsBlankAt(at(true, hit)), false, hit)
   assert.equal(propsBlankAt(at(false)), false)
   assert.equal(propsBlankAt({ parentElement: at(true) }), true)
   assert.equal(propsBlankAt(null), false)
@@ -530,6 +530,9 @@ test('エディターに欄を守る決まりを入れ、欄の何もない所�
   const down = main.slice(main.indexOf("document.addEventListener(\n  'mousedown',"), main.indexOf('let pressingEditor'))
   assert.match(down, /if \(event\.button !== 0 \|\| !view \|\| !view\.contentDOM\.contains\(event\.target\)\) return/)
   assert.ok(down.indexOf("partKind(part) === 'props' && propsBlankAt(event.target)") < down.indexOf('if (!cursorQuiet(target.state)) return'))
+  // goal・parent のリンクの箱（ないノートの文字など）を押したときは、カーソルを動かす処理より前で止める（N1）
+  const box = down.indexOf("if (event.target.closest?.('.cm-props-linkbox') && !event.target.closest('button')) {\n      event.preventDefault()\n      return")
+  assert.ok(box > 0 && box < down.indexOf("partKind(part) === 'props'"))
 })
 
 test('欄だけのノート：閉じの --- のすぐあとで打った文字は、改行を1つ足して次の行に入る（開いただけではファイルを変えない）', () => {
