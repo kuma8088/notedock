@@ -37,7 +37,7 @@ import { noteMarkdown } from './markdown-ext.mjs'
 import { MSG, createReplyWaiters, draftKey, isPaneMessage, pickDraft, targetPane } from './pane.mjs'
 import { minimalChange } from './merge.mjs'
 import { editableExtensions, endQuietAfterClick, focusEndsQuiet, frontmatterEnd, frontmatterGuard, frontmatterRepair, partCursor, partKind, pasteOpensNote, pastePlace, pressedPart, propsBlankAt, refocusesBody } from './modes.mjs'
-import { cursorQuiet, keyEndsQuiet, noteContext, noteMode, previewField, setComposing, setCursorQuiet, setMode, setNoteBusy, setTaskTable, taskTableField, togglePropsPanel, typingStart } from './preview.mjs'
+import { cursorQuiet, keyEndsQuiet, noteContext, noteMode, previewField, setComposing, setCursorQuiet, setMode, setNoteBusy, setTaskRelated, setTaskTable, taskRelatedField, taskTableField, togglePropsPanel, typingStart } from './preview.mjs'
 import { createSaver } from './save.mjs'
 import { createSplit } from './split.mjs'
 import { calloutSpec, codeBlockSpec, currentFormat, headingSpec, horizontalRuleSpec, inlineSpec, lineKindSpec, linkSpec, tableSpec } from './toolbar.mjs'
@@ -45,16 +45,17 @@ import { createConnectionWatch, createVersionWatch } from './connection.mjs'
 import { linesFrom, selectedLines } from './lines.mjs'
 import { applyMention, headingTarget, mentionCandidates, mentionQuery, sectionsOf, unwritableCount } from './mention.mjs'
 import { beginTableCell, historyStep, showMenu } from './widgets.mjs'
-import { TASK_FOLDER, isTaskNote } from './tasks.mjs'
+import { TASK_FOLDER, frontmatterBlock, isTaskItems, isTaskNote } from './tasks.mjs'
+import { relatedView } from './task-related.mjs'
 import { checkNewTask, dailyDateOf } from './task-buckets.mjs'
 import { createTaskSide } from './task-side.mjs'
-import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sameOpenNote, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
+import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sameOpenNote, propLinkTarget, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
 import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, undoneText } from './task-convert.mjs'
 import { checkboxOf } from './task-line.mjs'
 import { buildTaskTable, createLatestLoader, createTaskView, mayBeAmong, noteRelation, optimisticStatus, taskOfList } from './task-check.mjs'
 import { TASK_APPLY_MS, TASK_CHECK_FAILED, TASK_SAVE_MS, answerApplyRequest, answerCheckRequest, applyTaskDoneInEditor, chooseTaskWrite, createRightAsker } from './task-write.mjs'
 import { backCandidates, openReturn, pushTrail, returnCandidates, runBack, stillOnGone, trailAfterPop, trailAfterReturn } from './note-trail.mjs'
-import { setProperty } from './yaml-lite.mjs'
+import { parseFrontmatter, setProperty } from './yaml-lite.mjs'
 
 const $ = (id) => document.getElementById(id)
 
@@ -997,6 +998,8 @@ function extensionsFor(path, canEdit) {
     contextSlot.of(noteContextFor(path, canEdit)),
     // タスクの照合の表（K2）。ノートを開くたびに状態を作り直すので、今の表を最初から入れる。
     taskTableField.init(() => taskTable),
+    // タスクのノートの「関連」の欄（N2b）。開いた直後は空で、openNoteNow の refreshRelated がすぐ中身を入れる。
+    taskRelatedField,
     previewField,
     frontmatterGuard,
     hangingIndent,
@@ -2220,6 +2223,8 @@ async function openNoteNow(path, { push = true, anchor = '', startMode = 'live',
   applyMode(nextMode)
   // タスクのノートは、開いたらすぐステータスや期日を直せるように、プロパティ欄を開いておく。
   if (isTaskNote(note.text)) view.dispatch({ effects: togglePropsPanel.of(true) })
+  // タスクのノートなら「関連」の欄を出す（一覧はもう持っているものですぐ出し、リンクは問い合わせる。N2b）。
+  refreshRelated().catch(() => {})
   renderCrumbs(path)
   $('copy-path').disabled = false
   document.title = path.split('/').at(-1).replace(/\.md$/i, '')
@@ -3024,7 +3029,8 @@ function bindTaskContextMenu() {
   $('editor').addEventListener('contextmenu', (event) => {
     // Shift を押しながらの右クリックは、いつものブラウザーのメニューにする。
     if (event.shiftKey || !view || !view.contentDOM.contains(event.target)) return
-    if (event.target.closest?.('.cm-props, .cm-table-wrap')) return
+    // プロパティ欄・表・タスクの「関連」の欄（N2b）の上では、ブラウザーのいつものメニューにする。
+    if (event.target.closest?.('.cm-props, .cm-table-wrap, .cm-task-related')) return
     // タスクのノートへのリンクの上なら「タスクを削除」。そうでなければ「タスクにする」が使える行か見る。
     if (taskLinkContextMenu(event, view)) return
     taskContextMenu(event, view)
@@ -3284,12 +3290,33 @@ function hideTaskNotice() {
 // まだ読めていなければ null（チェックボックスを出さない）。読めなかったときは、前の表を残す。
 let taskTable = null
 
+// タスクのノートの「関連」の欄（0.1.5 N2b。refreshRelated）が持つもの。
+// タスクの一覧が、一度も読めていないうちに読めなかったか（欄に「タスクの一覧を読めませんでした」と出す）。
+let taskListFailed = false
+// このノートへのリンクがあるノート（GET /api/backlinks の返事に、問い合わせたパスを付けたもの）。読めなかったときは前の中身を残す。
+let relatedLinks = null
+// リンクを読めなかったノートのパス（前の中身がないときだけ「読めませんでした」と出す）。
+let relatedLinksFailed = null
+// 問い合わせは、呼んだときに開いていたノートについて聞き、返事にそのパスを付ける。最後に頼んだものの返事だけを使う。
+const relatedLoader = createLatestLoader(
+  async () => {
+    const path = currentPath
+    if (!path) return null
+    const result = await request(`/api/backlinks?path=${encodeURIComponent(path)}`)
+    return result.ok ? { ...result.data, path } : null
+  },
+  { accept: (data) => Array.isArray(data?.notes) && typeof data.path === 'string' },
+)
+
+
 // 一覧（GET /api/tasks の tasks）から表を作り、開いているエディターへ渡す。見た目が同じ表なら、エディターは描き直さない（taskTableField）。
 function applyTaskTable(tasks) {
   const next = buildTaskTable(tasks)
   if (!next) return
   taskTable = next
   view?.dispatch({ effects: setTaskTable.of(next) })
+  // 押してすぐ変えた見た目（サブタスクの取り消し線）も、「関連」の欄にそろえる。問い合わせはしない。
+  showRelated()
 }
 
 // タスクの一覧の読み込み（K3）。サイドバー、チェックボックスの表、日付の区分は、どれもこの1つの読み込みを使う。
@@ -3311,10 +3338,57 @@ async function refreshTasks() {
   if (!latest) return data
   if (data) {
     taskView.setServer(data)
+    taskListFailed = false
     applyTaskTable(taskView.shown().tasks)
+  } else if (!taskView.shown()) {
+    taskListFailed = true
   }
   finishSide?.(data ? taskView.shown() : null)
+  // 「関連」の欄も読み直す（60秒ごと・画面に戻ったとき・保存したとき・反対の枠からの知らせが、どれもここを通る。設計2-7）。
+  refreshRelated().catch(() => {})
   return data
+}
+
+// ---- タスクのノートの「関連」の欄（0.1.5 N2b） ----
+
+// 今のノートがタスクのノートなら、その「関連」の欄の中身。タスクのノートでなければ null。
+function relatedNow() {
+  if (!view || !currentPath) return null
+  const front = frontmatterBlock(view.state.doc.sliceString(0, Math.min(view.state.doc.length, 20000)))
+  const items = front ? parseFrontmatter(front).items : null
+  if (!items || !isTaskItems(items)) return null
+  // 親は、プロパティ欄のリンクと同じ解き方で解いたものを渡す（一覧の parentPath が決まらないときに使う。設計1-1）。
+  const parents = items.filter((item) => item.key === 'parent')
+  const parentLink = parents.length === 1 ? propLinkTarget({ notePath: currentPath, key: 'parent', value: parents[0].value, known }) : null
+  const same = (data) => data && pathKey(data.path) === pathKey(currentPath)
+  return relatedView(currentPath, {
+    taskList: taskView.shown(),
+    taskFailed: taskListFailed,
+    links: same(relatedLinks) ? relatedLinks : null,
+    linksFailed: relatedLinksFailed !== null && pathKey(relatedLinksFailed) === pathKey(currentPath),
+    parentLink,
+  })
+}
+
+// 持っているものだけで欄を組み立て直す（問い合わせない）。
+function showRelated() {
+  view?.dispatch({ effects: setTaskRelated.of(relatedNow()) })
+}
+
+// 欄を組み立て直してから、リンクを問い合わせ、届いたらもう一度組み立てる。タスクのノートでなければ問い合わせない。
+// タスクの一覧とリンクのどちらが先に届いても、届いたほうから出す。返事は、今のノートについてのものだけ使う。
+async function refreshRelated() {
+  showRelated()
+  if (!view?.state.field(taskRelatedField, false)) return
+  const { data, latest } = await relatedLoader.load()
+  if (!latest || !currentPath) return
+  if (data && pathKey(data.path) === pathKey(currentPath)) {
+    relatedLinks = { path: data.path, notes: data.notes, truncated: data.truncated === true }
+    relatedLinksFailed = null
+  } else if (!data && !(relatedLinks && pathKey(relatedLinks.path) === pathKey(currentPath))) {
+    relatedLinksFailed = currentPath
+  }
+  showRelated()
 }
 
 // サーバーのタスクの一覧（GET /api/tasks の tasks）。読めなければ null。表とサイドバーも、この返事でそろえる。
@@ -3755,7 +3829,11 @@ function noteSaved() {
     return
   }
   clearTimeout(noteSavedTimer)
-  noteSavedTimer = setTimeout(refreshTaskSide, 500)
+  // 右の枠にも知らせる（右で開いているタスクのノートの「関連」の欄を読み直すため。設計2-7）。右は読み直すだけで、送り返さない。
+  noteSavedTimer = setTimeout(() => {
+    refreshTaskSide()
+    if (split?.isOpen()) split.post({ type: MSG.NOTE_SAVED })
+  }, 500)
 }
 
 // 「新しいタスク」：題名と期日を聞いて、goal も parent もないタスクのノートを作り、開く。
@@ -4505,6 +4583,9 @@ async function receiveFromLeft(data) {
     view.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: 'start', yMargin: 20 }) })
   } else if (data.type === MSG.TASKS) {
     refreshAfterTasks()
+  } else if (data.type === MSG.NOTE_SAVED) {
+    // 左でノートを保存した（N2b）。一覧と「関連」の欄を読み直すだけで、左へは送り返さない（noteSaved は呼ばない）。
+    refreshTaskSide()
   } else if (data.type === MSG.FOCUS) {
     enterBody()
   } else if (data.type === MSG.CHAT) {
