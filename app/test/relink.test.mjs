@@ -210,4 +210,7 @@ test('W：親のノートを Vault の一番上へ動かして、子と同じフ
   const wiki = planRelink([{ path: 'Tasks/c.md', text: taskNote({ parent: '"[[Archive/p]]"' }) + '- [[Archive/p]]\n' }], move, alone)
   assert.match(wiki[0].text, /^parent: "\[\[p\]\]"$/m)
   assert.match(wiki[0].text, /^- \[\[p\]\]$/m)
+  // 一番上にある親のノートの名前を変えたときも同じ
+  const rename = taskNote({ parent: '"old.md"' }, '- [[old]]\n')
+  assert.deepEqual(planRelink([{ path: 'Tasks/c.md', text: rename }], { from: 'old.md', to: 'p.md' }, ['Tasks/c.md', 'old.md', 'Tasks/p.md']), [])
 })
