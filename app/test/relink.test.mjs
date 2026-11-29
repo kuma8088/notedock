@@ -260,8 +260,28 @@ test('知らせ：書き直さなくても同じノートを指す値・リス�
 
 test('知らせ：keptLinesText は、何が残るかと、どのノートか（3件まで）と、次にすることを書く', () => {
   assert.deepEqual(keptLinesText([], []), [])
-  assert.deepEqual(keptLinesText([{ path: 'B/link.md', count: 2 }]), ['1件のノートにある、2か所の [[ ]] のリンクは、書き換えると別のノートを指してしまうので、そのまま残します（B/link.md）。残したリンクは、手で直してください。'])
+  assert.deepEqual(keptLinesText([{ path: 'B/link.md', count: 2 }]), ['1件のノートにある、2か所の [[ ]] のリンクは、書き換えられないので、そのまま残します（B/link.md）。残したリンクは別のノートを指すか切れるので、手で直してください。'])
   const four = ['a.md', 'b.md', 'c.md', 'd.md'].map((path) => ({ path, count: 1 }))
   assert.deepEqual(keptLinesText([], four), ['4件のタスクのノートの goal・parent は書き直せないので、今の値のまま残します（a.md、b.md、c.md など）。残した値は、そのタスクのノートのプロパティ欄で直してください。'])
   assert.equal(keptLinesText(four, four).length, 2)
+  // 編集できないノートは、手で直す・プロパティ欄で直すと書かずに、ほかのアプリで直すと書く
+  assert.deepEqual(keptLinesText([], [], [{ path: 'B/bom.md', count: 1 }]), ['1件のノートの [[ ]] のリンクや goal・parent は、そのまま残すと別のノートを指すか切れます（B/bom.md）。このエディターでは書き換えられないノートなので、ほかのアプリで直してください。'])
+  assert.equal(keptLinesText(four, four, four).length, 3)
+})
+
+test('知らせ：一番上のノートを名前だけで指す [[n]] が、動いたせいで別の n を指すようになるときも、kept に数える（書き換える先が今と同じで書き換えられない）', () => {
+  // B/m.md の名前を B/n.md に変えると、B/link.md の [[n]] は一番上の n.md ではなく B/n.md を指すようになる
+  const renamed = planRelinkDetail([{ path: 'B/link.md', text: '[[n]]\n' }], { from: 'B/m.md', to: 'B/n.md' }, ['n.md', 'B/link.md', 'B/m.md'])
+  assert.deepEqual(keptOf(renamed), { changes: [], kept: [['B/link.md', 1]], keptProps: [] })
+  // [[n]] のあるノートを、X/n.md がある X/ へ動かす
+  const moved = planRelinkDetail([{ path: 'B/link.md', text: '[[n]]\n' }], { from: 'B/link.md', to: 'X/link.md' }, ['n.md', 'B/link.md', 'X/n.md'])
+  assert.deepEqual(keptOf(moved), { changes: [], kept: [['X/link.md', 1]], keptProps: [] })
+  // 古い形の parent: "[[親]]" を持つ子のタスクを、親.md があるフォルダーへ動かす。[[ ]] の値は keptProps ではなく kept に入る
+  const child = planRelinkDetail([{ path: 'Tasks/c.md', text: taskNote({ parent: '"[[親]]"' }) }], { from: 'Tasks/c.md', to: 'P/c.md' }, ['親.md', 'Tasks/c.md', 'P/親.md'])
+  assert.deepEqual(keptOf(child), { changes: [], kept: [['P/c.md', 1]], keptProps: [] })
+  // 書いた文字はどれも変えない
+  assert.deepEqual([...renamed.changes, ...moved.changes, ...child.changes], [])
+  // 同じ名前のノートができないときは数えない
+  assert.deepEqual(keptOf(planRelinkDetail([{ path: 'B/link.md', text: '[[n]]\n' }], { from: 'B/m.md', to: 'B/q.md' }, ['n.md', 'B/link.md', 'B/m.md'])), { changes: [], kept: [], keptProps: [] })
+  assert.deepEqual(keptOf(planRelinkDetail([{ path: 'B/link.md', text: '[[n]]\n' }], { from: 'B/link.md', to: 'Y/link.md' }, ['n.md', 'B/link.md', 'X/n.md'])), { changes: [], kept: [], keptProps: [] })
 })

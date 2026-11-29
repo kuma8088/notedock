@@ -326,7 +326,7 @@ test('移動の計画は、書き換えずに残すリンク（kept）と goal�
   try {
     const plan = await fetch(`${url}/api/move/plan`, { method: 'POST', headers: { 'x-note-editor': '1' }, body: JSON.stringify({ from: 'x.md', to: 'y.md' }) })
     assert.equal(plan.status, 200)
-    assert.deepEqual(await plan.json(), { changes: [], blocked: [], unreadable: [], kept: [{ path: 'B/link.md', count: 1 }], keptProps: [{ path: 'Tasks/t.md', count: 2 }] })
+    assert.deepEqual(await plan.json(), { changes: [], blocked: [], unreadable: [], kept: [{ path: 'B/link.md', count: 1 }], keptProps: [{ path: 'Tasks/t.md', count: 2 }], keptLocked: [] })
   } finally {
     await new Promise((resolve) => srv.close(resolve))
   }

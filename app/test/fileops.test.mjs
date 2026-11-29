@@ -192,4 +192,26 @@ test('知らせ：書き換えられないノートで残すリンクは、block
   const plan = planMove(root, 'W/w.md', 'W/w2.md')
   assert.deepEqual(plan.blocked.map((change) => change.path), ['Tasks/bom.md'])
   assert.deepEqual(plan.keptProps, [])
+  assert.deepEqual(plan.keptLocked, [])
+})
+
+test('知らせ：ほかに書き換えるリンクのない、編集できないノートの残すリンクと goal・parent は、kept・keptProps でなく keptLocked に出す。blocked と動かしたあとの skipped は変えない', () => {
+  const BOM = String.fromCharCode(0xfeff)
+  put('n.md', '# n\n')
+  put('B/m.md', '# m\n')
+  // 名前だけの [[n]] が、B/m.md の名前を B/n.md に変えると B/n.md を指すようになる
+  put('B/bom.md', BOM + '[[n]]\n')
+  put('B/mixed.md', '[[n]]\r\n本文\n')
+  // 同じノートに、残す [[ ]] のリンクと、次の行へ続く goal の両方がある（1件にまとめる）
+  put('B/task.md', BOM + '---\ntype: task\ngoal: "B/m.md"\n  # メモ\n---\n[[n]]\n')
+  put('B/ok.md', '[[n]]\n')
+  const plan = planMove(root, 'B/m.md', 'B/n.md')
+  assert.deepEqual(plan.changes, [])
+  assert.deepEqual(plan.blocked, [])
+  assert.deepEqual(plan.kept.map(({ path: p, count }) => [p, count]), [['B/ok.md', 1]])
+  assert.deepEqual(plan.keptProps, [])
+  assert.deepEqual(plan.keptLocked.map(({ path: p, count }) => [p, count]).sort(), [['B/bom.md', 1], ['B/mixed.md', 1], ['B/task.md', 2]])
+  const result = moveItem(root, 'B/m.md', 'B/n.md', { relink: true, backups })
+  assert.deepEqual(result.skipped, [])
+  assert.equal(read('B/ok.md'), '[[n]]\n')
 })

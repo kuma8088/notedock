@@ -83,7 +83,9 @@ function outsideCode(line, replace) {
 // knownBefore / knownAfter: 動かす前と後の、Vaultの中のノートの一覧（[[名前]] を名前で探すため）。
 // exists: 渡したときは、行き先が実在しない普通のリンク（もともと切れているもの、http の付かないURLなど）を書き換えない。
 // 返り値の kept は、動くノート（か、動いたせいで別の同じ名前のノートを指すようになるノート）への [[ ]] のリンクのうち、
-// 書き換えると別のノートを指すので書き換えずに残したものの数。keptProps は、type: task のノートの goal・parent のうち、
+// 書き換えずに残したせいで、動かしたあとに同じノートを指さなくなるものの数。書き換えると別のノートを指すので残すものと、
+// 書き換える先の値が今の値と同じ（一番上のノートを名前だけで指す [[n]] が、動いたせいで別の n を指すようになるなど）で
+// 書き換えられないものの両方を数える。先頭のプロパティの [[ ]] の値（parent: "[[親]]" など）もここで数える。keptProps は、type: task のノートの goal・parent のうち、
 // 書き直さずに残したせいで、動かしたあとに同じノートを指さなくなる値の数（relinkTaskProps）。どちらも知らせに使うだけで、
 // 書き換えの決まりは変えない。
 export function relinkText(text, { note, after, move, knownBefore, knownAfter, exists }) {
@@ -140,7 +142,11 @@ export function relinkText(text, { note, after, move, knownBefore, knownAfter, e
     } else {
       nextFile = `${file.startsWith('/') ? '/' : ''}${shape(target)}`
     }
-    if (nextFile === file) return whole
+    if (nextFile === file) {
+      // 書き換える先が今の値と同じでも、動かしたあとの一覧で別のノートを指すか切れるなら、残したリンクとして数える。
+      if (knownAfter && resolveWikiTarget(after, file, knownAfter)?.path !== target) kept += 1
+      return whole
+    }
     // 書き直した値を、動かしたあとの一覧で解き直す。動かした先にならない（同じ名前の別のノートを指す）ときは書き直さない。
     if (knownAfter && resolveWikiTarget(after, nextFile, knownAfter)?.path !== target) {
       kept += 1
@@ -276,7 +282,7 @@ export function planRelink(notes, move, known) {
 }
 
 // planRelink と同じ計算で、書き換えずに残すリンクがあるノートも返す（動かす前の確かめる画面で知らせるため）。
-// changes：planRelink の結果。kept：[{ from, path, count }]（relinkText の kept。書き換えると別のノートを指すので残す [[ ]] のリンク）。
+// changes：planRelink の結果。kept：[{ from, path, count }]（relinkText の kept。書き換えずに残すと別のノートを指すか切れる [[ ]] のリンク）。
 // keptProps：[{ from, path, count }]（relinkText の keptProps。書き直さずに残すと同じノートを指さなくなる goal・parent）。
 export function planRelinkDetail(notes, move, known) {
   const knownBefore = [...known]
@@ -294,17 +300,21 @@ export function planRelinkDetail(notes, move, known) {
   return { changes, kept, keptProps }
 }
 
-// 動かす前の確かめる画面に足す文。kept・keptProps は planMove が返すもの（[{ path, count }]）。どちらもなければ空の配列。
-// 書き換えられないノート（blocked）の文と同じく、何が残るかと、どのノートか（3件まで）を書く。
-export function keptLinesText(kept = [], keptProps = []) {
+// 動かす前の確かめる画面に足す文。kept・keptProps・keptLocked は planMove が返すもの（[{ path, count }]）。どれもなければ空の配列。
+// keptLocked は、kept か keptProps に当たるノートのうち、このエディターでは書き換えられないノート（BOM つき・改行が混ざった・UTF-8 でない）。
+// 書き換えられないノート（blocked）の文と同じく、何が残るかと、どのノートか（3件まで）を書く。名前を変えるときと動かすときの両方で使う。
+export function keptLinesText(kept = [], keptProps = [], keptLocked = []) {
   const names = (list) => `${list.slice(0, 3).map((item) => item.path).join('、')}${list.length > 3 ? ' など' : ''}`
   const lines = []
   if (kept.length) {
     const links = kept.reduce((sum, item) => sum + item.count, 0)
-    lines.push(`${kept.length}件のノートにある、${links}か所の [[ ]] のリンクは、書き換えると別のノートを指してしまうので、そのまま残します（${names(kept)}）。残したリンクは、手で直してください。`)
+    lines.push(`${kept.length}件のノートにある、${links}か所の [[ ]] のリンクは、書き換えられないので、そのまま残します（${names(kept)}）。残したリンクは別のノートを指すか切れるので、手で直してください。`)
   }
   if (keptProps.length) {
     lines.push(`${keptProps.length}件のタスクのノートの goal・parent は書き直せないので、今の値のまま残します（${names(keptProps)}）。残した値は、そのタスクのノートのプロパティ欄で直してください。`)
+  }
+  if (keptLocked.length) {
+    lines.push(`${keptLocked.length}件のノートの [[ ]] のリンクや goal・parent は、そのまま残すと別のノートを指すか切れます（${names(keptLocked)}）。このエディターでは書き換えられないノートなので、ほかのアプリで直してください。`)
   }
   return lines
 }
