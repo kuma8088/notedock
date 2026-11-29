@@ -2063,6 +2063,8 @@ function setupSideResize() {
   const grip = $('side-resize')
   applySideWidth()
   window.addEventListener('resize', applySideWidth)
+  // 窓の大きさが変われば、開いた行を見せるために足した一覧の終わりの余白（scrollInFiles）はいらなくなる。
+  window.addEventListener('resize', () => $('files').style.removeProperty('--files-tail'))
   grip.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return
     event.preventDefault()
@@ -2952,12 +2954,28 @@ function renderCrumbs(path) {
 
 // ファイルの一覧の中だけを動かして、row を見せる（block: 'start' なら上端に、'nearest' なら見えるところまで）。
 // row.scrollIntoView は、右の列（#side）ごとスクロールする低い窓で、右の列まで動かしてカレンダーを隠すため使わない（0.1.5 M3 のレビューの指摘A）。
+// 見えている範囲は、ファイルの一覧・右の列・窓の3つが重なる部分（右の列ごとスクロールする低い窓では、ファイルの一覧の下が窓の外にある。
+// 0.1.5 M3 の2回目の再レビューの指摘1）。動かすのはファイルの一覧だけで、右の列は動かさない（カレンダーを隠さないため）。
+// 重なる部分が1行より狭い（ファイルの一覧がほぼ窓の外）ときは、行をファイルの一覧の一番上に置く。右の列を下へ送れば、最初に見える所に
+// 開いた行が来る。そのとき右の列を動かして見せると、カレンダーが隠れるので、そこまではしない。
 function scrollInFiles(row, block) {
   const box = $('files')
   const at = row.getBoundingClientRect()
-  const view = box.getBoundingClientRect()
-  if (block === 'start' || at.top < view.top) box.scrollTop += at.top - view.top
-  else if (at.bottom > view.bottom) box.scrollTop += at.bottom - view.bottom
+  const files = box.getBoundingClientRect()
+  const side = $('side').getBoundingClientRect()
+  const top = Math.max(files.top, side.top, 0)
+  const bottom = Math.min(files.bottom, side.bottom, window.innerHeight)
+  // 前に足した一覧の終わりの余白は、まず消す（足りなければ下でまた足す）。
+  box.style.removeProperty('--files-tail')
+  let move = 0
+  if (bottom - top < at.height) move = at.top - files.top
+  else if (block === 'start' || at.top < top) move = at.top - top
+  else if (at.bottom > bottom) move = at.bottom - bottom
+  // 一覧の終わりのほうの行は、一番下までスクロールしても、窓の外に残る部分から上がってこない。足りない分だけ一覧の終わりに
+  // 余白を足して、右の列を動かさずに見えるところまで上げる（余白は窓の外にあるので、ふだんは見えない）。
+  const room = box.scrollHeight - box.clientHeight - box.scrollTop
+  if (move > room) box.style.setProperty('--files-tail', `${Math.ceil(move - room)}px`)
+  box.scrollTop += move
 }
 
 function revealFolder(folder) {

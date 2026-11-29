@@ -524,6 +524,13 @@ body.split-open #banner {
   font-size: var(--list-size);
 }
 
+/* 開いた行を見せるために、一覧の終わりに足す余白（main.mjs の scrollInFiles が、足りない分だけ --files-tail に入れる）。 */
+#files::after {
+  content: '';
+  display: block;
+  height: var(--files-tail, 0);
+}
+
 #files[hidden] {
   display: none;
 }
