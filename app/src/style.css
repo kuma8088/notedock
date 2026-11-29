@@ -1007,6 +1007,8 @@ select.cm-props-select:disabled { cursor: default; opacity: 1; }
 .cm-tooltip { background: var(--surface) !important; border: 1px solid var(--line) !important; border-radius: 6px; color: var(--text); }
 .cm-tooltip-autocomplete ul { font-family: var(--ui) !important; font-size: 13px; max-width: 480px; }
 .cm-tooltip-autocomplete li[aria-selected] { background: var(--accent) !important; color: #fff !important; }
+/* # の候補で、まだ何も選んでいないとき（M2）。CodeMirror は先頭を選んだ形で開くので、その色付けを消す。 */
+.cm-tooltip-autocomplete.cm-hash-unpicked li[aria-selected] { background: transparent !important; color: inherit !important; }
 .cm-completionDetail { color: var(--muted); font-size: 0.85em; margin-left: 8px; font-style: normal !important; }
 .note-hover { width: 460px; max-height: 320px; overflow: auto; }
 .note-hover .cm-editor { height: auto; font-size: 13px; }

@@ -21,7 +21,7 @@ import { tags } from '@lezer/highlight'
 
 import { bindChatCode, CHAT_PARTNER_TEXT, chatImageUrl, chatLinkFromHash, fileUrl, markKeyRefused, needTicketUrl, recalledChatLink, sendFailText, setFileKey, stashBindCode, takeKeyRefused, ticketFromHash, tokenFromHash } from './access.mjs'
 import { appearanceVars } from './appearance.mjs'
-import { findHeading, headingsOf, linkCompletion, wikiLinkCompletion } from './complete.mjs'
+import { findHeading, hashKeys, hashMarkField, hashTooltipClass, headingsOf, linkCompletion, tagCompletion, wikiLinkCompletion } from './complete.mjs'
 import { calendarModel, shiftMonth } from './calendar.mjs'
 import { periodInfo, todayButtonHidden } from './periodic.mjs'
 import { PRODUCT } from './product.mjs'
@@ -697,7 +697,12 @@ function saveNow() {
   return true
 }
 
+// # の候補で、まだ何も選んでいないときに Tab で改行する続け方（Enter と同じ）。
+const enterChain = (target) => alphaListEnter(target) || alphaChildEnter(target) || insertNewlineContinueMarkup(target) || insertNewline(target)
+
 const editorKeys = keymap.of([
+  // # の候補だけ、最初は何も選ばない（M2）。印がないときは何もせず、次の completionKeymap に渡す。
+  ...hashKeys(enterChain),
   ...completionKeymap,
   // 「a. 」「b. 」の英字の項目は先に見る（alpha-list.mjs）。次に英字の項目の下の子。そうでなければ Markdown の標準の続け方。
   { key: 'Enter', run: alphaListEnter },
@@ -992,10 +997,13 @@ function extensionsFor(path, canEdit) {
       override: [
         linkCompletion({ notes: () => notes, currentPath: () => currentPath }),
         wikiLinkCompletion({ notes: () => notes, known: () => known, currentPath: () => currentPath }),
+        tagCompletion({ tags: () => tagList }),
       ],
       icons: false,
       defaultKeymap: false,
+      tooltipClass: hashTooltipClass,
     }),
+    hashMarkField,
     syntaxHighlighting(highlight),
     noteMarkdown(languages),
     contextSlot.of(noteContextFor(path, canEdit)),
@@ -2463,7 +2471,35 @@ async function openIn(pane, path, { anchor = '', startMode = 'live', focus = fal
   return undefined
 }
 
+// タグの一覧（# の補完の候補。GET /api/tags の tags）。refreshNotes と同じきっかけで読み直す（右の枠も同じ）。
+// 答えに loading: true が付いているあいだ（サーバーがまだ全部のノートを読み終えていない）は、TAGS_RETRY_MS ごとに読み直し、
+// loading が消えたら止める。読み直しの途中に呼ばれたら、重ねて問い合わせない。断られたとき・読めなかったときも止める。
+let tagList = []
+let tagsTimer = null
+let tagsReading = false
+const TAGS_RETRY_MS = 400
+
+async function refreshTags() {
+  if (tagsReading) return
+  clearTimeout(tagsTimer)
+  tagsTimer = null
+  tagsReading = true
+  let again = false
+  try {
+    const result = await request('/api/tags')
+    if (!result.ok || !Array.isArray(result.data?.tags)) return
+    tagList = result.data.tags
+    again = result.data.loading === true
+  } catch {
+    // 読めなかったときは、前の一覧のまま。次のきっかけで読み直す。
+  } finally {
+    tagsReading = false
+    if (again) tagsTimer = setTimeout(() => refreshTags(), TAGS_RETRY_MS)
+  }
+}
+
 async function refreshNotes() {
+  refreshTags()
   const result = await request('/api/notes')
   if (!result.ok) return
   notes = result.data.notes
