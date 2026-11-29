@@ -992,6 +992,8 @@ select.cm-props-select:disabled { cursor: default; opacity: 1; }
 .cm-task-related li { padding: 2px 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .cm-task-related li.cm-task-related-wait { color: var(--muted); }
 .cm-task-related .cm-link-missing { cursor: default; }
+/* 完了したサブタスク。リンクの下線（a.cm-link）より強く、取り消し線にする。 */
+.cm-task-related a.cm-link.cm-task-done { color: var(--muted); text-decoration: line-through; }
 .cm-task-related-note { margin: 4px 0; }
 
 .cm-panels { background: var(--surface) !important; color: var(--text) !important; border-color: var(--line) !important; font-family: var(--ui); font-size: 12.5px; }
