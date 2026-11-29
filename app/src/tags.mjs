@@ -8,7 +8,7 @@
 // Markdown の読み取りに任せず、軽い読み方（lightBlock）で数える。Markdown の読み取りは、1つの段落に [a] やリンクが並ぶと段落の長さの、
 // 1行に $ の金額が並ぶと行の長さの、2乗の時間がかかる（$ が並ぶ4万文字の1行で0.5秒、[a] が並ぶ4万文字の段落で0.1秒ほど）ため。
 // 段落や見出しの区切り（コードの囲み・引用・箇条書き・表など）は、長いものがあっても Markdown の読み取りで決める。長いものの中身を
-// 同じ長さの x に置き換えてから読む（区切りは変わらず、読み取りは長さに比べて速い）。
+// 各行1文字の x に縮めてから読む（区切りは変わらず、読み取りは長さに比べて速い）。
 // tagsInAsync は、読み取りを少しずつ進め、sliceMs を超えるたびに pause で順番を譲る（大きいノート1つでほかの返事を止めないため）。
 import { parser as markdownParser } from '@lezer/markdown'
 
@@ -230,14 +230,16 @@ function blockLines(text, block) {
 
 const isTable = (block) => block.name === 'TableHeader' || block.name === 'TableRow'
 
-// 長いものの中身を、同じ長さの x に置き換える（表の行は | を残す）。区切りの記号と改行は残すので、段落や見出しの区切りは変わらない。
+// 長いものの中身を、各行1文字の x に縮める（表の行は | を残し、マスごとに x にする）。区切りの記号と改行は残し、行も空にしないので、
+// 段落や見出しの区切りは変わらない。長さのまま x にすると、x だけの長い行でも Markdown の読み取りに時間がかかる（260万文字で0.2秒ほど）。
+// タグの名前は縮めた文字から取り出す（縮めていない所の文字は、もとと同じ）。
 function maskBlocks(text, blocks) {
   let out = ''
   let at = 0
   for (const block of blocks) {
     for (const [from, to] of blockLines(text, block)) {
       const part = text.slice(from, to)
-      out += text.slice(at, from) + (isTable(block) ? part.replace(/[^|]/g, 'x') : 'x'.repeat(part.length))
+      out += text.slice(at, from) + (isTable(block) ? part.replace(/[^|]+/g, 'x') : part ? 'x' : '')
       at = to
     }
   }
@@ -288,14 +290,15 @@ function* bodySteps(text, found, limits) {
     } while (cursor.next())
     yield
   }
-  const tree = yield* parseSteps(parser, blocks.length ? maskBlocks(text, blocks) : text)
+  const masked = blocks.length ? maskBlocks(text, blocks) : text
+  const tree = yield* parseSteps(parser, masked)
   const cursor = tree.cursor()
   let visited = 0
   walk: for (;;) {
     if (++visited % 5000 === 0) yield
     let enter = !SKIP.has(cursor.name)
     if (cursor.name === 'Tag') {
-      found.add(text.slice(cursor.from + 1, cursor.to).normalize('NFC'))
+      found.add(masked.slice(cursor.from + 1, cursor.to).normalize('NFC'))
       enter = false
     }
     if (enter && cursor.firstChild()) continue
