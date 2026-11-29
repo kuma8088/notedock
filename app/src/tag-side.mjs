@@ -1,0 +1,275 @@
+// サイドバーの「タグ」（0.1.5 M3、設計21）。タグの名前と件数を並べ、押したタグの下に、そのタグを書いたノートを並べる。
+// 開くタグは1つだけで、開いたタグは覚える（Vault ごと）。入れ子のタグ（#仕事/会議）は木にせず、そのままの名前で並べる。
+// 絞り込みの欄は入れない。多いときはスクロールする。
+// 作りは task-side.mjs の createTaskSide と同じで、中身が変わらなければ描き直さない。ただし、問い合わせと読み直しの決まりもここに持つ
+// （初めは名前と件数だけを読み、ノートの一覧は開いたタグの分だけ読む。答えに loading が付いている間は retryMs ごとに読み直す）。
+// 問い合わせとタイマーは外から渡すので、DOM のまねで確かめられる。
+import { tagKey } from './tags.mjs'
+
+const el = (tag, className, text) => {
+  const node = document.createElement(tag)
+  if (className) node.className = className
+  if (text !== undefined) node.textContent = text
+  return node
+}
+
+const button = (className, text, title) => {
+  const node = el('button', className, text)
+  node.type = 'button'
+  if (title) node.title = title
+  return node
+}
+
+// サーバー（server/tags.mjs）と同じ比べ方（文字の順）。
+const plain = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
+
+export const TAG_RETRY_MS = 400
+export const TAGS_TRUNCATED_TEXT = 'ノートが多いため、一部のノートのタグだけを出しています（2万件、フォルダーは32階層まで）'
+export const TAGS_LOADING_TEXT = '読み込んでいます。読めたノートの分だけを出しています'
+
+// タグの並べ方：件数の多い順、同じなら名前の順。名前が文字でないもの・件数が数でないものは捨てる。
+export function sortTags(list) {
+  if (!Array.isArray(list)) return []
+  return list
+    .filter((tag) => tag && typeof tag.name === 'string' && tag.name !== '' && Number.isFinite(tag.count))
+    .map((tag) => ({ name: tag.name, count: tag.count }))
+    .sort((a, b) => b.count - a.count || plain(a.name, b.name))
+}
+
+const baseName = (path) => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, '')
+const folderOf = (path) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
+
+// ノートの一覧に出す名前（ファイルの名前から .md を外したもの）。同じ名前のノートが一覧の中に2つ以上あるときだけ、フォルダーを添える
+// （Vault の一番上のノートは「一番上」）。比べるときは大文字と小文字を区別しない。並びはサーバーの順（パスの順）のまま。
+export function tagNoteRows(paths) {
+  const list = Array.isArray(paths) ? paths.filter((path) => typeof path === 'string' && path !== '') : []
+  const seen = new Map()
+  for (const path of list) {
+    const key = baseName(path).toLowerCase()
+    seen.set(key, (seen.get(key) ?? 0) + 1)
+  }
+  return list.map((path) => {
+    const name = baseName(path)
+    const twin = seen.get(name.toLowerCase()) > 1
+    return { path, name, folder: twin ? folderOf(path) || '一番上' : '' }
+  })
+}
+
+// box: 置き場の要素。store: { get(key, fallback), set(key, value) }。keyOf(name): 覚える名前（Vault ごと）。
+// loadTags(): GET /api/tags の答え（{ tags, truncated, loading }）。読めなければ null。
+// loadNotes(name): GET /api/tags?name=… の答え（{ name, notes, truncated, loading }）。読めなければ null。
+// onOpen(path, event): ノートの名前を押したとき（Cmd キーを押しながらなら右の枠。タスクの欄と同じ）。
+// schedule(fn, ms)・cancel(id): loading の間の読み直しのタイマー（試験で差し替える）。
+export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, retryMs = TAG_RETRY_MS, schedule = (fn, ms) => setTimeout(fn, ms), cancel = (id) => clearTimeout(id) }) {
+  let tags = null
+  let truncated = false
+  let loading = false
+  // 一覧を一度も読めていない（tags が null）ときだけ、読めなかったと出す。読めた一覧があれば、それを残す。
+  let failed = false
+  // 開いたタグのノート。key は tagKey（大文字と小文字・濁点の持ち方を区別しない）。
+  let notes = null
+  let notesFailed = false
+  let drawn = ''
+  let reading = false
+  let again = false
+  let timer = null
+
+  // 開いたタグ（名前。なければ null）。Vault の名前が決まる前に作られるので、覚えた値はその都度読む。
+  const openName = () => {
+    const name = store.get(keyOf('tags-open'), null)
+    return typeof name === 'string' && name !== '' ? name : null
+  }
+  const setOpen = (name) => store.set(keyOf('tags-open'), name)
+
+  // 押している間（押してから離すまで）は描き直さない（task-side.mjs と同じ）。loading の間は数百ミリ秒ごとに件数が変わって
+  // 描き直すので、押したボタンが入れ替わってクリックが消えないようにする。描き直しは離したあとにする。
+  let pressing = false
+  let pendingDraw = false
+  box.addEventListener?.('pointerdown', (event) => {
+    if (event?.button === 0) pressing = true
+  })
+  const released = () => {
+    if (!pressing) return
+    pressing = false
+    setTimeout(flushDraw, 0)
+  }
+  document.addEventListener?.('pointerup', released, true)
+  document.addEventListener?.('pointercancel', released, true)
+  document.addEventListener?.('contextmenu', released, true)
+  document.addEventListener?.('visibilitychange', released)
+  globalThis.window?.addEventListener?.('blur', released)
+  function flushDraw() {
+    if (!pendingDraw || pressing) return
+    draw({ force: true })
+  }
+
+  function stopTimer() {
+    if (timer === null) return
+    cancel(timer)
+    timer = null
+  }
+
+  // 隠したとき（main.mjs が hidden の変化で呼ぶ）。読み直しの予約を消す。途中の問い合わせの答えは、隠れていれば使わない。
+  function stop() {
+    stopTimer()
+    again = false
+  }
+
+  function toggle(name) {
+    const open = openName()
+    const closing = open !== null && tagKey(open) === tagKey(name)
+    setOpen(closing ? null : name)
+    if (closing) {
+      notes = null
+      notesFailed = false
+    }
+    draw({ force: true, focus: 'tag:' + encodeURIComponent(tagKey(name)) })
+    if (!closing) refresh()
+  }
+
+  function tagRow(tag, open) {
+    const key = tagKey(tag.name)
+    const li = el('li', 'tag-item')
+    const head = button('task-section-head tag-head', undefined, '#' + tag.name)
+    head.dataset.key = 'tag:' + encodeURIComponent(key)
+    head.setAttribute('aria-expanded', String(open))
+    head.append(el('span', 'task-caret', open ? '▾' : '▸'), el('span', 'task-section-label tag-name', '#' + tag.name), el('span', 'task-count', String(tag.count)))
+    head.addEventListener('click', () => toggle(tag.name))
+    li.append(head)
+    if (!open) return li
+    if (notes && notes.key === key) {
+      const rows = tagNoteRows(notes.paths)
+      if (rows.length === 0) li.append(el('p', 'task-empty', 'ノートはありません'))
+      else {
+        const ul = el('ul', 'task-list tag-notes')
+        for (const row of rows) {
+          const item = el('li', 'task-item tag-note')
+          const open = button('task-open', row.name, row.path)
+          open.dataset.key = 'note:' + encodeURIComponent(row.path)
+          open.addEventListener('click', (event) => onOpen(row.path, event))
+          item.append(open)
+          if (row.folder) item.append(el('span', 'task-meta tag-folder', row.folder))
+          ul.append(item)
+        }
+        li.append(ul)
+      }
+    } else li.append(el('p', 'task-empty', notesFailed ? 'ノートの一覧を読めませんでした' : '読み込んでいます'))
+    return li
+  }
+
+  // force: 中身が同じでも描き直す。focus: 描き直したあとにフォーカスを置くボタン（data-key）。
+  // focus がなくても、欄の中のボタンにフォーカスがあれば、描き直したあとに戻す。
+  function draw({ force = false, focus = null } = {}) {
+    if (box.hidden) return
+    if (!force && pressing) {
+      pendingDraw = true
+      return
+    }
+    const open = openName()
+    const key = JSON.stringify([tags, truncated, loading, failed, open === null ? null : tagKey(open), notes, notesFailed])
+    if (!force && key === drawn) return
+    drawn = key
+    pendingDraw = false
+    const active = typeof document !== 'undefined' ? document.activeElement : null
+    const activeKey = active && active !== box && box.contains?.(active) ? (active.dataset?.key ?? null) : null
+    const scroll = box.scrollTop
+    const head = el('div', 'task-side-head')
+    head.append(el('span', 'task-side-title', 'タグ'))
+    const parts = [head]
+    if (!tags) parts.push(el('p', 'task-empty', failed ? 'タグの一覧を読めませんでした' : '読み込んでいます'))
+    else {
+      if (truncated) parts.push(el('p', 'task-panel-note', TAGS_TRUNCATED_TEXT))
+      // 読み込みの途中でも、読めた分の一覧は消さない（大きい Vault では、60秒ごとの読み直しでも loading が付くことがある）。
+      if (loading) parts.push(el('p', 'task-empty tag-loading', TAGS_LOADING_TEXT))
+      if (tags.length === 0) {
+        if (!loading) parts.push(el('p', 'task-empty', 'タグはありません'))
+      } else {
+        const openKey = open === null ? null : tagKey(open)
+        const ul = el('ul', 'task-list tag-list')
+        for (const tag of tags) ul.append(tagRow(tag, tagKey(tag.name) === openKey))
+        parts.push(ul)
+      }
+    }
+    box.replaceChildren(...parts)
+    box.scrollTop = scroll
+    const target = focus ?? activeKey
+    const node = target ? box.querySelector('[data-key="' + target + '"]') : null
+    if (node) node.focus()
+  }
+
+  // 読み直す。隠しているときは読まない（予約も消す）。読んでいる途中に呼ばれたら、重ねて問い合わせずに印を付け、終わったあとにもう1回読む。
+  // loading が付いた答えのあとだけ、retryMs のあとにもう1回読む予約をする。読めなかったとき・隠したとき・loading が外れたときは予約しない。
+  async function refresh() {
+    if (box.hidden) {
+      stop()
+      return
+    }
+    if (reading) {
+      again = true
+      return
+    }
+    stopTimer()
+    reading = true
+    let retry = false
+    try {
+      let list = null
+      try {
+        list = await loadTags()
+      } catch {
+        list = null
+      }
+      if (box.hidden) return
+      if (!list || !Array.isArray(list.tags)) {
+        // 読めなかった。前の一覧があればそのまま残す。読み直しの予約はしない（次のきっかけで読む）。
+        failed = tags === null
+        draw()
+        return
+      }
+      tags = sortTags(list.tags)
+      truncated = list.truncated === true
+      loading = list.loading === true
+      failed = false
+      retry = loading
+      const want = openName()
+      const hit = want === null ? null : tags.find((tag) => tagKey(tag.name) === tagKey(want))
+      if (want !== null && !hit) {
+        // 開いたタグが一覧にない。読み込みの途中なら、まだ読めていないだけのことがあるので覚えたままにする。
+        // 読み終わった一覧にもなければ、もうないタグとして忘れる。
+        if (!loading) setOpen(null)
+        notes = null
+        notesFailed = false
+      } else if (hit) {
+        let got = null
+        try {
+          got = await loadNotes(hit.name)
+        } catch {
+          got = null
+        }
+        if (box.hidden) return
+        // 待っている間に別のタグに切り替えた・閉じたときは、この答えを捨てる（そのときの読み直しが、新しいタグを読む）。
+        const now = openName()
+        if (now !== null && tagKey(now) === tagKey(want)) {
+          if (got && Array.isArray(got.notes)) {
+            notes = { key: tagKey(want), paths: got.notes.filter((path) => typeof path === 'string') }
+            notesFailed = false
+            if (got.loading === true) retry = true
+          } else if (!notes || notes.key !== tagKey(want)) notesFailed = true
+        }
+      }
+      draw()
+    } finally {
+      reading = false
+      if (again) {
+        again = false
+        refresh()
+      } else if (retry && !box.hidden) {
+        timer = schedule(() => {
+          timer = null
+          refresh()
+        }, retryMs)
+      }
+    }
+  }
+
+  return { refresh, stop, draw, waiting: () => timer !== null, tags: () => tags, notes: () => notes }
+}
