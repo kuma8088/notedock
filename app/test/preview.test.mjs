@@ -701,9 +701,9 @@ test('N1：タスクのノートのプロパティ欄に、goal・parent の行�
   // href は本文の [[ ]] と同じく、空白やかっこを % で包む
   const spaced = '---\ntype: task\ngoal: "Notes/a b (1).md"\n---\n'
   assert.equal(widgetsOf(stateOf(spaced), FrontmatterWidget)[0].links.goal.href, '/Notes/a%20b%20%281%29.md')
-  // ないノートは missing
+  // ないノートは missing。[[ ]] でない値は、切らずに値をそのまま出す
   const gone = '---\ntype: task\nparent: "Tasks/消した.md"\n---\n'
-  assert.deepEqual(widgetsOf(stateOf(gone), FrontmatterWidget)[0].links, { parent: { label: '消した', href: '/Tasks/消した.md', missing: true } })
+  assert.deepEqual(widgetsOf(stateOf(gone), FrontmatterWidget)[0].links, { parent: { label: 'Tasks/消した.md', href: '/Tasks/消した.md', missing: true } })
   // タスクでないノートには渡らない
   const plain = '---\ntitle: "x"\ngoal: "Tasks/親.md"\n---\n本文'
   assert.equal(widgetsOf(stateOf(plain), FrontmatterWidget)[0].links, null)

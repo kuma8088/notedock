@@ -337,6 +337,7 @@ export function propTarget(path, value, known, kind = 'goal') {
 // known はノートの一覧（null なら、resolveWikiTarget と同じく「ある」とみなす）。
 // 返り値：{ path, exists, label } か null。null は、空・文字でない（リストなど）・[ か ] が [[ ]] の外にある（[[ が片方だけなど）値。
 // label は、ノートの名前（パスの最後の部分から .md を外したもの）。[[名前|別名]] なら別名。0.1.4 までの別名のない [[フォルダー/名前]] も名前だけにする。
+// ただし、ないノートを指す [[ ]] でない値は、値をそのまま label にする。ノートの名前でない文（「A/B テスト」「週次レビュー #重要」）を / や # で切らずに出すため。
 export function propLinkTarget({ notePath, key, value, known = null } = {}) {
   if (key !== 'goal' && key !== 'parent') return null
   if (typeof notePath !== 'string' || typeof value !== 'string') return null
@@ -347,8 +348,9 @@ export function propLinkTarget({ notePath, key, value, known = null } = {}) {
   if (!target) return null
   const parsed = parseWikiLink(wiki?.[1] ?? text)
   const name = parsed.file.split('/').at(-1).replace(/\.md$/i, '')
-  const label = (wiki && parsed.alias) || name
-  return { path: target.path, exists: target.exists !== false, label: label || parsed.file }
+  const exists = target.exists !== false
+  const label = wiki ? parsed.alias || name : exists ? name : text
+  return { path: target.path, exists, label: label || parsed.file }
 }
 
 // 確認の文で数えた子（confirmed）のうち、読み直した一覧でもまだ子孫のもの（now の中のもの）だけを返す。

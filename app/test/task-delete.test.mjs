@@ -594,9 +594,16 @@ test('N1：propLinkTarget は名前だけの値を、goal と parent で sourceN
 test('N1：propLinkTarget は、ないノートを exists: false で返し、空・リンクでない文字・知らない項目は null', () => {
   const known = new Set(['Tasks/x.md'])
   const of = (key, value) => propLinkTarget({ notePath: 'Tasks/x.md', key, value, known })
-  assert.deepEqual(of('goal', '消えたノート.md'), { path: '消えたノート.md', exists: false, label: '消えたノート' })
-  assert.deepEqual(of('parent', 'Tasks/ない.md'), { path: 'Tasks/ない.md', exists: false, label: 'ない' })
-  assert.equal(of('parent', '[[Tasks/ない]]').exists, false)
+  // ないノートの [[ ]] でない値は、切らずに値をそのまま出す
+  assert.deepEqual(of('goal', '消えたノート.md'), { path: '消えたノート.md', exists: false, label: '消えたノート.md' })
+  assert.deepEqual(of('parent', 'Tasks/ない.md'), { path: 'Tasks/ない.md', exists: false, label: 'Tasks/ない.md' })
+  assert.equal(of('goal', 'A/B テスト').label, 'A/B テスト')
+  assert.equal(of('goal', '週次レビュー #重要').label, '週次レビュー #重要')
+  assert.equal(of('goal', 'https://example.com').label, 'https://example.com')
+  assert.equal(of('goal', '  今週中に終える ').label, '今週中に終える')
+  // ないノートでも [[ ]] の値は名前（別名があれば別名）
+  assert.deepEqual(of('parent', '[[Tasks/ない]]'), { path: 'Tasks/ない.md', exists: false, label: 'ない' })
+  assert.equal(of('parent', '[[Tasks/ない|親]]').label, '親')
   assert.equal(of('goal', ''), null)
   assert.equal(of('goal', '   '), null)
   assert.equal(of('goal', '[[a'), null)
