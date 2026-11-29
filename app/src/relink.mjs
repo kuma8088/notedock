@@ -301,7 +301,7 @@ export function keptLinesText(kept = [], keptProps = []) {
   const lines = []
   if (kept.length) {
     const links = kept.reduce((sum, item) => sum + item.count, 0)
-    lines.push(`${kept.length}件のノートにある、${links}か所の [[ ]] のリンクは、直すと別のノートを指してしまうので、元のまま残します（${names(kept)}）。残したリンクは、手で直してください。`)
+    lines.push(`${kept.length}件のノートにある、${links}か所の [[ ]] のリンクは、書き換えると別のノートを指してしまうので、そのまま残します（${names(kept)}）。残したリンクは、手で直してください。`)
   }
   if (keptProps.length) {
     lines.push(`${keptProps.length}件のタスクのノートの goal・parent は書き直せないので、今の値のまま残します（${names(keptProps)}）。残した値は、そのタスクのノートのプロパティ欄で直してください。`)

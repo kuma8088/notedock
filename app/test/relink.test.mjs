@@ -260,7 +260,7 @@ test('知らせ：書き直さなくても同じノートを指す値・リス�
 
 test('知らせ：keptLinesText は、何が残るかと、どのノートか（3件まで）と、次にすることを書く', () => {
   assert.deepEqual(keptLinesText([], []), [])
-  assert.deepEqual(keptLinesText([{ path: 'B/link.md', count: 2 }]), ['1件のノートにある、2か所の [[ ]] のリンクは、直すと別のノートを指してしまうので、元のまま残します（B/link.md）。残したリンクは、手で直してください。'])
+  assert.deepEqual(keptLinesText([{ path: 'B/link.md', count: 2 }]), ['1件のノートにある、2か所の [[ ]] のリンクは、書き換えると別のノートを指してしまうので、そのまま残します（B/link.md）。残したリンクは、手で直してください。'])
   const four = ['a.md', 'b.md', 'c.md', 'd.md'].map((path) => ({ path, count: 1 }))
   assert.deepEqual(keptLinesText([], four), ['4件のタスクのノートの goal・parent は書き直せないので、今の値のまま残します（a.md、b.md、c.md など）。残した値は、そのタスクのノートのプロパティ欄で直してください。'])
   assert.equal(keptLinesText(four, four).length, 2)
