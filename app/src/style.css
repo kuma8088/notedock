@@ -417,6 +417,8 @@ body.paste-ready #editor::after {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  /* 窓が低くて、カレンダーと各欄の最小の高さが入りきらないときだけ、右の列ごとスクロールする。 */
+  overflow-y: auto;
 }
 
 #side[hidden] {
@@ -511,7 +513,8 @@ body.split-open #banner {
 
 #files {
   flex: 1;
-  min-height: 0;
+  /* 5行（1行 26px ほど）と上下の余白。タスク・タグの欄を出していても、ファイルの一覧が隠れないようにする。 */
+  min-height: 9.75em;
   overflow: auto;
   padding: 8px 6px;
   font-size: var(--list-size);
@@ -1795,12 +1798,16 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   font-size: 11.5px;
 }
 
-/* ---- サイドバーの「タスク」（段階1-E2）と「タグ」（0.1.5 M3）。カレンダーとファイルの一覧の間に、タスク・タグの順に置く ---- */
+/* ---- サイドバーの「タスク」（段階1-E2）と「タグ」（0.1.5 M3）。カレンダーとファイルの一覧の間に、タスク・タグの順に置く ----
+   高さの決まり（0.1.5 M3 のレビューの指摘1）：カレンダーは縮めない。残りを、出ている欄（タスク・タグ・ファイルの一覧）で同じ割合に分ける。
+   タスクとタグの欄は中身より大きくせず、余った分はほかの欄に回る。どの欄も中でスクロールする。
+   窓が低くても、ファイルの一覧は5行（9.75em）、タスクとタグの欄は見出しと2行ほど（5.5em）を下回らない。
+   それでも足りないときは、右の列ごとスクロールする（#side の overflow）。 */
 #tasks-side,
 #tags-side {
-  flex: 0 1 auto;
-  max-height: 45%;
-  min-height: 0;
+  flex: 1 1 0;
+  max-height: max-content;
+  min-height: 5.5em;
   overflow: auto;
   padding: 8px 10px 8px;
   border-bottom: 1px solid var(--line);
@@ -1812,13 +1819,6 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
 #tasks-side[hidden],
 #tags-side[hidden] {
   display: none;
-}
-
-/* ファイルの一覧を隠しているときは、残りの高さを使う。 */
-#side:has(> #files[hidden]) > #tasks-side,
-#side:has(> #files[hidden]) > #tags-side {
-  flex: 1 1 auto;
-  max-height: none;
 }
 
 .task-side-head {
@@ -1899,18 +1899,6 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
 #tasks-side .task-trash:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
-}
-
-/* タスクとタグの欄を両方出していて、ファイルの一覧も出ているときは、ファイルの一覧の場所を残すため、それぞれ高さの30%まで。 */
-#side:has(> #tasks-side:not([hidden])):has(> #tags-side:not([hidden])):not(:has(> #files[hidden])) > :is(#tasks-side, #tags-side) {
-  max-height: 30%;
-}
-
-/* ファイルの一覧を隠してタスクとタグの欄を両方出しているときは、タスクの欄を中身の高さ（高さの半分まで）にし、残りをタグの欄に回す
-   （縮み方は元の高さに比べて決まるので、両方を縮ませると、中身の多いタグの欄に合わせてタスクの欄も数行に潰れる）。 */
-#side:has(> #files[hidden]):has(> #tags-side:not([hidden])) > #tasks-side {
-  flex: 0 0 auto;
-  max-height: 50%;
 }
 
 /* ---- サイドバーの「タグ」の中身（0.1.5 M3）。見出しと件数の形は「タスク」の区分の見出しを使い回す ---- */
