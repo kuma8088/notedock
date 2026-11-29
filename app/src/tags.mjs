@@ -193,36 +193,89 @@ function scanTags(text, found) {
   }
 }
 
+// 空白とタブだけの行か（行の頭から見る。長い行を切り出さないように、位置を決めて読む）。
+const BLANK_LINE = /[\t ]*(?:\n|$)/y
+function isBlankLine(text, start) {
+  BLANK_LINE.lastIndex = start
+  return BLANK_LINE.test(text)
+}
+
+// 行の頭の位置の一覧。
+function lineStarts(text) {
+  const starts = [0]
+  for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) starts.push(at + 1)
+  return starts
+}
+
+// pos がある行の番号。
+function lineOf(starts, pos) {
+  let lo = 0
+  let hi = starts.length - 1
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1
+    if (starts[mid] <= pos) lo = mid
+    else hi = mid - 1
+  }
+  return lo
+}
+
+const lineEnd = (text, starts, line) => (line + 1 < starts.length ? starts[line + 1] - 1 : text.length)
+
 // 長いものがありそうか（段落の区切りを読む前に、空行で区切ったまとまりと行の長さだけで見る。段落はこのまとまりより長くならない）。
-function mayHaveLong(text, { longLine, longBlock }) {
+function mayHaveLong(text, starts, { longLine, longBlock }) {
   let run = 0
-  for (let start = 0; start <= text.length; ) {
-    let end = text.indexOf('\n', start)
-    if (end < 0) end = text.length
-    const len = end - start
+  for (let line = 0; line < starts.length; line++) {
+    const len = lineEnd(text, starts, line) - starts[line]
     if (len > longLine) return true
-    if (text.slice(start, end).trim() === '') run = 0
+    if (isBlankLine(text, starts[line])) run = 0
     else if ((run += len + 1) > longBlock) return true
-    start = end + 1
   }
   return false
 }
 
-// 段落・見出し・表の行の、行ごとの中身の範囲 [from, to)。先頭の行は node の始まり（見出しは # の並びのあと）から、
-// 2行目からは行の頭の字下げと引用の > のあとから。下線の見出し（SetextHeading）の下線の行は入れない。
-function blockLines(text, block) {
+// 段落などの区切りを読む前に、longLine 文字を超える行を、頭と終わりの KEEP 文字ずつと、区切りに関わる記号だけに縮める
+// （260万文字の1行を区切りだけ読むのにも、40ミリ秒から、ときに200ミリ秒ほどかかったため）。行の数は変えない。
+// 残す記号：表のマスの区切り（| と \|。マスの数で表かどうかが決まる）、HTML のかたまりや %% のコメントを閉じる印。
+// 1つの文字だけが並ぶ行（```… や ===… の行）は、空白を足さずに縮める。縮めた行は長いものなので、中身は軽い読み方で読む。
+const KEEP = 200
+const CLOSERS = ['-->', '?>', ']]>', '%%', '>']
+const END_TAG = /<\/(?:script|pre|style|textarea)>/i
+function shrinkLine(line) {
+  const mid = line.slice(KEEP, line.length - KEEP)
+  if (/^(.)\1*$/s.test(mid)) return line.slice(0, KEEP) + line.slice(-KEEP)
+  const keep = [(mid.match(/\\\||\|/g) ?? []).join(''), ...CLOSERS.filter((mark) => mid.includes(mark)), END_TAG.exec(mid)?.[0] ?? '']
+  return line.slice(0, KEEP) + ' ' + keep.filter(Boolean).join(' ') + ' ' + line.slice(-KEEP)
+}
+
+function shrinkLines(text, starts, longLine) {
+  let out = ''
+  let at = 0
+  for (let line = 0; line < starts.length; line++) {
+    const end = lineEnd(text, starts, line)
+    if (end - starts[line] <= Math.max(longLine, KEEP * 2)) continue
+    out += text.slice(at, starts[line]) + shrinkLine(text.slice(starts[line], end))
+    at = end
+  }
+  return at ? out + text.slice(at) : text
+}
+
+// 段落・見出し・表の行の、行ごとの中身の範囲 [from, to)。先頭の行は first から、2行目からは行の頭の字下げと引用の > のあとから。
+// 下線の見出し（SetextHeading）の下線の行は入れない。
+const HEADING_MARK = /#{1,6}[\t ]*/y
+const LINE_PREFIX = /[\t >]*/y
+// 位置 at から re（y の付いた正規表現）が合う長さ。
+function matchLength(re, text, at) {
+  re.lastIndex = at
+  const hit = re.exec(text)
+  return hit ? hit[0].length : 0
+}
+
+function leafLines(text, starts, block, first) {
   const out = []
-  let start = block.from
-  if (/^ATXHeading/.test(block.name)) start += text.slice(start, block.to).match(/^#{1,6}[\t ]*/)[0].length
-  let first = true
-  while (start <= block.to) {
-    let end = text.indexOf('\n', start)
-    if (end < 0 || end > block.to) end = block.to
-    if (!first) start += text.slice(start, end).match(/^[\t >]*/)[0].length
-    out.push([start, end])
-    if (end >= block.to) break
-    start = end + 1
-    first = false
+  for (let line = block.firstLine; line <= block.lastLine; line++) {
+    const end = lineEnd(text, starts, line)
+    const start = line === block.firstLine ? first : Math.min(end, starts[line] + matchLength(LINE_PREFIX, text, starts[line]))
+    out.push([Math.min(start, end), end])
   }
   if (/^SetextHeading/.test(block.name) && out.length > 1) out.pop()
   return out
@@ -233,11 +286,11 @@ const isTable = (block) => block.name === 'TableHeader' || block.name === 'Table
 // 長いものの中身を、各行1文字の x に縮める（表の行は | を残し、マスごとに x にする）。区切りの記号と改行は残し、行も空にしないので、
 // 段落や見出しの区切りは変わらない。長さのまま x にすると、x だけの長い行でも Markdown の読み取りに時間がかかる（260万文字で0.2秒ほど）。
 // タグの名前は縮めた文字から取り出す（縮めていない所の文字は、もとと同じ）。
-function maskBlocks(text, blocks) {
+function maskBlocks(text, starts, blocks) {
   let out = ''
   let at = 0
   for (const block of blocks) {
-    for (const [from, to] of blockLines(text, block)) {
+    for (const [from, to] of leafLines(text, starts, block, block.from)) {
       const part = text.slice(from, to)
       out += text.slice(at, from) + (isTable(block) ? part.replace(/[^|]+/g, 'x') : part ? 'x' : '')
       at = to
@@ -261,9 +314,11 @@ function cellsOf(row) {
   return cells
 }
 
-// 長い段落・見出し・表の行の軽い読み方。行の頭の > と字下げを外した中身をつなぎ（表の行はマスごとに）、数えないところを外して #tag を探す。
-function lightBlock(text, block, found) {
-  const content = blockLines(text, block).map(([from, to]) => text.slice(from, to)).join('\n')
+// 長い段落・見出し・表の行の軽い読み方。もとの文字の、行の頭の > と字下げを外した中身をつなぎ（表の行はマスごとに）、
+// 数えないところを外して #tag を探す。
+function lightBlock(text, starts, block, found) {
+  const first = starts[block.firstLine] + block.offset
+  const content = leafLines(text, starts, block, first).map(([from, to]) => text.slice(from, to)).join('\n')
   for (const part of isTable(block) ? cellsOf(content) : [content]) scanTags(maskInline(part), found)
 }
 
@@ -279,18 +334,37 @@ function* parseSteps(p, text) {
 
 // 本文のタグを集める手順。区切りごとに yield する（tagsInAsync がそこで順番を譲る）。
 function* bodySteps(text, found, limits) {
+  const starts = lineStarts(text)
   let blocks = []
-  if (mayHaveLong(text, limits)) {
-    const tree = yield* parseSteps(blockParser, text)
+  // 区切りを読んだ文字（長い行を縮めたもの。行の数はもとと同じ）と、その行の頭の位置。
+  let shown = text
+  let shownStarts = starts
+  if (mayHaveLong(text, starts, limits)) {
+    shown = shrinkLines(text, starts, limits.longLine)
+    if (shown !== text) shownStarts = lineStarts(shown)
+    const tree = yield* parseSteps(blockParser, shown)
     const cursor = tree.cursor()
     do {
       if (!LEAVES.test(cursor.name)) continue
-      const { from, to } = cursor
-      if (to - from > limits.longBlock || text.slice(from, to).split('\n').some((line) => line.length > limits.longLine)) blocks.push({ name: cursor.name, from, to })
+      const firstLine = lineOf(shownStarts, cursor.from)
+      const lastLine = lineOf(shownStarts, Math.max(cursor.from, cursor.to - 1))
+      // 長さは、もとの文字の行で測る。
+      let length = 0
+      let longest = 0
+      for (let line = firstLine; line <= lastLine; line++) {
+        const len = lineEnd(text, starts, line) - starts[line]
+        length += len + 1
+        longest = Math.max(longest, len)
+      }
+      if (length <= limits.longBlock && longest <= limits.longLine) continue
+      // 先頭の行の中身の始まり（行の頭から何文字目か）。見出しは # の並びのあと。頭の KEEP 文字は縮めても同じなので、縮めた文字で測る。
+      let from = cursor.from
+      if (/^ATXHeading/.test(cursor.name)) from += matchLength(HEADING_MARK, shown, from)
+      blocks.push({ name: cursor.name, from, firstLine, lastLine, offset: from - shownStarts[firstLine] })
     } while (cursor.next())
     yield
   }
-  const masked = blocks.length ? maskBlocks(text, blocks) : text
+  const masked = blocks.length ? maskBlocks(shown, shownStarts, blocks) : text
   const tree = yield* parseSteps(parser, masked)
   const cursor = tree.cursor()
   let visited = 0
@@ -306,7 +380,7 @@ function* bodySteps(text, found, limits) {
     while (!cursor.nextSibling()) if (!cursor.parent()) break walk
   }
   for (const block of blocks) {
-    lightBlock(text, block, found)
+    lightBlock(text, starts, block, found)
     yield
   }
 }

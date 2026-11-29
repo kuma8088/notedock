@@ -187,6 +187,25 @@ test('LONG_BLOCK 文字を超える段落と、LONG_LINE 文字を超える行�
   assert.deepEqual(tagsIn('| a | b |\n|---|---|\n| ' + line(LONG_LINE + 10) + ' |#マス|\n|#次の行| x |' + def).sort(), ['マス', '中', '次の行'])
 })
 
+test('長い行を縮めて区切りを読んでも、区切りは変わらない（コードの囲み・HTML のかたまり・%% のコメント・表・長い閉じの行）', () => {
+  // 縮めずに Markdown の読み取りだけで読んだ答えと比べる（どちらも、長い行の中のタグは同じに数える書き方にする）。
+  const MARKDOWN_ONLY = { longLine: Infinity, longBlock: Infinity }
+  const long = (head, tail = '') => head + 'あ'.repeat(LONG_LINE + 500) + tail
+  for (const text of [
+    '```\n' + long('#囲みの中 ') + '\n```\n#囲みのあと\n',
+    '```\n#囲み\n' + '`'.repeat(LONG_LINE + 500) + '\n#長い閉じのあと\n',
+    long('<!-- ', ' --> 残り') + '\n#コメントのあと\n',
+    long('<!-- 閉じない ') + '\n#まだ中\n-->\n#閉じたあと\n',
+    long('<pre>', '</pre>') + '\n#かたまりのあと\n',
+    long('%% ', ' %%') + '\n#一行のコメントのあと\n',
+    '%%\n' + long('中 ', ' %%') + '\n#閉じたあと\n',
+    '| ' + long('a | b ', ' | c') + ' |\n|---|---|---|\n| #一 | #二 | #三 |\n',
+    long('$$ ', ' $$') + '\n#数式のあと\n',
+    long('> 引用 ') + '\n>#引用の次の行\n\n#引用のあと\n',
+    long('- 箇条書き ') + '\n  #続き\n- #次の項目\n',
+  ]) assert.deepEqual(tagsIn(text).sort(), tagsIn(text, MARKDOWN_ONLY).sort(), text.slice(0, 40))
+})
+
 test('長い1行・長い段落でも、長さに比べて時間がかからない（$ の金額・[a]・リンク・閉じない [ や ` が並ぶもの）', () => {
   const repeat = (unit, chars) => unit.repeat(Math.ceil(chars / unit.length))
   // 前は、$ の金額が並ぶ4万文字の1行で0.5秒、[a] が並ぶ10万文字の段落で0.6秒、リンクが並ぶ 3MB の段落で8秒ほどかかった。
