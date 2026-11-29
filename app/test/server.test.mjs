@@ -605,6 +605,21 @@ describe('Modとのやり取り', () => {
     assert.equal((await call('GET', '/api/settings', undefined, { 'x-note-editor': '1' })).status, 401)
   })
 
+  test('GET /api/backlinks は合言葉がなければ401。Vault の外・.md でないパス・パスなしは400', async () => {
+    fs.mkdirSync(path.join(mroot, 'Tasks'), { recursive: true })
+    fs.writeFileSync(path.join(mroot, 'Tasks/a.md'), '---\ntype: task\n---\n')
+    fs.writeFileSync(path.join(mroot, 'from.md'), '[[Tasks/a]]\n')
+    const q = (p) => `/api/backlinks?path=${encodeURIComponent(p)}`
+    assert.equal((await call('GET', q('Tasks/a.md'), undefined, { 'x-note-editor': '1' })).status, 401)
+    const ok = await call('GET', q('Tasks/a.md'))
+    assert.equal(ok.status, 200)
+    assert.deepEqual(await ok.json(), { notes: ['from.md'], truncated: false })
+    for (const bad of ['../x.md', '/etc/passwd.md', 'a/../../x.md', '.obsidian/x.md', 'Tasks/a.txt', 'Tasks']) {
+      assert.equal((await call('GET', q(bad))).status, 400, bad)
+    }
+    assert.equal((await call('GET', '/api/backlinks')).status, 400)
+  })
+
   test('settings を重ねて書き、ほかの項目は残す', async () => {
     fs.writeFileSync(path.join(mdir, 'settings.json'), JSON.stringify({ attachmentDir: 'img' }))
     const res = await call('PUT', '/api/settings', { unlisted: ['archives'] })

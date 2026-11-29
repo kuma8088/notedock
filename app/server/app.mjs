@@ -12,11 +12,12 @@ import { createFolder, moveItem, planMove, trashItem } from './fileops.mjs'
 import { createNote, readNote, writeNote } from './notes.mjs'
 import { isHiddenFile } from './platform.mjs'
 import { createTaskIndex, createTaskNote } from './tasks.mjs'
+import { createBacklinkIndex } from './backlinks.mjs'
 import { TASK_FOLDER } from '../src/tasks.mjs'
 import { openPeriodic, periodicMonth } from './periodic.mjs'
 import { replaceFile } from './durable.mjs'
 import { checkVaultSettings, readVaultSettings } from './vault-settings.mjs'
-import { resolveAssetPath, scanVault } from './paths.mjs'
+import { resolveAssetPath, resolveNotePath, scanVault } from './paths.mjs'
 import { CSP, checkRequest } from './security.mjs'
 import { SERVER_VERSION, VERSION_RE, compareVersions } from './version.mjs'
 import { watchFile } from './watch.mjs'
@@ -105,7 +106,7 @@ export function statusOf(error) {
 
 // preferredPort は、--port なしで起動したときにVaultから決まる番号。違う番号で動いたら health の portMoved で知らせる。
 // lockNonce はロックと同じ値。起動情報のファイルに書き、どのロックの持ち主が書いたかを分かるようにする。終わってもファイルは消さない。
-export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUBLIC_DIR, sameAs, noToken = false, ticketMs = TICKET_MS, scanLimits = {}, preferredPort, lockNonce = null, onShutdown = null }) {
+export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUBLIC_DIR, sameAs, noToken = false, ticketMs = TICKET_MS, scanLimits = {}, backlinkOptions = {}, preferredPort, lockNonce = null, onShutdown = null }) {
   if (!stateDir) throw new Error('stateDir is required')
   if (!vaultDir) throw new Error('vaultDir is required')
   // VaultごとのファイルはvaultDir、全Vault共通の設定（見た目）はstateDirに置く。
@@ -123,6 +124,9 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
   const scanOptionsOf = (loaded) => ({ ...baseScanOptions, unlisted: loaded.unlisted })
   // タスクのノートの一覧。求められたときに、変わったファイルだけ読み直す。
   const taskIndex = createTaskIndex(root, { isHidden: (p) => isHiddenFile(p), notes: () => notes() })
+  // あるノートへのリンクがあるノートの索引。初めて問い合わせが来たときに作り、そのあとは変わったノートだけ読み直す。
+  // backlinkOptions はテスト用に、一度に読む件数と、順番を譲るときの待ち（pause）を替えるため。
+  const backlinks = createBacklinkIndex(root, { notes: () => notes(), ...backlinkOptions })
   let notesCache = null
   let notesCachedAt = 0
   let notesCacheKey = ''
@@ -543,6 +547,11 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       // 一覧に「直近」の日数を添える（画面はこれで区分ける。settings.json にない・使えないときは3）。
       case 'GET /api/tasks':
         return send(res, 200, { ...taskIndex.list(), soonDays: settings().taskSoonDays })
+      // このノートへのリンクがあるほかのノート（タスクのノートの「関連」の欄）。Vault の外・.md でないパスは断る（400）。
+      // truncated：ノートが多すぎて一覧が途中まで（scanVault の上限）のとき true。そのときは全部を調べていない。
+      case 'GET /api/backlinks':
+        resolveNotePath(root, rel)
+        return send(res, 200, await backlinks.query(rel))
       // タスクのノートを Tasks/ に作る。目標のノートへのリンクは画面がエディターの変更として足す（サーバーは書き換えない）。
       case 'POST /api/tasks': {
         let body
