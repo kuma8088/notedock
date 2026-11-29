@@ -559,13 +559,16 @@ test('W：削除でリンクを外すとき、相対パスのリンクは書い�
 test('N1：propLinkTarget は [[ ]]・別名・素のパス・.md 付きのパスを、削除と同じ解き方で解く', () => {
   const known = new Set(['notes/a.md', 'Tasks/x.md', 'Tasks/親.md', 'Tasks/2026-11-28-買い物.md', '90_Periodic/2026/Weekly/2026-W48.md'])
   const of = (key, value) => propLinkTarget({ notePath: 'Tasks/x.md', key, value, known })
-  assert.deepEqual(of('goal', '[[notes/a]]'), { path: 'notes/a.md', exists: true, label: 'notes/a' })
+  assert.deepEqual(of('goal', '[[notes/a]]'), { path: 'notes/a.md', exists: true, label: 'a' })
+  // 0.1.4 までの別名のない [[ ]] も、パスの最後の名前だけ（.md も外す）
+  assert.deepEqual(of('goal', '[[90_Periodic/2026/Weekly/2026-W48]]'), { path: '90_Periodic/2026/Weekly/2026-W48.md', exists: true, label: '2026-W48' })
+  assert.deepEqual(of('goal', '[[notes/a.md]]'), { path: 'notes/a.md', exists: true, label: 'a' })
   assert.deepEqual(of('goal', '[[notes/a|別名]]'), { path: 'notes/a.md', exists: true, label: '別名' })
   assert.deepEqual(of('parent', 'Tasks/親'), { path: 'Tasks/親.md', exists: true, label: '親' })
   assert.deepEqual(of('parent', 'Tasks/2026-11-28-買い物.md'), { path: 'Tasks/2026-11-28-買い物.md', exists: true, label: '2026-11-28-買い物' })
   assert.deepEqual(of('goal', '90_Periodic/2026/Weekly/2026-W48.md'), { path: '90_Periodic/2026/Weekly/2026-W48.md', exists: true, label: '2026-W48' })
   // 前後の空白は見ない
-  assert.deepEqual(of('goal', '  [[notes/a]] '), { path: 'notes/a.md', exists: true, label: 'notes/a' })
+  assert.deepEqual(of('goal', '  [[notes/a]] '), { path: 'notes/a.md', exists: true, label: 'a' })
 })
 
 test('N1：propLinkTarget は名前だけの値を、goal と parent で sourceNoteOf と同じに解く', () => {

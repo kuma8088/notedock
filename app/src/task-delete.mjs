@@ -336,7 +336,7 @@ export function propTarget(path, value, known, kind = 'goal') {
 // key は 'goal' か 'parent'。ほかの項目と、key を渡し忘れたときは null（黙って goal として解かない）。
 // known はノートの一覧（null なら、resolveWikiTarget と同じく「ある」とみなす）。
 // 返り値：{ path, exists, label } か null。null は、空・文字でない（リストなど）・[ か ] が [[ ]] の外にある（[[ が片方だけなど）値。
-// label は、[[ ]] なら別名か中身（本文の [[ ]] のリンクと同じ）、素のパスなら .md を外した最後の名前。
+// label は、ノートの名前（パスの最後の部分から .md を外したもの）。[[名前|別名]] なら別名。0.1.4 までの別名のない [[フォルダー/名前]] も名前だけにする。
 export function propLinkTarget({ notePath, key, value, known = null } = {}) {
   if (key !== 'goal' && key !== 'parent') return null
   if (typeof notePath !== 'string' || typeof value !== 'string') return null
@@ -346,7 +346,8 @@ export function propLinkTarget({ notePath, key, value, known = null } = {}) {
   const target = propTarget(notePath, text, known, key)
   if (!target) return null
   const parsed = parseWikiLink(wiki?.[1] ?? text)
-  const label = wiki ? parsed.alias || parsed.file : parsed.file.split('/').at(-1).replace(/\.md$/i, '')
+  const name = parsed.file.split('/').at(-1).replace(/\.md$/i, '')
+  const label = (wiki && parsed.alias) || name
   return { path: target.path, exists: target.exists !== false, label: label || parsed.file }
 }
 
