@@ -518,7 +518,13 @@ async function main(argv) {
 
     // タグの索引（GET /api/tags）を初めて作っている途中にも、ほかの問い合わせが待たされないか。
     // /api/tags は読み終わる前でも、読めた分だけで loading: true を付けてすぐ返るので、索引より先に返ったかでは比べられない。
-    // そこで、loading が消えるまで /api/tags を聞き続ける間に /api/note を何度か送り、いちばん長い待ちを索引にかかった時間と比べる。
+    // そこで、loading が消えるまで /api/tags を聞き続ける間に /api/note を何度か送り、いちばん長い待ちを、決まった上限と、索引にかかった時間と比べる。
+    // ノートの大きさを混ぜる。ふつうのノート3000件、Markdown の読み取りで1件10ミリ秒を超える中くらいのノート50件（同じフォルダーに並べ、
+    // 件数だけで区切ると1回に止まる長さが延びるようにする）、軽い読み方になる大きいノート（リンクが並ぶ 3MB の段落と 1MB の引用）。
+    // 上限は150ミリ秒。Mac（M 系）では、いちばん長い待ちは60ミリ秒ほど（3MB のノートを読んで数える所）だった。Windows の Actions の
+    // パソコンは遅いので、2倍あまりの余裕をとる。時間で区切る処理（sliceMs）を外すと中くらいのノートの所で800ミリ秒ほど、大きいノートを
+    // Markdown の読み取りで読むと8秒ほど止まったので、この上限で分かる。
+    const TAGS_WAIT_LIMIT_MS = 150
     await item('tags-yield', async () => {
       const many = path.join(vault, 'many-tags')
       const count = 3000
@@ -528,6 +534,13 @@ async function main(argv) {
         if (i < 30) fs.mkdirSync(dir, { recursive: true })
         fs.writeFileSync(path.join(dir, `n${i}.md`), `---\ntags: [t${i % 50}]\n---\n# ${i}\n${line}`)
       }
+      const heavy = path.join(many, 'heavy')
+      fs.mkdirSync(heavy)
+      const medium = '本文の行です。 #中くらい と **太字** と [x](y.md) と `code`。\n'.repeat(1500)
+      for (let i = 0; i < 50; i++) fs.writeFileSync(path.join(heavy, `h${String(i).padStart(2, '0')}.md`), medium)
+      const repeat = (unit, bytes) => unit.repeat(Math.ceil(bytes / Buffer.byteLength(unit)))
+      fs.writeFileSync(path.join(many, 'big-para.md'), repeat('[文字](https://example.com/a) ', 3_000_000) + ' #大きい段落\n')
+      fs.writeFileSync(path.join(many, 'big-quote.md'), '> ' + repeat('[文字](https://example.com/a) #大きい引用 ', 1_000_000) + '\n')
       try {
         // ノートの一覧は10秒覚えるので、書いたノートが一覧に入るように、サーバーを起動し直す。
         const before = await ensureServer()
@@ -554,7 +567,7 @@ async function main(argv) {
         })()
         await sleep(20)
         const waits = []
-        while (indexMs === null && waits.length < 50) {
+        while (indexMs === null && waits.length < 200) {
           const sent = Date.now()
           const note = await api('GET', '/api/note?path=home.md')
           check(note.status === 200, `note: ${note.status}`)
@@ -568,12 +581,17 @@ async function main(argv) {
         check(last.json.loading === false, 'tags still loading after 120 s')
         const work = last.json.tags.find((t) => t.name === '仕事')
         check(work?.count === count, `#仕事 count ${work?.count}, expected ${count}`)
+        for (const [name, want] of [['中くらい', 50], ['大きい段落', 1], ['大きい引用', 1]]) {
+          const tag = last.json.tags.find((t) => t.name === name)
+          check(tag?.count === want, `#${name} count ${tag?.count}, expected ${want}`)
+        }
         const props = last.json.tags.filter((t) => /^t\d+$/.test(t.name))
         check(props.length === 50 && props.every((t) => t.count === count / 50), `property tags: ${JSON.stringify(props.slice(0, 5))} (${props.length})`)
         check(!last.json.tags.some((t) => t.name === 'コード' || t.name === 'リンク'), 'counted a tag inside code or link text')
         if (!waits.length) return `SKIP the index was built before the probe was sent (${indexMs} ms)`
         check(first.json?.loading === true, 'the first answer was not marked as loading')
         check(longest * 2 < indexMs, `a note request waited more than half of the index time (longest ${longest} ms, index ${indexMs} ms)`)
+        check(longest < TAGS_WAIT_LIMIT_MS, `a note request waited ${longest} ms (limit ${TAGS_WAIT_LIMIT_MS} ms, index ${indexMs} ms)`)
       } finally {
         fs.rmSync(many, { recursive: true, force: true })
       }
