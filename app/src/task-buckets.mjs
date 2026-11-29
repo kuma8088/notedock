@@ -197,7 +197,8 @@ export function checkNewTask({ title, due } = {}) {
   return { ok: true, title: text, due: date }
 }
 
-function compareTasks(a, b) {
+// サイドバーの区分の中の並び（期日の早い順、同じなら題名順、それも同じならパス順）。タスクのノートの「関連」の欄のサブタスクも、この並び（N2b）。
+export function compareTasks(a, b) {
   const da = taskSpan(a)?.end ?? '9999-99-99'
   const db = taskSpan(b)?.end ?? '9999-99-99'
   if (da !== db) return da < db ? -1 : 1

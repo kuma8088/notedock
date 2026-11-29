@@ -238,7 +238,10 @@ export function taskOfLink(table, notePath, ref, known = null) {
 // 一覧の読み込みを1つにまとめる。fetchList()：一覧（GET /api/tasks の data）を返す。読めなければ null を返すか投げる。
 // load() は、頼んだ人には自分の返事（読めなければ null）を返し、latest で「最後に頼んだものの返事か」を添える。
 // 表やサイドバーに使うのは latest のものだけ（遅れて届いた古い返事で、新しい表を上書きしないように）。
-export function createLatestLoader(fetchList) {
+// accept(data)：返事が使える中身かを確かめる（N2b の GET /api/backlinks は tasks を持たないので、呼ぶ側が渡す）。
+// 渡さなければ、今までどおり tasks の配列があるかで確かめる。
+const hasTaskList = (next) => Array.isArray(next?.tasks)
+export function createLatestLoader(fetchList, { accept = hasTaskList } = {}) {
   let count = 0
   return {
     async load() {
@@ -246,7 +249,7 @@ export function createLatestLoader(fetchList) {
       let data = null
       try {
         const next = await fetchList()
-        data = next && Array.isArray(next.tasks) ? next : null
+        data = next && accept(next) ? next : null
       } catch {
         data = null
       }

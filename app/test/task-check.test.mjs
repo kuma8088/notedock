@@ -216,6 +216,20 @@ test('一覧の読み込み：読めなかったとき（投げた・tasks が�
   assert.equal(view.shown().tasks[0].status, '進行中')
 })
 
+test('一覧の読み込み：accept を渡すと、その確かめ方で使える返事かを決める（N2b の GET /api/backlinks）。渡さなければ tasks の配列', async () => {
+  const accept = (data) => Array.isArray(data?.notes)
+  const answers = [{ notes: ['a.md'], truncated: false }, { tasks: [] }, Promise.reject(new Error('net'))]
+  const loader = createLatestLoader(() => answers.shift(), { accept })
+  assert.deepEqual(await loader.load(), { data: { notes: ['a.md'], truncated: false }, latest: true })
+  assert.deepEqual(await loader.load(), { data: null, latest: true })
+  assert.deepEqual(await loader.load(), { data: null, latest: true })
+  // 渡さないときは今までどおり（notes だけの返事は読めなかったことになる）
+  const plain = createLatestLoader(() => ({ notes: [] }))
+  assert.deepEqual(await plain.load(), { data: null, latest: true })
+  const list = createLatestLoader(() => ({ tasks: [] }))
+  assert.deepEqual(await list.load(), { data: { tasks: [] }, latest: true })
+})
+
 test('押してすぐ変えた見た目：重ねて見せ、書けなければ一覧の状態に戻る。書けたら新しい状態を残す', () => {
   const view = createTaskView()
   assert.equal(view.shown(), null)
