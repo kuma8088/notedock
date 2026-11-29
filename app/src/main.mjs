@@ -1036,8 +1036,9 @@ function onUpdate(update) {
 }
 
 // 履歴の undo・redo（Cmd+Z・Cmd+Shift+Z）のあとに、タスクの知らせを文書に合わせる。履歴の深さではなく、足したリンクがあるかで決める。
-// - undo で「タスクにする」の変更まで戻った（リンクが消えた）：「取り消す」の相手を忘れる。作ったときの知らせが出ていれば、
-//   取り消したあとの知らせ（「取り消す」のボタンと同じ中身）に差し替える。ほかの知らせ（タスクの削除など）はそのままにする。
+// - undo で「タスクにする」の変更まで戻った（リンクが消えた）：「取り消す」の相手を忘れて、取り消したあとの知らせ（「取り消す」の
+//   ボタンと同じ中身。タスクのノートが Tasks に残ること）を出す。作ったときの知らせが出ていなくても（「閉じる」で閉じた、タスクの削除など
+//   ほかの知らせに変わった）出す。黙っていると、タスクのノートが残ったことが分からないため（0.1.5）。
 // - 取り消したあとの知らせが出ている間に、undo か redo でリンクが戻った（行が移った状態に戻った）：その知らせを閉じる。
 // どちらも、作ったノートを開いているときだけ（エディターはノートを切り替えても同じ画面を使い回すため）。
 function taskNoticeAfterHistory(update) {
@@ -1051,7 +1052,7 @@ function taskNoticeAfterHistory(update) {
   if (sameNote(lastTask) && historyLinkChange(lastTask.taskPath, lastTask.path, step) === 'removed') {
     const last = lastTask
     lastTask = null
-    if (taskNotice?.kind === 'created') showTaskNotice(undoneText({ moved: Boolean(last.removedText) }), { undo: false, task: last })
+    showTaskNotice(undoneText({ moved: Boolean(last.removedText) }), { undo: false, task: last })
     return
   }
   if (sameNote(undone) && historyLinkChange(undone.taskPath, undone.path, step) === 'restored') hideTaskNotice()
