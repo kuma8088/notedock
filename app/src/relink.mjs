@@ -82,8 +82,13 @@ function outsideCode(line, replace) {
 // note: 書き換えるノートの、動かす前の場所。after: 動かした後の場所。
 // knownBefore / knownAfter: 動かす前と後の、Vaultの中のノートの一覧（[[名前]] を名前で探すため）。
 // exists: 渡したときは、行き先が実在しない普通のリンク（もともと切れているもの、http の付かないURLなど）を書き換えない。
+// 返り値の kept は、動くノート（か、動いたせいで別の同じ名前のノートを指すようになるノート）への [[ ]] のリンクのうち、
+// 書き換えると別のノートを指すので書き換えずに残したものの数。keptProps は、type: task のノートの goal・parent のうち、
+// 書き直さずに残したせいで、動かしたあとに同じノートを指さなくなる値の数（relinkTaskProps）。どちらも知らせに使うだけで、
+// 書き換えの決まりは変えない。
 export function relinkText(text, { note, after, move, knownBefore, knownAfter, exists }) {
   let count = 0
+  let kept = 0
   const fixMarkdown = (whole, open, href, close) => {
     const bare = href.replace(/^<|>$/g, '')
     if (!bare || bare.startsWith('#') || isExternal(bare)) return whole
@@ -137,7 +142,10 @@ export function relinkText(text, { note, after, move, knownBefore, knownAfter, e
     }
     if (nextFile === file) return whole
     // 書き直した値を、動かしたあとの一覧で解き直す。動かした先にならない（同じ名前の別のノートを指す）ときは書き直さない。
-    if (knownAfter && resolveWikiTarget(after, nextFile, knownAfter)?.path !== target) return whole
+    if (knownAfter && resolveWikiTarget(after, nextFile, knownAfter)?.path !== target) {
+      kept += 1
+      return whole
+    }
     count += 1
     let body = `${nextFile}${anchor}${tail}`
     if (escaped) body = body.replace(/\|/g, '\\|')
@@ -145,6 +153,7 @@ export function relinkText(text, { note, after, move, knownBefore, knownAfter, e
   }
   const props = relinkTaskProps(text, { note, after, move, knownBefore, knownAfter })
   count += props.count
+  const keptProps = props.kept
   text = props.text
   let fence = null
   const lines = text.split('\n').map((line) => {
@@ -164,7 +173,7 @@ export function relinkText(text, { note, after, move, knownBefore, knownAfter, e
     }
     return outsideCode(line, (part) => part.replace(WIKI_LINK, fixWiki).replace(MD_LINK, fixMarkdown))
   })
-  return { text: lines.join('\n'), count }
+  return { text: lines.join('\n'), count, kept, keptProps }
 }
 
 // type: task のノートの先頭のプロパティの goal・parent のうち、素のパス（"Tasks/a.md"。NoteDock が書く形）を、
@@ -186,34 +195,70 @@ function relinkTaskProps(text, { note, after, move, knownBefore, knownAfter }) {
   const bom = text.startsWith(BOM) ? BOM : ''
   const rest = bom ? text.slice(1) : text
   const raw = frontmatterBlock(rest)
-  if (!raw) return { text, count: 0 }
+  if (!raw) return { text, count: 0, kept: 0 }
   const rawLines = raw.split('\n')
   const cr = rawLines.map((line) => line.endsWith('\r'))
   let front = rawLines.map((line, i) => (cr[i] ? line.slice(0, -1) : line)).join('\n')
   const { items, lines } = parseFrontmatter(front)
-  if (!isTaskItems(items)) return { text, count: 0 }
+  if (!isTaskItems(items)) return { text, count: 0, kept: 0 }
   const known = [...(knownBefore ?? [])]
   let count = 0
+  let kept = 0
+  // 書き直さなかった値が、動かしたあとに同じノートを指さなくなるか（知らせに使う）。[[ ]] の値は行ごとの書き換えが見る。
+  const leftBehind = (item, key) => {
+    if (typeof item.value !== 'string') return false
+    const bare = item.value.trim()
+    if (!bare || /^\[\[[^\[\]]+\]\]$/.test(bare)) return false
+    const before = propTarget(note, bare, knownBefore, key)
+    if (!before || before.exists === false) return false
+    const expected = movedPath(before.path, move) ?? before.path
+    const now = propTarget(after ?? note, bare, knownAfter ?? knownBefore, key)
+    return !now || now.exists === false || now.path.normalize('NFC') !== expected.normalize('NFC')
+  }
   for (const key of ['goal', 'parent']) {
     const same = items.filter((item) => item.key === key)
-    if (same.length !== 1) continue
+    const keep = () => {
+      kept += same.filter((item) => leftBehind(item, key)).length
+    }
+    if (same.length !== 1) {
+      keep()
+      continue
+    }
     const [item] = same
-    if (typeof item.value !== 'string' || item.end !== item.start + 1) continue
-    if (item.end < lines.length - 1 && CONTINUED.test(lines[item.end])) continue
+    if (typeof item.value !== 'string' || item.end !== item.start + 1) {
+      keep()
+      continue
+    }
+    if (item.end < lines.length - 1 && CONTINUED.test(lines[item.end])) {
+      keep()
+      continue
+    }
     const bare = item.value.trim()
-    if (!/\.md$/i.test(bare) || /^\[\[[^\[\]]+\]\]$/.test(bare)) continue
+    if (!/\.md$/i.test(bare) || /^\[\[[^\[\]]+\]\]$/.test(bare)) {
+      keep()
+      continue
+    }
     const target = propTarget(note, bare, knownBefore, key)
-    if (!target || target.exists === false || !samePath(target.path, bare, known)) continue
+    if (!target || target.exists === false || !samePath(target.path, bare, known)) {
+      keep()
+      continue
+    }
     const moved = movedPath(target.path, move)
-    if (!moved || moved === target.path || UNLINKABLE.test(moved.replace(/\.md$/i, ''))) continue
+    if (!moved || moved === target.path || UNLINKABLE.test(moved.replace(/\.md$/i, ''))) {
+      keep()
+      continue
+    }
     // 書き直した値を、動かしたあとの一覧で解き直す。動かした先にならない（同じ名前の別のノートを指す）ときは書き直さない。
-    if (knownAfter && propTarget(after ?? note, moved, knownAfter, key)?.path !== moved) continue
+    if (knownAfter && propTarget(after ?? note, moved, knownAfter, key)?.path !== moved) {
+      keep()
+      continue
+    }
     front = setProperty(front, key, moved, { quote: true })
     count += 1
   }
-  if (!count) return { text, count: 0 }
+  if (!count) return { text, count: 0, kept }
   const out = front.split('\n').map((line, i) => (cr[i] ? `${line}\r` : line)).join('\n')
-  return { text: bom + out + rest.slice(raw.length), count }
+  return { text: bom + out + rest.slice(raw.length), count, kept }
 }
 
 // 解いた行き先（path）が、値（value）に書いたパスそのものか。濁点の持ち方が同じなら同じ。
@@ -227,13 +272,39 @@ function samePath(path, value, known) {
 
 // notes: [{ path, text }]。動かす前の場所で渡す。書き換えが要るノートだけを返す。
 export function planRelink(notes, move, known) {
+  return planRelinkDetail(notes, move, known).changes
+}
+
+// planRelink と同じ計算で、書き換えずに残すリンクがあるノートも返す（動かす前の確かめる画面で知らせるため）。
+// changes：planRelink の結果。kept：[{ from, path, count }]（relinkText の kept。書き換えると別のノートを指すので残す [[ ]] のリンク）。
+// keptProps：[{ from, path, count }]（relinkText の keptProps。書き直さずに残すと同じノートを指さなくなる goal・parent）。
+export function planRelinkDetail(notes, move, known) {
   const knownBefore = [...known]
   const knownAfter = knownBefore.map((path) => movedPath(path, move) ?? path)
   const changes = []
+  const kept = []
+  const keptProps = []
   for (const { path, text } of notes) {
     const after = movedPath(path, move) ?? path
     const result = relinkText(text, { note: path, after, move, knownBefore, knownAfter })
     if (result.count > 0) changes.push({ from: path, path: after, text: result.text, count: result.count })
+    if (result.kept > 0) kept.push({ from: path, path: after, count: result.kept })
+    if (result.keptProps > 0) keptProps.push({ from: path, path: after, count: result.keptProps })
   }
-  return changes
+  return { changes, kept, keptProps }
+}
+
+// 動かす前の確かめる画面に足す文。kept・keptProps は planMove が返すもの（[{ path, count }]）。どちらもなければ空の配列。
+// 書き換えられないノート（blocked）の文と同じく、何が残るかと、どのノートか（3件まで）を書く。
+export function keptLinesText(kept = [], keptProps = []) {
+  const names = (list) => `${list.slice(0, 3).map((item) => item.path).join('、')}${list.length > 3 ? ' など' : ''}`
+  const lines = []
+  if (kept.length) {
+    const links = kept.reduce((sum, item) => sum + item.count, 0)
+    lines.push(`${kept.length}件のノートにある、${links}か所の [[ ]] のリンクは、直すと別のノートを指してしまうので、元のまま残します（${names(kept)}）。残したリンクは、手で直してください。`)
+  }
+  if (keptProps.length) {
+    lines.push(`${keptProps.length}件のタスクのノートの goal・parent は書き直せないので、今の値のまま残します（${names(keptProps)}）。残した値は、そのタスクのノートのプロパティ欄で直してください。`)
+  }
+  return lines
 }

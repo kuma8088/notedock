@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { movedPath, planRelink, relinkText } from '../src/relink.mjs'
+import { keptLinesText, movedPath, planRelink, planRelinkDetail, relinkText } from '../src/relink.mjs'
 
 const known = ['日記/2026/11-08.md', 'プロジェクト/企画.md', 'プロジェクト/memo.md', 'Home.md', 'a/同名.md', 'b/同名.md']
 
@@ -213,4 +213,55 @@ test('W：親のノートを Vault の一番上へ動かして、子と同じフ
   // 一番上にある親のノートの名前を変えたときも同じ
   const rename = taskNote({ parent: '"old.md"' }, '- [[old]]\n')
   assert.deepEqual(planRelink([{ path: 'Tasks/c.md', text: rename }], { from: 'old.md', to: 'p.md' }, ['Tasks/c.md', 'old.md', 'Tasks/p.md']), [])
+})
+
+
+// ---- 書き換えずに残すリンクの知らせ（W のあと。2026-11-29 本人「知らせが出るようにして。」） ----
+
+const keptOf = (detail) => ({ changes: detail.changes.map((c) => [c.path, c.count]), kept: detail.kept.map((c) => [c.path, c.count]), keptProps: detail.keptProps.map((c) => [c.path, c.count]) })
+
+test('知らせ：書き換えると別のノートを指すので残した [[ ]] のリンクを、kept に数える。書き換えたリンクと、関係のないリンクは数えない', () => {
+  // 一番上の x.md の名前を y.md に変える。B/link.md の [[x]] を [[y]] にすると、同じフォルダーの B/y.md を指すので残す
+  const known = ['x.md', 'B/link.md', 'B/y.md', 'B/z.md']
+  const detail = planRelinkDetail([{ path: 'B/link.md', text: '[[x]] と [[B/z]]\n' }], { from: 'x.md', to: 'y.md' }, known)
+  assert.deepEqual(keptOf(detail), { changes: [], kept: [['B/link.md', 1]], keptProps: [] })
+  // 書き換えたリンクは kept に入らない。書き換えた文字は今までと同じ
+  const plain = planRelinkDetail([{ path: 'Home.md', text: '[[x]]\n' }], { from: 'x.md', to: 'y.md' }, ['x.md', 'Home.md'])
+  assert.deepEqual(keptOf(plain), { changes: [['Home.md', 1]], kept: [], keptProps: [] })
+  assert.equal(plain.changes[0].text, '[[y]]\n')
+  assert.deepEqual(plain.changes, planRelink([{ path: 'Home.md', text: '[[x]]\n' }], { from: 'x.md', to: 'y.md' }, ['x.md', 'Home.md']))
+})
+
+test('知らせ：書き直さずに残すと同じノートを指さなくなる goal・parent を、keptProps に数える', () => {
+  const move = { from: 'Tasks/2026-11-28-親.md', to: 'Tasks/x.md' }
+  const at = (text, m = move, known = wKnown) => keptOf(planRelinkDetail([{ path: 'Tasks/2026-11-29-子.md', text }], m, known))
+  // 値が次の行へ続く・同じ名前の項目が2つある
+  assert.deepEqual(at('---\ntype: task\nparent: "Tasks/2026-11-28-親.md"\n  つづき\n---\n'), { changes: [], kept: [], keptProps: [['Tasks/2026-11-29-子.md', 1]] })
+  assert.deepEqual(at('---\ntype: task\nparent: "Tasks/2026-11-28-親.md"\nparent: "Tasks/2026-11-29-買い物.md"\n---\n'), { changes: [], kept: [], keptProps: [['Tasks/2026-11-29-子.md', 1]] })
+  // 新しい名前に # がある
+  assert.deepEqual(at(taskNote({ parent: '"Tasks/2026-11-28-親.md"' }), { from: 'Tasks/2026-11-28-親.md', to: 'Tasks/C#.md' }), { changes: [], kept: [], keptProps: [['Tasks/2026-11-29-子.md', 1]] })
+  // 手で書いた相対の値（タスクのノートのほうを動かす）
+  const rel = keptOf(planRelinkDetail([{ path: 'Tasks/t.md', text: taskNote({ goal: '../W/w.md' }) }], { from: 'Tasks/t.md', to: 'A/B/t.md' }, ['W/w.md', 'Tasks/t.md']))
+  assert.deepEqual(rel, { changes: [], kept: [], keptProps: [['A/B/t.md', 1]] })
+  // ふつうに書き直したときは数えない
+  assert.deepEqual(at(taskNote({ parent: '"Tasks/2026-11-28-親.md"' })), { changes: [['Tasks/2026-11-29-子.md', 1]], kept: [], keptProps: [] })
+})
+
+test('知らせ：書き直さなくても同じノートを指す値・リストの値・関係のない値・[[ ]] の値は、keptProps に数えない', () => {
+  const at = (text, move, known) => keptOf(planRelinkDetail([{ path: 'Tasks/t.md', text }], move, known))
+  // 名前だけの parent: x.md は、フォルダーを変えても名前で同じノートに届く
+  assert.deepEqual(at(taskNote({ parent: 'x.md' }), { from: 'Tasks/x.md', to: 'Z/x.md' }, ['Tasks/x.md', 'Tasks/t.md']).keptProps, [])
+  // 手で書いた parent: 親.md は Tasks/ の親に解けるので、根の 親.md の名前を変えても指す先は変わらない
+  assert.deepEqual(at(taskNote({ parent: '親.md' }), { from: '親.md', to: '親x.md' }, [...wKnown, 'Tasks/t.md']).keptProps, [])
+  assert.deepEqual(at(taskNote({ parent: '\n  - W/w.md' }), { from: 'W/w.md', to: 'W/w2.md' }, ['W/w.md', 'Tasks/t.md']).keptProps, [])
+  assert.deepEqual(at(taskNote({ goal: '"W/w.md"' }), { from: 'Notes/m.md', to: 'Notes/n.md' }, ['W/w.md', 'Tasks/t.md', 'Notes/m.md']).keptProps, [])
+  assert.deepEqual(at(taskNote({ goal: '"[[W/w]]"' }), { from: 'W/w.md', to: 'W/w2.md' }, ['W/w.md', 'Tasks/t.md']), { changes: [['Tasks/t.md', 1]], kept: [], keptProps: [] })
+})
+
+test('知らせ：keptLinesText は、何が残るかと、どのノートか（3件まで）と、次にすることを書く', () => {
+  assert.deepEqual(keptLinesText([], []), [])
+  assert.deepEqual(keptLinesText([{ path: 'B/link.md', count: 2 }]), ['1件のノートにある、2か所の [[ ]] のリンクは、直すと別のノートを指してしまうので、元のまま残します（B/link.md）。残したリンクは、手で直してください。'])
+  const four = ['a.md', 'b.md', 'c.md', 'd.md'].map((path) => ({ path, count: 1 }))
+  assert.deepEqual(keptLinesText([], four), ['4件のタスクのノートの goal・parent は書き直せないので、今の値のまま残します（a.md、b.md、c.md など）。残した値は、そのタスクのノートのプロパティ欄で直してください。'])
+  assert.equal(keptLinesText(four, four).length, 2)
 })

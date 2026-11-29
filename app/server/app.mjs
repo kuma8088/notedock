@@ -500,9 +500,9 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       }
       case 'POST /api/move/plan': {
         const { from, to } = JSON.parse(await readBody(req, MAX_JSON))
-        const { changes, blocked, unreadable } = planMove(root, from, to, scanOptionsOf(settings()))
+        const { changes, blocked, unreadable, kept, keptProps } = planMove(root, from, to, scanOptionsOf(settings()))
         const brief = (list) => list.map(({ path: note, count }) => ({ path: note, count }))
-        return send(res, 200, { changes: brief(changes), blocked: brief(blocked), unreadable })
+        return send(res, 200, { changes: brief(changes), blocked: brief(blocked), unreadable, kept: brief(kept), keptProps: brief(keptProps) })
       }
       case 'POST /api/move': {
         const { from, to, relink = false } = JSON.parse(await readBody(req, MAX_JSON))

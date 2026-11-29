@@ -312,6 +312,26 @@ test('たどりきれないVaultでは、/api/notes に truncated が付き、�
   }
 })
 
+test('移動の計画は、書き換えずに残すリンク（kept）と goal・parent（keptProps）も、パスと数だけで返す', async () => {
+  const small = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'editor-kept-')))
+  fs.mkdirSync(path.join(small, 'B'))
+  fs.mkdirSync(path.join(small, 'Tasks'))
+  fs.writeFileSync(path.join(small, 'x.md'), '# x\n')
+  fs.writeFileSync(path.join(small, 'B/y.md'), '# y\n')
+  fs.writeFileSync(path.join(small, 'B/link.md'), '[[x]]\n')
+  fs.writeFileSync(path.join(small, 'Tasks/t.md'), '---\ntype: task\ngoal: "x.md"\ngoal: "x.md"\n---\n')
+  const aux = fs.mkdtempSync(path.join(os.tmpdir(), 'editor-kept-aux-'))
+  const srv = await createApp({ root: small, port: 0, backupDir: aux, stateDir: aux, vaultDir: path.join(aux, 'vault'), noToken: true }).listen(0)
+  const url = `http://127.0.0.1:${srv.address().port}`
+  try {
+    const plan = await fetch(`${url}/api/move/plan`, { method: 'POST', headers: { 'x-note-editor': '1' }, body: JSON.stringify({ from: 'x.md', to: 'y.md' }) })
+    assert.equal(plan.status, 200)
+    assert.deepEqual(await plan.json(), { changes: [], blocked: [], unreadable: [], kept: [{ path: 'B/link.md', count: 1 }], keptProps: [{ path: 'Tasks/t.md', count: 2 }] })
+  } finally {
+    await new Promise((resolve) => srv.close(resolve))
+  }
+})
+
 test('画面は、どの読み込みにも参照元を付けない（Mermaidの<image>なども含む）', () => {
   const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')
   assert.match(html, /<meta name="referrer" content="no-referrer">/)

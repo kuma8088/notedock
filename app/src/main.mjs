@@ -50,6 +50,7 @@ import { nextRelatedLinks, relatedView } from './task-related.mjs'
 import { checkNewTask, dailyDateOf } from './task-buckets.mjs'
 import { createTaskSide } from './task-side.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sameOpenNote, propLinkTarget, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
+import { keptLinesText } from './relink.mjs'
 import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, undoneText } from './task-convert.mjs'
 import { checkboxOf } from './task-line.mjs'
 import { buildTaskTable, createLatestLoader, createTaskView, mayBeAmong, noteRelation, optimisticStatus, taskOfList } from './task-check.mjs'
@@ -2663,8 +2664,11 @@ async function doMove(from, to, rename = false, confirm = false) {
   const changes = skipPlan ? [] : plan.data.changes ?? []
   const blocked = skipPlan ? [] : plan.data.blocked ?? []
   const unreadable = skipPlan ? [] : plan.data.unreadable ?? []
+  // 書き換えると別のノートを指すので残す [[ ]] のリンクと、書き直せないので残す goal・parent（relink.mjs の keptLinesText）。
+  const kept = skipPlan ? [] : plan.data.kept ?? []
+  const keptProps = skipPlan ? [] : plan.data.keptProps ?? []
   const what = rename ? `「${baseOf(from)}」を「${baseOf(to)}」に変えます。` : `「${from}」を「${dirOf(to) || vaultLabel || '一番上'}」へ動かします。`
-  if (changes.length || blocked.length || unreadable.length) {
+  if (changes.length || blocked.length || unreadable.length || kept.length || keptProps.length) {
     const links = changes.reduce((sum, change) => sum + change.count, 0)
     const list = changes.slice(0, 5).map((change) => `・${change.path}`).join('\n')
     const lines = [what]
@@ -2672,6 +2676,7 @@ async function doMove(from, to, rename = false, confirm = false) {
     // 改行の形などが違って、このエディターでは書き換えられないノートも知らせる。
     if (unreadable.length) lines.push(`読めないノートが${unreadable.length}件あり、その中のリンクは確かめていません（${unreadable.slice(0, 3).join('、')}${unreadable.length > 3 ? ' など' : ''}）。`)
     if (blocked.length) lines.push(`このほか${blocked.length}件のノートは書き換えられないので、リンクがそのまま残ります（${blocked.slice(0, 3).map((change) => change.path).join('、')}${blocked.length > 3 ? ' など' : ''}）。`)
+    lines.push(...keptLinesText(kept, keptProps))
     const choice = await askChoice(lines.join('\n'), [
       { label: rename ? '名前だけ変える' : '動かすだけ', value: 'move' },
       ...(changes.length ? [{ label: rename ? 'リンクも書き換えて名前を変える' : 'リンクも書き換えて動かす', value: 'relink', primary: true }] : []),

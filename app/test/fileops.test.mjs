@@ -169,3 +169,27 @@ test('W：BOM のあるノートと改行が混ざったノートの goal・pare
   assert.equal(read('Tasks/nested.md'), nested.replace('"Tasks/p.md"', '"Tasks/q.md"'))
   assert.deepEqual(fs.readFileSync(path.join(root, 'Tasks/bom.md')), bomBefore)
 })
+
+
+test('知らせ：planMove は、書き換えずに残すリンク（kept）と goal・parent（keptProps）を返す', () => {
+  put('x.md', '# x\n')
+  put('B/y.md', '# y\n')
+  put('B/link.md', '[[x]]\n')
+  put('Tasks/t.md', '---\ntype: task\ngoal: "x.md"\n  # メモ\n---\n')
+  const plan = planMove(root, 'x.md', 'y.md')
+  assert.deepEqual(plan.kept.map(({ path: p, count }) => [p, count]), [['B/link.md', 1]])
+  assert.deepEqual(plan.keptProps.map(({ path: p, count }) => [p, count]), [['Tasks/t.md', 1]])
+  // 書き換えたあとも、残したリンクは1文字も変えない
+  moveItem(root, 'x.md', 'y.md', { relink: true, backups })
+  assert.equal(read('B/link.md'), '[[x]]\n')
+  assert.equal(read('Tasks/t.md'), '---\ntype: task\ngoal: "x.md"\n  # メモ\n---\n')
+})
+
+test('知らせ：書き換えられないノートで残すリンクは、blocked の知らせだけに出し、kept には入れない', () => {
+  const BOM = String.fromCharCode(0xfeff)
+  put('W/w.md', '# w\n')
+  put('Tasks/bom.md', BOM + '---\ntype: task\ngoal: "W/w.md"\nparent: "W/w.md"\nparent: "W/w.md"\n---\n')
+  const plan = planMove(root, 'W/w.md', 'W/w2.md')
+  assert.deepEqual(plan.blocked.map((change) => change.path), ['Tasks/bom.md'])
+  assert.deepEqual(plan.keptProps, [])
+})
