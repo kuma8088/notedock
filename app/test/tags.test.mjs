@@ -3,6 +3,7 @@ import { test } from 'node:test'
 
 import { isTagText } from '../src/markdown-syntax.mjs'
 import { tagKey, tagsIn } from '../src/tags.mjs'
+import { setProperty } from '../src/yaml-lite.mjs'
 
 const BOM = String.fromCharCode(0xfeff)
 const sorted = (text) => tagsIn(text).sort()
@@ -72,6 +73,13 @@ test('プロパティの tags の、タグとして読めない値（空・空�
   assert.deepEqual(sorted('---\ntags: [ok, "a b", 123, "x,y", "#"]\n---\n'), ['ok'])
   // 1つの値に並べた「仕事, 読書」は、カンマ区切りの一覧としては読まない（空白とカンマが入るのでタグにしない）。
   assert.deepEqual(tagsIn('---\ntags: 仕事, 読書\n---\n'), [])
+})
+
+test('NoteDock のプロパティ欄が書いた tags（カンマで区切った欄から、下に - で並べる形で書く）を読める', () => {
+  // プロパティ欄（widgets.mjs）は、欄の文字をカンマで分けた配列を setProperty に渡す。頭が # の値は二重引用符で囲まれる。
+  const front = setProperty('---\ntitle: メモ\n---', 'tags', ['仕事', '#読書', '旅行/国内'])
+  assert.match(front, /tags:\n {2}- 仕事\n {2}- "#読書"\n/)
+  assert.deepEqual(sorted(front + '\n本文\n'), ['仕事', '旅行/国内', '読書'])
 })
 
 test('プロパティの名前は大文字小文字を問わない。tags が2つあれば両方を読む', () => {
