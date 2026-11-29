@@ -68,7 +68,8 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
   let failed = false
   // 開いたタグのノート。key は tagKey（大文字と小文字・濁点の持ち方を区別しない）。
   let notes = null
-  let notesFailed = false
+  // ノートの一覧を読めなかったタグ（tagKey）。開いたタグとそろっているときだけ「読めませんでした」と出す。
+  let notesFailed = null
   let drawn = ''
   let reading = false
   let again = false
@@ -121,7 +122,7 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
     setOpen(closing ? null : name)
     if (closing) {
       notes = null
-      notesFailed = false
+      notesFailed = null
     }
     draw({ force: true, focus: 'tag:' + encodeURIComponent(tagKey(name)) })
     if (!closing) refresh()
@@ -153,7 +154,7 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
         }
         li.append(ul)
       }
-    } else li.append(el('p', 'task-empty', notesFailed ? 'ノートの一覧を読めませんでした' : '読み込んでいます'))
+    } else li.append(el('p', 'task-empty', notesFailed === key ? 'ノートの一覧を読めませんでした' : '読み込んでいます'))
     return li
   }
 
@@ -237,7 +238,7 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
         // 読み終わった一覧にもなければ、もうないタグとして忘れる。
         if (!loading) setOpen(null)
         notes = null
-        notesFailed = false
+        notesFailed = null
       } else if (hit) {
         let got = null
         try {
@@ -251,9 +252,9 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
         if (now !== null && tagKey(now) === tagKey(want)) {
           if (got && Array.isArray(got.notes)) {
             notes = { key: tagKey(want), paths: got.notes.filter((path) => typeof path === 'string') }
-            notesFailed = false
+            notesFailed = null
             if (got.loading === true) retry = true
-          } else if (!notes || notes.key !== tagKey(want)) notesFailed = true
+          } else if (!notes || notes.key !== tagKey(want)) notesFailed = tagKey(want)
         }
       }
       draw()

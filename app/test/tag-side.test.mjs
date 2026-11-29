@@ -450,6 +450,40 @@ test('ノートの一覧を待っている間に別のタグに切り替えた�
   assert.deepEqual(notesShown(), ['本'])
 })
 
+test('前のタグのノートの一覧を読めなかったあとで別のタグを押すと、そのタグは「読み込んでいます」と出す', async () => {
+  await side.refresh()
+  loadNotes.set(null)
+  headOf('仕事').click()
+  await tick()
+  assert.match(box.querySelector('.tag-item').textContent, /ノートの一覧を読めませんでした/)
+  let resolve
+  loadNotes = () => new Promise((r) => (resolve = r))
+  headOf('読書').click()
+  const item = headOf('読書')
+  assert.equal(item.getAttribute('aria-expanded'), 'true')
+  const under = box.querySelectorAll('.tag-item').find((n) => n.children[0] === item)
+  assert.equal(under.children[1].textContent, '読み込んでいます')
+  await tick()
+  resolve(notesAnswer('読書'))
+  await tick()
+  await tick()
+  assert.deepEqual(notesShown(), ['本'])
+})
+
+test('切り替えたあとに届いた前のタグの失敗で、新しいタグが「読めませんでした」にならない', async () => {
+  await side.refresh()
+  let failA
+  loadNotes = (name) => (name === '仕事' ? new Promise((r) => (failA = r)) : new Promise(() => {}))
+  headOf('仕事').click()
+  await tick()
+  headOf('読書').click()
+  failA(null)
+  await tick()
+  await tick()
+  const under = box.querySelectorAll('.tag-item').find((n) => n.children[0] === headOf('読書'))
+  assert.equal(under.children[1].textContent, '読み込んでいます')
+})
+
 test('読んでいる途中に呼ばれたら、重ねて問い合わせず、終わったあとにもう1回読む', async () => {
   let resolve
   let count = 0
