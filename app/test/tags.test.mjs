@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import { isTagText } from '../src/markdown-syntax.mjs'
+import { tagKey, tagsIn } from '../src/tags.mjs'
+
+const BOM = String.fromCharCode(0xfeff)
+const sorted = (text) => tagsIn(text).sort()
+
+test('本文の #tag を集める。行の頭の #tag も、見出しの中の #tag も数える', () => {
+  assert.deepEqual(sorted('#行の頭 は見出しではない\n'), ['行の頭'])
+  assert.deepEqual(sorted('本文\n#二行目 も\n'), ['二行目'])
+  assert.deepEqual(sorted('# 見出し #見出しの中\n## 見出し2\n'), ['見出しの中'])
+  assert.deepEqual(sorted('> #引用\n- #箇条書き\n- [ ] #チェック\n1. #番号\n'), ['チェック', '引用', '番号', '箇条書き'])
+  assert.deepEqual(sorted('| a | #表 |\n|---|---|\n'), ['表'])
+})
+
+test('見出しの記号・コードの囲み・行内コード・字下げのコード・HTML の中の # は数えない', () => {
+  assert.deepEqual(tagsIn('# 見出し\n## 見出し2\n##くっついた\n'), [])
+  assert.deepEqual(tagsIn('```\n#囲みの中\n```\n~~~\n#波の囲み\n~~~\n'), [])
+  assert.deepEqual(tagsIn('文 `#行内` 文\n'), [])
+  assert.deepEqual(tagsIn('    #字下げのコード\n'), [])
+  assert.deepEqual(tagsIn('<!-- #コメント -->\n<div>\n#かたまり\n</div>\n'), [])
+})
+
+test('URL の # と、前が空白でない # は数えない。全角の空白のあとは数える', () => {
+  assert.deepEqual(sorted('https://example.com/#frag と http://x.jp/a#b と a#b と #ok\n'), ['ok'])
+  assert.deepEqual(sorted('文　#全角の空白のあと\n'), ['全角の空白のあと'])
+  assert.deepEqual(sorted('文' + String.fromCharCode(0xa0) + '#nbsp\n'), ['nbsp'])
+})
+
+test('リンクの文字の中・画像の説明・[[ ]] の見出し・Obsidian のコメントの中の # は数えない', () => {
+  assert.deepEqual(tagsIn('[#リンクの文字](a.md) [*#強調の中* も](b.md) ![#画像](c.png) [[ノート#見出し]] [[#見出し]]\n'), [])
+  assert.deepEqual(tagsIn('文 %% #行の中のコメント %% 文\n'), [])
+  assert.deepEqual(tagsIn('%%\n#複数行のコメント\n%%\n'), [])
+  assert.deepEqual(sorted('%% #消える %% #残る\n'), ['残る'])
+})
+
+test('数字だけのものはタグにしない。数字のあとに文字があればタグ', () => {
+  assert.deepEqual(sorted('#123 #2026 #12a #a1\n'), ['12a', 'a1'])
+})
+
+test('入れ子のタグは、そのままの名前で1つのタグにする', () => {
+  assert.deepEqual(sorted('#仕事/会議 #仕事\n'), ['仕事', '仕事/会議'])
+  assert.deepEqual(tagsIn('#仕事/会議\n'), ['仕事/会議'])
+})
+
+test('同じ書き方は1回だけ返す。大文字小文字だけ違う書き方は別に返す', () => {
+  assert.deepEqual(sorted('#Work #work #Work\n'), ['Work', 'work'])
+})
+
+test('名前は NFC にそろえて返す（濁点の持ち方の違いは同じ書き方）', () => {
+  const nfd = 'バグ'.normalize('NFD')
+  assert.notEqual(nfd, 'バグ')
+  assert.deepEqual(tagsIn(`#${nfd} #バグ\n`), ['バグ'])
+})
+
+test('プロパティの tags：下に - で並べる・[a, b]・tags: a の3つを読み、頭の # を外す', () => {
+  assert.deepEqual(sorted('---\ntags:\n  - 仕事\n  - "#読書"\n---\n本文\n'), ['仕事', '読書'])
+  assert.deepEqual(sorted('---\ntags: [仕事, #読書, "旅行"]\n---\n'), ['仕事', '旅行', '読書'])
+  assert.deepEqual(tagsIn('---\ntags: 仕事\n---\n'), ['仕事'])
+  assert.deepEqual(tagsIn('---\ntags: "#仕事"\n---\n'), ['仕事'])
+  // プロパティとして読んだ # は本文のタグにしない（プロパティの中のほかの項目の # も数えない）。
+  assert.deepEqual(tagsIn('---\ntitle: "#題名"\n---\n'), [])
+  // 本文のタグと合わせる。
+  assert.deepEqual(sorted('---\ntags: [a]\n---\n#b\n'), ['a', 'b'])
+})
+
+test('プロパティの tags の、タグとして読めない値（空・空白入り・数字だけ・使えない文字）は入れない', () => {
+  assert.deepEqual(tagsIn('---\ntags:\n---\n'), [])
+  assert.deepEqual(tagsIn('---\ntags: []\n---\n'), [])
+  assert.deepEqual(sorted('---\ntags: [ok, "a b", 123, "x,y", "#"]\n---\n'), ['ok'])
+  // 1つの値に並べた「仕事, 読書」は、カンマ区切りの一覧としては読まない（空白とカンマが入るのでタグにしない）。
+  assert.deepEqual(tagsIn('---\ntags: 仕事, 読書\n---\n'), [])
+})
+
+test('プロパティの名前は大文字小文字を問わない。tags が2つあれば両方を読む', () => {
+  assert.deepEqual(tagsIn('---\nTags: X\n---\n'), ['X'])
+  assert.deepEqual(sorted('---\ntags: [a]\nTAGS: [b]\n---\n'), ['a', 'b'])
+})
+
+test('BOM つきと CRLF のノートでも、プロパティと本文を読む', () => {
+  assert.deepEqual(sorted(BOM + '---\r\ntags:\r\n  - 仕事\r\n---\r\n#本文\r\n'), ['仕事', '本文'])
+  assert.deepEqual(sorted('---\rtags: [古いMac]\r---\r#CRだけ\r'), ['CRだけ', '古いMac'])
+})
+
+test('閉じのないプロパティは、プロパティとして読まない', () => {
+  assert.deepEqual(tagsIn('---\ntags: [a]\n本文\n'), [])
+})
+
+test('tagKey：頭の # を外し、NFC と小文字にそろえる', () => {
+  assert.equal(tagKey('#Work'), 'work')
+  assert.equal(tagKey('バグ'.normalize('NFD')), 'バグ')
+  assert.equal(tagKey('仕事/会議'), '仕事/会議')
+})
+
+test('isTagText：本文のタグと同じ文字の決まり', () => {
+  assert.equal(isTagText('仕事'), true)
+  assert.equal(isTagText('a_b-c/d'), true)
+  assert.equal(isTagText('123'), false)
+  assert.equal(isTagText(''), false)
+  assert.equal(isTagText('a b'), false)
+  assert.equal(isTagText('a#b'), false)
+})
