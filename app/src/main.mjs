@@ -2950,6 +2950,16 @@ function renderCrumbs(path) {
   box.title = path
 }
 
+// ファイルの一覧の中だけを動かして、row を見せる（block: 'start' なら上端に、'nearest' なら見えるところまで）。
+// row.scrollIntoView は、右の列（#side）ごとスクロールする低い窓で、右の列まで動かしてカレンダーを隠すため使わない（0.1.5 M3 のレビューの指摘A）。
+function scrollInFiles(row, block) {
+  const box = $('files')
+  const at = row.getBoundingClientRect()
+  const view = box.getBoundingClientRect()
+  if (block === 'start' || at.top < view.top) box.scrollTop += at.top - view.top
+  else if (at.bottom > view.bottom) box.scrollTop += at.bottom - view.bottom
+}
+
 function revealFolder(folder) {
   if (folder) {
     for (const item of [...ancestorsOf(`${folder}/x`)]) filesOpen.add(item)
@@ -2960,7 +2970,7 @@ function revealFolder(folder) {
   const box = $('files')
   const row = folder ? [...box.querySelectorAll('.files-folder')].find((item) => item.dataset.path === folder) : null
   if (row) {
-    row.scrollIntoView({ block: 'start' })
+    scrollInFiles(row, 'start')
     row.classList.add('files-flash')
     setTimeout(() => row.classList.remove('files-flash'), 1500)
   } else {
@@ -2981,7 +2991,7 @@ function revealInFiles(path) {
   renderFiles()
   for (const row of $('files').querySelectorAll('.files-note')) {
     if (row.dataset.path === path) {
-      row.scrollIntoView({ block: 'nearest' })
+      scrollInFiles(row, 'nearest')
       break
     }
   }
@@ -3026,7 +3036,11 @@ async function openPeriodicNote(period, date, { ask = false, from = 'sidebar', m
     const result = await post()
     if (!result.ok) return refuse(result)
     const { path, created } = result.data
-    if (created) await refreshNotes()
+    if (created) {
+      await refreshNotes()
+      // ひな形から作ったノートにはタグが入っていることがあるので、タグの欄も読み直す（0.1.5 M3 のレビューの指摘E）。
+      refreshTagSide()
+    }
     // 今作ったノートだけ、すぐ打てるように本文にフォーカスを入れる。
     await openIn(targetPane({ meta, from, active: activePane() }), path, { focus: created === true })
     drawCalendar()

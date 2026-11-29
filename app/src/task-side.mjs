@@ -272,7 +272,8 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
     const node = target ? box.querySelector(`[data-key="${target}"]`) : null
     if (node) {
       if (typing !== null) node.value = typing
-      node.focus()
+      // 右の列ごとスクロールする窓で、フォーカスを戻すときに右の列が動かないようにする（0.1.5 M3 のレビューの指摘A）。
+      node.focus({ preventScroll: true })
     }
   }
 

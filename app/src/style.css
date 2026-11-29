@@ -417,8 +417,12 @@ body.paste-ready #editor::after {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  /* 窓が低くて、カレンダーと各欄の最小の高さが入りきらないときだけ、右の列ごとスクロールする。 */
+  /* 窓が低くて、カレンダーと各欄の最小の高さが入りきらないときだけ、右の列ごとスクロールする。
+     横にははみ出させない（幅を 200px まで狭めたときに、右の列が横にもスクロールしないように。レビューの指摘F）。 */
+  overflow-x: hidden;
   overflow-y: auto;
+  /* 幅で中身の見た目を変えるための入れ物（カレンダーの曜日の文字の大きさ）。 */
+  container: side / inline-size;
 }
 
 #side[hidden] {
@@ -1519,13 +1523,29 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
 
 .cal-grid {
   display: grid;
-  grid-template-columns: 2em repeat(7, 1fr);
+  /* 列は中身より細くできる形にする（右の列を 200px まで狭めたときに、日曜の列が右の列からはみ出して切れないように。0.1.5 M3 のレビューの指摘F）。 */
+  grid-template-columns: 2em repeat(7, minmax(0, 1fr));
   gap: 2px;
   text-align: center;
 }
 
+/* 右の列が狭いとき（240px 以下）は、曜日の文字と週番号の列を小さくして、7日を右の列の中に収める。 */
+@container side (max-width: 240px) {
+  #calendar .cal-grid {
+    grid-template-columns: 1.6em repeat(7, minmax(0, 1fr));
+    gap: 1px;
+  }
+
+  #calendar .cal-dow {
+    font-size: 0.6em;
+    letter-spacing: 0;
+  }
+}
+
 /* 曜日と週番号は、日付より小さく薄くして、日付を目立たせる。 */
 .cal-dow {
+  overflow: hidden;
+  white-space: nowrap;
   color: var(--muted);
   font-size: 0.72em;
   letter-spacing: 0.04em;
