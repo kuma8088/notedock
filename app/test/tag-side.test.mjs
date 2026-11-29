@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 
-import { TAGS_LOADING_TEXT, TAGS_TRUNCATED_TEXT, createTagSide, sortTags, tagNoteRows } from '../src/tag-side.mjs'
+import { TAGS_LOADING_TEXT, TAGS_STALLED_TEXT, TAGS_TRUNCATED_TEXT, createTagSide, sortTags, tagNoteRows } from '../src/tag-side.mjs'
 
 
 // task-side.mjs が使う分だけの、小さな DOM のまね。
@@ -404,7 +404,7 @@ test('ノートの一覧の答えに loading が付いている間も読み直�
   assert.equal(timers.pending.size, 0)
 })
 
-test('読めなかったときは、前の一覧を残し、loading の読み直しもやめる。一度も読めていなければそう出す', async () => {
+test('読めなかったときは、前の一覧を残す。一度も読めていなければそう出して予約しない。読み込みの途中なら3秒あけて読み直す', async () => {
   loadTags.set(null)
   await side.refresh()
   assert.equal(box.querySelector('.task-empty').textContent, 'タグの一覧を読めませんでした')
@@ -416,10 +416,13 @@ test('読めなかったときは、前の一覧を残し、loading の読み直
   assert.equal(timers.pending.size, 1)
   timers.fire()
   await tick()
-  assert.equal(timers.pending.size, 0)
+  // 読み込みの途中で失敗したので、3秒あけて読み直す（レビューの指摘D）。
+  assert.equal(timers.pending.size, 1)
+  assert.equal([...timers.pending.values()][0].ms, 3000)
   assert.deepEqual(heads().map((n) => n.textContent), ['▸#a1'])
   // 読めなかったら、読み込みの途中の表示は外す（レビューの指摘3）。
   assert.equal(box.querySelector('.tag-loading'), null)
+  side.stop()
 })
 
 test('loading の途中で読めなかったら「読み込んでいます」を外す。隠して出し直す・次のきっかけで正しく戻る', async () => {
@@ -430,7 +433,8 @@ test('loading の途中で読めなかったら「読み込んでいます」を
   await tick()
   assert.equal(box.querySelector('.tag-loading'), null)
   assert.deepEqual(heads().map((n) => n.textContent), ['▸#a1'])
-  assert.equal(timers.pending.size, 0)
+  // 読み込みの途中で失敗したので、3秒あけた読み直しの予約がある（レビューの指摘D）。
+  assert.equal([...timers.pending.values()][0].ms, 3000)
   // 隠して出し直すと（main.mjs は欄を出したときに読み直す）、まだ読み込みの途中なら表示と予約が戻る。
   box.hidden = true
   side.stop()
@@ -460,6 +464,62 @@ test('一度も読めていないうちに失敗し、次のきっかけで読�
   assert.doesNotMatch(box.textContent, /読めませんでした/)
   assert.equal(timers.pending.size, 1)
   side.stop()
+})
+
+test('読み込みの途中で失敗したら、途中までだと知らせて数秒あけて読み直す。また loading なら0.4秒ごと、読み終われば止める', async () => {
+  loadTags.set(
+    { tags: [{ name: 'a', count: 1 }], truncated: false, loading: true },
+    null,
+    { tags: [{ name: 'a', count: 2 }], truncated: false, loading: true },
+    { tags: [{ name: 'a', count: 3 }, { name: 'b', count: 1 }], truncated: false, loading: false },
+  )
+  await side.refresh()
+  assert.equal([...timers.pending.values()][0].ms, 400)
+  timers.fire()
+  await tick()
+  // 失敗：読み込み中の表示は外し、途中までだと知らせる。読み直しは3秒あける。
+  assert.equal(box.querySelector('.tag-loading'), null)
+  assert.equal(box.querySelector('.tag-stalled').textContent, TAGS_STALLED_TEXT)
+  assert.deepEqual(heads().map((n) => n.textContent), ['▸#a1'])
+  assert.equal(timers.pending.size, 1)
+  assert.equal([...timers.pending.values()][0].ms, 3000)
+  timers.fire()
+  await tick()
+  // また読み込みの途中の答え：知らせは「読み込んでいます」に戻り、0.4秒ごと。
+  assert.equal(box.querySelector('.tag-stalled'), null)
+  assert.ok(box.querySelector('.tag-loading'))
+  assert.equal([...timers.pending.values()][0].ms, 400)
+  timers.fire()
+  await tick()
+  // 読み終わった：知らせも予約もない。
+  assert.equal(box.querySelector('.tag-loading'), null)
+  assert.equal(box.querySelector('.tag-stalled'), null)
+  assert.equal(timers.pending.size, 0)
+  assert.deepEqual(heads().map((n) => n.textContent), ['▸#a3', '▸#b1'])
+})
+
+test('読み込みの途中で失敗し続けても、隠したら止める。読み終わった一覧のあとの失敗では予約しない', async () => {
+  loadTags.set({ tags: [{ name: 'a', count: 1 }], truncated: false, loading: true }, null)
+  await side.refresh()
+  timers.fire()
+  await tick()
+  assert.equal(timers.pending.size, 1)
+  timers.fire()
+  await tick()
+  // 続けて失敗しても、知らせを出したまま3秒ごとに読み直す。
+  assert.equal(timers.pending.size, 1)
+  assert.ok(box.querySelector('.tag-stalled'))
+  box.hidden = true
+  timers.fire()
+  await tick()
+  assert.equal(timers.pending.size, 0)
+  // 読み終わった一覧のあとの失敗は、前と同じく予約しない（次のきっかけで読む）。
+  box.hidden = false
+  loadTags.set({ tags: [{ name: 'a', count: 1 }], truncated: false, loading: false }, null)
+  await side.refresh()
+  await side.refresh()
+  assert.equal(timers.pending.size, 0)
+  assert.equal(box.querySelector('.tag-stalled'), null)
 })
 
 test('ノートの一覧が読めなかったときは、前の一覧を残す。一度も読めていなければそう出す', async () => {

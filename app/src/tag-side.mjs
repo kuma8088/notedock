@@ -26,6 +26,9 @@ const plain = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 export const TAG_RETRY_MS = 400
 export const TAGS_TRUNCATED_TEXT = 'ノートが多いため、一部のノートのタグだけを出しています（2万件、フォルダーは32階層まで）'
 export const TAGS_LOADING_TEXT = '読み込んでいます。読めたノートの分だけを出しています'
+export const TAGS_STALLED_TEXT = '読み込みが途中で止まりました。読めたノートの分だけを出しています。少しあとで読み直します'
+// 読み込みの途中で問い合わせが失敗したときに、次に読み直すまでの間（loading の間の retryMs より長くあける）。
+export const TAG_STALLED_RETRY_MS = 3000
 
 // タグの並べ方：件数の多い順、同じなら名前の順。名前が文字でないもの・件数が数でないものは捨てる。
 export function sortTags(list) {
@@ -60,12 +63,16 @@ export function tagNoteRows(paths) {
 // loadNotes(name): GET /api/tags?name=… の答え（{ name, notes, truncated, loading }）。読めなければ null。
 // onOpen(path, event): ノートの名前を押したとき（Cmd キーを押しながらなら右の枠。タスクの欄と同じ）。
 // schedule(fn, ms)・cancel(id): loading の間の読み直しのタイマー（試験で差し替える）。
-export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, retryMs = TAG_RETRY_MS, schedule = (fn, ms) => setTimeout(fn, ms), cancel = (id) => clearTimeout(id) }) {
+export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, retryMs = TAG_RETRY_MS, stalledRetryMs = TAG_STALLED_RETRY_MS, schedule = (fn, ms) => setTimeout(fn, ms), cancel = (id) => clearTimeout(id) }) {
   let tags = null
   let truncated = false
   let loading = false
   // 一覧を一度も読めていない（tags が null）ときだけ、読めなかったと出す。読めた一覧があれば、それを残す。
   let failed = false
+  // 最後に読めた一覧が、まだ読み込みの途中のもの（loading: true）か。読み終わった一覧が届くまで true のまま。
+  let incomplete = false
+  // 読み込みの途中で問い合わせが失敗した（途中までの一覧を出している）。次に読めたら外す。
+  let stalled = false
   // 開いたタグのノート。key は tagKey（大文字と小文字・濁点の持ち方を区別しない）。
   let notes = null
   // ノートの一覧を読めなかったタグ（tagKey）。開いたタグとそろっているときだけ「読めませんでした」と出す。
@@ -167,7 +174,7 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
       return
     }
     const open = openName()
-    const key = JSON.stringify([tags, truncated, loading, failed, open === null ? null : tagKey(open), notes, notesFailed])
+    const key = JSON.stringify([tags, truncated, loading, stalled, failed, open === null ? null : tagKey(open), notes, notesFailed])
     if (!force && key === drawn) return
     drawn = key
     pendingDraw = false
@@ -182,6 +189,8 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
       if (truncated) parts.push(el('p', 'task-panel-note', TAGS_TRUNCATED_TEXT))
       // 読み込みの途中でも、読めた分の一覧は消さない（大きい Vault では、60秒ごとの読み直しでも loading が付くことがある）。
       if (loading) parts.push(el('p', 'task-empty tag-loading', TAGS_LOADING_TEXT))
+      // 途中までの一覧を、全部そろったように見せない（レビューの指摘D）。
+      else if (stalled) parts.push(el('p', 'task-panel-note tag-stalled', TAGS_STALLED_TEXT))
       if (tags.length === 0) {
         if (!loading) parts.push(el('p', 'task-empty', 'タグはありません'))
       } else {
@@ -195,7 +204,8 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
     box.scrollTop = scroll
     const target = focus ?? activeKey
     const node = target ? box.querySelector('[data-key="' + target + '"]') : null
-    if (node) node.focus()
+    // 右の列ごとスクロールする窓で、フォーカスを戻すときに右の列が動かないようにする（レビューの指摘A）。
+    if (node) node.focus({ preventScroll: true })
   }
 
   // 読み直す。隠しているときは読まない（予約も消す）。読んでいる途中に呼ばれたら、重ねて問い合わせずに印を付け、終わったあとにもう1回読む。
@@ -211,7 +221,8 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
     }
     stopTimer()
     reading = true
-    let retry = false
+    // 次に読み直すまでの間。null なら予約しない。
+    let retry = null
     try {
       let list = null
       try {
@@ -223,16 +234,23 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
       if (!list || !Array.isArray(list.tags)) {
         // 読めなかった。前の一覧があればそのまま残す。読み直しの予約はしない（次のきっかけで読む）。
         // 読み込みの途中だったときも「読み込んでいます」は外す（予約をしないので、次のきっかけまで出たままになるため。レビューの指摘3）。
+        // 途中までの一覧を出しているときだけ、欄が見えている間は stalledRetryMs あけて読み直す（読み終わった一覧が届くまで）。
         failed = tags === null
         loading = false
+        if (incomplete && tags !== null) {
+          stalled = true
+          retry = stalledRetryMs
+        }
         draw()
         return
       }
       tags = sortTags(list.tags)
       truncated = list.truncated === true
       loading = list.loading === true
+      incomplete = loading
+      stalled = false
       failed = false
-      retry = loading
+      if (loading) retry = retryMs
       const want = openName()
       const hit = want === null ? null : tags.find((tag) => tagKey(tag.name) === tagKey(want))
       if (want !== null && !hit) {
@@ -255,7 +273,7 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
           if (got && Array.isArray(got.notes)) {
             notes = { key: tagKey(want), paths: got.notes.filter((path) => typeof path === 'string') }
             notesFailed = null
-            if (got.loading === true) retry = true
+            if (got.loading === true) retry ??= retryMs
           } else if (!notes || notes.key !== tagKey(want)) notesFailed = tagKey(want)
         }
       }
@@ -265,11 +283,11 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
       if (again) {
         again = false
         refresh()
-      } else if (retry && !box.hidden) {
+      } else if (retry !== null && !box.hidden) {
         timer = schedule(() => {
           timer = null
           refresh()
-        }, retryMs)
+        }, retry)
       }
     }
   }
