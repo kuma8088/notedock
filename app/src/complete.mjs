@@ -215,14 +215,13 @@ export function mergeTags(server, local) {
   return [...merged.values()]
 }
 
-// タグを選んだら、#名前 のあとに空白を1つ入れる（すぐあとが空白なら入れない）。カーソルのあとにタグの文字が続くとき
-// （今あるタグの途中で選んだとき）は、そのタグの終わりまでを置き換える。
+// タグを選んだら、#名前 のあとに空白を1つ入れる（すぐあとが空白なら入れない）。置き換えるのは # から打った所（カーソル）まで。
+// カーソルのあとの文字は、タグの文字が続いていても残す（今ある文の前で # を打ったとき、その文を消さないため）。
 function applyTag(view, completion, from, to) {
-  const end = to + TAG_HEAD.exec(view.state.sliceDoc(to, view.state.doc.lineAt(to).to))[0].length
-  const next = view.state.sliceDoc(end, end + 1)
+  const next = view.state.sliceDoc(to, to + 1)
   const insert = completion.label + (TAG_GAP.test(next) ? '' : ' ')
   view.dispatch({
-    changes: { from, to: end, insert },
+    changes: { from, to, insert },
     selection: { anchor: from + insert.length },
     annotations: pickedCompletion.of(completion),
     userEvent: 'input.complete',
