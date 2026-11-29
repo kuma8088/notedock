@@ -697,12 +697,9 @@ function saveNow() {
   return true
 }
 
-// # の候補で、まだ何も選んでいないときに Tab で改行する続け方（Enter と同じ）。
-const enterChain = (target) => alphaListEnter(target) || alphaChildEnter(target) || insertNewlineContinueMarkup(target) || insertNewline(target)
-
 const editorKeys = keymap.of([
   // # の候補だけ、最初は何も選ばない（M2）。印がないときは何もせず、次の completionKeymap に渡す。
-  ...hashKeys(enterChain),
+  ...hashKeys(),
   ...completionKeymap,
   // 「a. 」「b. 」の英字の項目は先に見る（alpha-list.mjs）。次に英字の項目の下の子。そうでなければ Markdown の標準の続け方。
   { key: 'Enter', run: alphaListEnter },
@@ -2473,14 +2470,19 @@ async function openIn(pane, path, { anchor = '', startMode = 'live', focus = fal
 
 // タグの一覧（# の補完の候補。GET /api/tags の tags）。refreshNotes と同じきっかけで読み直す（右の枠も同じ）。
 // 答えに loading: true が付いているあいだ（サーバーがまだ全部のノートを読み終えていない）は、TAGS_RETRY_MS ごとに読み直し、
-// loading が消えたら止める。読み直しの途中に呼ばれたら、重ねて問い合わせない。断られたとき・読めなかったときも止める。
+// loading が消えたら止める。読み直しの途中に呼ばれたら、重ねて問い合わせずに印を付け、終わったあとにもう1回読む
+// （途中の問い合わせが、そのきっかけより前の一覧を返していることがあるため）。断られたとき・読めなかったときは、loading の読み直しを止める。
 let tagList = []
 let tagsTimer = null
 let tagsReading = false
+let tagsAgain = false
 const TAGS_RETRY_MS = 400
 
 async function refreshTags() {
-  if (tagsReading) return
+  if (tagsReading) {
+    tagsAgain = true
+    return
+  }
   clearTimeout(tagsTimer)
   tagsTimer = null
   tagsReading = true
@@ -2494,7 +2496,10 @@ async function refreshTags() {
     // 読めなかったときは、前の一覧のまま。次のきっかけで読み直す。
   } finally {
     tagsReading = false
-    if (again) tagsTimer = setTimeout(() => refreshTags(), TAGS_RETRY_MS)
+    if (tagsAgain) {
+      tagsAgain = false
+      refreshTags()
+    } else if (again) tagsTimer = setTimeout(() => refreshTags(), TAGS_RETRY_MS)
   }
 }
 
