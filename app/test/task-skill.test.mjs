@@ -15,6 +15,9 @@ const has = (text) => assert.ok(skill.includes(text), 'スキルの文にあり�
 
 test('スキルの文の先頭に name と description がある', { skip: !skill }, () => {
   assert.match(skill, /^---\nname: tasks\ndescription: .+\n---\n/)
+  // 引用符で囲まない YAML の値なので、「: 」と「 #」を入れない（きびしい読み方の YAML で読めなくなり、スキルが届かない）
+  const description = skill.split('\n')[2].slice('description: '.length)
+  assert.doesNotMatch(description, /: | #/)
 })
 
 test('スキルの文の行のリンクの例は、taskLinkText の書く形と同じ', { skip: !skill }, () => {
