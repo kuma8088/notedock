@@ -542,6 +542,16 @@ test('0.1.4 の行（本物の [ ] と →タスク）：本物のチェック�
   const quoted = taskDecos(makeTasks('> - [ ] 目標 [[Tasks/a|→タスク]]\n\n次'))
   assert.deepEqual(quoted.boxes, [])
   assert.equal(quoted.alias.length, 1)
+  // 引用の中の [x] でも、タスクが未完了なら本物のチェックボックスを隠し、取り消し線を付けない
+  const quotedChecked = taskDecos(makeTasks('> - [x] 目標 [[Tasks/a|→タスク]]\n\n次'))
+  assert.deepEqual(quotedChecked.boxes, [])
+  assert.deepEqual(quotedChecked.done, [])
+  assert.deepEqual(quotedChecked.alias.map((item) => [item.from, item.to, item.done]), [[4, 7, false]])
+  // Markdown のリンク（[→タスク](../Tasks/a.md)）の行の [x] でも同じ
+  const mdChecked = taskDecos(makeTasks('- [x] 目標 [→タスク](../Tasks/a.md)\n\n次'))
+  assert.deepEqual(mdChecked.boxes, [])
+  assert.deepEqual(mdChecked.done, [])
+  assert.deepEqual(mdChecked.alias.map((item) => [item.from, item.to, item.done]), [[2, 5, false]])
   // カーソルが本物の [ ] に触れているときは、[ ] の文字を見せたまま、その前にタスクのチェックボックスを出す
   const touching = taskDecos(makeTasks('- [ ] 目標 [[Tasks/a|→タスク]]\n\n次', { cursor: 3 }))
   assert.deepEqual(touching.boxes, [])

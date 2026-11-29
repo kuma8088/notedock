@@ -3,7 +3,7 @@
 # 使い方: sh scripts/pack-mod.sh [バージョン]
 #   バージョンを省くと、<mod>/.claude-plugin/plugin.json の "version" を使う。
 #   NOTEDOCK_MOD_DIR: Mod の場所（省くと ../../mod、無ければ ../../mod/notedock）、NOTEDOCK_OUT_DIR: 書き出し先（省くと dist）。
-# 入れるもの: .claude-plugin/plugin.json、hooks/（*.test.ts を除く）、types/。
+# 入れるもの: .claude-plugin/plugin.json、hooks/（*.test.ts を除く）、types/、skills/（あれば。AI が読むスキルの文）。
 set -eu
 export TZ=UTC LC_ALL=C
 
@@ -28,7 +28,9 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT INT TERM
 mkdir -p "$work/.claude-plugin" "$work/hooks" "$work/types" "$out"
 cp "$plugin" "$work/.claude-plugin/plugin.json"
-(cd "$mod" && find hooks types -type f ! -name '*.test.ts' | sort) | while IFS= read -r f; do
+dirs="hooks types"
+[ -d "$mod/skills" ] && dirs="$dirs skills"
+(cd "$mod" && find $dirs -type f ! -name '*.test.ts' | sort) | while IFS= read -r f; do
   mkdir -p "$work/$(dirname "$f")"
   cp "$mod/$f" "$work/$f"
 done
@@ -40,5 +42,5 @@ find "$work" -exec touch -t 198001010000 {} +
 
 zipfile=$(cd "$out" && pwd)/notedock-mod-$version.zip
 rm -f "$zipfile"
-(cd "$work" && find .claude-plugin hooks types -type f | sort | zip -X -q -@ "$zipfile")
+(cd "$work" && find .claude-plugin $dirs -type f | sort | zip -X -q -@ "$zipfile")
 echo "pack-mod: $zipfile"

@@ -81,3 +81,22 @@ test('pack-mod は公開用の並び（app/scripts と mod が兄弟で、Mod �
   assert.equal(r.status, 0, r.stderr)
   assert.deepEqual(list(path.join(out, 'notedock-mod-0.3.0.zip')), ['.claude-plugin/plugin.json', 'hooks/a.ts', 'hooks/hooks.json', 'types/index.d.ts'])
 })
+
+test('pack-mod は skills/ があれば、スキルの文も zip に入れる（なければ今までどおり）', () => {
+  const mod = makeMod('0.4.0')
+  fs.mkdirSync(path.join(mod, 'skills', 'tasks'), { recursive: true })
+  fs.writeFileSync(path.join(mod, 'skills', 'tasks', 'SKILL.md'), '---\nname: tasks\ndescription: x\n---\n')
+  const out = tmpDir()
+  assert.equal(pack(mod, out).status, 0)
+  assert.deepEqual(list(path.join(out, 'notedock-mod-0.4.0.zip')), ['.claude-plugin/plugin.json', 'hooks/a.ts', 'hooks/hooks.json', 'skills/tasks/SKILL.md', 'types/index.d.ts'])
+})
+
+test('公開用の mod/ をそのまま zip にすると、タスクのスキル（skills/tasks/SKILL.md）が入る', () => {
+  const real = fileURLToPath(new URL('../../mod', import.meta.url))
+  if (!fs.existsSync(path.join(real, '.claude-plugin', 'plugin.json'))) return
+  const out = tmpDir()
+  assert.equal(pack(real, out, ['0.0.0-test']).status, 0)
+  const names = list(path.join(out, 'notedock-mod-0.0.0-test.zip'))
+  assert.ok(names.includes('skills/tasks/SKILL.md'), names.join(','))
+  assert.ok(!names.some((name) => name.endsWith('.test.ts')))
+})
