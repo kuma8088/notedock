@@ -23,12 +23,17 @@ const blockParser = parser.configure({ remove: parser.inlineNames.filter(Boolean
 // 中のタグを数えないもの。Link と Image は、リンクの文字（画像の説明の文字）の中。Frontmatter はプロパティとして別に読む。
 const SKIP = new Set(['Link', 'Image', 'Frontmatter'])
 
-// 軽い読み方にする長さ（文字の数）。どちらも、その長さで Markdown の読み取りが10ミリ秒より短くなるように決めた
-// （1行：$ の金額が並ぶ4000文字で8ミリ秒ほど。段落：[a] が並ぶ1万文字で7ミリ秒ほど）。
+// 軽い読み方にする長さ（文字の数）。その長さの少し手前で、Markdown の読み取りが10〜25ミリ秒ほどになる所に決めた
+// （1行：$ の金額が並ぶ4000文字で8〜9ミリ秒、段落：[a] が並ぶ1万文字で7ミリ秒ほど。測るパソコンや回によって、13〜25ミリ秒ほどになる）。
 export const LONG_LINE = 4000
 export const LONG_BLOCK = 10_000
-// 行の中を読む、段落・見出し・表の行。
-const LEAVES = /^(?:Paragraph|ATXHeading[1-6]|SetextHeading[12]|TableHeader|TableRow)$/
+// 行の中を読む、段落・見出し・表の行・チェックボックスの行。@lezer/markdown で行の中を読む（parseInline を呼ぶ）のは、ふつうの段落
+// （Paragraph）、# の見出し（ATXHeading1〜6）、下線の見出し（SetextHeading1・2）、表のマス（TableCell。行ごとに TableHeader・TableRow）、
+// チェックボックスの行（Task）だけ。noteSyntaxExtensions で足したかたまり（Frontmatter・MathBlock・ObsidianCommentBlock・AlphaItem）は、
+// 行の中を読まないか、中に段落などを入れる入れ物。
+const LEAVES = /^(?:Paragraph|ATXHeading[1-6]|SetextHeading[12]|TableHeader|TableRow|Task)$/
+// 行の中を読まないかたまり。縮めた行がこの中にあれば、タグはない。
+const NO_INLINE = /^(?:FencedCode|CodeBlock|HTMLBlock|CommentBlock|ProcessingInstructionBlock|LinkReference|MathBlock|ObsidianCommentBlock|Frontmatter)$/
 
 // タグを比べるときのキー。頭の # を外し、大文字小文字と濁点の持ち方（NFC と NFD）をそろえる。
 // 大文字小文字をまとめるのは Obsidian と同じ。濁点の持ち方をまとめるのは、NoteDock で決めたこと（見た目が同じで、Mac のファイル名などで混ざるため）。
@@ -247,21 +252,31 @@ function shrinkLine(line) {
   return line.slice(0, KEEP) + ' ' + keep.filter(Boolean).join(' ') + ' ' + line.slice(-KEEP)
 }
 
+// 返す lines は、縮めた行の番号（空白だけの行は入れない）。
 function shrinkLines(text, starts, longLine) {
   let out = ''
   let at = 0
+  const lines = []
   for (let line = 0; line < starts.length; line++) {
     const end = lineEnd(text, starts, line)
     if (end - starts[line] <= Math.max(longLine, KEEP * 2)) continue
     out += text.slice(at, starts[line]) + shrinkLine(text.slice(starts[line], end))
     at = end
+    if (!isBlankLine(text, starts[line])) lines.push(line)
   }
-  return at ? out + text.slice(at) : text
+  return { shown: at ? out + text.slice(at) : text, lines }
+}
+
+// 縮めた行が、どれも長いものか、行の中を読まないかたまりの中にあるか（covered は [始めの行, 終わりの行] の一覧）。
+// どちらでもない行があれば、縮めた文字では正しく読めないので、もとの文字のまま読む（LEAVES に入れ忘れた名前があったときの守り）。
+function allCovered(lines, covered) {
+  return lines.every((line) => covered.some(([first, last]) => first <= line && line <= last))
 }
 
 // 段落・見出し・表の行の、行ごとの中身の範囲 [from, to)。先頭の行は first から、2行目からは行の頭の字下げと引用の > のあとから。
 // 下線の見出し（SetextHeading）の下線の行は入れない。
 const HEADING_MARK = /#{1,6}[\t ]*/y
+const TASK_MARK = /\[[ xX]\][\t ]*/y
 const LINE_PREFIX = /[\t >]*/y
 // 位置 at から re（y の付いた正規表現）が合う長さ。
 function matchLength(re, text, at) {
@@ -340,14 +355,21 @@ function* bodySteps(text, found, limits) {
   let shown = text
   let shownStarts = starts
   if (mayHaveLong(text, starts, limits)) {
-    shown = shrinkLines(text, starts, limits.longLine)
+    const shrunk = shrinkLines(text, starts, limits.longLine)
+    shown = shrunk.shown
     if (shown !== text) shownStarts = lineStarts(shown)
     const tree = yield* parseSteps(blockParser, shown)
     const cursor = tree.cursor()
+    const covered = []
     do {
-      if (!LEAVES.test(cursor.name)) continue
+      const plain = NO_INLINE.test(cursor.name)
+      if (!plain && !LEAVES.test(cursor.name)) continue
       const firstLine = lineOf(shownStarts, cursor.from)
       const lastLine = lineOf(shownStarts, Math.max(cursor.from, cursor.to - 1))
+      if (plain) {
+        covered.push([firstLine, lastLine])
+        continue
+      }
       // 長さは、もとの文字の行で測る。
       let length = 0
       let longest = 0
@@ -358,10 +380,17 @@ function* bodySteps(text, found, limits) {
       }
       if (length <= limits.longBlock && longest <= limits.longLine) continue
       // 先頭の行の中身の始まり（行の頭から何文字目か）。見出しは # の並びのあと。頭の KEEP 文字は縮めても同じなので、縮めた文字で測る。
+      // チェックボックスの行は、[ ] の印とそのあとの空白のあと。
       let from = cursor.from
       if (/^ATXHeading/.test(cursor.name)) from += matchLength(HEADING_MARK, shown, from)
+      else if (cursor.name === 'Task') from += matchLength(TASK_MARK, shown, from)
       blocks.push({ name: cursor.name, from, firstLine, lastLine, offset: from - shownStarts[firstLine] })
+      covered.push([firstLine, lastLine])
     } while (cursor.next())
+    if (!allCovered(shrunk.lines, covered)) {
+      limits.onUncovered?.()
+      blocks = []
+    }
     yield
   }
   const masked = blocks.length ? maskBlocks(shown, shownStarts, blocks) : text
@@ -386,7 +415,8 @@ function* bodySteps(text, found, limits) {
 }
 
 // 先頭のプロパティの tags を集め、本文の手順を返す。本文に # がなければ、本文の手順は null。
-function startTags(text, { longLine = LONG_LINE, longBlock = LONG_BLOCK } = {}) {
+// onUncovered は試験用（縮めた行が、どの長いものにも行の中を読まないかたまりにも入らず、もとの文字のまま読んだときに呼ぶ）。
+function startTags(text, { longLine = LONG_LINE, longBlock = LONG_BLOCK, onUncovered = null } = {}) {
   let normal = String(text ?? '')
   if (normal.startsWith(BOM)) normal = normal.slice(1)
   normal = normal.replace(/\r\n?/g, '\n')
@@ -402,7 +432,7 @@ function startTags(text, { longLine = LONG_LINE, longBlock = LONG_BLOCK } = {}) 
     }
   }
   // 本文に # が1つもなければ、読み取りを省く（プロパティの tags は上で読んだ）。
-  return { found, steps: normal.includes('#') ? bodySteps(normal, found, { longLine, longBlock }) : null }
+  return { found, steps: normal.includes('#') ? bodySteps(normal, found, { longLine, longBlock, onUncovered }) : null }
 }
 
 // 1つのノートの文字から、書いてあるタグの名前（頭の # なし、NFC）を返す。同じ書き方は1回だけ。

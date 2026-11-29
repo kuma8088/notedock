@@ -206,6 +206,38 @@ test('長い行を縮めて区切りを読んでも、区切りは変わらな�
   ]) assert.deepEqual(tagsIn(text).sort(), tagsIn(text, MARKDOWN_ONLY).sort(), text.slice(0, 40))
 })
 
+test('長いチェックボックスの行（ほかに長い段落がある形とない形）と、縮める所（頭の200文字）をまたぐタグを、縮めずに読んだのと同じに数える', () => {
+  const MARKDOWN_ONLY = { longLine: Infinity, longBlock: Infinity }
+  let uncovered = 0
+  const counted = { onUncovered: () => uncovered++ }
+  const filler = 'あ'.repeat(LONG_LINE + 500)
+  // 頭から195文字目あたりで始まり、200文字目をまたぐタグ。
+  const across = (head) => head + 'い'.repeat(195 - head.length) + ' #二百文字をまたぐタグの名前 ' + filler + ' #終わり'
+  const longPara = filler + ' #長い段落'
+  for (const text of [
+    '- [ ] ' + filler + ' #長いタスク\n- [x] #短いタスク\n',
+    '- [ ] ' + filler + ' #長いタスク\n\n' + longPara + '\n',
+    across('- [ ] ') + '\n',
+    across('') + '\n',
+    across('# ') + '\n',
+    across('> ') + '\n>#次の行\n',
+    across('- ') + '\n  #続き\n',
+    '| a | b |\n|---|---|\n' + across('| x | ') + ' |\n',
+  ]) {
+    assert.deepEqual(tagsIn(text, counted).sort(), tagsIn(text, MARKDOWN_ONLY).sort(), text.slice(0, 30))
+  }
+  assert.equal(uncovered, 0)
+})
+
+test('縮めた行が、どの長いものにも行の中を読まないかたまりにも入らないときは、もとの文字のまま読む（入れ忘れた名前の守り）', () => {
+  const MARKDOWN_ONLY = { longLine: Infinity, longBlock: Infinity }
+  let uncovered = 0
+  // 表の区切りの行（TableDelimiter）は、行の中を読まないので LEAVES にも NO_INLINE にも入れていない。
+  const text = '| a | b |\n|' + '-'.repeat(LONG_LINE + 500) + '|---|\n| #一 | #二 |\n\n' + 'あ'.repeat(LONG_LINE + 500) + ' #長い段落\n'
+  assert.deepEqual(tagsIn(text, { onUncovered: () => uncovered++ }).sort(), tagsIn(text, MARKDOWN_ONLY).sort())
+  assert.equal(uncovered, 1)
+})
+
 test('長い1行・長い段落でも、長さに比べて時間がかからない（$ の金額・[a]・リンク・閉じない [ や ` が並ぶもの）', () => {
   const repeat = (unit, chars) => unit.repeat(Math.ceil(chars / unit.length))
   // 前は、$ の金額が並ぶ4万文字の1行で0.5秒、[a] が並ぶ10万文字の段落で0.6秒、リンクが並ぶ 3MB の段落で8秒ほどかかった。
