@@ -49,6 +49,7 @@ import { TASK_FOLDER, frontmatterBlock, isTaskItems, isTaskNote } from './tasks.
 import { nextRelatedLinks, relatedView } from './task-related.mjs'
 import { checkNewTask, dailyDateOf } from './task-buckets.mjs'
 import { createTaskSide } from './task-side.mjs'
+import { createTagSide } from './tag-side.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sameOpenNote, propLinkTarget, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
 import { keptLinesText } from './relink.mjs'
 import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, taskLinkCount, goneFromList, trashedWith, undoFailedText, undoneText } from './task-convert.mjs'
@@ -1996,6 +1997,7 @@ function renderOutline() {
 let filesUnderOutline = false
 let calendarUnderOutline = false
 let tasksUnderOutline = false
+let tagsUnderOutline = false
 function closeOutline() {
   const box = $('outline')
   if (box.hidden) return
@@ -2008,12 +2010,17 @@ function closeOutline() {
     $('tasks-side').hidden = false
     refreshTaskSide()
   }
+  if (tagsUnderOutline) {
+    $('tags-side').hidden = false
+    refreshTagSide()
+  }
   if (filesUnderOutline) {
     $('files').hidden = false
     drawFiles()
   }
   calendarUnderOutline = false
   tasksUnderOutline = false
+  tagsUnderOutline = false
   filesUnderOutline = false
 }
 
@@ -2023,9 +2030,11 @@ function toggleOutline() {
     filesUnderOutline = !$('files').hidden
     calendarUnderOutline = !$('calendar').hidden
     tasksUnderOutline = !$('tasks-side').hidden
+    tagsUnderOutline = !$('tags-side').hidden
     $('files').hidden = true
     $('calendar').hidden = true
     $('tasks-side').hidden = true
+    $('tags-side').hidden = true
     box.hidden = false
     renderOutline()
   } else {
@@ -2086,15 +2095,21 @@ function closeSideIfNarrow() {
   if (!isNarrow()) return
   $('calendar').hidden = true
   $('tasks-side').hidden = true
+  $('tags-side').hidden = true
   $('files').hidden = true
 }
 
-// 一覧もカレンダーもタスクも隠れたら、右の列ごと隠す。
+// 一覧もカレンダーもタスクもタグも隠れたら、右の列ごと隠す。
 function syncSide() {
-  $('side').hidden = $('calendar').hidden && $('tasks-side').hidden && $('files').hidden
+  $('side').hidden = $('calendar').hidden && $('tasks-side').hidden && $('tags-side').hidden && $('files').hidden
 }
 new MutationObserver(syncSide).observe($('calendar'), { attributes: true, attributeFilter: ['hidden'] })
 new MutationObserver(syncSide).observe($('tasks-side'), { attributes: true, attributeFilter: ['hidden'] })
+// タグの欄を隠したら（どの道で隠しても）、loading の間の読み直しの予約も消す。
+new MutationObserver(() => {
+  syncSide()
+  if ($('tags-side').hidden) tagSide.stop()
+}).observe($('tags-side'), { attributes: true, attributeFilter: ['hidden'] })
 new MutationObserver(syncSide).observe($('files'), { attributes: true, attributeFilter: ['hidden'] })
 
 function jumpTo(pos) {
@@ -3912,6 +3927,47 @@ function refreshTaskSide() {
   refreshTasks().catch(() => {})
 }
 
+// ---- サイドバーの「タグ」（0.1.5 M3）。左の枠だけで使う ----
+
+// 問い合わせが届かなかったとき（つながらないなど）は null にして、欄は前の一覧のままにする。
+async function tagSideRequest(url) {
+  try {
+    const result = await request(url)
+    return result.ok ? result.data : null
+  } catch {
+    return null
+  }
+}
+
+const tagSide = createTagSide({
+  box: $('tags-side'),
+  store: storage,
+  keyOf: (name) => `${name}:${vaultName}`,
+  loadTags: () => tagSideRequest('/api/tags'),
+  loadNotes: (name) => tagSideRequest(`/api/tags?name=${encodeURIComponent(name)}`),
+  onOpen: (path, event) => openTagNote(path, event),
+})
+
+// タグの欄のノートを開く。読み直すまでの間に消えたノートは、「新しく作りますか」と聞かずに知らせ、欄を読み直す
+// （タグを書いたノートを押したのに、空のノートを作ることになるため）。Cmd キーを押しながらなら右の枠（タスクの欄と同じ）。
+async function openTagNote(path, event) {
+  const meta = Boolean(event?.metaKey || event?.ctrlKey)
+  if (!(await noteExists(path))) {
+    showMessage('このノートは見つかりません。')
+    refreshTagSide()
+    return
+  }
+  openIn(targetPane({ meta, from: 'sidebar', active: activePane() }), path)
+  // 狭い幅では右の列が本文に重なるので閉じる（次回の表示の設定は変えない）。
+  closeSideIfNarrow()
+}
+
+// タグの欄の読み直し。隠しているときは読まない（tag-side.mjs が見る）。きっかけはタスクの欄と同じ
+// （60秒ごと、画面に戻ったとき、ノートを保存したとき、欄を出したとき）。
+function refreshTagSide() {
+  tagSide.refresh().catch(() => {})
+}
+
 let noteSavedTimer = null
 function noteSaved() {
   if (PANE === 'right') {
@@ -3922,6 +3978,7 @@ function noteSaved() {
   // 右の枠にも知らせる（右で開いているタスクのノートの「関連」の欄を読み直すため。設計2-7）。右は読み直すだけで、送り返さない。
   noteSavedTimer = setTimeout(() => {
     refreshTaskSide()
+    refreshTagSide()
     if (split?.isOpen()) split.post({ type: MSG.NOTE_SAVED })
   }, 500)
 }
@@ -4135,6 +4192,16 @@ function showTasksSide(show, { remember = true } = {}) {
     closeOutline()
     $('tasks-side').hidden = false
     refreshTaskSide()
+  }
+}
+
+function showTagsSide(show, { remember = true } = {}) {
+  $('tags-side').hidden = !show
+  if (remember) storage.set('tags-shown', show)
+  if (show) {
+    closeOutline()
+    $('tags-side').hidden = false
+    refreshTagSide()
   }
 }
 
@@ -4481,6 +4548,7 @@ function bindLeftChrome() {
   $('toggle-outline').addEventListener('click', toggleOutline)
   $('toggle-calendar').addEventListener('click', () => showCalendar($('calendar').hidden))
   $('toggle-tasks').addEventListener('click', () => showTasksSide($('tasks-side').hidden))
+  $('toggle-tags').addEventListener('click', () => showTagsSide($('tags-side').hidden))
   $('today-note').addEventListener('click', () => openPeriodicNote('daily', todayText(), { ask: false }))
   $('toggle-files').addEventListener('click', () => showFiles($('files').hidden))
   // 押しても、書いていた場所からカーソルが動かないようにする。
@@ -4573,6 +4641,7 @@ function receiveFromRight(data) {
     refreshAfterTasks()
   } else if (data.type === MSG.NOTE_SAVED) {
     refreshTaskSide()
+    refreshTagSide()
   } else if (data.type === MSG.TRASHED) {
     trashedElsewhere(data)
   } else if (data.type === MSG.SAVE_LEFT) {
@@ -4862,6 +4931,7 @@ async function start() {
   showTasksSide(tasksShown, { remember: false })
   // サイドバーを隠していても、タスクへのリンクのチェックボックスの表のために一覧を読む（K3）。
   if (!tasksShown) refreshTaskSide()
+  showTagsSide(storage.get('tags-shown', !narrow), { remember: false })
   // カレンダーをたたんでいても、今日のノートのボタンを出すか隠すかは起動時に決める。
   await drawCalendar()
   const params = new URLSearchParams(location.search)
@@ -4883,6 +4953,7 @@ async function start() {
     refreshNotes()
     drawCalendar().catch(() => {})
     refreshTaskSide()
+    refreshTagSide()
   }, 60_000)
   watchTaskSideVisibility()
 }
@@ -4892,6 +4963,7 @@ function watchTaskSideVisibility() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return
     refreshTaskSide()
+    refreshTagSide()
   })
 }
 
@@ -4900,6 +4972,7 @@ async function startRight() {
   // カレンダーとファイルの一覧は出さないので、描く処理が動かないよう隠しておく。
   $('calendar').hidden = true
   $('tasks-side').hidden = true
+  $('tags-side').hidden = true
   $('files').hidden = true
   await refreshNotes()
   if (!view) {
