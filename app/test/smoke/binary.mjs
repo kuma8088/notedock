@@ -467,7 +467,7 @@ async function main(argv) {
 
     // リンクの索引（GET /api/backlinks）を初めて作っている途中にも、ほかの問い合わせが先に返るか。
     // 実行ファイル（Deno）と Node で、順番の譲り方が違ったことがあるので、作った実行ファイルで確かめる。
-    // 時間の長さでは判定しない（遅いパソコンで揺れるため）。索引より先にノートの読み込みが返るかだけを見る。
+    // 時間の長さそのものでは判定しない（遅いパソコンで揺れるため）。ノートの読み込みが、索引より先に、索引にかかった時間の半分より短く返るかを見る。
     await item('backlinks-yield', async () => {
       const many = path.join(vault, 'many-notes')
       const count = 3000
@@ -509,8 +509,10 @@ async function main(argv) {
         check(res.status === 200 && Array.isArray(res.json?.notes), `backlinks: ${res.status} ${res.text.slice(0, 200)}`)
         check(res.json.notes.length === count / 100, `backlinks found ${res.json.notes.length}, expected ${count / 100}`)
         check(pendingAtNote, `the note waited until the index was built (note ${noteMs} ms, index ${indexDone} ms)`)
+        check(noteMs * 2 < indexDone, `the note waited more than half of the index time (note ${noteMs} ms, index ${indexDone} ms)`)
       } finally {
         fs.rmSync(many, { recursive: true, force: true })
+        fs.rmSync(path.join(vault, 'Tasks', 'smoke-task.md'), { force: true })
       }
     })
 

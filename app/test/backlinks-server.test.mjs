@@ -289,7 +289,7 @@ test('読み直しの途中に来た問い合わせには、終わったあと�
   const first = memo.refresh()
   await arrived
   // 読み終わったノート（n0）を書き換えてから、問い合わせを3つ送る。
-  put(root, 'n0.md', 'あと\n')
+  put(root, 'n0.md', 'あとで書いた\n')
   const later = [memo.refresh(), memo.refresh(), memo.refresh()]
   assert.equal(later[0], later[1])
   assert.equal(later[1], later[2])
@@ -298,7 +298,7 @@ test('読み直しの途中に来た問い合わせには、終わったあと�
   const before = await first
   assert.equal(before.entries.get('n0.md'), 'まえ')
   const answers = await Promise.all(later)
-  for (const answer of answers) assert.equal(answer.entries.get('n0.md'), 'あと')
+  for (const answer of answers) assert.equal(answer.entries.get('n0.md'), 'あとで書いた')
   assert.equal(lists, 2)
   assert.equal(memo.busy(), false)
   // 待っていない問い合わせは、すぐ1回だけ読み直す。
