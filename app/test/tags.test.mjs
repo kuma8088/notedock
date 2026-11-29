@@ -229,6 +229,19 @@ test('長いチェックボックスの行（ほかに長い段落がある形�
   assert.equal(uncovered, 0)
 })
 
+test('``` で始まる長い行の真ん中に ` があっても、縮めたときにコードの囲みの始まりにしない', () => {
+  const MARKDOWN_ONLY = { longLine: Infinity, longBlock: Infinity }
+  // ほかに長い段落があると、縮めた文字で読むので、縮め方で囲みの始まりになるかが答えに出る。
+  const other = '\n\n' + 'う'.repeat(LONG_LINE + 500) + ' #ほかの長い段落\n'
+  for (const text of [
+    '```' + 'あ'.repeat(LONG_LINE) + ' `x` ' + 'い'.repeat(300) + ' #行の中\n#次の行' + other,
+    '> ```' + 'あ'.repeat(LONG_LINE) + ' ` ' + 'い'.repeat(300) + '\n> #引用の次の行' + other,
+    // ~~~ の囲みは、始まりの行に ` があっても囲みになる（どちらの読み方でも、中のタグは数えない）。
+    '~~~' + 'あ'.repeat(LONG_LINE) + ' ` ' + 'い'.repeat(300) + '\n#囲みの中\n~~~\n#囲みのあと' + other,
+  ]) assert.deepEqual(tagsIn(text).sort(), tagsIn(text, MARKDOWN_ONLY).sort(), text.slice(0, 20))
+  assert.deepEqual(tagsIn('```' + 'あ'.repeat(LONG_LINE) + ' `x` ' + 'い'.repeat(300) + ' #行の中\n#次の行' + other).sort(), ['ほかの長い段落', '次の行', '行の中'])
+})
+
 test('縮めた行が、どの長いものにも行の中を読まないかたまりにも入らないときは、もとの文字のまま読む（入れ忘れた名前の守り）', () => {
   const MARKDOWN_ONLY = { longLine: Infinity, longBlock: Infinity }
   let uncovered = 0

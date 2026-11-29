@@ -242,13 +242,17 @@ function mayHaveLong(text, starts, { longLine, longBlock }) {
 // （260万文字の1行を区切りだけ読むのにも、40ミリ秒から、ときに200ミリ秒ほどかかったため）。行の数は変えない。
 // 残す記号：表のマスの区切り（| と \|。マスの数で表かどうかが決まる）、HTML のかたまりや %% のコメントを閉じる印。
 // 1つの文字だけが並ぶ行（```… や ===… の行）は、空白を足さずに縮める。縮めた行は長いものなので、中身は軽い読み方で読む。
+// ``` か ~~~ で始まる行の真ん中に ` があれば、` も1つ残す（` の入った行は ``` の囲みの始まりにならないので、消すと、そこから先が
+// コードの囲みになってしまう）。
 const KEEP = 200
 const CLOSERS = ['-->', '?>', ']]>', '%%', '>']
 const END_TAG = /<\/(?:script|pre|style|textarea)>/i
+const FENCE_START = /^[\t >]*(?:(?:[-*+]|\d{1,9}[.)])[\t ]+)?(?:```|~~~)/
 function shrinkLine(line) {
   const mid = line.slice(KEEP, line.length - KEEP)
   if (/^(.)\1*$/s.test(mid)) return line.slice(0, KEEP) + line.slice(-KEEP)
   const keep = [(mid.match(/\\\||\|/g) ?? []).join(''), ...CLOSERS.filter((mark) => mid.includes(mark)), END_TAG.exec(mid)?.[0] ?? '']
+  if (mid.includes('`') && FENCE_START.test(line)) keep.push('`')
   return line.slice(0, KEEP) + ' ' + keep.filter(Boolean).join(' ') + ' ' + line.slice(-KEEP)
 }
 
