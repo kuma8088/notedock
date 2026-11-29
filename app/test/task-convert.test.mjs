@@ -655,8 +655,11 @@ test('取り消せなかったときの知らせ：リンクが見つからな�
   // 2つ以上あるときは、linkRemoval も moveUndoChange も何もしない（null）
   assert.equal(linkRemoval(line + '\n' + line + '\n', task, day), null)
   assert.equal(moveUndoChange(line + '\n' + line + '\n', task, day, '\n  - 子'), null)
-  assert.equal(undoFailedText(0), 'リンクが見つからないので、取り消せません。')
+  assert.equal(undoFailedText(0), 'リンクが見つからないので、取り消せません。書き換えたリンクが残っていれば、手で消してください。')
   assert.equal(undoFailedText(2), '同じタスクへのリンクが2か所あり、どれを外すか決められないので、取り消せません。いらないリンクを手で消してください。')
-  assert.equal(undoFailedText(0, { moved: true }), 'リンクが見つからないので、取り消せません。タスクのノートへ移した行は、元のノートに戻していません。')
+  assert.equal(undoFailedText(0, { moved: true }), 'リンクが見つからないので、取り消せません。書き換えたリンクが残っていれば、手で消してください。タスクのノートへ移した行は、元のノートに戻していません。')
   assert.equal(undoFailedText(3, { moved: true }), '同じタスクへのリンクが3か所あり、どれを外すか決められないので、取り消せません。いらないリンクを手で消してください。タスクのノートへ移した行は、元のノートに戻していません。')
+  // チェックボックスを外して作った行なら、それも戻していないことを書く
+  assert.equal(undoFailedText(0, { checkbox: true }), 'リンクが見つからないので、取り消せません。書き換えたリンクが残っていれば、手で消してください。チェックボックスも戻していません。')
+  assert.equal(undoFailedText(2, { moved: true, checkbox: true }), '同じタスクへのリンクが2か所あり、どれを外すか決められないので、取り消せません。いらないリンクを手で消してください。タスクのノートへ移した行は、元のノートに戻していません。チェックボックスも戻していません。')
 })

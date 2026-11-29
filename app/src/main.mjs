@@ -3261,7 +3261,7 @@ function undoLastTask() {
     const change = last.removedText ? moveUndoChange(text, last.taskPath, last.path, last.removedText, last.checkbox) : linkRemoval(text, last.taskPath, last.path, last.checkbox)
     if (!change) {
       // 見つからないときと、行を写したなどで2つ以上あるときで、知らせを分ける。どちらもノートは変えていない。
-      showMessage(undoFailedText(taskLinkCount(text, last.taskPath, last.path), { moved: Boolean(last.removedText) }))
+      showMessage(undoFailedText(taskLinkCount(text, last.taskPath, last.path), { moved: Boolean(last.removedText), checkbox: Boolean(last.checkbox) }))
       return
     }
     checkboxKept = checkboxLeftOut(text, last.taskPath, last.path, last.checkbox)

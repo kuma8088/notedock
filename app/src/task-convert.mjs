@@ -315,11 +315,12 @@ export function taskLinkCount(text, path, notePath) {
 
 // 代わりの「取り消す」で、外すリンクが見つからない（count が0）か、2つ以上ある（行を写したなど）ときの知らせ。
 // どちらも、ノートは何も変えていない。moved は、タスクのノートへ移した行があるか（その行も戻していないことを書く）。
-export function undoFailedText(count, { moved = false } = {}) {
+// checkbox は、作るときに行のチェックボックスを外したか（それも戻していないことを書く）。
+export function undoFailedText(count, { moved = false, checkbox = false } = {}) {
   const head = count > 1
     ? `同じタスクへのリンクが${count}か所あり、どれを外すか決められないので、取り消せません。いらないリンクを手で消してください。`
-    : 'リンクが見つからないので、取り消せません。'
-  return head + (moved ? 'タスクのノートへ移した行は、元のノートに戻していません。' : '')
+    : 'リンクが見つからないので、取り消せません。書き換えたリンクが残っていれば、手で消してください。'
+  return head + (moved ? 'タスクのノートへ移した行は、元のノートに戻していません。' : '') + (checkbox ? 'チェックボックスも戻していません。' : '')
 }
 
 function linkRemovalOnly(text, path, notePath) {
