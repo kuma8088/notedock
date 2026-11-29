@@ -520,11 +520,16 @@ async function main(argv) {
     // /api/tags は読み終わる前でも、読めた分だけで loading: true を付けてすぐ返るので、索引より先に返ったかでは比べられない。
     // そこで、loading が消えるまで /api/tags を聞き続ける間に /api/note を何度か送り、いちばん長い待ちを、決まった上限と、索引にかかった時間と比べる。
     // ノートの大きさを混ぜる。ふつうのノート3000件、Markdown の読み取りで1件10ミリ秒を超える中くらいのノート50件（同じフォルダーに並べ、
-    // 件数だけで区切ると1回に止まる長さが延びるようにする）、軽い読み方になる大きいノート（リンクが並ぶ 3MB の段落と 1MB の引用）。
-    // 上限は150ミリ秒。Mac（M 系）では、いちばん長い待ちは60ミリ秒ほど（3MB のノートを読んで数える所）だった。Windows の Actions の
-    // パソコンは遅いので、2倍あまりの余裕をとる。時間で区切る処理（sliceMs）を外すと中くらいのノートの所で800ミリ秒ほど、大きいノートを
-    // Markdown の読み取りで読むと8秒ほど止まったので、この上限で分かる。
-    const TAGS_WAIT_LIMIT_MS = 150
+    // 件数だけで区切ると1回に止まる長さが延びるようにする）、軽い読み方になる長い段落と行（リンクが並ぶ 3MB の段落と 1MB の引用、
+    // $ の金額が並ぶ6万文字ほどの1行）。
+    // 上限は、Apple シリコンの Mac（darwin-arm64）では150ミリ秒。そこでは、いちばん長い待ちは36〜66ミリ秒（3MB のノートを読んで数える所）
+    // だったので、2倍あまりの余裕をとる。時間で区切る処理（sliceMs）を外すと中くらいのノートの所で800ミリ秒ほど、大きいノートを
+    // Markdown の読み取りだけで読むと8秒ほど止まったので、この上限で分かる。
+    // Intel の Mac と Windows では、まだ測った値がない（リリースの Actions で初めて動く）。そこで値をログに出し、落とすのは大きく外れた
+    // ときだけにする（500ミリ秒。止まる処理を足したときの数百ミリ秒〜数秒は分かり、遅いパソコンの数倍の揺れでは落ちない）。
+    // 最初のリリースで出た値を見て、決め直す。
+    const ARM_MAC = process.platform === 'darwin' && process.arch === 'arm64'
+    const TAGS_WAIT_LIMIT_MS = ARM_MAC ? 150 : 500
     await item('tags-yield', async () => {
       const many = path.join(vault, 'many-tags')
       const count = 3000
@@ -541,6 +546,8 @@ async function main(argv) {
       const repeat = (unit, bytes) => unit.repeat(Math.ceil(bytes / Buffer.byteLength(unit)))
       fs.writeFileSync(path.join(many, 'big-para.md'), repeat('[文字](https://example.com/a) ', 3_000_000) + ' #大きい段落\n')
       fs.writeFileSync(path.join(many, 'big-quote.md'), '> ' + repeat('[文字](https://example.com/a) #大きい引用 ', 1_000_000) + '\n')
+      // $ の金額が並ぶ長い1行（Markdown の読み取りだけで読むと、4万文字で0.5秒ほど止まった）。
+      fs.writeFileSync(path.join(many, 'long-dollar.md'), '$100 と '.repeat(8000) + ' #長い行\n')
       try {
         // ノートの一覧は10秒覚えるので、書いたノートが一覧に入るように、サーバーを起動し直す。
         const before = await ensureServer()
@@ -576,12 +583,12 @@ async function main(argv) {
         }
         await poll
         const longest = waits.length ? Math.max(...waits) : null
-        console.log(`INFO tags-yield: index of ${count} notes took ${indexMs} ms; ${waits.length} note requests while loading, longest ${longest} ms; first answer loading=${first?.json?.loading}`)
+        console.log(`INFO tags-yield: ${process.platform}-${process.arch} index of ${count} notes took ${indexMs} ms; ${waits.length} note requests while loading, longest ${longest} ms (limit ${TAGS_WAIT_LIMIT_MS} ms); first answer loading=${first?.json?.loading}`)
         check(last.status === 200 && Array.isArray(last.json?.tags), `tags: ${last.status} ${last.text.slice(0, 200)}`)
         check(last.json.loading === false, 'tags still loading after 120 s')
         const work = last.json.tags.find((t) => t.name === '仕事')
         check(work?.count === count, `#仕事 count ${work?.count}, expected ${count}`)
-        for (const [name, want] of [['中くらい', 50], ['大きい段落', 1], ['大きい引用', 1]]) {
+        for (const [name, want] of [['中くらい', 50], ['大きい段落', 1], ['大きい引用', 1], ['長い行', 1]]) {
           const tag = last.json.tags.find((t) => t.name === name)
           check(tag?.count === want, `#${name} count ${tag?.count}, expected ${want}`)
         }
