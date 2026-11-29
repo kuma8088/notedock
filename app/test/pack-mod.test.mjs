@@ -93,7 +93,8 @@ test('pack-mod は skills/ があれば、スキルの文も zip に入れる（
 
 test('公開用の mod/ をそのまま zip にすると、タスクのスキル（skills/tasks/SKILL.md）が入る', () => {
   const real = fileURLToPath(new URL('../../mod', import.meta.url))
-  if (!fs.existsSync(path.join(real, '.claude-plugin', 'plugin.json'))) return
+  // 公開用のリポジトリの並びでは mod/ は必ずある。なければ黙って通さずに落とす
+  assert.ok(fs.existsSync(path.join(real, '.claude-plugin', 'plugin.json')), '公開用の mod/ がありません: ' + real)
   const out = tmpDir()
   assert.equal(pack(real, out, ['0.0.0-test']).status, 0)
   const names = list(path.join(out, 'notedock-mod-0.0.0-test.zip'))
