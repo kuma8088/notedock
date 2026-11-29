@@ -305,6 +305,23 @@ export function canUndoDirectly({ doc, depth }, now) {
   return Boolean(now?.doc && doc && now.doc.eq(doc) && now.depth === depth)
 }
 
+// 「取り消す」で外すリンクが、文書にいくつあるか（取り消せなかったときの知らせを選ぶため）。
+export function taskLinkCount(text, path, notePath) {
+  const insert = ' ' + taskLinkText(path, notePath)
+  let count = 0
+  for (let at = String(text).indexOf(insert); at >= 0; at = String(text).indexOf(insert, at + 1)) count += 1
+  return count
+}
+
+// 代わりの「取り消す」で、外すリンクが見つからない（count が0）か、2つ以上ある（行を写したなど）ときの知らせ。
+// どちらも、ノートは何も変えていない。moved は、タスクのノートへ移した行があるか（その行も戻していないことを書く）。
+export function undoFailedText(count, { moved = false } = {}) {
+  const head = count > 1
+    ? `同じタスクへのリンクが${count}か所あり、どれを外すか決められないので、取り消せません。いらないリンクを手で消してください。`
+    : 'リンクが見つからないので、取り消せません。'
+  return head + (moved ? 'タスクのノートへ移した行は、元のノートに戻していません。' : '')
+}
+
 function linkRemovalOnly(text, path, notePath) {
   const insert = ' ' + taskLinkText(path, notePath)
   const first = text.indexOf(insert)

@@ -4,7 +4,7 @@ import { EditorState, Text } from '@codemirror/state'
 
 import { MENU_HINT, createLostText, hasTaskLink, historyLinkChange, leftoverText, notLinkedText, planAfterCreate, undoneText } from '../src/task-convert.mjs'
 import { canUndoDirectly, createFailedText, createdText, linkChange, linkRemoval, lineStillThere, menuForLine, reasonText, selectedAt, taskForDocLine, taskLinkText, taskRequestBody } from '../src/task-convert.mjs'
-import { expectedTaskPath, moveChanges, moveUndoChange, movedBody, checkboxRemoval, periodicRootOf, checkboxLeftOut, sameLineAfterWait } from '../src/task-convert.mjs'
+import { expectedTaskPath, moveChanges, moveUndoChange, movedBody, checkboxRemoval, periodicRootOf, checkboxLeftOut, sameLineAfterWait, taskLinkCount, undoFailedText } from '../src/task-convert.mjs'
 import { EditorSelection, Transaction } from '@codemirror/state'
 import { history, isolateHistory, redo, undo, undoDepth } from '@codemirror/commands'
 import { noteMarkdown } from '../src/markdown-ext.mjs'
@@ -642,4 +642,21 @@ test('置き場を待っている間に、ノートや行が変わったか（�
   assert.equal(sameLineAfterWait(before, { path: 'Notes/a.md', view, doc: docOf('- 二') }), false) // 行が減った
   assert.equal(sameLineAfterWait(before, { path: 'Notes/a.md', view, doc: null }), false)
   assert.equal(sameLineAfterWait({ ...before, lineNumber: 0 }, { path: 'Notes/a.md', view, doc }), false)
+})
+
+
+test('取り消せなかったときの知らせ：リンクが見つからないときと、2つ以上あるときで分け、移した行が戻っていないことも書く', () => {
+  const day = '90_Periodic/2026/Daily/2026-11-29.md'
+  const task = 'Tasks/2026-11-29-買い物.md'
+  const line = '- 買い物 ' + taskLinkText(task, day)
+  assert.equal(taskLinkCount(line + '\n', task, day), 1)
+  assert.equal(taskLinkCount(line + '\n' + line + '\n', task, day), 2)
+  assert.equal(taskLinkCount('- 買い物 [[Tasks/2026-11-29-買い物|→タスク]]\n', task, day), 0)
+  // 2つ以上あるときは、linkRemoval も moveUndoChange も何もしない（null）
+  assert.equal(linkRemoval(line + '\n' + line + '\n', task, day), null)
+  assert.equal(moveUndoChange(line + '\n' + line + '\n', task, day, '\n  - 子'), null)
+  assert.equal(undoFailedText(0), 'リンクが見つからないので、取り消せません。')
+  assert.equal(undoFailedText(2), '同じタスクへのリンクが2か所あり、どれを外すか決められないので、取り消せません。いらないリンクを手で消してください。')
+  assert.equal(undoFailedText(0, { moved: true }), 'リンクが見つからないので、取り消せません。タスクのノートへ移した行は、元のノートに戻していません。')
+  assert.equal(undoFailedText(3, { moved: true }), '同じタスクへのリンクが3か所あり、どれを外すか決められないので、取り消せません。いらないリンクを手で消してください。タスクのノートへ移した行は、元のノートに戻していません。')
 })

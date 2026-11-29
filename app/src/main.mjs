@@ -51,7 +51,7 @@ import { checkNewTask, dailyDateOf } from './task-buckets.mjs'
 import { createTaskSide } from './task-side.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sameOpenNote, propLinkTarget, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
 import { keptLinesText } from './relink.mjs'
-import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, undoneText } from './task-convert.mjs'
+import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, taskLinkCount, undoFailedText, undoneText } from './task-convert.mjs'
 import { checkboxOf } from './task-line.mjs'
 import { buildTaskTable, createLatestLoader, createTaskView, mayBeAmong, noteRelation, optimisticStatus, taskOfList } from './task-check.mjs'
 import { TASK_APPLY_MS, TASK_CHECK_FAILED, TASK_SAVE_MS, answerApplyRequest, answerCheckRequest, applyTaskDoneInEditor, chooseTaskWrite, createRightAsker } from './task-write.mjs'
@@ -3259,7 +3259,8 @@ function undoLastTask() {
     // 外したチェックボックスも、その行へ戻す（行がもう箇条書きでない・もうチェックボックスがあるときは、リンクだけを外す）。
     const change = last.removedText ? moveUndoChange(text, last.taskPath, last.path, last.removedText, last.checkbox) : linkRemoval(text, last.taskPath, last.path, last.checkbox)
     if (!change) {
-      showMessage('リンクが見つからないので、取り消せません。')
+      // 見つからないときと、行を写したなどで2つ以上あるときで、知らせを分ける。どちらもノートは変えていない。
+      showMessage(undoFailedText(taskLinkCount(text, last.taskPath, last.path), { moved: Boolean(last.removedText) }))
       return
     }
     checkboxKept = checkboxLeftOut(text, last.taskPath, last.path, last.checkbox)
