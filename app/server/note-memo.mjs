@@ -1,0 +1,78 @@
+// ノートごとに、読んで取り出したものを覚えておき、変わったノートだけ読み直す（i-node・大きさ・更新日時の印で比べる）。
+// リンクの索引（backlinks.mjs）が使う。のちのタグの索引も、取り出す関数（extract）を替えて同じものを使う。
+// 読むのは同期の関数（readNote）なので、一度にたくさん読むと、その間ほかの問い合わせ（保存など）が止まる。
+// そこで、batch 件読むごと（印だけなら statBatch 件ごと）に pause を待ち、ほかの処理へ順番を譲る。
+// 読み直しは1本にまとめる。途中で来た refresh() は、同じ作業の終わりを待つ。
+import { setImmediate } from 'node:timers'
+
+import { readNote } from './notes.mjs'
+import { resolveNotePath } from './paths.mjs'
+import { fingerprint } from './watch.mjs'
+
+const yieldTurn = () => new Promise((resolve) => setImmediate(resolve))
+
+// list()：{ known, truncated }（app.mjs の notes() と同じもの）。known は Vault の根からのパス（ディスクの上の名前）。
+// extract(text, rel)：ノートの本文から覚えるものを取り出す。
+// 返す refresh() は Promise<{ entries: Map(rel → 取り出したもの), listed }>。listed はその読み直しで使った一覧。
+export function createNoteMemo(root, { list, extract, batch = 50, statBatch = 1000, pause = yieldTurn } = {}) {
+  // rel → { fp, value }
+  const memo = new Map()
+  let reads = 0
+  let running = null
+
+  async function run() {
+    const listed = list()
+    const rels = (listed?.known ?? []).filter((rel) => typeof rel === 'string' && rel.toLowerCase().endsWith('.md'))
+    const seen = new Set()
+    let readsSince = 0
+    let statsSince = 0
+    for (const rel of rels) {
+      if (readsSince >= batch || statsSince >= statBatch) {
+        readsSince = 0
+        statsSince = 0
+        await pause()
+      }
+      statsSince++
+      let full
+      try {
+        full = resolveNotePath(root, rel)
+      } catch {
+        continue
+      }
+      // 一覧は少し前のもの（app.mjs で10秒覚える）なので、もうないノートは覚えから外す。
+      const fp = fingerprint(full)
+      if (fp === 'missing') continue
+      seen.add(rel)
+      const hit = memo.get(rel)
+      if (hit && hit.fp === fp) continue
+      reads++
+      readsSince++
+      let text
+      try {
+        text = readNote(root, rel).text
+      } catch {
+        // 読めなかったことは覚えない（一時的な失敗のあと、ファイルが変わるまで読まないままにならないように）。
+        memo.delete(rel)
+        seen.delete(rel)
+        continue
+      }
+      // 読む前に取った印で覚える。読んでいる間に変わっても、次の読み直しで読み直される。
+      memo.set(rel, { fp, value: extract(text, rel) })
+    }
+    for (const rel of [...memo.keys()]) if (!seen.has(rel)) memo.delete(rel)
+    const entries = new Map([...memo].map(([rel, entry]) => [rel, entry.value]))
+    return { entries, listed }
+  }
+
+  function refresh() {
+    if (!running) {
+      // 失敗しても、次の refresh() でやり直せるよう、終わったら外す。
+      running = run().finally(() => {
+        running = null
+      })
+    }
+    return running
+  }
+
+  return { refresh, reads: () => reads, busy: () => running !== null }
+}
