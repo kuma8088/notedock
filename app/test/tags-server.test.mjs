@@ -19,9 +19,10 @@ function put(root, rel, content) {
   return full
 }
 // 試験用の索引。notes() はそのつどたどり直す。待ちは終わるまで（Infinity）、前の答えは使わない（freshMs: 0）。
+// 時間で区切る順番の譲り方（sliceMs）は、遅いパソコンで止まる所が変わらないよう、ここでは使わない。
 function indexOf(root, options = {}) {
   const scan = options.scan ?? {}
-  return createTagIndex(root, { notes: () => scanVault(root, scan), waitMs: Infinity, freshMs: 0, ...options })
+  return createTagIndex(root, { notes: () => scanVault(root, scan), waitMs: Infinity, freshMs: 0, sliceMs: null, ...options })
 }
 const names = async (index) => (await index.tags()).tags
 
@@ -270,6 +271,25 @@ test('note-memo の peek()：読み直しの途中でも、待たずに読めた
   fs.rmSync(path.join(root, 'n0.md'))
   await memo.refresh()
   assert.equal(memo.peek().version, end.version + 1)
+})
+
+test('note-memo の sliceMs：件数に届かなくても、続けて読んだ時間が上限を超えたら順番を譲る', async () => {
+  const root = makeRoot()
+  for (let i = 0; i < 4; i++) put(root, `n${i}.md`, `本文${i}\n`)
+  const slow = (text) => {
+    const until = performance.now() + 6
+    while (performance.now() < until) {}
+    return text.trim()
+  }
+  let pauses = 0
+  const timed = createNoteMemo(root, { list: () => scanVault(root), extract: slow, batch: 100, sliceMs: 5, pause: async () => { pauses++ } })
+  await timed.refresh()
+  // 1件読むたびに5ミリ秒を超えるので、2件目から先の前で毎回譲る。
+  assert.equal(pauses, 3)
+  pauses = 0
+  const counted = createNoteMemo(root, { list: () => scanVault(root), extract: slow, batch: 100, pause: async () => { pauses++ } })
+  await counted.refresh()
+  assert.equal(pauses, 0)
 })
 
 // ---- サーバー ----

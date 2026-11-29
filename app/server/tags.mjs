@@ -73,8 +73,9 @@ function buildGroups(entries, listed) {
 
 // notes()：{ notes, truncated }（app.mjs の notes()）。batch・statBatch・pause は note-memo.mjs に渡す（テストで小さくする）。
 // freshMs：読み直しが終わってから、前の答えを使う長さ。waitMs：問い合わせが読み直しを待つ長さ（Infinity なら終わるまで）。
-// タグの本文の読み取りは1件0.3ms ほど（平均10KB のノート。大きいノートは数十 ms）なので、一度に読む件数は25件にする。
-export function createTagIndex(root, { notes, freshMs = 3000, waitMs = 300, batch = 25, statBatch, pause, now = () => Date.now() } = {}) {
+// sliceMs：続けて読む時間の上限。タグは本文を全部読み取るので、1件が1ミリ秒ほど（10KB のノート）、大きいノートでは
+// 数十ミリ秒かかる。件数だけで区切ると1回に止める長さがノートの大きさで変わるので、時間でも区切る。
+export function createTagIndex(root, { notes, freshMs = 3000, waitMs = 300, batch = 50, statBatch, sliceMs = 15, pause, now = () => Date.now() } = {}) {
   const list = () => {
     const listed = notes()
     return { known: Array.isArray(listed?.notes) ? listed.notes : [], truncated: listed?.truncated === true }
@@ -87,7 +88,7 @@ export function createTagIndex(root, { notes, freshMs = 3000, waitMs = 300, batc
       return []
     }
   }
-  const memo = createNoteMemo(root, { list, extract, batch, statBatch, pause })
+  const memo = createNoteMemo(root, { list, extract, batch, statBatch, sliceMs, pause })
   // 最後に読み直しが終わった時刻（0 はまだ一度も終わっていない）。
   let doneAt = 0
   // NoteDock がノートを書いたなどで、前の答えを使わずに読み直すべきか。

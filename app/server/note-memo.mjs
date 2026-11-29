@@ -16,7 +16,10 @@ const yieldTurn = () => new Promise((resolve) => setTimeout(resolve, 0))
 // extract(text, rel)：ノートの本文から覚えるものを取り出す。
 // 返す refresh() は Promise<{ entries: Map(rel → 取り出したもの), listed }>。listed はその読み直しで使った一覧。
 // peek() は、読み直しの途中でも待たずに、今まで読めた分を返す（タグの索引が、読み終わる前に読めた分だけで答えるため）。
-export function createNoteMemo(root, { list, extract, batch = 50, statBatch = 1000, pause = yieldTurn } = {}) {
+// sliceMs：続けて読む時間の上限（ミリ秒）。渡したときは、件数に届かなくても、この時間を超えたら順番を譲る
+// （ノートの大きさがばらばらでも、1回に止める長さをそろえるため。タグの索引が使う）。渡さなければ件数だけで決める。
+export function createNoteMemo(root, { list, extract, batch = 50, statBatch = 1000, sliceMs = null, pause = yieldTurn } = {}) {
+  const timed = Number.isFinite(sliceMs) && sliceMs > 0
   // rel → { fp, value }
   const memo = new Map()
   let reads = 0
@@ -36,11 +39,13 @@ export function createNoteMemo(root, { list, extract, batch = 50, statBatch = 10
     const seen = new Set()
     let readsSince = 0
     let statsSince = 0
+    let sliceFrom = timed ? performance.now() : 0
     for (const rel of rels) {
-      if (readsSince >= batch || statsSince >= statBatch) {
+      if (readsSince >= batch || statsSince >= statBatch || (timed && performance.now() - sliceFrom >= sliceMs)) {
         readsSince = 0
         statsSince = 0
         await pause()
+        if (timed) sliceFrom = performance.now()
       }
       statsSince++
       // 一覧は scanVault がシンボリックリンクと隠しファイルを除いたもの。読むときは readNote が場所を確かめるので、
