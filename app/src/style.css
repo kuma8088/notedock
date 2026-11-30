@@ -475,6 +475,83 @@ body.paste-ready #editor::after {
   --notice-room: calc(2 * 18px + 13px);
 }
 
+/* 欄の境目のつまみ（0.1.5 M3）。タスク・タグ・ファイルの一覧のうち、出ている欄どうしの間にだけ出す（main.mjs の applyPanelSplit）。
+   つまみ自体の高さは0で、上の欄の下の線に重ねて置く。だから、つまみがあっても欄の高さは変わらない。
+   つかめる所は線の上下4〜5px（::before）。線の真ん中に短い印（::after）を出して、つまみの場所が分かるようにする。 */
+#side-panels > .panel-split {
+  flex: none;
+  height: 0;
+  position: relative;
+  z-index: 3;
+  cursor: row-resize;
+  touch-action: none;
+  outline: none;
+}
+
+#side-panels > .panel-split[hidden] {
+  display: none;
+}
+
+#side-panels > .panel-split::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -5px;
+  height: 9px;
+}
+
+#side-panels > .panel-split::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  width: 28px;
+  height: 3px;
+  margin-left: -14px;
+  border-radius: 2px;
+  background: var(--muted);
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+#side-panels > .panel-split:hover::before,
+#side-panels > .panel-split:focus-visible::before,
+#side-panels > .panel-split.dragging::before {
+  top: -2px;
+  height: 3px;
+  background: var(--accent);
+  opacity: 0.5;
+}
+
+#side-panels > .panel-split:hover::after,
+#side-panels > .panel-split:focus-visible::after,
+#side-panels > .panel-split.dragging::after {
+  background: var(--accent);
+  opacity: 1;
+}
+
+body.panel-resizing {
+  cursor: row-resize;
+  user-select: none;
+}
+
+/* 境目を動かしたあと（覚えた割合があるとき）の欄の高さ。--share（割合 × 1000）で、カレンダーの下の高さを分ける。
+   窓の高さが変わっても割合のまま広がり縮む。どの欄も、見出しだけの高さ（ファイルの一覧は1行）より小さくしない。
+   中身より大きくしてもよい（使う人が決めた高さなので、中身が届いて欄が伸び縮みすることもない）。
+   一度も動かしていないときは、この決まりは使わず、上の #side-panels のコメントの決め方のまま。 */
+#side-panels.panels-sized > #tasks-side,
+#side-panels.panels-sized > #tags-side {
+  flex: var(--share, 1000) 1 0;
+  max-height: none;
+  min-height: var(--panel-head);
+}
+
+#side-panels.panels-sized > #files {
+  flex: var(--share, 1000) 1 0;
+  min-height: var(--files-floor);
+}
+
 /* 右の列の左の端。カレンダーと一覧か、目次が出ているときだけ、つかめるようにする。 */
 #side-resize {
   display: none;
@@ -551,7 +628,8 @@ body.split-resizing {
 
 /* ドラッグしている間に、右の枠がマウスの動きを取らないようにする。 */
 body.split-resizing #split-right,
-body.side-resizing #split-right {
+body.side-resizing #split-right,
+body.panel-resizing #split-right {
   pointer-events: none;
 }
 

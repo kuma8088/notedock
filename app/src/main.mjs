@@ -50,6 +50,7 @@ import { nextRelatedLinks, relatedView } from './task-related.mjs'
 import { checkNewTask, dailyDateOf } from './task-buckets.mjs'
 import { createTaskSide } from './task-side.mjs'
 import { createTagSide, tagsShownAtStart } from './tag-side.mjs'
+import { SPLIT_PANELS, dragPair, mergeSplit, parseSplit, sharesFor, sharesFromSizes } from './side-split.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sameOpenNote, propLinkTarget, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
 import { keptLinesText } from './relink.mjs'
 import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, taskLinkCount, goneFromList, trashedWith, undoFailedText, undoneText } from './task-convert.mjs'
@@ -2099,9 +2100,152 @@ function closeSideIfNarrow() {
   $('files').hidden = true
 }
 
-// 一覧もカレンダーもタスクもタグも隠れたら、右の列ごと隠す。
+// 一覧もカレンダーもタスクもタグも隠れたら、右の列ごと隠す。欄を出し隠ししたら、欄の境目と高さの割合も合わせ直す。
 function syncSide() {
   $('side').hidden = $('calendar').hidden && $('tasks-side').hidden && $('tags-side').hidden && $('files').hidden
+  applyPanelSplit()
+}
+
+// ---- 右の列の欄の境目（0.1.5 M3） ----
+// タスク・タグ・ファイルの一覧の間の境目をドラッグして、欄の高さを変える。カレンダーは変えない。
+// 覚えるのは欄どうしの割合で、Vault ごとにブラウザーの保存領域に置く（side-split:<Vault>）。計算は side-split.mjs。
+// 覚えた割合がないときは何も足さず、欄の高さは今までどおり style.css の決め方で決まる。
+const PANEL_IDS = { tasks: 'tasks-side', tags: 'tags-side', files: 'files' }
+const PANEL_NAMES = { tasks: 'タスクの欄', tags: 'タグの欄', files: 'ファイルの一覧' }
+const SPLIT_STEP = 24
+
+const splitKey = () => `side-split:${vaultName}`
+const panelShown = (key) => !$(PANEL_IDS[key]).hidden
+const savedSplit = () => (vaultName ? parseSplit(storage.get(splitKey(), null)) : null)
+
+function setPanelShares(shares) {
+  $('side-panels').classList.toggle('panels-sized', Boolean(shares))
+  for (const key of SPLIT_PANELS) {
+    const el = $(PANEL_IDS[key])
+    if (shares && shares[key] !== undefined) el.style.setProperty('--share', String(shares[key] * 1000))
+    else el.style.removeProperty('--share')
+  }
+}
+
+// 境目の上と下の欄（出ている欄のうち、すぐ上とすぐ下）。どちらかがなければ null。
+function splitPair(grip) {
+  const keyOf = (el) => SPLIT_PANELS.find((key) => PANEL_IDS[key] === el.id)
+  let up = grip.previousElementSibling
+  while (up && !(keyOf(up) && !up.hidden)) up = up.previousElementSibling
+  let down = grip.nextElementSibling
+  while (down && !(keyOf(down) && !down.hidden)) down = down.nextElementSibling
+  return up && down ? { upper: keyOf(up), lower: keyOf(down) } : null
+}
+
+// 出ている欄に合わせて、境目を出し隠しし、覚えた割合で高さを決める。
+function applyPanelSplit() {
+  const visible = SPLIT_PANELS.filter(panelShown)
+  for (const grip of document.querySelectorAll('#side-panels > .panel-split')) {
+    const pair = splitPair(grip)
+    // つまみの後ろの欄（タスクの欄・タグの欄）が出ていて、その下にも出ている欄があるときだけ出す。
+    const show = Boolean(pair) && pair.upper === grip.dataset.split
+    if (grip.hidden !== !show) grip.hidden = !show
+    if (show) grip.setAttribute('aria-label', `${PANEL_NAMES[pair.upper]}と${PANEL_NAMES[pair.lower]}の境目`)
+  }
+  setPanelShares(sharesFor(savedSplit(), visible))
+}
+
+function measurePanels() {
+  const sizes = {}
+  const fixed = {}
+  const mins = {}
+  for (const key of SPLIT_PANELS) {
+    if (!panelShown(key)) continue
+    const el = $(PANEL_IDS[key])
+    const style = getComputedStyle(el)
+    sizes[key] = el.getBoundingClientRect().height
+    fixed[key] = ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'].reduce((sum, name) => sum + (parseFloat(style[name]) || 0), 0)
+    mins[key] = parseFloat(style.minHeight) || 0
+  }
+  return { sizes, fixed, mins }
+}
+
+function updateSplitValue(grip) {
+  const pair = splitPair(grip)
+  if (!pair) return
+  const a = $(PANEL_IDS[pair.upper]).getBoundingClientRect().height
+  const b = $(PANEL_IDS[pair.lower]).getBoundingClientRect().height
+  if (a + b > 0) grip.setAttribute('aria-valuenow', String(Math.round((a / (a + b)) * 100)))
+}
+
+// 動かし始め：今の高さをそのまま割合にして、覚えた割合の決め方に切り替える（見た目は変わらない）。
+// 最小の高さは、切り替えたあとの min-height（見出しだけの高さ）を読む。
+function beginPanelSplit(grip) {
+  const pair = splitPair(grip)
+  if (!pair) return null
+  const start = measurePanels()
+  setPanelShares(sharesFromSizes(start.sizes, start.fixed))
+  const { mins } = measurePanels()
+  return { pair, sizes: start.sizes, fixed: start.fixed, mins }
+}
+
+function movePanelSplit(drag, delta) {
+  const sizes = dragPair(drag.sizes, drag.mins, drag.pair.upper, drag.pair.lower, delta)
+  const shares = sharesFromSizes(sizes, drag.fixed)
+  if (shares) setPanelShares(shares)
+  return shares
+}
+
+function savePanelSplit(shares) {
+  if (!shares || !vaultName) return
+  storage.set(splitKey(), mergeSplit(savedSplit(), shares))
+}
+
+function setupPanelSplit() {
+  for (const grip of document.querySelectorAll('#side-panels > .panel-split')) {
+    grip.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return
+      const drag = beginPanelSplit(grip)
+      if (!drag) return
+      event.preventDefault()
+      grip.setPointerCapture(event.pointerId)
+      grip.classList.add('dragging')
+      document.body.classList.add('panel-resizing')
+      const y0 = event.clientY
+      let shares = null
+      const move = (e) => {
+        shares = movePanelSplit(drag, e.clientY - y0)
+      }
+      const end = () => {
+        grip.removeEventListener('pointermove', move)
+        grip.removeEventListener('pointerup', end)
+        grip.removeEventListener('pointercancel', end)
+        grip.classList.remove('dragging')
+        document.body.classList.remove('panel-resizing')
+        // 動かさずに離したときは覚えない（今までどおりの高さのまま）。
+        if (shares) savePanelSplit(shares)
+        else applyPanelSplit()
+        updateSplitValue(grip)
+      }
+      grip.addEventListener('pointermove', move)
+      grip.addEventListener('pointerup', end)
+      grip.addEventListener('pointercancel', end)
+    })
+    // つまみにフォーカスして上下の矢印で動かす（Shift を押しながらなら大きく）。
+    grip.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      event.preventDefault()
+      event.stopPropagation()
+      const drag = beginPanelSplit(grip)
+      if (!drag) return
+      const step = (event.shiftKey ? 4 : 1) * SPLIT_STEP
+      savePanelSplit(movePanelSplit(drag, event.key === 'ArrowUp' ? -step : step))
+      updateSplitValue(grip)
+    })
+    grip.addEventListener('focus', () => updateSplitValue(grip))
+    // ダブルクリックで、覚えた割合を消して今までどおりの高さに戻す（全部の境目）。
+    grip.addEventListener('dblclick', () => {
+      if (vaultName) storage.remove(splitKey())
+      applyPanelSplit()
+      updateSplitValue(grip)
+    })
+  }
 }
 new MutationObserver(syncSide).observe($('calendar'), { attributes: true, attributeFilter: ['hidden'] })
 new MutationObserver(syncSide).observe($('tasks-side'), { attributes: true, attributeFilter: ['hidden'] })
@@ -4228,6 +4372,7 @@ function showCalendar(show, { remember = true } = {}) {
 
 function showTasksSide(show, { remember = true } = {}) {
   $('tasks-side').hidden = !show
+  applyPanelSplit()
   if (remember) storage.set('tasks-shown', show)
   if (show) {
     closeOutline()
@@ -4238,6 +4383,7 @@ function showTasksSide(show, { remember = true } = {}) {
 
 function showTagsSide(show, { remember = true } = {}) {
   $('tags-side').hidden = !show
+  applyPanelSplit()
   if (remember) storage.set('tags-shown', show)
   if (show) {
     closeOutline()
@@ -4248,6 +4394,8 @@ function showTagsSide(show, { remember = true } = {}) {
 
 function showFiles(show) {
   $('files').hidden = !show
+  // 欄の高さの割合は、一覧を描いて開いた行を見せる前に当てる（MutationObserver を待つと、見せたあとで一覧の高さが変わる）。
+  applyPanelSplit()
   storage.set('files-shown', show)
   if (show) {
     closeOutline()
@@ -4604,6 +4752,7 @@ function bindLeftChrome() {
   $('to-chat').addEventListener('click', () => (rightActive() ? split.post({ type: MSG.CHAT }) : sendSelectionToChat()))
   setupChatBox()
   setupSideResize()
+  setupPanelSplit()
 }
 
 // ---- 左右に分ける（左の枠で使う） ----
@@ -4980,6 +5129,7 @@ async function start() {
   if (!tasksShown) refreshTaskSide()
   // タグの欄は、覚えた値がなければ広い窓でも隠す（本人の決定、2026-11-30）。隠しているときは /api/tags を読まない。
   const tagsLoad = showTagsSide(tagsShownAtStart(storage), { remember: false })
+  // 境目を動かして覚えた欄の高さの割合は、上の showTagsSide などが、ノートを開く前に当てている。
   // 出している欄の最初の読み込みを待つ（隠している欄は待たない）。その前に開いたノートの行は、届いたときに見せ直す。
   sidePanelsFirstLoad = Promise.all([tasksLoad, tagsLoad]).then(() => {
     sidePanelsFirstLoad = null
