@@ -162,12 +162,19 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
       { label: mark(current === null, '色なし'), color: null, run: () => onColor(name, null) },
     ]
     menuOpen = true
-    openMenu(point, items, {
-      onClose: () => {
-        menuOpen = false
-        setTimeout(flushDraw, 0)
-      },
-    })
+    try {
+      openMenu(point, items, {
+        onClose: () => {
+          menuOpen = false
+          setTimeout(flushDraw, 0)
+        },
+      })
+    } catch (error) {
+      // 開けなかったら印を外す（残すと、欄が二度と描き直されない）。
+      menuOpen = false
+      flushDraw()
+      throw error
+    }
   }
 
   function stopTimer() {

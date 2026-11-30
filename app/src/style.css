@@ -42,9 +42,9 @@
   /* 入れ子の縦の線（Obsidianの --indentation-guide-color と同じ、文字の色の12%）。 */
   --indent-guide: color-mix(in srgb, var(--text) 12%, transparent);
   /* タグの色（0.1.5 M4）。名前はハイライトの6色にそろえる。文字は背景の色の上で読めるよう濃いめにし、背景はハイライトと同じ色味を薄く敷く。 */
-  --tag-red: #c4282e;
+  --tag-red: #b3242a;
   --tag-red-bg: color-mix(in srgb, #e5484d 16%, transparent);
-  --tag-orange: #b04a00;
+  --tag-orange: #9c4200;
   --tag-orange-bg: color-mix(in srgb, #f76b15 16%, transparent);
   --tag-yellow: #7c5f00;
   --tag-yellow-bg: color-mix(in srgb, #f5d000 30%, transparent);

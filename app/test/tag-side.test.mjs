@@ -801,6 +801,15 @@ test('タグの色：右クリックで6色と「色なし」のメニュー。�
   assert.equal(prevented2, false)
 })
 
+test('タグの色：メニューを開けなかったときは、開いている印を残さない', async () => {
+  side = make({ openMenu: () => { throw new Error('no menu') }, onColor: () => {} })
+  await side.refresh()
+  assert.throws(() => headOf('仕事').fire('contextmenu', { clientX: 1, clientY: 1 }), /no menu/)
+  assert.equal(side.menuOpen(), false)
+  side.setColors(tagColorTable({ 仕事: 'red' }))
+  assert.equal(nameNode('仕事').classList.contains('tag-color-red'), true)
+})
+
 test('タグの色：キーボードでメニューを開いたとき（位置が 0,0）は、ボタンの下に出す', async () => {
   const m = fakeMenus()
   side = make({ openMenu: m.open, onColor: () => {} })
