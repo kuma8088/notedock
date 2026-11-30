@@ -2179,6 +2179,14 @@ function beginPanelSplit(grip) {
   const pair = splitPair(grip)
   if (!pair) return null
   const start = measurePanels()
+  // 今までどおりの決め方では、タスクとタグの欄は中身より大きくならないので、ファイルの一覧を隠していると、
+  // 欄の下が空いていることがある。覚えた割合の決め方では欄が下まで広がるので、空いている分をいちばん下の欄に足してから
+  // 割合にする（足さないと、押した瞬間に欄が広がり、つまみがポインターから離れる）。
+  const box = $('side-panels')
+  const used = [...box.children].reduce((sum, el) => sum + el.getBoundingClientRect().height, 0)
+  const gap = box.clientHeight - used
+  const last = SPLIT_PANELS.filter((key) => key in start.sizes).at(-1)
+  if (gap > 0.5 && last) start.sizes[last] += gap
   setPanelShares(sharesFromSizes(start.sizes, start.fixed))
   const { mins } = measurePanels()
   return { pair, sizes: start.sizes, fixed: start.fixed, mins }
@@ -2209,7 +2217,12 @@ function setupPanelSplit() {
       const y0 = event.clientY
       let shares = null
       const move = (e) => {
-        shares = movePanelSplit(drag, e.clientY - y0)
+        const delta = e.clientY - y0
+        const next = dragPair(drag.sizes, drag.mins, drag.pair.upper, drag.pair.lower, delta)
+        const moved = Math.abs(next[drag.pair.upper] - drag.sizes[drag.pair.upper]) > 0.5
+        // 少し動かして元の場所に戻したときは、動かさなかったのと同じにする（覚えない）。
+        shares = movePanelSplit(drag, delta)
+        if (!moved) shares = null
       }
       const end = () => {
         grip.removeEventListener('pointermove', move)
