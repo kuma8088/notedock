@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { beforeEach, test } from 'node:test'
 
 import { createBackups } from '../server/backups.mjs'
 import { createFolder, listFolders, moveItem, planMove, trashItem } from '../server/fileops.mjs'
+import { makeTempDir } from './tmp.mjs'
 
 let root
 let backups
@@ -16,8 +16,8 @@ const put = (rel, text) => {
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8')
 
 beforeEach(() => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fileops-')))
-  backups = createBackups(fs.mkdtempSync(path.join(os.tmpdir(), 'fileops-bak-')), { vaultId: '0123456789abcdef' })
+  root = fs.realpathSync(makeTempDir('fileops-'))
+  backups = createBackups(makeTempDir('fileops-bak-'), { vaultId: '0123456789abcdef' })
   put('Home.md', '[企画](プロジェクト/企画.md) [[企画]]\n')
   put('プロジェクト/企画.md', '[家](../Home.md)\n')
   put('日記/2026/11-08.md', 'x')

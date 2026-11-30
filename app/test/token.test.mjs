@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import net from 'node:net'
-import os from 'node:os'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 
 import { chatHashOf, createApp } from '../server/app.mjs'
 import { VAULT_HEADER, vaultIdOf } from '../server/config.mjs'
 import { bindChatCode, chatLinkFromHash, fileUrl, recalledChatLink, rememberChatLink, setFileKey, stashBindCode, stashedBindCode, ticketFromHash, tokenFromHash } from '../src/access.mjs'
+import { closeOnExit, makeTempDir } from './tmp.mjs'
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/
 const running = []
@@ -18,7 +18,7 @@ let port
 let access
 
 function tempDir(prefix) {
-  return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)))
+  return fs.realpathSync(makeTempDir(prefix))
 }
 
 // 合言葉のファイルはVault別フォルダーに置く。ここでは渡したstateDirをそのままVault別フォルダーにも使う。
@@ -349,7 +349,7 @@ test('URLの#からリンク用の鍵を取り出す', () => {
 
 function listenOn(port, host) {
   return new Promise((resolve, reject) => {
-    const blocker = net.createServer()
+    const blocker = closeOnExit(net.createServer())
     blocker.once('error', reject)
     blocker.listen(port, host, () => resolve(blocker))
   })

@@ -2,15 +2,15 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { makeTempDir } from './tmp.mjs'
 
 const script = fileURLToPath(new URL('../scripts/pack-mod.sh', import.meta.url))
 
 function tmpDir() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'pack-mod-'))
+  return makeTempDir('pack-mod-')
 }
 
 function makeMod(version = '0.2.0') {

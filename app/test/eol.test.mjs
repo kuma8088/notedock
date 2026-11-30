@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { beforeEach, test } from 'node:test'
 
 import { createBackups } from '../server/backups.mjs'
 import { moveItem } from '../server/fileops.mjs'
 import { hashBytes, readNote, toDisk, writeNote } from '../server/notes.mjs'
+import { makeTempDir } from './tmp.mjs'
 
 let root
 let backups
@@ -17,8 +17,8 @@ const put = (rel, text) => {
 const raw = (rel) => fs.readFileSync(path.join(root, rel), 'utf8')
 
 beforeEach(() => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'eol-')))
-  backups = createBackups(fs.mkdtempSync(path.join(os.tmpdir(), 'eol-bak-')), { vaultId: '0123456789abcdef' })
+  root = fs.realpathSync(makeTempDir('eol-'))
+  backups = createBackups(makeTempDir('eol-bak-'), { vaultId: '0123456789abcdef' })
 })
 
 test('CRLFのノートは編集できる。textはLF、eolはcrlf、hashはディスク上の中身', () => {

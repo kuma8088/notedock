@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 
 import { createApp } from '../server/app.mjs'
 import { checkVaultSettings, readVaultSettings } from '../server/vault-settings.mjs'
+import { makeTempDir } from './tmp.mjs'
 
 const NOW = '2026-11-08T07:30'
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47])
 
 async function setup({ settings, files = {} } = {}) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'vs-root-')))
-  const aux = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-aux-'))
+  const root = fs.realpathSync(makeTempDir('vs-root-'))
+  const aux = makeTempDir('vs-aux-')
   const vaultDir = path.join(aux, 'vault')
   fs.mkdirSync(vaultDir, { recursive: true })
   for (const [rel, content] of Object.entries(files)) {
@@ -33,13 +33,13 @@ async function setup({ settings, files = {} } = {}) {
 }
 
 test('設定ファイルがなければ、すべて既定でエラーなし', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-none-'))
+  const dir = makeTempDir('vs-none-')
   const s = readVaultSettings(dir, dir)
   assert.deepEqual(s, { attachmentDir: null, periodic: null, unlisted: new Set(), taskSoonDays: 3, errors: [] })
 })
 
 test('すべての項目を読む。知らない項目は無視する', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-full-'))
+  const dir = makeTempDir('vs-full-')
   fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({
     attachmentDir: 'img', periodic: { root: 'Days/', templates: { daily: 'templates/daily.md' } }, unlisted: ['archives'], other: 1,
   }))
@@ -51,7 +51,7 @@ test('すべての項目を読む。知らない項目は無視する', () => {
 })
 
 test('使えない項目は null になり、errors に1件ずつ入る', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-bad-'))
+  const dir = makeTempDir('vs-bad-')
   const put = (v) => fs.writeFileSync(path.join(dir, 'settings.json'), typeof v === 'string' ? v : JSON.stringify(v))
   put({ attachmentDir: '../x' })
   let s = readVaultSettings(dir, dir)
@@ -129,7 +129,7 @@ test('設定を書き換えると、再起動なしで次の問い合わせか�
 })
 
 test('使えないunlistedの項目と、使えないひな形は、1件ずつエラーになる', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-items-'))
+  const dir = makeTempDir('vs-items-')
   const put = (v) => fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify(v))
   put({ unlisted: ['ok', '.', '..', '.git2', 5, 'a/b'] })
   let s = readVaultSettings(dir, dir)
@@ -142,7 +142,7 @@ test('使えないunlistedの項目と、使えないひな形は、1件ずつ�
 })
 
 test('ドットで始まるattachmentDirは使えない', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-dot-'))
+  const dir = makeTempDir('vs-dot-')
   fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ attachmentDir: '.img' }))
   const s = readVaultSettings(dir, dir)
   assert.equal(s.attachmentDir, null)
@@ -164,7 +164,7 @@ test('ひな形の場所がVaultの外を指すと、ノートを作らない', 
 })
 
 test('checkVaultSettings はファイルを読まずに同じ確認をする', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-check-'))
+  const dir = makeTempDir('vs-check-')
   const ok = checkVaultSettings({ attachmentDir: 'img', unlisted: ['archives'], periodic: { root: 'Days' } }, dir)
   assert.equal(ok.attachmentDir, 'img')
   assert.deepEqual(ok.periodic, { root: 'Days', templates: {} })
@@ -178,7 +178,7 @@ test('checkVaultSettings はファイルを読まずに同じ確認をする', (
 // ---- サイドバーのタスクの「直近」の日数（tasks.soonDays。段階1-F） ----
 
 test('tasks.soonDays：0から31までの整数を読む。ない・使えないときは3で、使えないときはエラー1件', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-soon-'))
+  const dir = makeTempDir('vs-soon-')
   assert.equal(checkVaultSettings({}, dir).taskSoonDays, 3)
   assert.deepEqual(checkVaultSettings({ tasks: {} }, dir).errors, [])
   assert.equal(checkVaultSettings({ tasks: {} }, dir).taskSoonDays, 3)

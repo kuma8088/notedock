@@ -4,7 +4,6 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
@@ -13,12 +12,13 @@ import { SHUTDOWN_FALLBACK_MS, createApp } from '../server/app.mjs'
 import { VAULT_HEADER, VERSION_HEADER, canonicalRoot, vaultDirOf, vaultIdOf } from '../server/config.mjs'
 import { HANDOVER_EXIT, SERVER_VERSION } from '../server/version.mjs'
 import { ALREADY_RUNNING, PORT_BASE, PORT_SPAN, acquireLock, isServingCheck, listenOnFreePort, preferredPort, putBack } from '../server/instance.mjs'
+import { closeOnExit, makeTempDir, stopOnExit } from './tmp.mjs'
 
 const MAIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'server', 'main.mjs')
 const FAST = { waitMs: 1500, pollMs: 100 }
 
 function tempDir(prefix) {
-  return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)))
+  return fs.realpathSync(makeTempDir(prefix))
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -34,7 +34,7 @@ function plantLock(dir, pid) {
 
 function serve(handler) {
   return new Promise((resolve) => {
-    const server = http.createServer(handler)
+    const server = closeOnExit(http.createServer(handler))
     server.listen(0, '127.0.0.1', () => resolve(server))
   })
 }
@@ -147,7 +147,7 @@ test('古いロックを、別々の5つのプロセスが同時に引き継ご�
     const runs = [1, 2, 3, 4, 5].map(
       () =>
         new Promise((resolve) => {
-          const child = spawn(process.execPath, ['--input-type=module', '-e', RACER, instanceUrl, dir, marker], { stdio: ['ignore', 'pipe', 'inherit'] })
+          const child = stopOnExit(spawn(process.execPath, ['--input-type=module', '-e', RACER, instanceUrl, dir, marker], { stdio: ['ignore', 'pipe', 'inherit'] }))
           let out = ''
           child.stdout.on('data', (chunk) => (out += chunk))
           child.on('exit', () => resolve(out.trim()))
@@ -410,7 +410,7 @@ test('listenOnFreePort は、Windowsでは EACCES も次へ進み、ほかのエ
 // --- 実際に起動して確かめる ---
 
 function start(args, extra = {}) {
-  const child = spawn(process.execPath, [MAIN, ...args], { stdio: ['ignore', 'pipe', 'pipe'], ...extra })
+  const child = stopOnExit(spawn(process.execPath, [MAIN, ...args], { stdio: ['ignore', 'pipe', 'pipe'], ...extra }))
   child.out = ''
   child.stdout.on('data', (chunk) => (child.out += chunk))
   child.stderr.on('data', (chunk) => (child.out += chunk))
@@ -680,7 +680,7 @@ async function startUnderDoomedParent(args, killAfterMs) {
   const dir = tempDir('inst-parent-')
   const pidFile = path.join(dir, 'pid')
   const quoted = [process.execPath, MAIN, ...args].map((arg) => `'${arg}'`).join(' ')
-  const sh = spawn('sh', ['-c', `${quoted} & echo $! > '${pidFile}'; wait`], { stdio: 'ignore' })
+  const sh = stopOnExit(spawn('sh', ['-c', `${quoted} & echo $! > '${pidFile}'; wait`], { stdio: 'ignore' }))
   const pid = await waitFor(() => {
     const text = fs.existsSync(pidFile) ? fs.readFileSync(pidFile, 'utf8').trim() : ''
     return text ? Number(text) : null
@@ -723,7 +723,7 @@ test('ロックを待っている間に起動元が終わっても、待ち終�
   const vaultDir = vaultDirOf(stateDir, vaultIdOf(canonicalRoot(root)))
   fs.mkdirSync(vaultDir, { recursive: true })
   // 動いているが答えない持ち主。サーバーはロックを最大25秒待つ。
-  const holder = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' })
+  const holder = stopOnExit(spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' }))
   const nonce = plantLock(vaultDir, holder.pid)
   let pid = null
   try {

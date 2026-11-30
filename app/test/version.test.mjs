@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { VERSION_RE, compareVersions } from '../server/version.mjs'
+import { makeTempDir } from './tmp.mjs'
 
 const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -26,7 +26,7 @@ test('VERSION_RE は 0.0.0-dev・X.Y.Z・X.Y.Z-rc.N を受け付け、ほかを�
 })
 
 test('set-version はバージョンを書き換え、形が違えば 2 で終わって書き換えない', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'setver-'))
+  const dir = makeTempDir('setver-')
   fs.mkdirSync(path.join(dir, 'server'))
   const file = path.join(dir, 'server', 'version.mjs')
   const original = fs.readFileSync(path.join(APP, 'server', 'version.mjs'), 'utf8')

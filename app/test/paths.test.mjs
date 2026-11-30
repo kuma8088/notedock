@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { beforeEach, test } from 'node:test'
 
 import { createBackups } from '../server/backups.mjs'
 import { listFolders, moveItem } from '../server/fileops.mjs'
 import { checkSegment, listNotes, resolveInside, resolveNotePath, realPathMatches, scanVault } from '../server/paths.mjs'
+import { makeTempDir } from './tmp.mjs'
 
 let root
 beforeEach(() => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'paths-')))
+  root = fs.realpathSync(makeTempDir('paths-'))
 })
 
 const everywhere = ['', '.', '..', '.git/a.md', '.Obsidian/a.md', 'node_modules/a.md', 'Node_Modules/a.md', 'a\\b.md', 'a\x01b.md', 'a//b.md']
@@ -50,7 +50,7 @@ test('普通の名前はどちらのOSでも通る', () => {
 })
 
 test('フォルダーへのシンボリックリンクを通る指定は断る', () => {
-  const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'paths-out-')))
+  const outside = fs.realpathSync(makeTempDir('paths-out-'))
   fs.symlinkSync(outside, path.join(root, 'link'))
   assert.throws(() => resolveNotePath(root, 'link/a.md'), /path not allowed/)
 })
@@ -77,7 +77,7 @@ test('一時ファイルと受け付けない名前は一覧に出ない', () =>
 test('移動：もうあるファイルへは409、大文字小文字だけの変更は通る', () => {
   fs.writeFileSync(path.join(root, 'a.md'), 'A')
   fs.writeFileSync(path.join(root, 'b.md'), 'B')
-  const backups = createBackups(fs.mkdtempSync(path.join(os.tmpdir(), 'paths-bak-')), { vaultId: '0123456789abcdef' })
+  const backups = createBackups(makeTempDir('paths-bak-'), { vaultId: '0123456789abcdef' })
   assert.throws(() => moveItem(root, 'a.md', 'b.md', { backups }), (e) => e.status === 409)
   assert.equal(fs.readFileSync(path.join(root, 'b.md'), 'utf8'), 'B')
   moveItem(root, 'a.md', 'A.md', { backups })
@@ -96,7 +96,7 @@ test('win32の分岐：存在する親フォルダーと実体の確認', (t) =>
   fs.mkdirSync(path.join(root, 'Junc'))
   const real = fs.realpathSync.native
   const original = real
-  t.mock.method(fs.realpathSync, 'native', (p) => (p === path.join(root, 'Junc') ? path.join(os.tmpdir(), 'elsewhere') : real(p)))
+  t.mock.method(fs.realpathSync, 'native', (p) => (p === path.join(root, 'Junc') ? path.join(path.dirname(root), 'elsewhere') : real(p)))
   assert.throws(() => resolveInside(root, 'Junc/a.md', win), /path not allowed/)
   t.mock.restoreAll()
   assert.equal(fs.realpathSync.native, original)

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
@@ -9,6 +8,7 @@ import { test } from 'node:test'
 import { statusOf } from '../server/app.mjs'
 import { scanVault } from '../server/paths.mjs'
 import { isAlive, isHiddenFile, moveToTrash, ownerOnly, watchParent } from '../server/platform.mjs'
+import { makeTempDir } from './tmp.mjs'
 
 const CHILD = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'watch-child.mjs')
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -34,7 +34,7 @@ test('isAlive は自分は true、終わった子プロセスは false', () => {
 })
 
 test('起動元が強制終了されたら、見張っている子プロセスが目印のファイルを書いて終わる', { skip: process.platform !== 'darwin' }, async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'watch-'))
+  const dir = makeTempDir('watch-')
   const marker = path.join(dir, 'gone.txt')
   const sh = spawn('sh', ['-c', `'${process.execPath}' '${CHILD}' '${marker}' & wait`], { stdio: 'ignore' })
   try {
@@ -49,7 +49,7 @@ test('起動元が強制終了されたら、見張っている子プロセス�
 })
 
 test('見張らない子プロセスは、起動元が終わっても目印を書かず動き続ける（くらべるため）', { skip: process.platform !== 'darwin' }, async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'watch-'))
+  const dir = makeTempDir('watch-')
   const marker = path.join(dir, 'gone.txt')
   const sh = spawn('sh', ['-c', `'${process.execPath}' '${CHILD}' '${marker}' nowatch & echo $! > '${dir}/pid'; wait`], { stdio: 'ignore' })
   let pid = null
@@ -68,7 +68,7 @@ test('見張らない子プロセスは、起動元が終わっても目印を�
 })
 
 test('Windowsのごみ箱: Vaultの.trashへ、同じ相対パスで移す。同名は (2) を付ける', () => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'trash-')))
+  const root = fs.realpathSync(makeTempDir('trash-'))
   try {
     const put = (rel, text) => {
       fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true })
@@ -132,7 +132,7 @@ test('watchParent: 覚えた起動元が1（もう終わっている）なら、
 
 // .trash がVaultの外へのリンクのとき、Windowsでは見分けずにたどってしまう。lstatと実際の場所で確かめる。
 test('Windowsのごみ箱: .trash がリンクやファイルなら移さず500、ノートはそのまま残る', () => {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'trash-link-')))
+  const base = fs.realpathSync(makeTempDir('trash-link-'))
   const root = path.join(base, 'vault')
   const outside = path.join(base, 'outside')
   try {
@@ -182,7 +182,7 @@ test('statusOf は400〜599以外の status を使わない', () => {
 })
 
 test('ownerOnly: Windowsでは普通のファイルなら true、シンボリックリンクなら false', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'owner-'))
+  const dir = makeTempDir('owner-')
   try {
     const file = path.join(dir, 'a.json')
     fs.writeFileSync(file, '{}', { mode: 0o666 })
