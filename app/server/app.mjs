@@ -15,6 +15,7 @@ import { createTaskIndex, createTaskNote } from './tasks.mjs'
 import { createBacklinkIndex } from './backlinks.mjs'
 import { TAG_NAME_MAX, createTagIndex } from './tags.mjs'
 import { TASK_FOLDER } from '../src/tasks.mjs'
+import { TAG_COLORS, isTagColor, tagColorName, withTagColor } from '../src/tag-colors.mjs'
 import { openPeriodic, periodicMonth } from './periodic.mjs'
 import { replaceFile } from './durable.mjs'
 import { checkVaultSettings, readVaultSettings } from './vault-settings.mjs'
@@ -387,12 +388,35 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       } else if (Number.isInteger(body.taskSoonDays)) merged.tasks = { ...old, soonDays: body.taskSoonDays }
       else typeErrors.push('taskSoonDaysが整数ではありません')
     }
+    // タグの色（0.1.5 M4）。1つのタグの色だけを送る（{ name, color }。color が null なら消す）。settings.json では tags.colors。
+    // 色の表を丸ごと送らないのは、左右の枠で同時に変えたときに片方が消えないようにするため。tags のほかの項目と、ほかのタグの色は残す。
+    if (body.tagColor !== undefined) {
+      const ask = body.tagColor
+      const name = ask && typeof ask === 'object' && !Array.isArray(ask) ? tagColorName(ask.name) : null
+      if (!name) typeErrors.push('tagColorのnameが使えません')
+      else if (ask.color !== null && !isTagColor(ask.color)) typeErrors.push(`tagColorのcolorは${TAG_COLORS.join('・')}のどれかかnullにしてください：${String(ask.color)}`)
+      else {
+        const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
+        const old = isObject(merged.tags) ? merged.tags : null
+        // tags や tags.colors が手で壊されている（オブジェクトでない）ときは書き換えず、下の checkVaultSettings で理由を返す
+        // （壊れた値を黙って新しい表で上書きしない）。
+        const broken = (merged.tags !== undefined && !old) || (old && old.colors !== undefined && !isObject(old.colors))
+        if (!broken) {
+          const colors = withTagColor(old?.colors, name, ask.color)
+          const { colors: _, ...rest } = old ?? {}
+          if (Object.keys(colors).length) merged.tags = { ...rest, colors }
+          else if (Object.keys(rest).length) merged.tags = rest
+          else delete merged.tags
+        }
+      }
+    }
     const errors = [...typeErrors, ...(typeErrors.length ? [] : checkVaultSettings(merged, root).errors)]
     if (errors.length) return send(res, 400, { errors })
     fs.mkdirSync(vaultDir, { recursive: true, mode: 0o700 })
     replaceFile(path.join(vaultDir, 'settings.json'), `${JSON.stringify(merged, null, 2)}\n`, { mode: 0o600 })
-    // 一覧に出さないフォルダーが変わると、タグに入れるノートも変わる。
-    tagIndex.invalidate()
+    // 一覧に出さないフォルダーが変わると、タグに入れるノートも変わる。タグの色だけの変更は、タグに入れるノートを変えないので読み直させない
+    // （大きい Vault で、色を変えるたびにタグの欄が「読み込んでいます」に戻らないように）。
+    if (Object.keys(body).some((key) => key !== 'tagColor')) tagIndex.invalidate()
     return send(res, 200, { settings: merged, errors: [] })
   }
 

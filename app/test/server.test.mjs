@@ -669,6 +669,84 @@ describe('Modとのやり取り', () => {
     assert.deepEqual(await res.json(), { settings: {}, errors: [] })
   })
 
+  test('タグの色（tagColor）は1つのタグだけを変え、tasks.soonDays・tags のほかの項目・ほかのタグの色は残す', async () => {
+    const start = { attachmentDir: 'img', tasks: { soonDays: 5 }, tags: { colors: { 読書: 'blue', Work: 'green' }, later: 'x' }, other: 1 }
+    fs.writeFileSync(path.join(mdir, 'settings.json'), JSON.stringify(start))
+    let res = await call('PUT', '/api/settings', { tagColor: { name: '#仕事', color: 'red' } })
+    assert.equal(res.status, 200)
+    let want = { ...start, tags: { later: 'x', colors: { 読書: 'blue', Work: 'green', 仕事: 'red' } } }
+    assert.deepEqual(readJson('settings.json'), want)
+    assert.deepEqual(await res.json(), { settings: want, errors: [] })
+    // 同じタグ（大文字と小文字の違い）は、前の書き方を消して入れ直す。
+    res = await call('PUT', '/api/settings', { tagColor: { name: 'work', color: 'purple' } })
+    assert.equal(res.status, 200)
+    assert.deepEqual(readJson('settings.json').tags.colors, { 読書: 'blue', 仕事: 'red', work: 'purple' })
+    assert.deepEqual(readJson('settings.json').tasks, { soonDays: 5 })
+    // 入れ子のタグは別のタグ。
+    await call('PUT', '/api/settings', { tagColor: { name: '仕事/会議', color: 'yellow' } })
+    assert.deepEqual(readJson('settings.json').tags.colors, { 読書: 'blue', 仕事: 'red', work: 'purple', '仕事/会議': 'yellow' })
+    // 日数と一緒に送っても、両方とも入る。
+    await call('PUT', '/api/settings', { taskSoonDays: 7, tagColor: { name: '読書', color: 'orange' } })
+    assert.deepEqual(readJson('settings.json').tasks, { soonDays: 7 })
+    assert.equal(readJson('settings.json').tags.colors.読書, 'orange')
+    assert.equal(readJson('settings.json').attachmentDir, 'img')
+    assert.equal(readJson('settings.json').other, 1)
+  })
+
+  test('タグの色を null で消す。色がなくなれば tags.colors を、tags が空なら tags ごと消す', async () => {
+    fs.writeFileSync(path.join(mdir, 'settings.json'), JSON.stringify({ tasks: { soonDays: 2 }, tags: { colors: { a: 'red', B: 'blue' } } }))
+    let res = await call('PUT', '/api/settings', { tagColor: { name: 'a', color: null } })
+    assert.equal(res.status, 200)
+    assert.deepEqual(readJson('settings.json'), { tasks: { soonDays: 2 }, tags: { colors: { B: 'blue' } } })
+    // 書き方の違う名前（b と B）でも消える。
+    res = await call('PUT', '/api/settings', { tagColor: { name: '#b', color: null } })
+    assert.equal(res.status, 200)
+    assert.deepEqual(readJson('settings.json'), { tasks: { soonDays: 2 } })
+    assert.deepEqual((await res.json()).settings, { tasks: { soonDays: 2 } })
+    // 色のないタグを消しても 200 で、何も変わらない。
+    assert.equal((await call('PUT', '/api/settings', { tagColor: { name: 'none', color: null } })).status, 200)
+    assert.deepEqual(readJson('settings.json'), { tasks: { soonDays: 2 } })
+    // tags のほかの項目があれば、colors だけを消す。
+    fs.writeFileSync(path.join(mdir, 'settings.json'), JSON.stringify({ tags: { colors: { a: 'red' }, later: 1 } }))
+    await call('PUT', '/api/settings', { tagColor: { name: 'a', color: null } })
+    assert.deepEqual(readJson('settings.json'), { tags: { later: 1 } })
+  })
+
+  test('タグの色：知らない色・名前のない頼みは400で書かない', async () => {
+    const start = { tags: { colors: { a: 'red' } } }
+    fs.writeFileSync(path.join(mdir, 'settings.json'), JSON.stringify(start))
+    for (const bad of [{ name: 'a', color: 'pink' }, { name: 'a', color: 'Red' }, { name: 'a' }, { name: '', color: 'red' }, { name: '#', color: 'red' }, { color: 'red' }, 'a', ['a', 'red'], null]) {
+      const res = await call('PUT', '/api/settings', { tagColor: bad })
+      assert.equal(res.status, 400, JSON.stringify(bad))
+      assert.equal((await res.json()).errors.length, 1, JSON.stringify(bad))
+    }
+    assert.deepEqual(readJson('settings.json'), start)
+  })
+
+  test('タグの色：settings.json のほかの項目に誤りがあると、色も変えずに400で理由を返す', async () => {
+    for (const start of [
+      { attachmentDir: '../x', tags: { colors: { a: 'red' } } },
+      { tasks: { soonDays: 99 } },
+      { tags: { colors: { a: 'pink' } } },
+      { tags: { colors: ['red'] } },
+      { tags: 'x' },
+    ]) {
+      fs.writeFileSync(path.join(mdir, 'settings.json'), JSON.stringify(start))
+      const res = await call('PUT', '/api/settings', { tagColor: { name: 'b', color: 'blue' } })
+      assert.equal(res.status, 400, JSON.stringify(start))
+      const { errors } = await res.json()
+      assert.ok(errors.length >= 1 && errors.every((e) => typeof e === 'string' && e), JSON.stringify(start))
+      assert.deepEqual(readJson('settings.json'), start, JSON.stringify(start))
+    }
+    // 壊れた JSON なら409（今までどおり）。
+    fs.writeFileSync(path.join(mdir, 'settings.json'), '{oops')
+    assert.equal((await call('PUT', '/api/settings', { tagColor: { name: 'b', color: 'blue' } })).status, 409)
+    fs.rmSync(path.join(mdir, 'settings.json'), { force: true })
+    // ファイルがなければ作る。
+    assert.equal((await call('PUT', '/api/settings', { tagColor: { name: 'b', color: 'blue' } })).status, 200)
+    assert.deepEqual(readJson('settings.json'), { tags: { colors: { b: 'blue' } } })
+  })
+
   test('settings に使えない場所があれば、書かずに400で理由を返す', async () => {
     fs.writeFileSync(path.join(mdir, 'settings.json'), JSON.stringify({ attachmentDir: 'img' }))
     const res = await call('PUT', '/api/settings', { attachmentDir: '../x' })

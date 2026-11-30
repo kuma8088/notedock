@@ -2,13 +2,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { PERIODS } from '../src/periodic.mjs'
+import { checkTagColors, tagColorTable } from '../src/tag-colors.mjs'
 import { TASK_SOON_DAYS, TASK_SOON_DAYS_MAX, TASK_SOON_DAYS_MIN, isSoonDays } from '../src/task-buckets.mjs'
 import { checkSegment, resolveFolderPath, resolveNotePath } from './paths.mjs'
 
 // Vault別フォルダーの settings.json を読む。画面から問い合わせが来るたびに呼ぶ（書き換えがすぐ効くように）。
 // ファイルがなければ、すべて既定（エラーなし）。JSONが壊れていれば既定でエラー1件。知らない項目は無視する。
 export function readVaultSettings(vaultDir, root) {
-  const result = { attachmentDir: null, periodic: null, unlisted: new Set(), taskSoonDays: TASK_SOON_DAYS, errors: [] }
+  const result = { attachmentDir: null, periodic: null, unlisted: new Set(), taskSoonDays: TASK_SOON_DAYS, tagColors: new Map(), errors: [] }
   let text
   try {
     text = fs.readFileSync(path.join(vaultDir, 'settings.json'), 'utf8')
@@ -28,7 +29,7 @@ export function readVaultSettings(vaultDir, root) {
 
 // 読み込んだ中身（JSON）だけを確かめる。ファイルは読まない。書く前の確認にも使う。
 export function checkVaultSettings(json, root) {
-  const result = { attachmentDir: null, periodic: null, unlisted: new Set(), taskSoonDays: TASK_SOON_DAYS, errors: [] }
+  const result = { attachmentDir: null, periodic: null, unlisted: new Set(), taskSoonDays: TASK_SOON_DAYS, tagColors: new Map(), errors: [] }
   if (!json || typeof json !== 'object' || Array.isArray(json)) {
     result.errors.push('settings.jsonの中身がオブジェクトではありません')
     return result
@@ -108,6 +109,16 @@ export function checkVaultSettings(json, root) {
     } else if (t.soonDays !== undefined) {
       if (isSoonDays(t.soonDays)) result.taskSoonDays = t.soonDays
       else result.errors.push(`tasks.soonDaysは${TASK_SOON_DAYS_MIN}から${TASK_SOON_DAYS_MAX}までの整数にしてください：${String(t.soonDays)}`)
+    }
+  }
+  // タグの色（tags.colors。0.1.5 M4）。tagColors は tagKey → 色の名前 の Map（使えない項目は入れない）。
+  if (json.tags !== undefined) {
+    const t = json.tags
+    if (!t || typeof t !== 'object' || Array.isArray(t)) {
+      result.errors.push('tagsがオブジェクトではありません')
+    } else {
+      checkTagColors(t.colors, result.errors)
+      result.tagColors = tagColorTable(t.colors)
     }
   }
   return result

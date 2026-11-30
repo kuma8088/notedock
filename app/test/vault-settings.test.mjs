@@ -35,7 +35,7 @@ async function setup({ settings, files = {} } = {}) {
 test('設定ファイルがなければ、すべて既定でエラーなし', () => {
   const dir = makeTempDir('vs-none-')
   const s = readVaultSettings(dir, dir)
-  assert.deepEqual(s, { attachmentDir: null, periodic: null, unlisted: new Set(), taskSoonDays: 3, errors: [] })
+  assert.deepEqual(s, { attachmentDir: null, periodic: null, unlisted: new Set(), taskSoonDays: 3, tagColors: new Map(), errors: [] })
 })
 
 test('すべての項目を読む。知らない項目は無視する', () => {
@@ -278,5 +278,43 @@ test('GET /api/tasks は日数を添える。ない・使えない・settings.js
     t.write({ tasks: { soonDays: 0 } })
     assert.equal(await soon(), 0)
     assert.ok(Array.isArray((await t.api('/api/tasks')).json.tasks))
+  } finally { await t.close() }
+})
+
+// ---- タグの色（tags.colors。0.1.5 M4） ----
+
+test('tags.colors：色の名前だけを読む。オブジェクトでない・知らない色の名前はエラー', () => {
+  const dir = makeTempDir('vs-tagcolor-')
+  const ok = checkVaultSettings({ tags: { colors: { 仕事: 'red', Reading: 'blue' } }, tasks: { soonDays: 5 } }, dir)
+  assert.deepEqual(ok.errors, [])
+  assert.deepEqual([...ok.tagColors], [['仕事', 'red'], ['reading', 'blue']])
+  assert.equal(ok.taskSoonDays, 5)
+  assert.equal(checkVaultSettings({}, dir).tagColors.size, 0)
+  assert.deepEqual(checkVaultSettings({ tags: {} }, dir).errors, [])
+  assert.deepEqual(checkVaultSettings({ tags: { other: 1 } }, dir).errors, [])
+  for (const bad of ['x', 3, [], null]) {
+    assert.deepEqual(checkVaultSettings({ tags: bad }, dir).errors, ['tagsがオブジェクトではありません'], JSON.stringify(bad))
+  }
+  for (const bad of ['red', [], null, ['red']]) {
+    assert.deepEqual(checkVaultSettings({ tags: { colors: bad } }, dir).errors, ['tags.colorsがオブジェクトではありません'], JSON.stringify(bad))
+  }
+  // 知らない色の名前はエラー1件で、その項目だけを捨てる。
+  const unknown = checkVaultSettings({ tags: { colors: { 仕事: 'pink', 読書: 'green' } } }, dir)
+  assert.equal(unknown.errors.length, 1)
+  assert.match(unknown.errors[0], /仕事/)
+  assert.deepEqual([...unknown.tagColors], [['読書', 'green']])
+  for (const bad of ['Red', '#ff0000', null, 1, true]) {
+    assert.equal(checkVaultSettings({ tags: { colors: { a: bad } } }, dir).errors.length, 1, JSON.stringify(bad))
+  }
+})
+
+test('Mod の set_vault_settings と同じ PUT（3項目だけ）で書いても、タグの色は消えない', async () => {
+  const t = await setup({ settings: { ...FULL, tags: { colors: { 仕事: 'red' } } } })
+  try {
+    for (const body of [{ attachmentDir: 'pics' }, { periodicRoot: 'Logs' }, { unlisted: ['old'] }, { attachmentDir: null, unlisted: null, periodicRoot: null }]) {
+      assert.equal((await putJson(t, body)).status, 200, JSON.stringify(body))
+      assert.deepEqual(readSettings(t).tags, { colors: { 仕事: 'red' } }, JSON.stringify(body))
+    }
+    assert.deepEqual((await t.api('/api/settings')).json.settings.tags, { colors: { 仕事: 'red' } })
   } finally { await t.close() }
 })

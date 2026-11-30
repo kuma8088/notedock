@@ -373,6 +373,13 @@ test('NoteDock がノートを保存・作成したら、前の答えを使わ�
     // ほかのアプリが書いたものは、前の答えを使う間は出ない。
     put(root, 'outside.md', '#外から\n')
     assert.deepEqual(await tagNames(), ['後', '新しい'])
+    // タグの色だけを変えても読み直さない（色はタグに入れるノートを変えないため。0.1.5 M4）。ほかのアプリが書き換えたノートで見る。
+    put(root, 'a.md', '#後 #書き換え\n')
+    assert.equal((await call('PUT', '/api/settings', { tagColor: { name: '後', color: 'red' } })).status, 200)
+    assert.deepEqual(await tagNames(), ['後', '新しい'])
+    // 日数などほかの項目を変えたときは、今までどおり読み直す。
+    assert.equal((await call('PUT', '/api/settings', { taskSoonDays: 4 })).status, 200)
+    assert.deepEqual(await tagNames(), ['後', '新しい', '書き換え'])
   } finally {
     await close()
   }
