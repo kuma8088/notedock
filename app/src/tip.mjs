@@ -64,7 +64,8 @@ export function setupTips(doc, { selector, delay = TIP_DELAY_MS } = {}) {
   doc.addEventListener('pointerout', (event) => {
     if (target && !target.contains(event.relatedTarget)) hide()
   })
-  // 押したり打ったりしたら消す（押したあとで名前が変わるボタンもあるため）。
+  // 押したり打ったりしたら消す。押して絵が入れ替わるボタン（明るさ、右に分ける）は、新しい絵の上でマウスが乗り直した扱いになり、
+  // 少し待って新しい名前で出し直す。
   for (const type of ['pointerdown', 'keydown', 'wheel', 'scroll']) doc.addEventListener(type, hide, true)
   win.addEventListener('blur', hide)
   return { hide }

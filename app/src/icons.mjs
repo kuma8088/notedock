@@ -1,5 +1,5 @@
 // 上のボタンの段と書式のボタンの段で使うアイコン（0.1.6）。
-// 絵は Lucide（https://lucide.dev 、ISC ライセンス。このうち arrow-left・search・moon・italic・code・link は Feather 由来で MIT）の
+// 絵は Lucide（https://lucide.dev 、ISC ライセンス。このうち arrow-left・search・moon・italic・code・link と、Feather では columns の名前だった columns-2 は、Feather 由来で MIT）の
 // タグ 1.84.0（コミット 44bfe3f）の icons/*.svg から、使う分だけ中身を書き写した。npm の部品や外のコードは読み込まない。
 // ライセンスの全文は scripts/licenses/lucide.txt にあり、THIRD_PARTY_LICENSES にも入る。
 // 線の色は currentColor なので、ボタンの文字の色と同じになる（明るい表示でも暗い表示でも、押された色でも）。

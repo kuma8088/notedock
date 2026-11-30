@@ -141,8 +141,8 @@ test('main.mjs のつなぎ：起動でアイコンと札を用意し、明る�
 test('保存の状態：ふだん出る短い状態は短く、何かをしてほしい知らせは日本語のまま', () => {
   const table = main.slice(main.indexOf('const STATUS_TEXT = {'), main.indexOf('}', main.indexOf('const STATUS_TEXT = {')))
   assert.match(table, /saved: 'saved',/)
-  assert.match(table, /dirty: 'unsaved',/)
-  assert.match(table, /saving: 'saving…',/)
+  assert.match(table, /dirty: '未保存',/)
+  assert.match(table, /saving: 'saving',/)
   assert.match(table, /'save-failed': '保存できませんでした',/)
   assert.match(table, /conflict: '保存を止めています',/)
 })

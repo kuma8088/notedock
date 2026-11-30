@@ -105,11 +105,12 @@ const REASONS = {
   excalidraw: 'Excalidrawのノートなので、データを壊さないよう編集できない状態で開いています。',
 }
 const STATUS_TEXT = {
-  // ふだん出る短い状態は短く書く（0.1.6）。保存できなかったときなど、何かをしてほしい知らせは日本語のまま。
+  // ふだん出る短い状態は、前より幅が狭くなるときだけ短い言葉にする（0.1.6）。「未保存」は英語にすると広くなるので、そのまま。
+  // 保存できなかったときなど、何かをしてほしい知らせは日本語のまま。
   saved: 'saved',
   updated: 'saved（外の変更を反映）',
-  dirty: 'unsaved',
-  saving: 'saving…',
+  dirty: '未保存',
+  saving: 'saving',
   offline: 'サーバーにつながりません。入力は続けられます',
   gone: 'サーバーにつながりません',
   'save-failed': '保存できませんでした',
@@ -2541,7 +2542,7 @@ async function openNoteNow(path, { push = true, anchor = '', startMode = 'live',
   if (focus) view.focus()
   else if ($('editor').contains(document.activeElement)) document.activeElement.blur()
   if (restored && saver.isStopped() !== 'conflict') {
-    showMessage('前回保存できなかった入力を戻して保存します。いらないときは、右上の「履歴」から前の内容に戻せます。')
+    showMessage('前回保存できなかった入力を戻して保存します。いらないときは、右上の「履歴」のボタン（時計と矢印のアイコン）から前の内容に戻せます。')
   }
   return undefined
 }
