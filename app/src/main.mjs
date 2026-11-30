@@ -3180,6 +3180,9 @@ function revealFolder(folder) {
   }
   showFiles(true)
   renderFiles()
+  // 使う人がパンくずで一覧を動かしたので、待っている見せ直し（revealAfterPanels）は取り消す。上の showFiles が開いたノートの行を
+  // 見せ直す行に入れ直すので、ここで消す（先頭で消しても戻ってしまう）。まとめての再レビューの指摘1。
+  revealAfterPanels = null
   const box = $('files')
   const row = folder ? [...box.querySelectorAll('.files-folder')].find((item) => item.dataset.path === folder) : null
   if (row) {
