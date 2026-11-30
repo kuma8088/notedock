@@ -417,7 +417,8 @@ body.paste-ready #editor::after {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  /* 窓が低くて、カレンダーと各欄の最小の高さが入りきらないときだけ、右の列ごとスクロールする。
+  /* 右の列は、ふつうはスクロールしない（カレンダーの下の欄が、残りの高さに収まるように縮む。#side-panels）。
+     カレンダーと各欄の見出しも入らないほど低い窓でだけ、右の列ごとスクロールする。
      横にははみ出させない（幅を 200px まで狭めたときに、右の列が横にもスクロールしないように。レビューの指摘F）。 */
   overflow-x: hidden;
   overflow-y: auto;
@@ -427,6 +428,51 @@ body.paste-ready #editor::after {
 
 #side[hidden] {
   display: none;
+}
+
+/* カレンダーの下の欄（タスク・タグ・知らせ・ファイルの一覧）を入れる枠（0.1.5 M3）。カレンダーの下の残りの高さを、そのまま使う。
+   高さの決まり：カレンダーは縮めない。残りを、出ている欄（タスク・タグ・ファイルの一覧）で同じ割合に分ける。
+   タスクとタグの欄は中身より大きくせず、余った分はほかの欄に回る。どの欄も中でスクロールする。
+   いちばん小さい高さは、入るときは、ファイルの一覧が5行（9.75em）、タスクとタグの欄が見出しと2行ほど（5.5em）。
+   入らない低い窓では、まずタスクとタグの欄を見出しだけまで縮め、それでも入らなければファイルの一覧を縮める（1行は残す）。
+   こうして右の列がスクロールしないようにする（右の列ごとスクロールすると、ノートを開くたびに列が動いてカレンダーが隠れたり、
+   開いた行が窓の外に出たりしたため）。100cqh は、この枠の高さ（container-type: size）。
+   見出しと1行も入らないほど低い窓でだけ、この枠の min-height の分だけ右の列がスクロールする。 */
+#side-panels {
+  /* 見出しだけの高さ：上の余白 8px、見出しの行（1.45em）、見出しの下の間 4px、下の線 1px。次の行の頭がのぞかないように、下の余白は入れない。 */
+  --panel-head: calc(1.45 * var(--list-size) + 13px);
+  --panel-min: calc(5.5 * var(--list-size));
+  --files-min: calc(9.75 * var(--list-size));
+  --files-floor: calc(1.75 * var(--list-size) + 16px);
+  --tasks-on: 0;
+  --tags-on: 0;
+  --files-on: 0;
+  --panels: calc(var(--tasks-on) + var(--tags-on));
+  --notice-room: 0px;
+  flex: 1 1 0;
+  min-height: calc(var(--panels) * var(--panel-head) + var(--files-on) * var(--files-floor));
+  display: flex;
+  flex-direction: column;
+  container: side-panels / size;
+  /* 中身がはみ出しても、この枠も右の列もスクロールしない（clip はスクロールの枠を作らない）。 */
+  overflow: clip;
+}
+
+#side-panels:has(> #tasks-side:not([hidden])) {
+  --tasks-on: 1;
+}
+
+#side-panels:has(> #tags-side:not([hidden])) {
+  --tags-on: 1;
+}
+
+#side-panels:has(> #files:not([hidden])) {
+  --files-on: 1;
+}
+
+/* 一覧が途中までの知らせ（2行ほど）の分も取っておく。 */
+#side-panels:has(> #files-notice:not([hidden]) + #files:not([hidden])) {
+  --notice-room: calc(2 * 18px + 13px);
 }
 
 /* 右の列の左の端。カレンダーと一覧か、目次が出ているときだけ、つかめるようにする。 */
@@ -516,19 +562,13 @@ body.split-open #banner {
 }
 
 #files {
-  flex: 1;
-  /* 5行（1行 26px ほど）と上下の余白。タスク・タグの欄を出していても、ファイルの一覧が隠れないようにする。 */
-  min-height: 9.75em;
+  flex: 1 1 0;
+  /* 入るときは5行（1行 26px ほど）と上下の余白（9.75em）。タスクとタグの欄を見出しだけにしても入らない低い窓では、
+     残りの高さまで縮める（1行は残す）。決め方は #side-panels の上のコメント。 */
+  min-height: clamp(var(--files-floor), calc(100cqh - var(--panels) * var(--panel-head) - var(--notice-room)), var(--files-min));
   overflow: auto;
   padding: 8px 6px;
   font-size: var(--list-size);
-}
-
-/* 開いた行を見せるために、一覧の終わりに足す余白（main.mjs の scrollInFiles が、足りない分だけ --files-tail に入れる）。 */
-#files::after {
-  content: '';
-  display: block;
-  height: var(--files-tail, 0);
 }
 
 #files[hidden] {
@@ -544,6 +584,9 @@ body.split-open #banner {
   color: var(--muted, inherit);
   border-bottom: 1px solid var(--line, rgba(128, 128, 128, 0.3));
   overflow-wrap: anywhere;
+  /* 高さは --notice-room で取っておく。それより高くなったとき（とても狭い右の列）は、ファイルの一覧を押し出さずに知らせの下が切れる。 */
+  min-height: 0;
+  overflow: hidden;
 }
 
 #files-notice[hidden],
@@ -1825,16 +1868,13 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   font-size: 11.5px;
 }
 
-/* ---- サイドバーの「タスク」（段階1-E2）と「タグ」（0.1.5 M3）。カレンダーとファイルの一覧の間に、タスク・タグの順に置く ----
-   高さの決まり（0.1.5 M3 のレビューの指摘1）：カレンダーは縮めない。残りを、出ている欄（タスク・タグ・ファイルの一覧）で同じ割合に分ける。
-   タスクとタグの欄は中身より大きくせず、余った分はほかの欄に回る。どの欄も中でスクロールする。
-   窓が低くても、ファイルの一覧は5行（9.75em）、タスクとタグの欄は見出しと2行ほど（5.5em）を下回らない。
-   それでも足りないときは、右の列ごとスクロールする（#side の overflow）。 */
+/* ---- サイドバーの「タスク」（段階1-E2）と「タグ」（0.1.5 M3）。カレンダーとファイルの一覧の間に、タスク・タグの順に置く ---- */
 #tasks-side,
 #tags-side {
   flex: 1 1 0;
   max-height: max-content;
-  min-height: 5.5em;
+  /* 入るときは見出しと2行ほど（5.5em）。入らない低い窓では、見出しだけ（--panel-head）まで縮める。決め方は #side-panels の上のコメント。 */
+  min-height: clamp(var(--panel-head), calc((100cqh - var(--files-on) * var(--files-min) - var(--notice-room)) / var(--panels)), var(--panel-min));
   overflow: auto;
   padding: 8px 10px 8px;
   border-bottom: 1px solid var(--line);

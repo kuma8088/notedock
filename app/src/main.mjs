@@ -2063,12 +2063,6 @@ function setupSideResize() {
   const grip = $('side-resize')
   applySideWidth()
   window.addEventListener('resize', applySideWidth)
-  // 窓の大きさが変われば、開いた行を見せるために足した一覧の終わりの余白（scrollInFiles）はいらなくなる。
-  window.addEventListener('resize', clearFilesTail)
-  // 右の列の欄の大きさが変わったとき（ほかの欄を出す・隠す、中身が届く、窓の高さ）と、右の列をスクロールしたとき（窓の外の部分が見えてくる）。
-  const sideWatch = new ResizeObserver(sideLayoutChanged)
-  for (const id of ['calendar', 'tasks-side', 'tags-side', 'files-notice', 'files']) sideWatch.observe($(id))
-  $('side').addEventListener('scroll', clearFilesTail, { passive: true })
   grip.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return
     event.preventDefault()
@@ -2552,8 +2546,6 @@ function saveFilesOpen() {
 function renderFiles() {
   const box = $('files')
   if (box.hidden) return
-  // 描き直すと行の数が変わる（フォルダーを開く・閉じる）ので、前に足した一覧の終わりの余白は消す（scrollInFiles）。
-  clearFilesTail()
   const scroll = box.scrollTop
   const rows = []
   const more = (row) => {
@@ -2958,58 +2950,16 @@ function renderCrumbs(path) {
   box.title = path
 }
 
-// ファイルの一覧の中だけを動かして、row を見せる（block: 'start' なら上端に、'nearest' なら見えるところまで）。
-// row.scrollIntoView は、右の列（#side）ごとスクロールする低い窓で、右の列まで動かしてカレンダーを隠すため使わない（0.1.5 M3 のレビューの指摘A）。
-// 見えている範囲は、ファイルの一覧・右の列・窓の3つが重なる部分（右の列ごとスクロールする低い窓では、ファイルの一覧の下が窓の外にある。
-// 0.1.5 M3 の2回目の再レビューの指摘1）。動かすのはファイルの一覧だけで、右の列は動かさない（カレンダーを隠さないため）。
-// 重なる部分が1行より狭い（ファイルの一覧がほぼ窓の外）ときは、行をファイルの一覧の一番上に置く。右の列を下へ送れば、最初に見える所に
-// 開いた行が来る。そのとき右の列を動かして見せると、カレンダーが隠れるので、そこまではしない。
-// follow：右の列の形が変わったので、同じ行をもう一度見せるとき（sideLayoutChanged）。そのときは、見せた時刻を新しくしない。
-function scrollInFiles(row, block, { follow = false } = {}) {
+// ファイルの一覧（#files）の中だけを動かして、row を見せる（block: 'start' なら一覧の上の端に、'nearest' なら一覧の外にあるときだけ見えるところまで）。
+// row.scrollIntoView は、#files の外の枠（右の列など）まで動かすことがあるため使わない（0.1.5 M3 のレビューの指摘A）。
+// 右の列はスクロールしない作り（style.css の #side-panels）なので、#files の中に見えていれば窓の中にも見えている。
+function scrollInFiles(row, block) {
   const box = $('files')
-  if (!follow) filesReveal = { path: row.dataset.path, block, at: Date.now() }
-  // 前に足した一覧の終わりの余白は、位置を測る前に消す（消すと scrollTop が戻されて、測った位置がずれるため。3回目の再レビューの指摘1）。
-  clearFilesTail()
   const at = row.getBoundingClientRect()
-  const files = box.getBoundingClientRect()
-  const side = $('side').getBoundingClientRect()
-  // 一覧の上の余白の下から（行を置くのは、余白の下の端）。
-  const pad = parseFloat(getComputedStyle(box).paddingTop) || 0
-  const top = Math.max(files.top + pad, side.top, 0)
-  const bottom = Math.min(files.bottom, side.bottom, window.innerHeight)
-  let move = 0
-  if (bottom - top < at.height) move = at.top - (files.top + pad)
-  else if (block === 'start' || at.top < top) move = at.top - top
-  else if (at.bottom > bottom) move = at.bottom - bottom
-  // 一覧の終わりのほうの行は、一番下までスクロールしても、窓の外に残る部分から上がってこない。足りない分だけ一覧の終わりに
-  // 余白を足して、右の列を動かさずに見えるところまで上げる。余白は、一覧のうち窓の外に出ている高さまでにする。こうすると、
-  // 一覧の最後の行が窓の下の端より上に来ることはなく、余白が窓の中に見えない。一覧がまるごと窓に入っているときは足さない
-  // （3回目の再レビューの指摘2。普通の高さの窓で、余白が見えて一覧が送られていた）。
-  const room = box.scrollHeight - box.clientHeight - box.scrollTop
-  const outside = files.bottom - Math.max(bottom, files.top)
-  const tail = Math.min(move - room, outside)
-  if (tail > 0) box.style.setProperty('--files-tail', `${Math.ceil(tail)}px`)
-  box.scrollTop += move
-}
-
-// 一覧の終わりに足した余白を消す。足したときと形が変わったら（一覧を描き直す、右の列の欄の大きさが変わる、窓の大きさが変わる、
-// 右の列をスクロールする）、余白が窓の中に見えることがあるので消す（3回目の再レビューの指摘3）。
-function clearFilesTail() {
-  $('files').style.removeProperty('--files-tail')
-}
-
-// 最後に見せた行（scrollInFiles）。ノートを開いた直後は、タスクやタグの欄の中身があとから届いて右の列の形が変わるので、
-// そのときは同じ行をもう一度見せる（見せてから FILES_REVEAL_FOLLOW_MS の間だけ。それより後は、使う人が動かした一覧をそのままにする）。
-let filesReveal = null
-const FILES_REVEAL_FOLLOW_MS = 2000
-
-// 右の列の欄（カレンダー・タスク・タグ・知らせ・ファイルの一覧）のどれかの大きさが変わった。欄を隠すと、ファイルの一覧の高さは
-// 変わらずに位置だけが動くことがあるので、ファイルの一覧だけでなく全部の欄を見張る。
-function sideLayoutChanged() {
-  clearFilesTail()
-  if (!filesReveal || Date.now() - filesReveal.at > FILES_REVEAL_FOLLOW_MS || $('files').hidden) return
-  const row = [...$('files').querySelectorAll('.files-row')].find((item) => item.dataset.path === filesReveal.path)
-  if (row) scrollInFiles(row, filesReveal.block, { follow: true })
+  const top = box.getBoundingClientRect().top + box.clientTop
+  const bottom = top + box.clientHeight
+  if (block === 'start' || at.top < top) box.scrollTop += at.top - top
+  else if (at.bottom > bottom) box.scrollTop += at.bottom - bottom
 }
 
 function revealFolder(folder) {
