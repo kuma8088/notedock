@@ -12,7 +12,7 @@ import { SHUTDOWN_FALLBACK_MS, createApp } from '../server/app.mjs'
 import { VAULT_HEADER, VERSION_HEADER, canonicalRoot, vaultDirOf, vaultIdOf } from '../server/config.mjs'
 import { HANDOVER_EXIT, SERVER_VERSION } from '../server/version.mjs'
 import { ALREADY_RUNNING, PORT_BASE, PORT_SPAN, acquireLock, isServingCheck, listenOnFreePort, preferredPort, putBack } from '../server/instance.mjs'
-import { makeTempDir, stopOnExit } from './tmp.mjs'
+import { closeOnExit, makeTempDir, stopOnExit } from './tmp.mjs'
 
 const MAIN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'server', 'main.mjs')
 const FAST = { waitMs: 1500, pollMs: 100 }
@@ -34,7 +34,7 @@ function plantLock(dir, pid) {
 
 function serve(handler) {
   return new Promise((resolve) => {
-    const server = http.createServer(handler)
+    const server = closeOnExit(http.createServer(handler))
     server.listen(0, '127.0.0.1', () => resolve(server))
   })
 }
@@ -680,7 +680,7 @@ async function startUnderDoomedParent(args, killAfterMs) {
   const dir = tempDir('inst-parent-')
   const pidFile = path.join(dir, 'pid')
   const quoted = [process.execPath, MAIN, ...args].map((arg) => `'${arg}'`).join(' ')
-  const sh = spawn('sh', ['-c', `${quoted} & echo $! > '${pidFile}'; wait`], { stdio: 'ignore' })
+  const sh = stopOnExit(spawn('sh', ['-c', `${quoted} & echo $! > '${pidFile}'; wait`], { stdio: 'ignore' }))
   const pid = await waitFor(() => {
     const text = fs.existsSync(pidFile) ? fs.readFileSync(pidFile, 'utf8').trim() : ''
     return text ? Number(text) : null

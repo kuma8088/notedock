@@ -13,6 +13,7 @@ const { mkdtempSync, rmSync, chmodSync, readdirSync, lstatSync } = fs
 
 const made = new Set()
 const children = new Set()
+const servers = new Set()
 
 // os.tmpdir() の下に「prefix + 6文字」のフォルダーを作り、終わりに消すものとして覚える。
 export function makeTempDir(prefix) {
@@ -27,6 +28,26 @@ export function stopOnExit(child) {
   children.add(child)
   child.once?.('exit', () => children.delete(child))
   return child
+}
+
+// 同じプロセスの中で待ち受けるサーバー（http・net）を覚えておき、ファイルの全部のテストが終わったとき、
+// まだ待ち受けていれば閉じる。失敗したテストが閉じ損ねると、プロセスが終わらず、exit まで届かないため。
+export function closeOnExit(server) {
+  servers.add(server)
+  server.once?.('close', () => servers.delete(server))
+  return server
+}
+
+function closeServers() {
+  for (const server of servers) {
+    try {
+      server.closeAllConnections?.()
+      if (server.listening) server.close()
+    } catch {
+      // もう閉じている。
+    }
+  }
+  servers.clear()
 }
 
 // 権限を 000 にしたまま失敗したテストの分。持ち主の自分には戻せるので、戻してからもう一度消す。
@@ -73,10 +94,16 @@ export function removeTempDirs() {
   removing = false
 }
 
-// ファイルの全部のテストが終わったら、残っている子を止める。失敗したテストが止め損ねた子が
-// 標準出力のパイプを開いたままだと、プロセスが終わらず、exit まで届かないため。
+// ファイルの全部のテストが終わったら、残っている子を止め、残っているサーバーを閉じる。失敗したテストが
+// 止め損ねた子が標準出力のパイプを開いたままだったり、サーバーが待ち受けたままだったりすると、
+// プロセスが終わらず、exit まで届かないため。
 // テストの外で使うスクリプト（corpus.mjs）では、node:test を動かさないように登録しない。
-if (process.env.NODE_TEST_CONTEXT || /\.test\.mjs$/.test(process.argv[1] ?? '')) after(stopChildren)
+if (process.env.NODE_TEST_CONTEXT || /\.test\.mjs$/.test(process.argv[1] ?? '')) {
+  after(() => {
+    stopChildren()
+    closeServers()
+  })
+}
 
 process.on('exit', removeTempDirs)
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
