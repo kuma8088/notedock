@@ -1,6 +1,6 @@
 {
   "name": "notedock",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "ノートのフォルダーをブラウザパネルのエディターで開く",
   "author": {
     "name": "kuma8088"
