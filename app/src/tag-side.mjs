@@ -117,6 +117,9 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
   // 色のメニューを開いている間は描き直さない（loading の間の0.4秒ごとの描き直しで、右クリックしたボタンが入れ替わらないように）。
   // 閉じたとき（どの道でも showMenu の onClose が呼ばれる）に、待っていた描き直しをする。
   let menuOpen = false
+  // 今開いているメニューの印。メニューを開いたまま次のメニューを開くと、showMenu が前のメニューを閉じて前の onClose を呼ぶ。
+  // そのときに menuOpen を外さないよう、onClose は自分の印が今の印と同じときだけ外す（キーで続けて開いたとき）。
+  let menuToken = null
   box.addEventListener?.('pointerdown', (event) => {
     if (event?.button === 0) pressing = true
   })
@@ -161,18 +164,25 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
       '-',
       { label: mark(current === null, '色なし'), color: null, run: () => onColor(name, null) },
     ]
+    const token = {}
+    menuToken = token
     menuOpen = true
     try {
       openMenu(point, items, {
         onClose: () => {
+          if (menuToken !== token) return
+          menuToken = null
           menuOpen = false
           setTimeout(flushDraw, 0)
         },
       })
     } catch (error) {
       // 開けなかったら印を外す（残すと、欄が二度と描き直されない）。
-      menuOpen = false
-      flushDraw()
+      if (menuToken === token) {
+        menuToken = null
+        menuOpen = false
+        flushDraw()
+      }
       throw error
     }
   }

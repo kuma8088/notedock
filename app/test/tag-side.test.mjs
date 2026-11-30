@@ -810,6 +810,41 @@ test('タグの色：メニューを開けなかったときは、開いてい�
   assert.equal(nameNode('仕事').classList.contains('tag-color-red'), true)
 })
 
+test('タグの色：メニューを開いたまま別のタグのメニューを開くと、前のメニューが閉じても開いている間の守りは外れない', async () => {
+  // showMenu と同じく、新しいメニューを開くときに前のメニューを閉じる（前の onClose を呼ぶ）まね。
+  let current = null
+  const opened = []
+  const open = (point, items, { onClose } = {}) => {
+    const prev = current
+    current = null
+    prev?.onClose?.()
+    current = { items, onClose, close() { if (current === this) { current = null; onClose?.() } } }
+    opened.push(current)
+  }
+  side = make({ openMenu: open, onColor: () => {} })
+  loadTags.set({ ...TAGS, loading: true })
+  await side.refresh()
+  headOf('仕事').fire('contextmenu', { clientX: 0, clientY: 0 })
+  const target = headOf('読書')
+  target.fire('contextmenu', { clientX: 0, clientY: 0 })
+  assert.equal(opened.length, 2)
+  assert.equal(side.menuOpen(), true, '前のメニューの onClose で外れない')
+  // 開いている間に件数と並びの変わる答えと、色の変更が届いても描き直さない。
+  loadTags.set({ tags: [{ name: '読書', count: 9 }, ...TAGS.tags.filter((t) => t.name !== '読書')], truncated: false, loading: true })
+  timers.fire()
+  await tick()
+  await tick()
+  side.setColors(tagColorTable({ 仕事: 'blue' }))
+  await tick()
+  assert.equal(headOf('読書'), target)
+  // Escape などで閉じると描き直す。
+  opened[1].close()
+  assert.equal(side.menuOpen(), false)
+  await tick()
+  assert.notEqual(headOf('読書'), target)
+  assert.equal(nameNode('仕事').classList.contains('tag-color-blue'), true)
+})
+
 test('タグの色：キーボードでメニューを開いたとき（位置が 0,0）は、ボタンの下に出す', async () => {
   const m = fakeMenus()
   side = make({ openMenu: m.open, onColor: () => {} })

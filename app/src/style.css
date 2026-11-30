@@ -44,8 +44,9 @@
   /* タグの色（0.1.5 M4）。名前はハイライトの6色にそろえる。文字は背景の色の上で読めるよう濃いめにし、背景はハイライトと同じ色味を薄く敷く。 */
   --tag-red: #b3242a;
   --tag-red-bg: color-mix(in srgb, #e5484d 16%, transparent);
-  --tag-orange: #9c4200;
-  --tag-orange-bg: color-mix(in srgb, #f76b15 16%, transparent);
+  /* オレンジは、色なしのタグ（--accent の赤みのある茶色）と見分けられるよう、黄みに寄せる。 */
+  --tag-orange: #8a4b00;
+  --tag-orange-bg: color-mix(in srgb, #ff9500 24%, transparent);
   --tag-yellow: #7c5f00;
   --tag-yellow-bg: color-mix(in srgb, #f5d000 30%, transparent);
   --tag-green: #1a7445;
@@ -79,8 +80,8 @@
     --warn-text: #f4e2b0;
     --tag-red: #ff9592;
     --tag-red-bg: color-mix(in srgb, #e5484d 26%, transparent);
-    --tag-orange: #ffa057;
-    --tag-orange-bg: color-mix(in srgb, #f76b15 24%, transparent);
+    --tag-orange: #ffb02e;
+    --tag-orange-bg: color-mix(in srgb, #ff9500 24%, transparent);
     --tag-yellow: #f5d94a;
     --tag-yellow-bg: color-mix(in srgb, #f5d000 20%, transparent);
     --tag-green: #6fd6a0;
@@ -113,8 +114,8 @@
   --warn-text: #f4e2b0;
   --tag-red: #ff9592;
   --tag-red-bg: color-mix(in srgb, #e5484d 26%, transparent);
-  --tag-orange: #ffa057;
-  --tag-orange-bg: color-mix(in srgb, #f76b15 24%, transparent);
+  --tag-orange: #ffb02e;
+  --tag-orange-bg: color-mix(in srgb, #ff9500 24%, transparent);
   --tag-yellow: #f5d94a;
   --tag-yellow-bg: color-mix(in srgb, #f5d000 20%, transparent);
   --tag-green: #6fd6a0;
