@@ -2994,9 +2994,27 @@ function revealInFiles(path) {
   for (const row of $('files').querySelectorAll('.files-note')) {
     if (row.dataset.path === path) {
       scrollInFiles(row, 'nearest')
+      // 起動したあと、タスクとタグの欄の中身がまだ届いていなければ、届いたときに1回だけ見せ直す（revealAfterPanelsLoad）。
+      if (sidePanelsFirstLoad) revealAfterPanels = path
       break
     }
   }
+}
+
+// 起動したときに出ているタスクとタグの欄の、最初の読み込み（両方が届いたら null）。中身が届くと欄が高くなり、
+// ファイルの一覧が縮んで、先に見せた行が一覧の下に隠れることがある（0.1.5 M3 の右の列のやり直しのレビューの指摘A）。
+let sidePanelsFirstLoad = null
+// 欄の中身が届く前に見せた行のパス。届いたときに1回だけ見せ直す。使う人がファイルの一覧を触ったら忘れる（bindLeftChrome）。
+let revealAfterPanels = null
+
+// タスクとタグの欄の最初の読み込みが終わったとき。そのあと開いたノートが変わっていなければ、ファイルの一覧の中だけを動かして
+// 行を見せ直す。'nearest' なので、行が一覧の中に見えていれば動かさない。右の列を見張る仕組みは使わない（起動したときの1回だけ）。
+function revealAfterPanelsLoad() {
+  const path = revealAfterPanels
+  revealAfterPanels = null
+  if (!path || path !== currentPath || $('files').hidden) return
+  const row = [...$('files').querySelectorAll('.files-note')].find((item) => item.dataset.path === path)
+  if (row) scrollInFiles(row, 'nearest')
 }
 
 // 今日のノートとカレンダー。日付はこのブラウザの現地時刻で決める。
@@ -3945,8 +3963,9 @@ const taskSide = createTaskSide({
 })
 
 // サイドバーとチェックボックスの表の読み直し（refreshTasks。サイドバーを隠していても、右の枠でも読む）。
+// 返すのは、読み終わって描き直したときに終わる promise（起動したときの見せ直しで待つ。revealAfterPanelsLoad）。
 function refreshTaskSide() {
-  refreshTasks().catch(() => {})
+  return refreshTasks().catch(() => {})
 }
 
 // ---- サイドバーの「タグ」（0.1.5 M3）。左の枠だけで使う ----
@@ -3987,7 +4006,7 @@ async function openTagNote(path, event) {
 // タグの欄の読み直し。隠しているときは読まない（tag-side.mjs が見る）。きっかけはタスクの欄と同じ
 // （60秒ごと、画面に戻ったとき、ノートを保存したとき、欄を出したとき）。
 function refreshTagSide() {
-  tagSide.refresh().catch(() => {})
+  return tagSide.refresh().catch(() => {})
 }
 
 let noteSavedTimer = null
@@ -4213,7 +4232,7 @@ function showTasksSide(show, { remember = true } = {}) {
   if (show) {
     closeOutline()
     $('tasks-side').hidden = false
-    refreshTaskSide()
+    return refreshTaskSide()
   }
 }
 
@@ -4223,7 +4242,7 @@ function showTagsSide(show, { remember = true } = {}) {
   if (show) {
     closeOutline()
     $('tags-side').hidden = false
-    refreshTagSide()
+    return refreshTagSide()
   }
 }
 
@@ -4543,6 +4562,12 @@ function bindPasteOpen() {
 }
 
 function bindLeftChrome() {
+  // 使う人がファイルの一覧を動かした・触ったら、起動したときの見せ直し（revealAfterPanelsLoad）はしない。
+  for (const type of ['wheel', 'pointerdown', 'keydown', 'touchstart']) {
+    $('files').addEventListener(type, () => {
+      revealAfterPanels = null
+    }, { passive: true })
+  }
   // 「戻る」は、右の枠が操作中でも、いつも左の枠に効く（右の枠の帯にも自分の「戻る」がある）。
   $('go-back').addEventListener('click', () => goBack())
   $('open-note').addEventListener('click', openSwitcher)
@@ -4950,11 +4975,16 @@ async function start() {
   const narrow = isNarrow()
   showCalendar(storage.get('calendar-shown', !narrow), { remember: false })
   const tasksShown = storage.get('tasks-shown', !narrow)
-  showTasksSide(tasksShown, { remember: false })
+  const tasksLoad = showTasksSide(tasksShown, { remember: false })
   // サイドバーを隠していても、タスクへのリンクのチェックボックスの表のために一覧を読む（K3）。
   if (!tasksShown) refreshTaskSide()
   // タグの欄は、覚えた値がなければ広い窓でも隠す（本人の決定、2026-11-30）。隠しているときは /api/tags を読まない。
-  showTagsSide(tagsShownAtStart(storage), { remember: false })
+  const tagsLoad = showTagsSide(tagsShownAtStart(storage), { remember: false })
+  // 出している欄の最初の読み込みを待つ（隠している欄は待たない）。その前に開いたノートの行は、届いたときに見せ直す。
+  sidePanelsFirstLoad = Promise.all([tasksLoad, tagsLoad]).then(() => {
+    sidePanelsFirstLoad = null
+    revealAfterPanelsLoad()
+  })
   // カレンダーをたたんでいても、今日のノートのボタンを出すか隠すかは起動時に決める。
   await drawCalendar()
   const params = new URLSearchParams(location.search)
