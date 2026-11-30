@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 
 import { createApp } from '../server/app.mjs'
 import { buildNote } from '../src/periodic.mjs'
+import { makeTempDir } from './tmp.mjs'
 
 const NOW = '2026-11-08T07:30'
 
 async function setup({ settings, files = {} } = {}) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'periodic-root-')))
-  const aux = fs.mkdtempSync(path.join(os.tmpdir(), 'periodic-aux-'))
+  const root = fs.realpathSync(makeTempDir('periodic-root-'))
+  const aux = makeTempDir('periodic-aux-')
   const put = (rel, content) => {
     const full = path.join(root, rel)
     fs.mkdirSync(path.dirname(full), { recursive: true })

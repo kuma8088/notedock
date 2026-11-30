@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 
 import { createBackups, localDay } from '../server/backups.mjs'
 import { moveItem } from '../server/fileops.mjs'
 import { hashBytes, readNote, writeNote } from '../server/notes.mjs'
+import { makeTempDir } from './tmp.mjs'
 
 const DAY = 24 * 60 * 60 * 1000
 const A = '0123456789abcdef'
 const B = 'fedcba9876543210'
-const tmp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `${name}-`))
+const tmp = (name) => makeTempDir(`${name}-`)
 
 test('vaultIdがなければエラー', () => {
   assert.throws(() => createBackups(tmp('bk')), /vaultId/)

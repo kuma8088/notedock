@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 
@@ -10,11 +9,12 @@ import { readTaskProps } from '../src/tasks.mjs'
 import { collectDescendants } from '../src/task-delete.mjs'
 import { expectedTaskPath, movedBody, taskRequestBody } from '../src/task-convert.mjs'
 import { taskFromLine } from '../src/task-line.mjs'
+import { makeTempDir } from './tmp.mjs'
 
 const task = (props, body = '') => `---\n${Object.entries(props).map(([k, v]) => `${k}: ${v}`).join('\n')}\n---\n${body}`
 
 function makeRoot() {
-  return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tasks-root-')))
+  return fs.realpathSync(makeTempDir('tasks-root-'))
 }
 function put(root, rel, content) {
   const full = path.join(root, rel)
@@ -30,7 +30,7 @@ let stateDir
 
 before(async () => {
   root = makeRoot()
-  stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tasks-state-'))
+  stateDir = makeTempDir('tasks-state-')
   put(root, 'Tasks/a.md', task({ title: 'A', type: 'task', status: '未着手', due: '2026-11-25', goal: '"[[90_Periodic/2026/Monthly/2026-11]]"' }))
   put(root, 'Tasks/sub/b.md', task({ title: 'B', type: 'task', status: '進行中', parent: '"[[Tasks/a]]"' }))
   put(root, 'Tasks/not-task.md', task({ type: 'memo' }))
@@ -223,7 +223,7 @@ test('linkTarget', () => {
 
 async function withApp(setup, run) {
   const dir = makeRoot()
-  const state = fs.mkdtempSync(path.join(os.tmpdir(), 'tasks-state-'))
+  const state = makeTempDir('tasks-state-')
   setup?.(dir)
   const app = createApp({ root: dir, port: 0, backupDir: state, stateDir: state, vaultDir: path.join(state, 'vault'), noToken: true })
   const srv = await app.listen(0)
@@ -449,7 +449,7 @@ test('GET /api/tasks の unlinked：goal のノートのリンクを消して保
 
 test('GET /api/tasks の unlinked：サーバー全体で、リンクを消すと外れたに変わる', async () => {
   const r = makeRoot()
-  const st = fs.mkdtempSync(path.join(os.tmpdir(), 'tasks-state-'))
+  const st = makeTempDir('tasks-state-')
   put(r, '90_Periodic/2026/Monthly/2026-11.md', '- 目標 [[Tasks/a|→タスク]]\n')
   put(r, 'Tasks/a.md', task({ title: 'A', type: 'task', goal: '"[[90_Periodic/2026/Monthly/2026-11]]"' }))
   const app = createApp({ root: r, port: 0, backupDir: st, stateDir: st, vaultDir: path.join(st, 'vault'), noToken: true })
@@ -475,7 +475,7 @@ test('GET /api/tasks の unlinked：サーバー全体で、リンクを消す�
 
 test('GET /api/tasks の unlinked：外から作ったノート（Vault の一覧の控えにまだない）でも、すぐ正しく決める', async () => {
   const r = makeRoot()
-  const st = fs.mkdtempSync(path.join(os.tmpdir(), 'tasks-state-'))
+  const st = makeTempDir('tasks-state-')
   const M = '90_Periodic/2026/Monthly/2026-11.md'
   const G = '"[[90_Periodic/2026/Monthly/2026-11]]"'
   put(r, M, '- 目標 [[Tasks/a|→タスク]]\n')

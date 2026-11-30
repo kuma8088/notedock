@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { makeTempDir } from './tmp.mjs'
 
 const script = fileURLToPath(new URL('../scripts/write-release.mjs', import.meta.url))
 const BASE = 'https://github.com/OWNER/notedock/releases/download/server-v0.1.0-dev/'
 
 function tmpDir() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'write-release-'))
+  return makeTempDir('write-release-')
 }
 
 // スクリプトを動かして、終了コードと書き出された中身を返す

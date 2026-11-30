@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 
@@ -8,9 +7,10 @@ import { createApp } from '../server/app.mjs'
 import { createNoteMemo } from '../server/note-memo.mjs'
 import { scanVault } from '../server/paths.mjs'
 import { createTagIndex } from '../server/tags.mjs'
+import { makeTempDir } from './tmp.mjs'
 
 function makeRoot() {
-  return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tags-root-')))
+  return fs.realpathSync(makeTempDir('tags-root-'))
 }
 function put(root, rel, content) {
   const full = path.join(root, rel)
@@ -313,7 +313,7 @@ test('note-memo の sliceMs：件数に届かなくても、続けて読んだ�
 // ---- サーバー ----
 
 async function startApp(root, tagOptions) {
-  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tags-state-'))
+  const stateDir = makeTempDir('tags-state-')
   const app = createApp({ root, backupDir: stateDir, stateDir, vaultDir: path.join(stateDir, 'vault'), noToken: true, tagOptions })
   const server = await app.listen(0)
   const base = `http://127.0.0.1:${server.address().port}`
@@ -384,12 +384,12 @@ test('NoteDock がノートを移動・ゴミ箱へ移動したとき、タス�
   put(root, 'b.md', '#消す\n')
   put(root, 'Templates/daily.md', '---\ntags: [日記]\n---\n# {{title}}\n')
   fs.mkdirSync(path.join(root, 'Moved'))
-  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tags-state-'))
+  const stateDir = makeTempDir('tags-state-')
   const vaultDir = path.join(stateDir, 'vault')
   fs.mkdirSync(vaultDir, { recursive: true })
   fs.writeFileSync(path.join(vaultDir, 'settings.json'), JSON.stringify({ periodic: { root: 'Periodic', templates: { daily: 'Templates/daily.md' } } }))
   // Mac のごみ箱の代わりに、Vault の外の一時フォルダーへ移す（Windows はもともと Vault の .trash へ移すので使われない）。
-  const trashDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tags-trash-'))
+  const trashDir = makeTempDir('tags-trash-')
   const trashRun = (_cmd, [file]) => fs.renameSync(file, path.join(trashDir, path.basename(file)))
   const app = createApp({ root, backupDir: stateDir, stateDir, vaultDir, noToken: true, trashRun, tagOptions: { waitMs: Infinity, freshMs: 60_000 } })
   const server = await app.listen(0)

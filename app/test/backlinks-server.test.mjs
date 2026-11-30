@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 
@@ -8,9 +7,10 @@ import { createApp } from '../server/app.mjs'
 import { createBacklinkIndex, refNameOf } from '../server/backlinks.mjs'
 import { createNoteMemo } from '../server/note-memo.mjs'
 import { scanVault } from '../server/paths.mjs'
+import { makeTempDir } from './tmp.mjs'
 
 function makeRoot() {
-  return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'backlinks-root-')))
+  return fs.realpathSync(makeTempDir('backlinks-root-'))
 }
 function put(root, rel, content) {
   const full = path.join(root, rel)
@@ -345,7 +345,7 @@ test('読み直しの途中に来た問い合わせは、先の読み直しが�
 
 test('GET /api/backlinks：初めての読み込みと、たくさん変わったあとの読み直しの途中にも、ほかの問い合わせが返る', { timeout: 10_000 }, async () => {
   const root = makeRoot()
-  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'backlinks-state-'))
+  const stateDir = makeTempDir('backlinks-state-')
   put(root, 'Tasks/a.md', task('A'))
   for (let i = 0; i < 20; i++) put(root, `Notes/n${String(i).padStart(2, '0')}.md`, i < 5 ? '[[Tasks/a]]\n' : '本文\n')
   // 待ちを外から止める。止めている間に、ほかの問い合わせを送る。

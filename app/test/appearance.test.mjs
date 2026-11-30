@@ -1,20 +1,20 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 
 import { createApp } from '../server/app.mjs'
 import { readAppearance, sanitizeAppearance } from '../server/appearance.mjs'
 import { appearanceVars } from '../src/appearance.mjs'
+import { makeTempDir } from './tmp.mjs'
 
 let server
 let base
 let stateDir
 
 before(async () => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'look-root-')))
-  stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'look-state-'))
+  const root = fs.realpathSync(makeTempDir('look-root-'))
+  stateDir = makeTempDir('look-state-')
   server = await createApp({ root, port: 0, backupDir: stateDir, stateDir, vaultDir: path.join(stateDir, 'vault'), noToken: true }).listen(0)
   base = `http://127.0.0.1:${server.address().port}`
 })
@@ -69,7 +69,7 @@ test('文字の大きさの範囲を守る', () => {
 })
 
 test('設定ファイルがない、壊れているときは初期設定のまま', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'look-file-'))
+  const dir = makeTempDir('look-file-')
   assert.deepEqual(readAppearance(dir), {})
   fs.writeFileSync(path.join(dir, 'appearance.json'), '{broken')
   assert.deepEqual(readAppearance(dir), {})

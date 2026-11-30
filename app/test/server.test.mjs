@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 
@@ -11,6 +10,7 @@ import { hashText, readNote, writeNote } from '../server/notes.mjs'
 import { listNotes, resolveNotePath } from '../server/paths.mjs'
 import { checkRequest } from '../server/security.mjs'
 import { watchFile } from '../server/watch.mjs'
+import { makeTempDir } from './tmp.mjs'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 let root
@@ -26,9 +26,9 @@ function put(rel, content) {
 }
 
 before(async () => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'editor-root-')))
-  outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'editor-out-')))
-  backupDir = fs.mkdtempSync(path.join(os.tmpdir(), 'editor-bak-'))
+  root = fs.realpathSync(makeTempDir('editor-root-'))
+  outside = fs.realpathSync(makeTempDir('editor-out-'))
+  backupDir = makeTempDir('editor-bak-')
   put('a.md', '# A\n本文\n')
   put('folder/b.md', 'no final newline')
   put('mixed.md', 'a\r\nb\n')
@@ -114,7 +114,7 @@ test('編集できないファイルには書かない', () => {
 })
 
 test('バックアップは3種類を分けて保管し、期限で消す', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'editor-bak2-'))
+  const dir = makeTempDir('editor-bak2-')
   let now = 1_000_000_000_000
   const backups = createBackups(dir, { vaultId: '0123456789abcdef', now: () => now })
   backups.save('n.md', 'p', 'previous')
@@ -294,9 +294,9 @@ test('保存の差し替えが失敗したら500を返し、ノートは元の�
 })
 
 test('たどりきれないVaultでは、/api/notes に truncated が付き、移動の計画は409', async () => {
-  const small = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'editor-small-')))
+  const small = fs.realpathSync(makeTempDir('editor-small-'))
   for (const name of ['a', 'b', 'c', 'd']) fs.writeFileSync(path.join(small, `${name}.md`), 'x')
-  const aux = fs.mkdtempSync(path.join(os.tmpdir(), 'editor-small-aux-'))
+  const aux = makeTempDir('editor-small-aux-')
   const srv = await createApp({ root: small, port: 0, backupDir: aux, stateDir: aux, vaultDir: path.join(aux, 'vault'), noToken: true, scanLimits: { maxEntries: 3 } }).listen(0)
   const url = `http://127.0.0.1:${srv.address().port}`
   try {
@@ -313,14 +313,14 @@ test('たどりきれないVaultでは、/api/notes に truncated が付き、�
 })
 
 test('移動の計画は、書き換えずに残すリンク（kept）と goal・parent（keptProps）も、パスと数だけで返す', async () => {
-  const small = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'editor-kept-')))
+  const small = fs.realpathSync(makeTempDir('editor-kept-'))
   fs.mkdirSync(path.join(small, 'B'))
   fs.mkdirSync(path.join(small, 'Tasks'))
   fs.writeFileSync(path.join(small, 'x.md'), '# x\n')
   fs.writeFileSync(path.join(small, 'B/y.md'), '# y\n')
   fs.writeFileSync(path.join(small, 'B/link.md'), '[[x]]\n')
   fs.writeFileSync(path.join(small, 'Tasks/t.md'), '---\ntype: task\ngoal: "x.md"\ngoal: "x.md"\n---\n')
-  const aux = fs.mkdtempSync(path.join(os.tmpdir(), 'editor-kept-aux-'))
+  const aux = makeTempDir('editor-kept-aux-')
   const srv = await createApp({ root: small, port: 0, backupDir: aux, stateDir: aux, vaultDir: path.join(aux, 'vault'), noToken: true }).listen(0)
   const url = `http://127.0.0.1:${srv.address().port}`
   try {
@@ -339,7 +339,7 @@ test('画面は、どの読み込みにも参照元を付けない（Mermaidの<
 
 
 test('起動したとき、7日より古い結び付けのフォルダーと、そこを指すタブの鍵の目録、前の版のチャット欄のファイルを片付ける', async () => {
-  const vdir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'prune-vault-')))
+  const vdir = fs.realpathSync(makeTempDir('prune-vault-'))
   const oldDir = path.join(vdir, 'chats', '1'.repeat(64))
   const newDir = path.join(vdir, 'chats', '2'.repeat(64))
   for (const d of [oldDir, newDir]) {
@@ -375,8 +375,8 @@ describe('Modとのやり取り', () => {
     fetch(mbase + url, { method, headers: { 'content-type': 'application/json', ...extra }, body: body === undefined ? undefined : JSON.stringify(body) })
 
   before(async () => {
-    mroot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mod-root-')))
-    mdir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mod-vault-')))
+    mroot = fs.realpathSync(makeTempDir('mod-root-'))
+    mdir = fs.realpathSync(makeTempDir('mod-vault-'))
     const app = createApp({ root: mroot, backupDir: mdir, stateDir: mdir, vaultDir: mdir })
     mserver = await app.listen(0)
     mbase = `http://127.0.0.1:${mserver.address().port}`
