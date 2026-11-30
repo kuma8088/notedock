@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 
@@ -60,8 +59,9 @@ test('isRefusedRoot はMacでは大文字と小文字を区別せず、ホーム
 })
 
 test('createApp は stateDir と vaultDir が必須', () => {
-  assert.throws(() => createApp({ root: os.tmpdir(), port: 0, backupDir: os.tmpdir(), vaultDir: os.tmpdir() }), /stateDir/)
-  assert.throws(() => createApp({ root: os.tmpdir(), port: 0, backupDir: os.tmpdir(), stateDir: os.tmpdir() }), /vaultDir/)
+  const dir = makeTempDir('cfg-need-')
+  assert.throws(() => createApp({ root: dir, port: 0, backupDir: dir, vaultDir: dir }), /stateDir/)
+  assert.throws(() => createApp({ root: dir, port: 0, backupDir: dir, stateDir: dir }), /vaultDir/)
 })
 
 test('同名で場所の違う2つのVaultは、開いているノートの状態のファイルが別になる', async () => {

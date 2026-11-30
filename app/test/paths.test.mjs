@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { beforeEach, test } from 'node:test'
 
@@ -97,7 +96,7 @@ test('win32の分岐：存在する親フォルダーと実体の確認', (t) =>
   fs.mkdirSync(path.join(root, 'Junc'))
   const real = fs.realpathSync.native
   const original = real
-  t.mock.method(fs.realpathSync, 'native', (p) => (p === path.join(root, 'Junc') ? path.join(os.tmpdir(), 'elsewhere') : real(p)))
+  t.mock.method(fs.realpathSync, 'native', (p) => (p === path.join(root, 'Junc') ? path.join(path.dirname(root), 'elsewhere') : real(p)))
   assert.throws(() => resolveInside(root, 'Junc/a.md', win), /path not allowed/)
   t.mock.restoreAll()
   assert.equal(fs.realpathSync.native, original)
