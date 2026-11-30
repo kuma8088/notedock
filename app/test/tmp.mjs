@@ -6,6 +6,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { after } from 'node:test'
 
 // テストが fs の関数を mock.method で差し替えても、消すときは本物を使う。
 const { mkdtempSync, rmSync, chmodSync, readdirSync, lstatSync } = fs
@@ -40,10 +41,7 @@ function unlock(p) {
   }
 }
 
-let removing = false
-export function removeTempDirs() {
-  if (removing) return
-  removing = true
+function stopChildren() {
   for (const child of children) {
     try {
       if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
@@ -52,6 +50,13 @@ export function removeTempDirs() {
     }
   }
   children.clear()
+}
+
+let removing = false
+export function removeTempDirs() {
+  if (removing) return
+  removing = true
+  stopChildren()
   for (const dir of made) {
     try {
       rmSync(dir, { recursive: true, force: true })
@@ -67,6 +72,11 @@ export function removeTempDirs() {
   made.clear()
   removing = false
 }
+
+// ファイルの全部のテストが終わったら、残っている子を止める。失敗したテストが止め損ねた子が
+// 標準出力のパイプを開いたままだと、プロセスが終わらず、exit まで届かないため。
+// テストの外で使うスクリプト（corpus.mjs）では、node:test を動かさないように登録しない。
+if (process.env.NODE_TEST_CONTEXT || /\.test\.mjs$/.test(process.argv[1] ?? '')) after(stopChildren)
 
 process.on('exit', removeTempDirs)
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
