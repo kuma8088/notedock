@@ -356,6 +356,6 @@ npm run build   # app/public を作り直す。コミットしてある app/publ
 
 NoteDock は MIT ライセンスです（[LICENSE](LICENSE)）。
 
-取り込んでいる外部ライブラリのライセンスは、[THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) にまとめています。サーバーの実行ファイルに入っている Deno のライセンス文も、このファイルの最後と [app/scripts/licenses/deno.txt](app/scripts/licenses/deno.txt) にあります。
+取り込んでいる外部ライブラリのライセンスは、[THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) にまとめています。サーバーの実行ファイルに入っている Deno のライセンス文も、このファイルの最後と [app/scripts/licenses/deno.txt](app/scripts/licenses/deno.txt) にあります。画面のボタンのアイコンは Lucide（ISC ライセンス）の SVG を写したもので、そのライセンス文も、このファイルと [app/scripts/licenses/lucide.txt](app/scripts/licenses/lucide.txt) にあります。
 
 ただし、Deno の中に入っている外部ライブラリ（V8 など）のライセンスは、THIRD_PARTY_LICENSES には入っていません。それらは Deno の配布元（[denoland/deno](https://github.com/denoland/deno)）で確認してください。

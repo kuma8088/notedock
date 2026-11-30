@@ -60,6 +60,8 @@ import { buildTaskTable, createLatestLoader, createTaskView, mayBeAmong, noteRel
 import { TASK_APPLY_MS, TASK_CHECK_FAILED, TASK_SAVE_MS, answerApplyRequest, answerCheckRequest, applyTaskDoneInEditor, chooseTaskWrite, createRightAsker } from './task-write.mjs'
 import { backCandidates, openReturn, pushTrail, returnCandidates, runBack, stillOnGone, trailAfterPop, trailAfterReturn } from './note-trail.mjs'
 import { parseFrontmatter, setProperty } from './yaml-lite.mjs'
+import { fillIcons, labelButton, setIcon } from './icons.mjs'
+import { setupTips } from './tip.mjs'
 
 const $ = (id) => document.getElementById(id)
 
@@ -103,10 +105,11 @@ const REASONS = {
   excalidraw: 'Excalidrawのノートなので、データを壊さないよう編集できない状態で開いています。',
 }
 const STATUS_TEXT = {
-  saved: '保存済み',
-  updated: '保存済み（ほかからの変更を反映）',
-  dirty: '未保存',
-  saving: '保存中…',
+  // ふだん出る短い状態は短く書く（0.1.6）。保存できなかったときなど、何かをしてほしい知らせは日本語のまま。
+  saved: 'saved',
+  updated: 'saved（外の変更を反映）',
+  dirty: 'unsaved',
+  saving: 'saving…',
   offline: 'サーバーにつながりません。入力は続けられます',
   gone: 'サーバーにつながりません',
   'save-failed': '保存できませんでした',
@@ -657,7 +660,10 @@ function syncToolbar() {
     button.setAttribute('aria-disabled', String(busy))
     if (button.dataset.action in pressed) button.setAttribute('aria-pressed', String(pressed[button.dataset.action]))
   }
-  $('toolbar-heading-label').textContent = format.heading > 0 ? `見出し${format.heading}` : '見出し'
+  // 見出しのボタンは、カーソルの行の見出しの大きさを、絵（H1〜H6）と名前で見せる。
+  const headingButton = bar.querySelector('[data-action="heading"]')
+  setIcon(headingButton, format.heading > 0 ? `heading-${format.heading}` : 'letter-h')
+  labelButton(headingButton, format.heading > 0 ? `見出し（今は見出し${format.heading}）` : '見出し', '見出しの大きさ')
 }
 
 function bindToolbar() {
@@ -4932,8 +4938,8 @@ function syncSplitButton() {
   const button = $('toggle-split')
   const open = split.isOpen()
   button.hidden = isNarrow()
-  button.textContent = open ? '分割を閉じる' : '右に分ける'
-  button.title = open ? '右の枠を閉じる' : 'ノートを左右に並べる'
+  setIcon(button, open ? 'panel-right-close' : 'columns-2')
+  labelButton(button, open ? '分割を閉じる' : '右に分ける', open ? '右の枠を閉じる' : 'ノートを左右に並べる')
 }
 
 async function openSplit() {
@@ -5062,10 +5068,7 @@ function sendSelectionToChat() {
 
 function bindRightChrome() {
   // 右の枠の「戻る」は、右の枠で開いたノートの順番をさかのぼる（左に頼まない）。
-  // 右の枠の帯は300px台しかなく、「← 戻る」だと、ノートの名前が見えなくなり、狭いと閉じる × も外へ押し出されるため、「←」だけにする。
-  $('go-back').textContent = '←'
-  $('go-back').setAttribute('aria-label', '戻る')
-  $('go-back').title = '前に開いていたノートへ戻る'
+  // ボタンは左の枠と同じアイコン（0.1.6）。右の枠の帯は300px台しかないが、アイコンだけなのでノートの名前と閉じる × が収まる。
   $('go-back').addEventListener('click', () => goBack())
   $('pane-close').hidden = false
   $('pane-close').addEventListener('click', () => toLeft({ type: MSG.CLOSE }))
@@ -5184,7 +5187,7 @@ function setStatusHint(text) {
   const box = $('status')
   const previous = box.dataset.state
   box.textContent = text
-  // 右の枠では「保存済み」を隠すので、案内を出している間だけ印を付けて見えるようにする。
+  // 右の枠では「saved」（保存済み）を隠すので、案内を出している間だけ印を付けて見えるようにする。
   box.dataset.hint = '1'
   setTimeout(() => {
     if (box.textContent !== text) return
@@ -5223,9 +5226,8 @@ function applyTheme() {
   else delete document.documentElement.dataset.theme
   const button = $('toggle-theme')
   const dark = isDark()
-  button.textContent = dark ? '☀' : '☾'
-  button.title = dark ? '明るい画面にする' : '暗い画面にする'
-  button.setAttribute('aria-label', button.title)
+  setIcon(button, dark ? 'sun' : 'moon')
+  labelButton(button, dark ? '明るい画面にする' : '暗い画面にする')
   applyAppearance()
   // 本文の中の図（Mermaid）を、新しい明暗で描き直す。
   view?.dispatch({ effects: setMode.of(mode) })
@@ -5268,6 +5270,9 @@ async function syncAppearance() {
 
 async function start() {
   localizeKeyHints(document) // WindowsではCmdの案内をCtrlにする（鍵の確認を待たずに）
+  // 上の2段のボタンにアイコンを入れ、マウスを乗せたときの名前の札を出せるようにする（0.1.6）。
+  fillIcons(document)
+  setupTips(document, { selector: '#bar button[aria-label], #toolbar button[aria-label]' })
   await takeTicket()
   await bindChat()
   bindChrome()

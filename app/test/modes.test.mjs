@@ -17,7 +17,8 @@ test('表示の切り替えのボタンは「編集」と「ソース」の2つ�
   const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')
   const group = html.match(/<div id="modes"[\s\S]*?<\/div>/)
   assert.ok(group, 'modes の欄がある')
-  const modes = [...group[0].matchAll(/data-mode="([^"]+)"[^>]*>([^<]*)</g)].map((m) => [m[1], m[2]])
+  // 0.1.6 でボタンはアイコンになり、名前は aria-label（マウスを乗せたときの札と読み上げ）に持つ。
+  const modes = [...group[0].matchAll(/<button [^>]*data-mode="([^"]+)"[^>]*aria-label="([^"]+)"/g)].map((m) => [m[1], m[2]])
   assert.deepEqual(modes, [['live', '編集'], ['source', 'ソース']])
   assert.equal(html.includes('閲覧'), false)
   // Cmd+E は「本文へ移る」キーとしてだけ案内する（閲覧へ切り替えるキーではない）。

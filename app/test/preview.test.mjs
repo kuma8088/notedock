@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { test } from 'node:test'
 
 import { syntaxTree } from '@codemirror/language'
@@ -453,23 +454,28 @@ test('ノートの先頭の見出しだけに、上の余白を付けない印�
   assert.equal(atNoteStart(make('x\n# 見出し', 0), 2), false)
 })
 
-test('見出しの上の余白の印: 先頭、段落などのあと、見出しのすぐあと', () => {
-  const doc = '# 先頭\n## 見出しのすぐあと\n本文\n\n### 段落のあと\n- 項目\n#### 箇条書きのあと\n\n\n##### 空行をはさんだ見出しのあと\n```\nx\n```\n###### コードのあと'
+// 0.1.6 で、段落などのあとの見出しだけ広く空ける印（cm-heading-after-block）をやめ、どの見出しも同じ余白にした。
+test('見出しの上の余白の印: 先頭だけに付き、段落・箇条書き・コード・表などのあとにも付けない', () => {
+  const doc = '# 先頭\n## 見出しのすぐあと\n本文\n\n### 段落のあと\n- 項目\n#### 箇条書きのあと\n\n\n##### 空行をはさんだ見出しのあと\n```\nx\n```\n###### コードのあと\n- \n\n\n#### 空の箇条書きと空行2つのあと'
   const state = make(doc, 0)
   const place = (text) => headingPlace(state, doc.indexOf(text))
   assert.equal(place('# 先頭'), ' cm-heading-first')
   assert.equal(place('## 見出しのすぐあと'), '')
-  assert.equal(place('### 段落のあと'), ' cm-heading-after-block')
-  assert.equal(place('#### 箇条書きのあと'), ' cm-heading-after-block')
+  assert.equal(place('### 段落のあと'), '')
+  assert.equal(place('#### 箇条書きのあと'), '')
   assert.equal(place('##### 空行'), '')
-  assert.equal(place('###### コードのあと'), ' cm-heading-after-block')
+  assert.equal(place('###### コードのあと'), '')
+  assert.equal(place('#### 空の箇条書き'), '')
   const quoted = '本文\n\n> 引用\n## 引用のあと\n\n> [!note]\n> コールアウト\n\n## コールアウトのあと\n\n---\n## 区切り線のあと\n\n| a |\n| - |\n| 1 |\n\n## 表のあと'
   const s2 = make(quoted, 0)
   const at = (text) => headingPlace(s2, quoted.indexOf(text))
   assert.equal(at('## 引用のあと'), '')
   assert.equal(at('## コールアウトのあと'), '')
   assert.equal(at('## 区切り線のあと'), '')
-  assert.equal(at('## 表のあと'), ' cm-heading-after-block')
+  assert.equal(at('## 表のあと'), '')
+  const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
+  assert.equal(css.includes('cm-heading-after-block'), false, '広く空ける指定を残さない')
+  assert.match(css, /\.cm-content \.cm-line\.cm-heading \{ padding-top: 1rem; padding-bottom: 0; \}/)
 })
 
 // ---- チェックの連動（エイリアス型、0.1.5 の K2・L） ----

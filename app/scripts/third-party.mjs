@@ -1,5 +1,5 @@
 // 画面のプログラムに取り込んだ外部の部品のライセンスを集めて THIRD_PARTY_LICENSES を書く。
-// 使い方: node scripts/third-party.mjs [--root <app>] [--meta <dist/meta.json>] [--deno <文章>] [--out <書き出し先>]
+// 使い方: node scripts/third-party.mjs [--root <app>] [--meta <dist/meta.json>] [--deno <文章>] [--lucide <文章>] [--out <書き出し先>]
 // 文章が見つからない部品があれば、何も書かずに 1 で終わる。
 // package.json に license の欄がない部品は、いちばん上と見出しに目立つ形で出し、知らせる（止めない）。
 // 引数の誤りや meta.json が読めないときは、何も書かずに 2 で終わる。
@@ -8,7 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const OPTIONS = ['--root', '--meta', '--deno', '--out']
+const OPTIONS = ['--root', '--meta', '--deno', '--lucide', '--out']
 
 function fail(message) {
   console.error(`third-party: ${message}`)
@@ -30,6 +30,8 @@ for (let i = 0; i < argv.length; i++) {
 const root = path.resolve(given['--root'] ?? path.join(here, '..'))
 const metaFile = path.resolve(given['--meta'] ?? path.join(root, 'dist', 'meta.json'))
 const denoFile = path.resolve(given['--deno'] ?? path.join(here, 'licenses', 'deno.txt'))
+// 画面のボタンのアイコン（0.1.6）。npm の部品ではなく、Lucide の SVG の中身を app/src/icons.mjs に写したもの。
+const lucideFile = path.resolve(given['--lucide'] ?? path.join(here, 'licenses', 'lucide.txt'))
 const outFile = path.resolve(given['--out'] ?? path.join(root, 'THIRD_PARTY_LICENSES'))
 
 const LICENSE_FILE = /^(licen[sc]e|copying|unlicense)(\.(md|txt|markdown))?$/i
@@ -90,6 +92,13 @@ try {
   fail(`Deno のライセンスの文章 ${denoFile} が読めません`)
 }
 const deno = denoText.split('\n').filter(l => !l.startsWith('#')).join('\n').trim()
+let lucideText
+try {
+  lucideText = fs.readFileSync(lucideFile, 'utf8')
+} catch {
+  fail(`Lucide のライセンスの文章 ${lucideFile} が読めません`)
+}
+const lucide = lucideText.split('\n').filter(l => !l.startsWith('#')).join('\n').trim()
 const rule = '='.repeat(72)
 const out = [
   'NoteDock が取り込んでいる外部ライブラリのライセンス',
@@ -97,9 +106,15 @@ const out = [
   `この文書は、NoteDock の画面のプログラム（app/public/assets）に取り込んでいる外部ライブラリ ${sections.size} 個のライセンスと、サーバーの実行ファイルに入っている実行環境 Deno のライセンスをまとめたものです。`,
   'このうち @lezer/markdown（Markdown の読み取り）と、それが使う @lezer/common・@lezer/highlight は、サーバーの実行ファイルにも入っています。',
   'Deno の中に入っている外部ライブラリ（V8 など）のライセンスは、この文書には入っていません。',
+  '画面のボタンのアイコンは、Lucide の SVG の中身を写したものです（app/src/icons.mjs）。そのライセンスは、最後の Deno の前に載せています。',
   ...(noField.length ? ['', `package.json に license の欄がない外部ライブラリが、${noField.length} 個あります（${noField.join('、')}）。${noField.length === 1 ? 'このライブラリ' : 'これらのライブラリ'}のライセンスは、下に載せたライセンス文で確認してください。`] : []),
   '',
   ...[...sections.values()].sort((x, y) => (x.title < y.title ? -1 : 1)).flatMap(s => [rule, `${s.title}  (${s.license})`, rule, s.text, '']),
+  rule,
+  'Lucide 1.84.0  (ISC。Feather 由来のアイコンは MIT)  画面のボタンのアイコン（SVG の中身を app/src/icons.mjs に写したもの）',
+  rule,
+  lucide,
+  '',
   rule,
   'Deno  (MIT)  サーバーの実行ファイルに入る実行環境',
   rule,
@@ -108,4 +123,4 @@ const out = [
 ].join('\n')
 fs.writeFileSync(outFile, out)
 if (noField.length) console.error(`third-party: package.json に license の欄がない部品があります（文章は載せました。目で確かめてください）: ${noField.join('、')}`)
-console.log(`third-party: ${sections.size} 個の部品と Deno を ${outFile} に書きました`)
+console.log(`third-party: ${sections.size} 個の部品と Lucide と Deno を ${outFile} に書きました`)

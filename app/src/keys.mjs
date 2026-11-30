@@ -28,7 +28,7 @@ export function keyLabel(text, mac = IS_MAC) {
 // index.html に書いた案内（ボタンの title、入力欄の placeholder、kbd の文字）を、Mac以外ではCtrlに書き換える。
 export function localizeKeyHints(root, mac = IS_MAC) {
   if (mac) return
-  for (const name of ['title', 'placeholder']) {
+  for (const name of ['title', 'placeholder', 'data-hint']) {
     for (const el of root.querySelectorAll(`[${name}]`)) {
       const v = el.getAttribute(name)
       if (v && v.includes('Cmd+')) el.setAttribute(name, keyLabel(v, false))

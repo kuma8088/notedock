@@ -14,55 +14,55 @@
   <p id="locked-body">Claudeのアプリで、入力欄の上の「ノートを開く」を押してください。Chromeなどで開いた場合は、Claudeのアプリから開いてください。</p>
 </div>
 <header id="bar">
-  <button id="go-back" type="button" title="前に開いていたノートへ戻る" disabled>← 戻る</button>
-  <button id="open-note" type="button" title="ノートを探す（Cmd+O）">探す</button>
-  <button id="new-note" type="button" title="新しいノートを作る">新しいノート</button>
-  <button id="today-note" type="button" hidden title="今日のデイリーノートを開く（なければ作る）">今日のノート</button>
+  <button id="go-back" type="button" data-icon="arrow-left" aria-label="戻る" data-hint="前に開いていたノートへ戻る" disabled></button>
+  <button id="open-note" type="button" data-icon="search" aria-label="探す" data-hint="ノートを探す（Cmd+O）"></button>
+  <button id="new-note" type="button" data-icon="file-plus" aria-label="新しいノート" data-hint="新しいノートを作る"></button>
+  <button id="today-note" type="button" hidden data-icon="calendar-check" aria-label="今日のノート" data-hint="今日のデイリーノートを開く（なければ作る）"></button>
   <div id="path-row"><div id="note-path"></div>
-  <button id="copy-path" type="button" title="このノートの場所（フルパス）をコピーする" disabled>パスをコピー</button></div>
+  <button id="copy-path" type="button" data-icon="copy" aria-label="パスをコピー" data-hint="このノートの場所（フルパス）をコピーする" disabled></button></div>
   <div id="status" role="status"></div>
   <div class="spacer"></div>
-  <button id="to-chat" type="button" title="選んだ文字をチャットの入力欄へ入れる">チャットへ</button>
-  <button id="toggle-calendar" type="button" title="カレンダーを出す・隠す">カレンダー</button>
-  <button id="toggle-tasks" type="button" title="タスクの一覧を出す・隠す">タスク</button>
-  <button id="toggle-tags" type="button" title="タグの一覧を出す・隠す">タグ</button>
-  <button id="toggle-files" type="button" title="フォルダーからノートを開く">ファイル</button>
-  <button id="toggle-outline" type="button" title="目次">目次</button>
-  <button id="open-history" type="button" title="バックアップから戻す">履歴</button>
-  <button id="toggle-split" type="button" title="ノートを左右に並べる">右に分ける</button>
+  <button id="to-chat" type="button" data-icon="message-square-share" aria-label="チャットへ" data-hint="選んだ文字をチャットの入力欄へ入れる"></button>
+  <button id="toggle-calendar" type="button" data-icon="calendar-days" aria-label="カレンダー" data-hint="カレンダーを出す・隠す"></button>
+  <button id="toggle-tasks" type="button" data-icon="clipboard-list" aria-label="タスク" data-hint="タスクの一覧を出す・隠す"></button>
+  <button id="toggle-tags" type="button" data-icon="tag" aria-label="タグ" data-hint="タグの一覧を出す・隠す"></button>
+  <button id="toggle-files" type="button" data-icon="folder-tree" aria-label="ファイル" data-hint="フォルダーからノートを開く"></button>
+  <button id="toggle-outline" type="button" data-icon="table-of-contents" aria-label="目次"></button>
+  <button id="open-history" type="button" data-icon="rotate-ccw-clock" aria-label="履歴" data-hint="バックアップから戻す"></button>
+  <button id="toggle-split" type="button" data-icon="columns-2" aria-label="右に分ける" data-hint="ノートを左右に並べる"></button>
   <div id="modes" role="group" aria-label="表示のしかた">
-    <button type="button" data-mode="live" title="編集の表示（書式を整えて見せる）。Cmd+E で本文へ移って書き始められます">編集</button>
-    <button type="button" data-mode="source" title="ソースの表示（Markdownの文字のまま見せる）">ソース</button>
+    <button type="button" data-mode="live" data-icon="pencil" aria-label="編集" data-hint="編集の表示（書式を整えて見せる）。Cmd+E で本文へ移って書き始められます"></button>
+    <button type="button" data-mode="source" data-icon="file-code" aria-label="ソース" data-hint="ソースの表示（Markdownの文字のまま見せる）"></button>
   </div>
-  <button id="pane-close" type="button" title="右の枠を閉じる" aria-label="右の枠を閉じる" hidden>×</button>
-  <button id="toggle-theme" type="button"></button>
+  <button id="pane-close" type="button" aria-label="右の枠を閉じる" hidden>×</button>
+  <button id="toggle-theme" type="button" data-icon="moon" aria-label="暗い画面にする"></button>
 </header>
 <div id="toolbar" role="toolbar" aria-label="書式" hidden>
   <div class="tool-group">
-    <button type="button" data-action="heading" title="見出しの大きさ" aria-haspopup="menu"><span id="toolbar-heading-label">見出し</span> ▾</button>
+    <button type="button" data-action="heading" data-icon="letter-h" aria-label="見出し" data-hint="見出しの大きさ" aria-haspopup="menu"><span class="tool-caret" aria-hidden="true">▾</span></button>
   </div>
   <div class="tool-group">
-    <button type="button" data-action="bold" class="tool-bold" title="太字（Cmd+B）">B</button>
-    <button type="button" data-action="italic" class="tool-italic" title="斜体（Cmd+I）">I</button>
-    <button type="button" data-action="strike" class="tool-strike" title="取り消し線">S</button>
-    <button type="button" data-action="code" title="文中のコード">コード</button>
+    <button type="button" data-action="bold" data-icon="letter-b" aria-label="太字" data-hint="太字（Cmd+B）"></button>
+    <button type="button" data-action="italic" data-icon="italic" aria-label="斜体" data-hint="斜体（Cmd+I）"></button>
+    <button type="button" data-action="strike" data-icon="strikethrough" aria-label="取り消し線"></button>
+    <button type="button" data-action="code" data-icon="code" aria-label="コード" data-hint="文中のコード"></button>
   </div>
   <div class="tool-group">
-    <button type="button" data-action="bullet" title="箇条書き">箇条書き</button>
-    <button type="button" data-action="number" title="番号付きの箇条書き">番号</button>
-    <button type="button" data-action="task" title="チェック項目">チェック</button>
-    <button type="button" data-action="quote" title="引用">引用</button>
+    <button type="button" data-action="bullet" data-icon="list" aria-label="箇条書き"></button>
+    <button type="button" data-action="number" data-icon="list-ordered" aria-label="番号" data-hint="番号付きの箇条書き"></button>
+    <button type="button" data-action="task" data-icon="list-todo" aria-label="チェック" data-hint="チェック項目"></button>
+    <button type="button" data-action="quote" data-icon="text-quote" aria-label="引用"></button>
   </div>
   <div class="tool-group">
-    <button type="button" data-action="link" title="リンク（Cmd+K）">リンク</button>
-    <button type="button" data-action="image" title="画像を選んで入れる">画像</button>
-    <button type="button" data-action="table" title="表を入れる（Cmd+Shift+T）">表</button>
-    <button type="button" data-action="rule" title="区切り線">区切り線</button>
-    <button type="button" data-action="codeblock" title="コードのまとまり">コード枠</button>
-    <button type="button" data-action="callout" title="色付きの囲み" aria-haspopup="menu">囲み ▾</button>
+    <button type="button" data-action="link" data-icon="link" aria-label="リンク" data-hint="リンク（Cmd+K）"></button>
+    <button type="button" data-action="image" data-icon="image" aria-label="画像" data-hint="画像を選んで入れる"></button>
+    <button type="button" data-action="table" data-icon="table" aria-label="表" data-hint="表を入れる（Cmd+Shift+T）"></button>
+    <button type="button" data-action="rule" data-icon="separator-horizontal" aria-label="区切り線"></button>
+    <button type="button" data-action="codeblock" data-icon="square-code" aria-label="コード枠" data-hint="コードのまとまり"></button>
+    <button type="button" data-action="callout" data-icon="panel-top" aria-label="囲み" data-hint="色付きの囲み" aria-haspopup="menu"><span class="tool-caret" aria-hidden="true">▾</span></button>
   </div>
   <div class="tool-group">
-    <button type="button" data-action="maketask" title="カーソルの行をタスクにする（Cmd+Alt+T）">タスクにする</button>
+    <button type="button" data-action="maketask" data-icon="clipboard-plus" aria-label="タスクにする" data-hint="カーソルの行をタスクにする（Cmd+Alt+T）"></button>
   </div>
   <input id="toolbar-image" type="file" accept="image/*" hidden>
 </div>
