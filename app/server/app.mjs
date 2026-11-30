@@ -12,11 +12,14 @@ import { createFolder, moveItem, planMove, trashItem } from './fileops.mjs'
 import { createNote, readNote, writeNote } from './notes.mjs'
 import { isHiddenFile } from './platform.mjs'
 import { createTaskIndex, createTaskNote } from './tasks.mjs'
+import { createBacklinkIndex } from './backlinks.mjs'
+import { TAG_NAME_MAX, createTagIndex } from './tags.mjs'
 import { TASK_FOLDER } from '../src/tasks.mjs'
+import { TAG_COLORS, isTagColor, tagColorName, withTagColor } from '../src/tag-colors.mjs'
 import { openPeriodic, periodicMonth } from './periodic.mjs'
 import { replaceFile } from './durable.mjs'
 import { checkVaultSettings, readVaultSettings } from './vault-settings.mjs'
-import { resolveAssetPath, scanVault } from './paths.mjs'
+import { resolveAssetPath, resolveNotePath, scanVault } from './paths.mjs'
 import { CSP, checkRequest } from './security.mjs'
 import { SERVER_VERSION, VERSION_RE, compareVersions } from './version.mjs'
 import { watchFile } from './watch.mjs'
@@ -105,7 +108,7 @@ export function statusOf(error) {
 
 // preferredPort は、--port なしで起動したときにVaultから決まる番号。違う番号で動いたら health の portMoved で知らせる。
 // lockNonce はロックと同じ値。起動情報のファイルに書き、どのロックの持ち主が書いたかを分かるようにする。終わってもファイルは消さない。
-export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUBLIC_DIR, sameAs, noToken = false, ticketMs = TICKET_MS, scanLimits = {}, preferredPort, lockNonce = null, onShutdown = null }) {
+export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUBLIC_DIR, sameAs, noToken = false, ticketMs = TICKET_MS, scanLimits = {}, backlinkOptions = {}, tagOptions = {}, trashRun = null, preferredPort, lockNonce = null, onShutdown = null }) {
   if (!stateDir) throw new Error('stateDir is required')
   if (!vaultDir) throw new Error('vaultDir is required')
   // VaultごとのファイルはvaultDir、全Vault共通の設定（見た目）はstateDirに置く。
@@ -123,6 +126,11 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
   const scanOptionsOf = (loaded) => ({ ...baseScanOptions, unlisted: loaded.unlisted })
   // タスクのノートの一覧。求められたときに、変わったファイルだけ読み直す。
   const taskIndex = createTaskIndex(root, { isHidden: (p) => isHiddenFile(p), notes: () => notes() })
+  // あるノートへのリンクがあるノートの索引。初めて問い合わせが来たときに作り、そのあとは変わったノートだけ読み直す。
+  // backlinkOptions はテスト用に、一度に読む件数と、順番を譲るときの待ち（pause）を替えるため。
+  const backlinks = createBacklinkIndex(root, { notes: () => notes(), ...backlinkOptions })
+  // Vault で使われているタグの索引（# の補完とタグの欄）。tagOptions はテスト用に、待ち・前の答えを使う長さ・一度に読む件数を替えるため。
+  const tagIndex = createTagIndex(root, { notes: () => notes(), ...tagOptions })
   let notesCache = null
   let notesCachedAt = 0
   let notesCacheKey = ''
@@ -370,7 +378,7 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         merged.periodic = { ...old, root: body.periodicRoot }
       } else typeErrors.push('periodicRootが文字ではありません')
     }
-    // タスクのパネルの「直近」の日数。settings.json では tasks.soonDays。tasks のほかの項目は残す。
+    // サイドバーのタスクの「直近」の日数。settings.json では tasks.soonDays。tasks のほかの項目は残す。
     if (body.taskSoonDays !== undefined) {
       const old = merged.tasks && typeof merged.tasks === 'object' && !Array.isArray(merged.tasks) ? merged.tasks : {}
       if (body.taskSoonDays === null) {
@@ -380,10 +388,35 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       } else if (Number.isInteger(body.taskSoonDays)) merged.tasks = { ...old, soonDays: body.taskSoonDays }
       else typeErrors.push('taskSoonDaysが整数ではありません')
     }
+    // タグの色（0.1.5 M4）。1つのタグの色だけを送る（{ name, color }。color が null なら消す）。settings.json では tags.colors。
+    // 色の表を丸ごと送らないのは、左右の枠で同時に変えたときに片方が消えないようにするため。tags のほかの項目と、ほかのタグの色は残す。
+    if (body.tagColor !== undefined) {
+      const ask = body.tagColor
+      const name = ask && typeof ask === 'object' && !Array.isArray(ask) ? tagColorName(ask.name) : null
+      if (!name) typeErrors.push('tagColorのnameが使えません')
+      else if (ask.color !== null && !isTagColor(ask.color)) typeErrors.push(`tagColorのcolorは${TAG_COLORS.join('・')}のどれかかnullにしてください：${String(ask.color)}`)
+      else {
+        const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
+        const old = isObject(merged.tags) ? merged.tags : null
+        // tags や tags.colors が手で壊されている（オブジェクトでない）ときは書き換えず、下の checkVaultSettings で理由を返す
+        // （壊れた値を黙って新しい表で上書きしない）。
+        const broken = (merged.tags !== undefined && !old) || (old && old.colors !== undefined && !isObject(old.colors))
+        if (!broken) {
+          const colors = withTagColor(old?.colors, name, ask.color)
+          const { colors: _, ...rest } = old ?? {}
+          if (Object.keys(colors).length) merged.tags = { ...rest, colors }
+          else if (Object.keys(rest).length) merged.tags = rest
+          else delete merged.tags
+        }
+      }
+    }
     const errors = [...typeErrors, ...(typeErrors.length ? [] : checkVaultSettings(merged, root).errors)]
     if (errors.length) return send(res, 400, { errors })
     fs.mkdirSync(vaultDir, { recursive: true, mode: 0o700 })
     replaceFile(path.join(vaultDir, 'settings.json'), `${JSON.stringify(merged, null, 2)}\n`, { mode: 0o600 })
+    // 一覧に出さないフォルダーが変わると、タグに入れるノートも変わる。タグの色だけの変更は、タグに入れるノートを変えないので読み直させない
+    // （大きい Vault で、色を変えるたびにタグの欄が「読み込んでいます」に戻らないように）。
+    if (Object.keys(body).some((key) => key !== 'tagColor')) tagIndex.invalidate()
     return send(res, 200, { settings: merged, errors: [] })
   }
 
@@ -478,6 +511,7 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       case 'PUT /api/note': {
         const { text, baseHash } = JSON.parse(await readBody(req, MAX_JSON))
         const saved = writeNote(root, rel, text, baseHash, backups)
+        if (!saved.conflict) tagIndex.invalidate()
         return send(res, saved.conflict ? 409 : 200, saved)
       }
       case 'POST /api/note': {
@@ -485,6 +519,7 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         const created = createNote(root, rel, text)
         // 作ったノートと、新しくできたフォルダーがすぐ一覧に出るようにする。
         notesCache = null
+        tagIndex.invalidate()
         return send(res, 201, created)
       }
       // ファイル欄の操作。どれも一覧の控えを消して、すぐ一覧に出す。
@@ -496,20 +531,23 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       }
       case 'POST /api/move/plan': {
         const { from, to } = JSON.parse(await readBody(req, MAX_JSON))
-        const { changes, blocked, unreadable } = planMove(root, from, to, scanOptionsOf(settings()))
+        const { changes, blocked, unreadable, kept, keptProps, keptLocked } = planMove(root, from, to, scanOptionsOf(settings()))
         const brief = (list) => list.map(({ path: note, count }) => ({ path: note, count }))
-        return send(res, 200, { changes: brief(changes), blocked: brief(blocked), unreadable })
+        return send(res, 200, { changes: brief(changes), blocked: brief(blocked), unreadable, kept: brief(kept), keptProps: brief(keptProps), keptLocked: brief(keptLocked) })
       }
       case 'POST /api/move': {
         const { from, to, relink = false } = JSON.parse(await readBody(req, MAX_JSON))
         const moved = moveItem(root, from, to, { relink: Boolean(relink), backups, scanOptions: scanOptionsOf(settings()) })
         notesCache = null
+        tagIndex.invalidate()
         return send(res, 200, moved)
       }
       case 'POST /api/trash': {
         const { path: target } = JSON.parse(await readBody(req, MAX_JSON))
-        const trashed = trashItem(root, target)
+        // trashRun はテスト用に、Mac のごみ箱（/usr/bin/trash）を呼ぶ代わりの処理を渡すため。Windows では使わない。
+        const trashed = trashItem(root, target, trashRun ? { run: trashRun } : undefined)
         notesCache = null
+        tagIndex.invalidate()
         return send(res, 200, trashed)
       }
       case 'GET /api/periodic': {
@@ -536,6 +574,7 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         }
         if (body.dryRun === true) return send(res, 200, opened)
         notesCache = null
+        tagIndex.invalidate()
         return send(res, opened.created ? 201 : 200, opened)
       }
       case 'GET /api/notes':
@@ -543,6 +582,20 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       // 一覧に「直近」の日数を添える（画面はこれで区分ける。settings.json にない・使えないときは3）。
       case 'GET /api/tasks':
         return send(res, 200, { ...taskIndex.list(), soonDays: settings().taskSoonDays })
+      // このノートへのリンクがあるほかのノート（タスクのノートの「関連」の欄）。Vault の外・.md でないパスは断る（400）。
+      // truncated：ノートが多すぎて一覧が途中まで（scanVault の上限）のとき true。そのときは全部を調べていない。
+      case 'GET /api/backlinks':
+        resolveNotePath(root, rel)
+        return send(res, 200, await backlinks.query(rel))
+      // Vault のタグ。name がなければ、タグの名前と件数の一覧（{ tags: [{ name, count }] }）。name があれば、そのタグを書いた
+      // ノートの一覧（{ name, notes: [パス…] }）。どちらにも truncated（ノートが多すぎて一覧が途中まで）と
+      // loading（初めの読み込みか読み直しの途中で、読めた分だけの答え）を付ける。
+      case 'GET /api/tags': {
+        if (!url.searchParams.has('name')) return send(res, 200, await tagIndex.tags())
+        const name = url.searchParams.get('name')
+        if (!name.trim() || name.length > TAG_NAME_MAX) return send(res, 400, { error: 'name' })
+        return send(res, 200, await tagIndex.notesOf(name))
+      }
       // タスクのノートを Tasks/ に作る。目標のノートへのリンクは画面がエディターの変更として足す（サーバーは書き換えない）。
       case 'POST /api/tasks': {
         let body
@@ -554,6 +607,7 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         }
         const created = createTaskNote(root, body, { folder: taskIndex.folderName() ?? TASK_FOLDER })
         notesCache = null
+        tagIndex.invalidate()
         return send(res, 201, created)
       }
       case 'GET /api/events':

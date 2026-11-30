@@ -1,7 +1,6 @@
 // コピーのフォルダーの全ノートで、開いて保存しても1バイトも変わらないことと、1か所の編集でほかが変わらないことを確かめる。
 // 使い方: node test/corpus.mjs <コピーのフォルダー>
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 
 import { EditorState } from '@codemirror/state'
@@ -11,9 +10,10 @@ import { hashBytes, readNote, writeNote } from '../server/notes.mjs'
 import { listNotes } from '../server/paths.mjs'
 import { noteMarkdown } from '../src/markdown-ext.mjs'
 import { findCallouts, noteContext, previewField, setMode } from '../src/preview.mjs'
+import { makeTempDir } from './tmp.mjs'
 
 const root = fs.realpathSync(process.argv[2])
-const backups = createBackups(fs.mkdtempSync(path.join(os.tmpdir(), 'corpus-bak-')), { vaultId: '0123456789abcdef' })
+const backups = createBackups(makeTempDir('corpus-bak-'), { vaultId: '0123456789abcdef' })
 const notes = listNotes(root)
 const known = new Set(notes)
 const stat = { total: 0, editable: 0, readonly: {}, sourceOnly: 0, failures: [], slow: [], callouts: 0 }

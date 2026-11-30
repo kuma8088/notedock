@@ -45,7 +45,8 @@ export function relativeHref(fromNote, target) {
 }
 
 // 日本語はそのままにして、リンクの書き方と重なる文字だけを置き換える。
-function encodePathPart(part) {
+// プロパティ欄の goal・parent のリンク（preview.mjs の propLinksOf）も、これで行き先の href を作る。
+export function encodePathPart(part) {
   return part.replace(/[ ()#?%<>\\]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`)
 }
 

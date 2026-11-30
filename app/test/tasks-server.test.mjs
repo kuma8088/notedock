@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 
@@ -10,11 +9,12 @@ import { readTaskProps } from '../src/tasks.mjs'
 import { collectDescendants } from '../src/task-delete.mjs'
 import { expectedTaskPath, movedBody, taskRequestBody } from '../src/task-convert.mjs'
 import { taskFromLine } from '../src/task-line.mjs'
+import { makeTempDir } from './tmp.mjs'
 
 const task = (props, body = '') => `---\n${Object.entries(props).map(([k, v]) => `${k}: ${v}`).join('\n')}\n---\n${body}`
 
 function makeRoot() {
-  return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tasks-root-')))
+  return fs.realpathSync(makeTempDir('tasks-root-'))
 }
 function put(root, rel, content) {
   const full = path.join(root, rel)
@@ -30,7 +30,7 @@ let stateDir
 
 before(async () => {
   root = makeRoot()
-  stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tasks-state-'))
+  stateDir = makeTempDir('tasks-state-')
   put(root, 'Tasks/a.md', task({ title: 'A', type: 'task', status: '未着手', due: '2026-11-25', goal: '"[[90_Periodic/2026/Monthly/2026-11]]"' }))
   put(root, 'Tasks/sub/b.md', task({ title: 'B', type: 'task', status: '進行中', parent: '"[[Tasks/a]]"' }))
   put(root, 'Tasks/not-task.md', task({ type: 'memo' }))
@@ -223,7 +223,7 @@ test('linkTarget', () => {
 
 async function withApp(setup, run) {
   const dir = makeRoot()
-  const state = fs.mkdtempSync(path.join(os.tmpdir(), 'tasks-state-'))
+  const state = makeTempDir('tasks-state-')
   setup?.(dir)
   const app = createApp({ root: dir, port: 0, backupDir: state, stateDir: state, vaultDir: path.join(state, 'vault'), noToken: true })
   const srv = await app.listen(0)
@@ -352,10 +352,10 @@ test('POST /api/tasks：受け取る中身を確かめる', async () => {
     assert.equal((await post('{')).status, 400)
     assert.equal(fs.existsSync(path.join(dir, 'Tasks')), false)
     // 引用符やバックスラッシュ、タブを含む題名、ステータス・開始日・親
-    const { status, data } = await post({ title: 'He said "hi":\tok \\ x', created: '2026-05-03', status: '進行中', start: '2026-05-04', due: '', parent: '[[Tasks/2026-05-01-親]]', goal: '90_Periodic/2026/Monthly/2026-05' })
+    const { status, data } = await post({ title: 'He said "hi":\tok \\ x', created: '2026-05-03', status: '進行中', start: '2026-05-04', due: '', parent: '[[Tasks/2026-05-01-親]]', goal: '90_Periodic/2026/Monthly/2026-05.md' })
     assert.equal(status, 201)
     const props = readTaskProps(fs.readFileSync(path.join(dir, data.path), 'utf8'))
-    assert.deepEqual(props, { title: 'He said "hi": ok \\ x', status: '進行中', start: '2026-05-04', due: '', goal: '[[90_Periodic/2026/Monthly/2026-05]]', parent: '[[Tasks/2026-05-01-親]]' })
+    assert.deepEqual(props, { title: 'He said "hi": ok \\ x', status: '進行中', status_before: '', start: '2026-05-04', due: '', goal: '90_Periodic/2026/Monthly/2026-05.md', parent: '[[Tasks/2026-05-01-親]]' })
     assert.equal(data.path, 'Tasks/2026-05-03-He said hi- ok x.md')
   })
 })
@@ -449,7 +449,7 @@ test('GET /api/tasks の unlinked：goal のノートのリンクを消して保
 
 test('GET /api/tasks の unlinked：サーバー全体で、リンクを消すと外れたに変わる', async () => {
   const r = makeRoot()
-  const st = fs.mkdtempSync(path.join(os.tmpdir(), 'tasks-state-'))
+  const st = makeTempDir('tasks-state-')
   put(r, '90_Periodic/2026/Monthly/2026-11.md', '- 目標 [[Tasks/a|→タスク]]\n')
   put(r, 'Tasks/a.md', task({ title: 'A', type: 'task', goal: '"[[90_Periodic/2026/Monthly/2026-11]]"' }))
   const app = createApp({ root: r, port: 0, backupDir: st, stateDir: st, vaultDir: path.join(st, 'vault'), noToken: true })
@@ -475,7 +475,7 @@ test('GET /api/tasks の unlinked：サーバー全体で、リンクを消す�
 
 test('GET /api/tasks の unlinked：外から作ったノート（Vault の一覧の控えにまだない）でも、すぐ正しく決める', async () => {
   const r = makeRoot()
-  const st = fs.mkdtempSync(path.join(os.tmpdir(), 'tasks-state-'))
+  const st = makeTempDir('tasks-state-')
   const M = '90_Periodic/2026/Monthly/2026-11.md'
   const G = '"[[90_Periodic/2026/Monthly/2026-11]]"'
   put(r, M, '- 目標 [[Tasks/a|→タスク]]\n')
@@ -554,11 +554,11 @@ test('T13：親 P の行から入れ子ごと作った子 C と、C の行から
       return { found, path: data.path, text: fs.readFileSync(path.join(dir, data.path), 'utf8') }
     }
     const c = await make(P, pText, pText.split('\n').indexOf('- 準備する') + 1)
-    assert.equal(c.found.parent, '[[Tasks/2026-11-01-段取りを組む]]')
+    assert.equal(c.found.parent, P)
     assert.equal(c.found.children.count, 2)
     assert.match(c.text, /\n---\n- 下書き\n\t- 構図\n$/)
     const g = await make(c.path, c.text, c.text.split('\n').indexOf('- 下書き') + 1)
-    assert.equal(g.found.parent, '[[' + c.path.replace(/\.md$/, '') + ']]')
+    assert.equal(g.found.parent, c.path)
     assert.equal(g.found.children.count, 1)
     const list = async () => (await (await fetch(url + '/api/tasks')).json()).tasks
     const paths = (tasks) => tasks.map((t) => t.path)
@@ -586,4 +586,59 @@ test('T13：親 P の行から入れ子ごと作った子 C と、C の行から
     assert.deepEqual(paths(collectDescendants(mutual, P)).sort(), [c.path, g.path].sort())
     assert.deepEqual(paths(collectDescendants(mutual, c.path)).sort(), [P, g.path].sort())
   })
+})
+
+// ---- W：リンクの既定の形（goal・parent は .md 付きのパス、行のリンクは相対パス） ----
+
+test('W：POST /api/tasks は素のパスの goal・parent を受けて二重引用符で書く（" 入りも）。[[ ]] も今までどおり受ける', async () => {
+  await withApp(null, async ({ dir, post }) => {
+    const a = await post({ title: '素のパス', created: '2026-11-29', goal: 'Notes/a"b.md', parent: 'Tasks/2026-11-28-親.md' })
+    assert.equal(a.status, 201)
+    const text = fs.readFileSync(path.join(dir, a.data.path), 'utf8')
+    assert.match(text, /^goal: "Notes\/a\\"b\.md"$/m)
+    assert.match(text, /^parent: "Tasks\/2026-11-28-親\.md"$/m)
+    const props = readTaskProps(text)
+    assert.deepEqual([props.goal, props.parent], ['Notes/a"b.md', 'Tasks/2026-11-28-親.md'])
+    const b = await post({ title: '古い形', created: '2026-11-29', goal: '[[Notes/a]]', parent: '[[Tasks/2026-11-28-親]]' })
+    assert.equal(b.status, 201)
+    assert.deepEqual([readTaskProps(fs.readFileSync(path.join(dir, b.data.path), 'utf8')).goal], ['[[Notes/a]]'])
+    // [ ] はどちらの形でも断る（今までどおり）
+    for (const goal of ['Notes/[a].md', '[[a]] x']) assert.equal((await post({ title: 'x', created: '2026-11-29', goal })).status, 400, goal)
+  })
+})
+
+test('W：一覧の parentPath は、素のパスの parent と [[ ]] の parent のどちらでも決まる', () => {
+  const r = makeRoot()
+  put(r, 'Tasks/2026-11-28-親.md', task({ title: '親', type: 'task' }))
+  put(r, 'Tasks/2026-11-29-新.md', task({ title: '新', type: 'task', parent: '"Tasks/2026-11-28-親.md"' }))
+  put(r, 'Tasks/2026-11-29-古.md', task({ title: '古', type: 'task', parent: '"[[Tasks/2026-11-28-親]]"' }))
+  const by = Object.fromEntries(createTaskIndex(r).list().tasks.map((t) => [t.title, t]))
+  assert.equal(by['新'].parentPath, 'Tasks/2026-11-28-親.md')
+  assert.equal(by['古'].parentPath, 'Tasks/2026-11-28-親.md')
+  assert.equal(by['新'].parentTitle, '親')
+})
+
+test('W：「リンクが外れたタスク」は、新しい形・古い形・混ざった形のどれでも正しく決まる', () => {
+  const r = makeRoot()
+  const DAY = '90_Periodic/2026/Daily/2026-11-29.md'
+  const MEMO = 'メモ.md'
+  put(r, DAY, '- 新 [→タスク](../../../Tasks/2026-11-29-%E6%96%B0.md)\n- 古 [[Tasks/2026-11-29-古|→タスク]]\n- 混 [[Tasks/2026-11-29-混|→タスク]]\n')
+  put(r, MEMO, '- 根 [→タスク](Tasks/2026-11-29-根.md)\n')
+  put(r, 'Tasks/メモ.md', task({ title: '同じ名前', type: 'task' }))
+  put(r, 'Tasks/2026-11-29-新.md', task({ title: '新', type: 'task', goal: '"' + DAY + '"' }))
+  put(r, 'Tasks/2026-11-29-古.md', task({ title: '古', type: 'task', goal: '"[[90_Periodic/2026/Daily/2026-11-29]]"' }))
+  put(r, 'Tasks/2026-11-29-混.md', task({ title: '混', type: 'task', goal: '"' + DAY + '"' }))
+  // 根のノートから作ったタスク：Tasks/ に同じ名前のノートがあっても、goal の "メモ.md" は根のノート
+  put(r, 'Tasks/2026-11-29-根.md', task({ title: '根', type: 'task', goal: '"メモ.md"' }))
+  // 行がないタスク（新しい形）
+  put(r, 'Tasks/2026-11-29-無.md', task({ title: '無', type: 'task', goal: '"' + DAY + '"' }))
+  const known = [DAY, MEMO, 'Tasks/メモ.md', ...['新', '古', '混', '根', '無'].map((n) => 'Tasks/2026-11-29-' + n + '.md')]
+  const index = createTaskIndex(r, { notes: () => ({ known, truncated: false }) })
+  const flags = Object.fromEntries(index.list().tasks.filter((t) => t.title !== '同じ名前').map((t) => [t.title, t.unlinked]))
+  assert.deepEqual(flags, { 新: false, 古: false, 混: false, 根: false, 無: true })
+  // 同じ行を深さの違うノート（年のノート）へ写しただけでは、つながっていない
+  put(r, DAY, '- 古 [[Tasks/2026-11-29-古|→タスク]]\n- 混 [[Tasks/2026-11-29-混|→タスク]]\n')
+  put(r, '90_Periodic/2026/2026.md', '- 新 [→タスク](../../../Tasks/2026-11-29-%E6%96%B0.md)\n')
+  const moved = createTaskIndex(r, { notes: () => ({ known: [...known, '90_Periodic/2026/2026.md'], truncated: false }) })
+  assert.equal(moved.list().tasks.find((t) => t.title === '新').unlinked, true)
 })

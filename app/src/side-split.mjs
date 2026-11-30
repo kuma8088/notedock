@@ -1,0 +1,106 @@
+// 右の列の欄（タスク・タグ・ファイルの一覧）の境目をドラッグして、高さを変えるための計算（0.1.5 M3）。画面には触らない。
+// 覚えるのは欄どうしの割合（share）。欄の高さのうち、上下の余白と線を除いた分の割合で、flex-grow にそのまま使う。
+// 割合がない（一度もドラッグしていない・ダブルクリックで戻した・保存の値が壊れている）ときは null を返し、
+// 画面は今までどおりの決め方（style.css の #side-panels）で欄の高さを決める。
+
+export const SPLIT_PANELS = ['tasks', 'tags', 'files']
+
+const LIMIT = 1e6
+
+// 保存の値を確かめる。欄の名前ごとに正の有限の数。知らない名前は捨てる。どれかの値がおかしい、
+// または使える欄が2つより少ないときは、壊れているとして null（今までどおりの高さ）にする。
+export function parseSplit(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const out = {}
+  for (const key of SPLIT_PANELS) {
+    if (!Object.hasOwn(raw, key)) continue
+    const value = raw[key]
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > LIMIT) return null
+    out[key] = value
+  }
+  return Object.keys(out).length >= 2 ? out : null
+}
+
+// 出ている欄（visible、上から順）に使う割合。合計は1。
+// 出ている欄が1つ以下、覚えた割合がない、出ている欄のどれにも割合がないときは null（今までどおり）。
+// 割合をまだ持たない欄（ドラッグしたときに隠していた欄）には、出ているほかの欄の割合の平均を当てる。
+// 覚えた値は変えないので、隠すと前の割合に戻る。
+export function sharesFor(saved, visible) {
+  if (!saved || visible.length < 2) return null
+  const known = visible.filter((key) => saved[key] > 0)
+  if (known.length === 0) return null
+  const mean = known.reduce((sum, key) => sum + saved[key], 0) / known.length
+  const raw = Object.fromEntries(visible.map((key) => [key, saved[key] > 0 ? saved[key] : mean]))
+  return normalize(raw)
+}
+
+function normalize(values) {
+  const total = Object.values(values).reduce((sum, v) => sum + v, 0)
+  if (!(total > 0)) return null
+  return Object.fromEntries(Object.entries(values).map(([key, v]) => [key, v / total]))
+}
+
+// 境目を delta（px、下向きが正）動かしたときの、上の欄（upper）と下の欄（lower）の高さ。2つの合計は変えない。
+// どちらの欄も、mins（見出しだけの高さ）より小さくしない。2つの合計が両方の最小に足りないときは動かさない。
+export function dragPair(sizes, mins, upper, lower, delta) {
+  const total = sizes[upper] + sizes[lower]
+  const lo = mins[upper] ?? 0
+  const hi = total - (mins[lower] ?? 0)
+  if (!(hi >= lo) || !Number.isFinite(delta)) return { ...sizes }
+  const next = Math.min(hi, Math.max(lo, sizes[upper] + delta))
+  return { ...sizes, [upper]: next, [lower]: total - next }
+}
+
+// 測った高さ（枠の外側）から割合を作る。fixed は欄ごとの上下の余白と線の高さ（flex-basis: 0 でも残る分）。
+export function sharesFromSizes(sizes, fixed = {}) {
+  const content = {}
+  for (const [key, size] of Object.entries(sizes)) content[key] = Math.max(0, size - (fixed[key] ?? 0))
+  const total = Object.values(content).reduce((sum, v) => sum + v, 0)
+  if (!(total > 0)) return null
+  // 0 の欄（見出しだけまで縮めた欄）も、割合を0にせずに小さな値を残す（保存の値は正の数だけにするため）。
+  for (const key of Object.keys(content)) if (content[key] <= 0) content[key] = total * 1e-4
+  return normalize(content)
+}
+
+// 出ている欄の新しい割合（shares、合計1）を、覚えた値（saved）に混ぜる。隠している欄の値は残し、
+// 出ている欄のうち前から値のあった欄の合計が変わらないように大きさをそろえる。全体の合計は1にする。
+export function mergeSplit(saved, shares) {
+  const old = saved ?? {}
+  const keys = Object.keys(shares)
+  const known = keys.filter((key) => old[key] > 0)
+  let scale = 1
+  if (known.length > 0) {
+    const before = known.reduce((sum, key) => sum + old[key], 0)
+    const now = known.reduce((sum, key) => sum + shares[key], 0)
+    if (now > 0) scale = before / now
+  }
+  const merged = {}
+  for (const key of SPLIT_PANELS) {
+    if (Object.hasOwn(shares, key)) merged[key] = shares[key] * scale
+    else if (known.length > 0 && old[key] > 0) merged[key] = old[key]
+  }
+  const total = Object.values(merged).reduce((sum, v) => sum + v, 0)
+  return Object.fromEntries(Object.entries(merged).map(([key, v]) => [key, Math.round((v / total) * 1e6) / 1e6]))
+}
+
+// CSS の flex（flex-grow に割合、flex-basis 0、min-height に最小）が決める高さを、同じ決め方で計算する（試験のため）。
+// room は、欄の余白と線を除いた、割合で分ける高さ。最小に当たった欄はそこで止め、残りをほかの欄で分け直す。
+export function layoutHeights(shares, room, mins = {}) {
+  const out = {}
+  let free = Object.keys(shares)
+  let left = room
+  for (;;) {
+    const total = free.reduce((sum, key) => sum + shares[key], 0)
+    const stuck = free.filter((key) => (left * shares[key]) / total < (mins[key] ?? 0))
+    if (stuck.length === 0) {
+      for (const key of free) out[key] = (left * shares[key]) / total
+      return out
+    }
+    for (const key of stuck) {
+      out[key] = mins[key]
+      left -= mins[key]
+    }
+    free = free.filter((key) => !stuck.includes(key))
+    if (free.length === 0) return out
+  }
+}

@@ -1,4 +1,4 @@
-// タスクのノートを集めて返す（デイリーノートの上のパネルが使う）。読み取りだけ。
+// タスクのノートを集めて返す（サイドバーの「タスク」が使う）。読み取りだけ。
 // 一覧を求められたときに Tasks/ の下をたどり、ファイルごとの i-node・大きさ・更新日時を前回と比べて、
 // 変わったものだけ読み直す（フォルダーの監視はしない。見積もりの設計1の案b）。
 import fs from 'node:fs'
@@ -259,7 +259,8 @@ const bad = (message) => Object.assign(new Error(message), { status: 400 })
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\x00-\x1f\x7f]/
 const LINK = /^\[\[[^\[\]]+\]\]$/
-const BARE = /^[^\[\]"]+$/
+// 素のパス（"Tasks/a.md"）。" はプロパティに書くときに \" にするので通す。
+const BARE = /^[^\[\]]+$/
 
 function linkField(value, name) {
   if (value === undefined || value === null || value === '') return ''

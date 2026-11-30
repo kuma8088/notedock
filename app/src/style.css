@@ -41,6 +41,20 @@
   --note-margin: 26px;
   /* 入れ子の縦の線（Obsidianの --indentation-guide-color と同じ、文字の色の12%）。 */
   --indent-guide: color-mix(in srgb, var(--text) 12%, transparent);
+  /* タグの色（0.1.5 M4）。名前はハイライトの6色にそろえる。文字は背景の色の上で読めるよう濃いめにし、背景はハイライトと同じ色味を薄く敷く。 */
+  --tag-red: #b3242a;
+  --tag-red-bg: color-mix(in srgb, #e5484d 16%, transparent);
+  /* オレンジは、色なしのタグ（--accent の赤みのある茶色）と見分けられるよう、黄みに寄せる。 */
+  --tag-orange: #8a4b00;
+  --tag-orange-bg: color-mix(in srgb, #ff9500 24%, transparent);
+  --tag-yellow: #7c5f00;
+  --tag-yellow-bg: color-mix(in srgb, #f5d000 30%, transparent);
+  --tag-green: #1a7445;
+  --tag-green-bg: color-mix(in srgb, #30a46c 16%, transparent);
+  --tag-blue: #0a5fb8;
+  --tag-blue-bg: color-mix(in srgb, #0090ff 14%, transparent);
+  --tag-purple: #7134a8;
+  --tag-purple-bg: color-mix(in srgb, #8e4ec6 15%, transparent);
 }
 
 /* 暗い画面。アプリが暗いとき（エディターで明るい画面を選んだときを除く）と、エディターで暗い画面を選んだときに使う。 */
@@ -64,6 +78,18 @@
     --code-type: #6fc5d0;
     --warn-bg: #4a3a12;
     --warn-text: #f4e2b0;
+    --tag-red: #ff9592;
+    --tag-red-bg: color-mix(in srgb, #e5484d 26%, transparent);
+    --tag-orange: #ffb02e;
+    --tag-orange-bg: color-mix(in srgb, #ff9500 24%, transparent);
+    --tag-yellow: #f5d94a;
+    --tag-yellow-bg: color-mix(in srgb, #f5d000 20%, transparent);
+    --tag-green: #6fd6a0;
+    --tag-green-bg: color-mix(in srgb, #30a46c 26%, transparent);
+    --tag-blue: #75bfff;
+    --tag-blue-bg: color-mix(in srgb, #0090ff 24%, transparent);
+    --tag-purple: #cfa4f5;
+    --tag-purple-bg: color-mix(in srgb, #8e4ec6 30%, transparent);
   }
 }
 
@@ -86,6 +112,18 @@
   --code-type: #6fc5d0;
   --warn-bg: #4a3a12;
   --warn-text: #f4e2b0;
+  --tag-red: #ff9592;
+  --tag-red-bg: color-mix(in srgb, #e5484d 26%, transparent);
+  --tag-orange: #ffb02e;
+  --tag-orange-bg: color-mix(in srgb, #ff9500 24%, transparent);
+  --tag-yellow: #f5d94a;
+  --tag-yellow-bg: color-mix(in srgb, #f5d000 20%, transparent);
+  --tag-green: #6fd6a0;
+  --tag-green-bg: color-mix(in srgb, #30a46c 26%, transparent);
+  --tag-blue: #75bfff;
+  --tag-blue-bg: color-mix(in srgb, #0090ff 24%, transparent);
+  --tag-purple: #cfa4f5;
+  --tag-purple-bg: color-mix(in srgb, #8e4ec6 30%, transparent);
 }
 
 :root[data-theme="light"] {
@@ -161,6 +199,10 @@ dialog button {
 #copy-path { flex: none; white-space: nowrap; }
 body[data-pane='right'] #copy-path { display: none !important; }
 #copy-path:disabled { opacity: 0.35; cursor: default; }
+/* 上の帯の「戻る」（0.1.5 N3）。戻れるノートがないときは薄くして押せなくする。 */
+#go-back { flex: none; white-space: nowrap; }
+#go-back:disabled { opacity: 0.35; cursor: default; }
+#go-back:disabled:hover { background: var(--surface); }
 
 #note-path {
   font-weight: 600;
@@ -227,10 +269,10 @@ body[data-pane='right'] #copy-path { display: none !important; }
   color: #fff;
 }
 
-/* 右の枠（?pane=right）では、上の帯にノートの場所、保存の状態、表示の切り替え、閉じるボタンだけを出す。
+/* 右の枠（?pane=right）では、上の帯に「戻る」、ノートの場所、保存の状態、表示の切り替え、閉じるボタンだけを出す。
    右端の一覧とチャットも出さない。書式のボタンは、編集のときに右の中に出す。
    貼り付けの案内は出す（右の枠でも Cmd+V でコピーしたパスのノートを開けるため）。 */
-body[data-pane='right'] #bar > :not(#path-row, #status, .spacer, #modes, #pane-close),
+body[data-pane='right'] #bar > :not(#go-back, #path-row, #status, .spacer, #modes, #pane-close),
 body[data-pane='right'] #side,
 body[data-pane='right'] #outline,
 body[data-pane='right'] #side-resize,
@@ -245,6 +287,7 @@ body[data-pane='right'] #note-path { flex: 0 1 auto; max-width: none; }
 /* 保存の状態は縮めない。縮むのはノートの場所だけ。
    つながらないときなどの長い表示だけは、帯の4割で切って「…」にし、表示の切り替えと×を押し出さない。 */
 body[data-pane='right'] #status { flex: none; max-width: 40%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body[data-pane='right'] #go-back,
 body[data-pane='right'] #modes,
 body[data-pane='right'] #pane-close { flex: none; }
 /* いつもの画面の幅では、右の枠は300px台しかない。ノートの名前が見えるよう、帯を詰める。
@@ -412,10 +455,139 @@ body.paste-ready #editor::after {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  /* 右の列は、ふつうはスクロールしない（カレンダーの下の欄が、残りの高さに収まるように縮む。#side-panels）。
+     カレンダーと各欄の見出しも入らないほど低い窓でだけ、右の列ごとスクロールする。
+     横にははみ出させない（幅を 200px まで狭めたときに、右の列が横にもスクロールしないように。レビューの指摘F）。 */
+  overflow-x: hidden;
+  overflow-y: auto;
+  /* 幅で中身の見た目を変えるための入れ物（カレンダーの曜日の文字の大きさ）。 */
+  container: side / inline-size;
 }
 
 #side[hidden] {
   display: none;
+}
+
+/* カレンダーの下の欄（タスク・タグ・知らせ・ファイルの一覧）を入れる枠（0.1.5 M3）。カレンダーの下の残りの高さを、そのまま使う。
+   高さの決まり：カレンダーは縮めない。残りを、出ている欄（タスク・タグ・ファイルの一覧）で同じ割合に分ける。
+   タスクとタグの欄は中身より大きくせず、余った分はほかの欄に回る。どの欄も中でスクロールする。
+   いちばん小さい高さは、入るときは、ファイルの一覧が5行（9.75em）、タスクとタグの欄が見出しと2行ほど（5.5em）。
+   入らない低い窓では、まずタスクとタグの欄を見出しだけまで縮め、それでも入らなければファイルの一覧を縮める（1行は残す）。
+   こうして右の列がスクロールしないようにする（右の列ごとスクロールすると、ノートを開くたびに列が動いてカレンダーが隠れたり、
+   開いた行が窓の外に出たりしたため）。100cqh は、この枠の高さ（container-type: size）。
+   見出しと1行も入らないほど低い窓でだけ、この枠の min-height の分だけ右の列がスクロールする。 */
+#side-panels {
+  /* 見出しだけの高さ：上の余白 8px、見出しの行（1.45em）、見出しの下の間 4px、下の線 1px。次の行の頭がのぞかないように、下の余白は入れない。 */
+  --panel-head: calc(1.45 * var(--list-size) + 13px);
+  --panel-min: calc(5.5 * var(--list-size));
+  --files-min: calc(9.75 * var(--list-size));
+  --files-floor: calc(1.75 * var(--list-size) + 16px);
+  --tasks-on: 0;
+  --tags-on: 0;
+  --files-on: 0;
+  --panels: calc(var(--tasks-on) + var(--tags-on));
+  --notice-room: 0px;
+  flex: 1 1 0;
+  min-height: calc(var(--panels) * var(--panel-head) + var(--files-on) * var(--files-floor));
+  display: flex;
+  flex-direction: column;
+  container: side-panels / size;
+  /* 中身がはみ出しても、この枠も右の列もスクロールしない（clip はスクロールの枠を作らない）。 */
+  overflow: clip;
+}
+
+#side-panels:has(> #tasks-side:not([hidden])) {
+  --tasks-on: 1;
+}
+
+#side-panels:has(> #tags-side:not([hidden])) {
+  --tags-on: 1;
+}
+
+#side-panels:has(> #files:not([hidden])) {
+  --files-on: 1;
+}
+
+/* 一覧が途中までの知らせ（2行ほど）の分も取っておく。 */
+#side-panels:has(> #files-notice:not([hidden]) + #files:not([hidden])) {
+  --notice-room: calc(2 * 18px + 13px);
+}
+
+/* 欄の境目のつまみ（0.1.5 M3）。タスク・タグ・ファイルの一覧のうち、出ている欄どうしの間にだけ出す（main.mjs の applyPanelSplit）。
+   つまみ自体の高さは0で、上の欄の下の線に重ねて置く。だから、つまみがあっても欄の高さは変わらない。
+   つかめる所は線の上下4〜5px（::before）。線の真ん中に短い印（::after）を出して、つまみの場所が分かるようにする。 */
+#side-panels > .panel-split {
+  flex: none;
+  height: 0;
+  position: relative;
+  z-index: 3;
+  cursor: row-resize;
+  touch-action: none;
+  outline: none;
+}
+
+#side-panels > .panel-split[hidden] {
+  display: none;
+}
+
+#side-panels > .panel-split::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -5px;
+  height: 9px;
+}
+
+#side-panels > .panel-split::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  width: 28px;
+  height: 3px;
+  margin-left: -14px;
+  border-radius: 2px;
+  background: var(--muted);
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+#side-panels > .panel-split:hover::before,
+#side-panels > .panel-split:focus-visible::before,
+#side-panels > .panel-split.dragging::before {
+  top: -2px;
+  height: 3px;
+  background: var(--accent);
+  opacity: 0.5;
+}
+
+#side-panels > .panel-split:hover::after,
+#side-panels > .panel-split:focus-visible::after,
+#side-panels > .panel-split.dragging::after {
+  background: var(--accent);
+  opacity: 1;
+}
+
+body.panel-resizing {
+  cursor: row-resize;
+  user-select: none;
+}
+
+/* 境目を動かしたあと（覚えた割合があるとき）の欄の高さ。--share（割合 × 1000）で、カレンダーの下の高さを分ける。
+   窓の高さが変わっても割合のまま広がり縮む。どの欄も、見出しだけの高さ（ファイルの一覧は1行）より小さくしない。
+   中身より大きくしてもよい（使う人が決めた高さなので、中身が届いて欄が伸び縮みすることもない）。
+   一度も動かしていないときは、この決まりは使わず、上の #side-panels のコメントの決め方のまま。 */
+#side-panels.panels-sized > #tasks-side,
+#side-panels.panels-sized > #tags-side {
+  flex: var(--share, 1000) 1 0;
+  max-height: none;
+  min-height: var(--panel-head);
+}
+
+#side-panels.panels-sized > #files {
+  flex: var(--share, 1000) 1 0;
+  min-height: var(--files-floor);
 }
 
 /* 右の列の左の端。カレンダーと一覧か、目次が出ているときだけ、つかめるようにする。 */
@@ -494,7 +666,8 @@ body.split-resizing {
 
 /* ドラッグしている間に、右の枠がマウスの動きを取らないようにする。 */
 body.split-resizing #split-right,
-body.side-resizing #split-right {
+body.side-resizing #split-right,
+body.panel-resizing #split-right {
   pointer-events: none;
 }
 
@@ -505,8 +678,10 @@ body.split-open #banner {
 }
 
 #files {
-  flex: 1;
-  min-height: 0;
+  flex: 1 1 0;
+  /* 入るときは5行（1行 26px ほど）と上下の余白（9.75em）。タスクとタグの欄を見出しだけにしても入らない低い窓では、
+     残りの高さまで縮める（1行は残す）。決め方は #side-panels の上のコメント。 */
+  min-height: clamp(var(--files-floor), calc(100cqh - var(--panels) * var(--panel-head) - var(--notice-room)), var(--files-min));
   overflow: auto;
   padding: 8px 6px;
   font-size: var(--list-size);
@@ -525,6 +700,9 @@ body.split-open #banner {
   color: var(--muted, inherit);
   border-bottom: 1px solid var(--line, rgba(128, 128, 128, 0.3));
   overflow-wrap: anywhere;
+  /* 高さは --notice-room で取っておく。それより高くなったとき（とても狭い右の列）は、ファイルの一覧を押し出さずに知らせの下が切れる。 */
+  min-height: 0;
+  overflow: hidden;
 }
 
 #files-notice[hidden],
@@ -766,6 +944,13 @@ body[data-mode='source'] .cm-editor {
   border-radius: 999px;
   padding: 0 6px;
 }
+/* 色を付けたタグ（0.1.5 M4）。エディターの中のタグと、タグの欄の名前の両方に使う。 */
+.cm-tag-red, #tags-side .tag-color-red { color: var(--tag-red); background: var(--tag-red-bg); }
+.cm-tag-orange, #tags-side .tag-color-orange { color: var(--tag-orange); background: var(--tag-orange-bg); }
+.cm-tag-yellow, #tags-side .tag-color-yellow { color: var(--tag-yellow); background: var(--tag-yellow-bg); }
+.cm-tag-green, #tags-side .tag-color-green { color: var(--tag-green); background: var(--tag-green-bg); }
+.cm-tag-blue, #tags-side .tag-color-blue { color: var(--tag-blue); background: var(--tag-blue-bg); }
+.cm-tag-purple, #tags-side .tag-color-purple { color: var(--tag-purple); background: var(--tag-purple-bg); }
 .cm-mark,
 .cm-url { color: var(--muted); }
 .cm-inline-code {
@@ -827,6 +1012,19 @@ a.cm-link-missing {
 }
 
 .cm-task-done { color: var(--muted); text-decoration: line-through; }
+
+/* タスクへのリンクのチェックボックス（0.1.5 の K2）。行の頭のものは本物のチェックボックスと同じ大きさ。
+   リンクの前のものは小さくし、本物のチェックボックスと並んでも、リンクに付いたほうがタスクだと分かるようにする。 */
+.cm-task-alias-inline {
+  width: 0.8em;
+  height: 0.8em;
+  margin: 0 0.2em 0 0.1em;
+  vertical-align: -0.05em;
+}
+
+.cm-task-alias:disabled {
+  cursor: default;
+}
 
 .cm-hr {
   position: relative;
@@ -906,7 +1104,8 @@ a.cm-link-missing {
 .cm-content > .cm-table-wrap,
 .cm-content > .cm-math-block,
 .cm-content > .cm-mermaid,
-.cm-content > .cm-props { margin-left: 6px; margin-right: 2px; }
+.cm-content > .cm-props,
+.cm-content > .cm-task-related { margin-left: 6px; margin-right: 2px; }
 .cm-table-scroll { overflow-x: auto; min-width: 0; }
 .cm-table-add {
   border: 1px dashed var(--line);
@@ -954,9 +1153,28 @@ input[type='checkbox'].cm-props-value { justify-self: start; accent-color: var(-
 select.cm-props-select { justify-self: start; max-width: 100%; font: inherit; cursor: pointer; padding: 2px 4px; }
 select.cm-props-select:disabled { cursor: default; opacity: 1; }
 .cm-props-note { margin: 4px; }
+/* goal・parent のリンクと「直す」（N1）。文字の欄の文字と同じ位置に名前が来るよう、欄の枠と余白の分だけ空ける。 */
+.cm-props-linkbox { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 7px; }
+.cm-props-linkbox .cm-link { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cm-props-linkbox .cm-link-missing { cursor: default; }
+.cm-props-fix { flex: none; border: 0; background: none; cursor: pointer; color: var(--muted); padding: 1px 4px; border-radius: 4px; font: inherit; }
+.cm-props-fix:hover { background: var(--hover); color: var(--text); }
 /* タスクのノートの「このタスクを削除」。ほかのボタンと同じく控えめにし、触れたときだけ注意の色にする。 */
 .cm-props-trash { border: 0; background: none; cursor: pointer; color: var(--muted); padding: 2px 4px; border-radius: 4px; margin-left: 8px; }
 .cm-props-trash:hover { background: var(--hover); color: var(--danger, #c0392b); }
+
+/* タスクのノートの「関連」の欄（0.1.5 N2b）。プロパティ欄のすぐ下に、同じ文字の大きさと色で出す。 */
+.cm-task-related { font-family: var(--ui); font-size: 12.5px; color: var(--muted); padding: 2px 4px 10px; border-top: 1px solid var(--line); }
+.cm-task-related-head { padding: 6px 0 2px; font-weight: 600; }
+.cm-task-related-group { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 6px; padding: 2px 0; }
+.cm-task-related-title { padding: 2px 0; }
+.cm-task-related ul { list-style: none; margin: 0; padding: 0; min-width: 0; }
+.cm-task-related li { padding: 2px 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.cm-task-related li.cm-task-related-wait { color: var(--muted); }
+.cm-task-related .cm-link-missing { cursor: default; }
+/* 完了したサブタスク。リンクの下線（a.cm-link）より強く、取り消し線にする。 */
+.cm-task-related a.cm-link.cm-task-done { color: var(--muted); text-decoration: line-through; }
+.cm-task-related-note { margin: 4px 0; }
 
 .cm-panels { background: var(--surface) !important; color: var(--text) !important; border-color: var(--line) !important; font-family: var(--ui); font-size: 12.5px; }
 .cm-panel.cm-search input,
@@ -969,6 +1187,8 @@ select.cm-props-select:disabled { cursor: default; opacity: 1; }
 .cm-tooltip { background: var(--surface) !important; border: 1px solid var(--line) !important; border-radius: 6px; color: var(--text); }
 .cm-tooltip-autocomplete ul { font-family: var(--ui) !important; font-size: 13px; max-width: 480px; }
 .cm-tooltip-autocomplete li[aria-selected] { background: var(--accent) !important; color: #fff !important; }
+/* # の候補で、まだ何も選んでいないとき（M2）。CodeMirror は先頭を選んだ形で開くので、その色付けを消す。 */
+.cm-tooltip-autocomplete.cm-hash-unpicked li[aria-selected] { background: transparent !important; color: inherit !important; }
 .cm-completionDetail { color: var(--muted); font-size: 0.85em; margin-left: 8px; font-style: normal !important; }
 .note-hover { width: 460px; max-height: 320px; overflow: auto; }
 .note-hover .cm-editor { height: auto; font-size: 13px; }
@@ -1014,6 +1234,7 @@ dialog::backdrop { background: rgb(0 0 0 / 30%); }
     box-shadow: -4px 0 16px rgb(0 0 0 / 18%);
   }
   body:not([data-pane='right']) .cm-props-row { grid-template-columns: 90px minmax(0, 1fr) 24px; }
+  body:not([data-pane='right']) .cm-task-related-group { grid-template-columns: 90px minmax(0, 1fr); }
 }
 
 #history { width: min(960px, calc(100vw - 32px)); padding: 12px; }
@@ -1475,13 +1696,29 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
 
 .cal-grid {
   display: grid;
-  grid-template-columns: 2em repeat(7, 1fr);
+  /* 列は中身より細くできる形にする（右の列を 200px まで狭めたときに、日曜の列が右の列からはみ出して切れないように。0.1.5 M3 のレビューの指摘F）。 */
+  grid-template-columns: 2em repeat(7, minmax(0, 1fr));
   gap: 2px;
   text-align: center;
 }
 
+/* 右の列が狭いとき（240px 以下）は、曜日の文字と週番号の列を小さくして、7日を右の列の中に収める。 */
+@container side (max-width: 240px) {
+  #calendar .cal-grid {
+    grid-template-columns: 1.6em repeat(7, minmax(0, 1fr));
+    gap: 1px;
+  }
+
+  #calendar .cal-dow {
+    font-size: 0.6em;
+    letter-spacing: 0;
+  }
+}
+
 /* 曜日と週番号は、日付より小さく薄くして、日付を目立たせる。 */
 .cal-dow {
+  overflow: hidden;
+  white-space: nowrap;
   color: var(--muted);
   font-size: 0.72em;
   letter-spacing: 0.04em;
@@ -1545,49 +1782,9 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   vertical-align: middle;
 }
 
-/* ---- デイリーノートの上のタスクのパネル（読み取りだけ） ---- */
-/* パネルを出している間は、#editor を縦に並べ、本文（.cm-editor）が残りの高さを使う。 */
-#editor:has(> #task-panel:not([hidden])) {
-  flex-direction: column;
-}
-
-#editor:has(> #task-panel:not([hidden])) > .cm-editor {
-  flex: 1 1 0;
-  height: auto;
-  min-height: 0;
-}
-
-#task-panel {
-  flex: none;
-  max-height: 45%;
-  overflow: auto;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg);
-  font-family: var(--ui);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-#task-panel[hidden] {
-  display: none;
-}
-
-/* 本文と同じ幅にそろえる。 */
-.task-panel-inner {
-  max-width: calc(var(--note-width) + 2 * var(--note-margin) + 8px);
-  margin: 0 auto;
-  padding: 6px calc(var(--note-margin) + 6px) 8px;
-}
-
-.task-panel-head {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-}
-
-#task-panel button,
-#tasks-side button {
+/* ---- サイドバーの「タスク」の部品（0.1.4 まではデイリーノートの上のパネルと共用） ---- */
+#tasks-side button,
+#tags-side button {
   border: 0;
   background: none;
   padding: 0;
@@ -1597,7 +1794,6 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   text-align: left;
 }
 
-.task-panel-toggle,
 .task-section-head {
   display: inline-flex;
   align-items: baseline;
@@ -1605,12 +1801,10 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   border-radius: 4px;
 }
 
-.task-panel-toggle:hover,
 .task-section-head:hover {
   color: var(--accent);
 }
 
-.task-panel-toggle:focus-visible,
 .task-section-head:focus-visible,
 .task-open:focus-visible {
   outline: 2px solid var(--accent);
@@ -1622,24 +1816,6 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   width: 1em;
   color: var(--muted);
   font-size: 11px;
-}
-
-.task-panel-title {
-  font-weight: 700;
-}
-
-.task-panel-date,
-.task-panel-summary {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.task-panel-body {
-  margin-top: 4px;
-}
-
-.task-section {
-  margin-top: 2px;
 }
 
 .task-section-head {
@@ -1673,16 +1849,31 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   padding: 2px 0;
 }
 
-#task-panel .task-open,
-#tasks-side .task-open {
-  flex: 1 1 12em;
+/* タスクの状態のチェックボックス（K3）。題名のすぐ前に置き、題名が折り返しても頭の位置は動かさない。 */
+#tasks-side .task-check {
+  flex: none;
+  align-self: center;
+  margin: 0 -2px 0 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+#tasks-side .task-check:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+#tasks-side .task-open,
+#tags-side .task-open {
+  /* 基準の幅を小さくして、狭いサイドバーでもチェックボックスと同じ行に残す。長い題名は中で折り返す。 */
+  flex: 1 1 5em;
   min-width: 0;
   color: var(--link);
   overflow-wrap: anywhere;
 }
 
-#task-panel .task-open:hover,
-#tasks-side .task-open:hover {
+#tasks-side .task-open:hover,
+#tags-side .task-open:hover {
   text-decoration: underline;
 }
 
@@ -1716,11 +1907,33 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   border-style: dashed;
 }
 
-.task-parent {
-  flex-basis: 100%;
+/* サイドバーの親子の字下げ（0.1.5 I）。1段 0.9em。サイドバーは最小200pxなので、4段より深いものも4段と同じ幅にする
+   （task-side.mjs が task-depth-4 で止める）。 */
+.task-item.task-depth-1 {
+  padding-left: 0.9em;
+}
+
+.task-item.task-depth-2 {
+  padding-left: 1.8em;
+}
+
+.task-item.task-depth-3 {
+  padding-left: 2.7em;
+}
+
+.task-item.task-depth-4 {
+  padding-left: 3.6em;
+}
+
+/* 区分に入っていない親の薄い行。件数には数えない。押せば親のノートが開く。
+   淡さはステータスに関わらず一定にする（保留の .task-hold の淡さと重ねない。保留の薄い行も同じ 0.6）。 */
+.task-item.task-ghost,
+.task-item.task-ghost.task-hold {
+  opacity: 0.6;
+}
+
+#tasks-side .task-ghost .task-open {
   color: var(--muted);
-  font-size: 11.5px;
-  overflow-wrap: anywhere;
 }
 
 /* 保留は薄く、完了は打ち消しで見せる。 */
@@ -1740,7 +1953,7 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   font-size: 12px;
 }
 
-/* 見出しの「直近 □ 日」。右端に寄せ、狭い幅でも言葉と欄を1つにまとめて折り返す。 */
+/* 「直近」の見出しの右の「□ 日」。右端に寄せ、狭い幅でも欄と言葉を1つにまとめる。 */
 .task-soon {
   display: inline-flex;
   align-items: baseline;
@@ -1778,11 +1991,13 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   font-size: 11.5px;
 }
 
-/* ---- サイドバーの「タスク」（段階1-E2）。カレンダーとファイルの一覧の間に置く ---- */
-#tasks-side {
-  flex: 0 1 auto;
-  max-height: 45%;
-  min-height: 0;
+/* ---- サイドバーの「タスク」（段階1-E2）と「タグ」（0.1.5 M3）。カレンダーとファイルの一覧の間に、タスク・タグの順に置く ---- */
+#tasks-side,
+#tags-side {
+  flex: 1 1 0;
+  max-height: max-content;
+  /* 入るときは見出しと2行ほど（5.5em）。入らない低い窓では、見出しだけ（--panel-head）まで縮める。決め方は #side-panels の上のコメント。 */
+  min-height: clamp(var(--panel-head), calc((100cqh - var(--files-on) * var(--files-min) - var(--notice-room)) / var(--panels)), var(--panel-min));
   overflow: auto;
   padding: 8px 10px 8px;
   border-bottom: 1px solid var(--line);
@@ -1791,14 +2006,9 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   line-height: 1.45;
 }
 
-#tasks-side[hidden] {
+#tasks-side[hidden],
+#tags-side[hidden] {
   display: none;
-}
-
-/* ファイルの一覧を隠しているときは、残りの高さを使う。 */
-#side:has(> #files[hidden]) > #tasks-side {
-  flex: 1 1 auto;
-  max-height: none;
 }
 
 .task-side-head {
@@ -1846,6 +2056,23 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   padding-top: 2px;
 }
 
+/* 区分の見出しの行。見出し（開閉のボタン）と、「直近」では日数の欄を横に並べる。 */
+.task-side-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.task-side-row .task-section-head {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+#tasks-side .task-soon-note {
+  margin: 2px 0 4px;
+}
+
 #tasks-side .task-trash {
   color: var(--caution);
   font-size: 11px;
@@ -1862,4 +2089,46 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
 #tasks-side .task-trash:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+
+/* ---- サイドバーの「タグ」の中身（0.1.5 M3）。見出しと件数の形は「タスク」の区分の見出しを使い回す ---- */
+#tags-side .tag-list {
+  margin: 0;
+  padding-left: 0;
+}
+
+#tags-side .tag-head {
+  font-weight: 500;
+}
+
+#tags-side .tag-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 色を付けたタグの名前は、エディターの中のタグと同じく丸い帯にする（M4）。 */
+#tags-side .tag-colored {
+  border-radius: 999px;
+  padding: 0 6px;
+}
+
+#tags-side .tag-notes {
+  margin: 0 0 4px;
+  padding-left: calc(1em + 6px);
+}
+
+#tags-side .tag-item > .task-empty {
+  padding-left: calc(1em + 6px);
+}
+
+#tags-side > .task-empty {
+  padding-left: 0;
+}
+
+#tags-side .tag-folder {
+  font-size: 11.5px;
+}
+
+#tags-side > .task-panel-note {
+  margin: 0 0 4px;
 }

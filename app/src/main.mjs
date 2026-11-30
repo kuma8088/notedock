@@ -21,7 +21,7 @@ import { tags } from '@lezer/highlight'
 
 import { bindChatCode, CHAT_PARTNER_TEXT, chatImageUrl, chatLinkFromHash, fileUrl, markKeyRefused, needTicketUrl, recalledChatLink, sendFailText, setFileKey, stashBindCode, takeKeyRefused, ticketFromHash, tokenFromHash } from './access.mjs'
 import { appearanceVars } from './appearance.mjs'
-import { findHeading, headingsOf, linkCompletion, wikiLinkCompletion } from './complete.mjs'
+import { findHeading, hashKeys, hashMarkField, hashTooltipClass, headingsOf, linkCompletion, tagCompletion, wikiLinkCompletion } from './complete.mjs'
 import { calendarModel, shiftMonth } from './calendar.mjs'
 import { periodInfo, todayButtonHidden } from './periodic.mjs'
 import { PRODUCT } from './product.mjs'
@@ -37,7 +37,8 @@ import { noteMarkdown } from './markdown-ext.mjs'
 import { MSG, createReplyWaiters, draftKey, isPaneMessage, pickDraft, targetPane } from './pane.mjs'
 import { minimalChange } from './merge.mjs'
 import { editableExtensions, endQuietAfterClick, focusEndsQuiet, frontmatterEnd, frontmatterGuard, frontmatterRepair, partCursor, partKind, pasteOpensNote, pastePlace, pressedPart, propsBlankAt, refocusesBody } from './modes.mjs'
-import { cursorQuiet, keyEndsQuiet, noteContext, noteMode, previewField, setComposing, setCursorQuiet, setMode, setNoteBusy, togglePropsPanel, typingStart } from './preview.mjs'
+import { cursorQuiet, keyEndsQuiet, noteContext, noteMode, previewField, setComposing, setCursorQuiet, setMode, setNoteBusy, setTagColors, setTaskRelated, setTaskTable, tagColorsField, taskRelatedField, taskTableField, togglePropsPanel, typingStart } from './preview.mjs'
+import { sameTagColors, tagColorOf, tagColorTableOf } from './tag-colors.mjs'
 import { createSaver } from './save.mjs'
 import { createSplit } from './split.mjs'
 import { calloutSpec, codeBlockSpec, currentFormat, headingSpec, horizontalRuleSpec, inlineSpec, lineKindSpec, linkSpec, tableSpec } from './toolbar.mjs'
@@ -45,13 +46,20 @@ import { createConnectionWatch, createVersionWatch } from './connection.mjs'
 import { linesFrom, selectedLines } from './lines.mjs'
 import { applyMention, headingTarget, mentionCandidates, mentionQuery, sectionsOf, unwritableCount } from './mention.mjs'
 import { beginTableCell, historyStep, showMenu } from './widgets.mjs'
-import { TASK_FOLDER, isTaskNote } from './tasks.mjs'
+import { TASK_FOLDER, frontmatterBlock, isTaskItems, isTaskNote } from './tasks.mjs'
+import { nextRelatedLinks, relatedView } from './task-related.mjs'
 import { checkNewTask, dailyDateOf } from './task-buckets.mjs'
 import { createTaskSide } from './task-side.mjs'
-import { createTaskPanel } from './task-panel.mjs'
-import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
-import { MENU_HINT, canUndoDirectly, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, planAfterCreate, reasonText, taskForDocLine, taskRequestBody, historyLinkChange, undoneText } from './task-convert.mjs'
-import { setProperty } from './yaml-lite.mjs'
+import { createTagSide, tagsShownAtStart } from './tag-side.mjs'
+import { SPLIT_PANELS, dragPair, mergeSplit, parseSplit, sharesFor, sharesFromSizes } from './side-split.mjs'
+import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sameOpenNote, propLinkTarget, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
+import { keptLinesText } from './relink.mjs'
+import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, taskLinkCount, goneFromList, trashedWith, undoFailedText, undoneText } from './task-convert.mjs'
+import { checkboxOf } from './task-line.mjs'
+import { buildTaskTable, createLatestLoader, createTaskView, mayBeAmong, noteRelation, optimisticStatus, taskOfList } from './task-check.mjs'
+import { TASK_APPLY_MS, TASK_CHECK_FAILED, TASK_SAVE_MS, answerApplyRequest, answerCheckRequest, applyTaskDoneInEditor, chooseTaskWrite, createRightAsker } from './task-write.mjs'
+import { backCandidates, openReturn, pushTrail, returnCandidates, runBack, stillOnGone, trailAfterPop, trailAfterReturn } from './note-trail.mjs'
+import { parseFrontmatter, setProperty } from './yaml-lite.mjs'
 
 const $ = (id) => document.getElementById(id)
 
@@ -82,6 +90,9 @@ const split = PANE === 'right' ? null : createSplit({ layout: $('layout'), edito
 const rightActive = () => split?.active() === 'right'
 const activePane = () => split?.active() ?? 'left'
 const external = Annotation.define()
+// チェックボックス（ほかのノート・サイドバー）から、開いているタスクのノートの status を書き換えた変更の印（K3、設計12）。
+// external と違い、保存は頼む（onUpdate）。元に戻すの履歴には積まない。
+const taskCheckEdit = Annotation.define()
 const contextSlot = new Compartment()
 const editableSlot = new Compartment()
 
@@ -349,7 +360,11 @@ let saver = null
 let events = null
 let notes = []
 let known = null
+// ノートの一覧（known）が途中まで（ノートが多すぎるとき）か。GET /api/notes の truncated。
+let notesTruncated = false
 let currentPath = null
+// この枠で開いたノートの順番（0.1.5 J。タスクを削除したあとの戻り先に使う）。メモリーの中だけ。左右の枠は別のページなので、枠ごとに別。
+let noteTrail = []
 // ノートは編集の表示（live）で開く。上の「ソース」で Markdown の文字のままの表示（source）に切り替えられる。
 let mode = 'live'
 // ノートを開いた回の番号（openNote で中身を入れ替えるたびに1つ増やす）。
@@ -686,6 +701,8 @@ function saveNow() {
 }
 
 const editorKeys = keymap.of([
+  // # の候補だけ、最初は何も選ばない（M2）。印がないときは何もせず、次の completionKeymap に渡す。
+  ...hashKeys(),
   ...completionKeymap,
   // 「a. 」「b. 」の英字の項目は先に見る（alpha-list.mjs）。次に英字の項目の下の子。そうでなければ Markdown の標準の続け方。
   { key: 'Enter', run: alphaListEnter },
@@ -818,6 +835,12 @@ document.addEventListener(
   (event) => {
     if (event.button !== 0 || !view || !view.contentDOM.contains(event.target)) return
     if (event.target.closest?.('[data-href]')) return
+    // プロパティ欄の goal・parent のリンクの箱で、リンクと「直す」の外（ないノートの押せない文字など）を押したときは、何もしない（N1）。
+    // ブラウザーに任せると本文にフォーカスが入り、カーソルが本文の1行目へ動いて、そのまま打つと本文に文字が入るため。
+    if (event.target.closest?.('.cm-props-linkbox') && !event.target.closest('button')) {
+      event.preventDefault()
+      return
+    }
     const target = view
     const part = pressedPart(event.target, target.contentDOM)
     // ノートの情報の欄の何もない所を押したときは、印があってもなくても、本文の最初の行（閉じの --- の次の行）の typingStart へカーソルを置く。
@@ -935,6 +958,9 @@ const hoverPreview = hoverTooltip(
             extensions: [
               noteMarkdown(languages),
               noteContext.of({ path: resolved.path, known, isTooltip: true }),
+              // 小窓でも、タスクへのリンクは押せないチェックボックスで出す（K2）。
+              taskTableField.init(() => taskTable),
+              tagColorsField.init(() => tagColors),
               previewField,
               EditorView.editable.of(false),
               EditorState.readOnly.of(true),
@@ -972,13 +998,22 @@ function extensionsFor(path, canEdit) {
       override: [
         linkCompletion({ notes: () => notes, currentPath: () => currentPath }),
         wikiLinkCompletion({ notes: () => notes, known: () => known, currentPath: () => currentPath }),
+        tagCompletion({ tags: () => tagList }),
       ],
       icons: false,
       defaultKeymap: false,
+      tooltipClass: hashTooltipClass,
     }),
+    hashMarkField,
     syntaxHighlighting(highlight),
     noteMarkdown(languages),
     contextSlot.of(noteContextFor(path, canEdit)),
+    // タスクの照合の表（K2）。ノートを開くたびに状態を作り直すので、今の表を最初から入れる。
+    taskTableField.init(() => taskTable),
+    // タグの色の表（M4）。同じく、今の表を最初から入れる。
+    tagColorsField.init(() => tagColors),
+    // タスクのノートの「関連」の欄（N2b）。開いた直後は空で、openNoteNow の refreshRelated がすぐ中身を入れる。
+    taskRelatedField,
     previewField,
     frontmatterGuard,
     hangingIndent,
@@ -993,8 +1028,9 @@ function extensionsFor(path, canEdit) {
 }
 
 // リンクの解決などに使う、開いているノートの情報。作り直すとき（タスクを作ったあと）も同じ中身にする。
+// onTaskCheck：タスクへのリンクのチェックボックスを押したとき（K3）。小窓の noteContext には入れない（押せないまま）。
 function noteContextFor(path, canEdit) {
-  return noteContext.of({ path, known, newNoteDir: defaultNoteDir(path, noteFolders(notes)), api, editable: canEdit })
+  return noteContext.of({ path, known, newNoteDir: defaultNoteDir(path, noteFolders(notes)), api, editable: canEdit, onTaskCheck: checkTask })
 }
 
 function onUpdate(update) {
@@ -1013,25 +1049,45 @@ function onUpdate(update) {
 }
 
 // 履歴の undo・redo（Cmd+Z・Cmd+Shift+Z）のあとに、タスクの知らせを文書に合わせる。履歴の深さではなく、足したリンクがあるかで決める。
-// - undo で「タスクにする」の変更まで戻った（リンクが消えた）：「取り消す」の相手を忘れる。作ったときの知らせが出ていれば、
-//   取り消したあとの知らせ（「取り消す」のボタンと同じ中身）に差し替える。ほかの知らせ（タスクの削除など）はそのままにする。
-// - 取り消したあとの知らせが出ている間に、undo か redo でリンクが戻った（行が移った状態に戻った）：その知らせを閉じる。
+// 見るのは、このノートで作ったタスク全部（madeTasks）。最後に作ったタスク（lastTask）だけを見ると、2つ作ったあとに Cmd+Z を重ねたとき、
+// 1つ目のタスクを作る前まで戻っても知らせが出ないため（0.1.5）。
+// - undo で「タスクにする」の変更まで戻った（リンクが消えた）：そのタスクが「取り消す」の相手なら忘れて、取り消したあとの知らせ
+//   （「取り消す」のボタンと同じ中身。タスクのノートが Tasks に残ること）を出す。作ったときの知らせが出ていなくても（「閉じる」で閉じた、
+//   ほかのタスクを作った・削除したなどでほかの知らせに変わった、やり直したあとにもう一度戻した）出す。黙っていると、タスクのノートが
+//   残ったことが分からないため（0.1.5）。
+// - 取り消したあとの知らせが出ている間に、undo か redo でそのタスクのリンクが戻った（行が移った状態に戻った）：その知らせを閉じる。
 // どちらも、作ったノートを開いているときだけ（エディターはノートを切り替えても同じ画面を使い回すため）。
 function taskNoticeAfterHistory(update) {
   const undo = update.transactions.some((tr) => tr.isUserEvent('undo'))
   const redo = update.transactions.some((tr) => tr.isUserEvent('redo'))
   if (!undo && !redo) return
   const sameNote = (task) => Boolean(task) && update.view === task.view && task.path === currentPath
-  const undone = taskNotice?.kind === 'undone' ? taskNotice.task : null
-  if (!sameNote(lastTask) && !sameNote(undone)) return
+  const tasks = madeTasks.filter(sameNote)
+  if (!tasks.length) return
   const step = { undo, redo, before: update.startState.doc.toString(), after: update.state.doc.toString() }
-  if (sameNote(lastTask) && historyLinkChange(lastTask.taskPath, step) === 'removed') {
-    const last = lastTask
-    lastTask = null
-    if (taskNotice?.kind === 'created') showTaskNotice(undoneText({ moved: Boolean(last.removedText) }), { undo: false, task: last })
-    return
+  const undone = taskNotice?.kind === 'undone' ? taskNotice.task : null
+  for (const task of tasks) {
+    const change = historyLinkChange(task.taskPath, task.path, step)
+    // ほかの所（右の枠、ほかのアプリなど）でゴミ箱へ移したタスクのノートは、一覧にないので「Tasks に残っています」とは言わない。
+    // 「作りました」の知らせが出ていれば、その「取り消す」はもう使えないので閉じる。一覧が途中までのときは、ないのが上限で切れたためかも
+    // しれないので、ゴミ箱へ移したとは見なさず、ふつうの取り消しの知らせを出す。
+    if (change === 'removed' && goneFromList(normalizeKey(task.taskPath), known, { truncated: notesTruncated })) {
+      if (lastTask === task) {
+        lastTask = null
+        if (taskNotice?.kind === 'created') hideTaskNotice()
+      }
+      continue
+    }
+    if (change === 'removed') {
+      if (lastTask === task) lastTask = null
+      showTaskNotice(undoneText({ moved: Boolean(task.removedText) }), { undo: false, task })
+      return
+    }
+    if (change === 'restored' && undone && undone.taskPath === task.taskPath && undone.path === task.path) {
+      hideTaskNotice()
+      return
+    }
   }
-  if (sameNote(undone) && historyLinkChange(undone.taskPath, step) === 'restored') hideTaskNotice()
 }
 
 function rememberFolds() {
@@ -1115,6 +1171,7 @@ function readerView(parent, text) {
       extensions: [
         noteMarkdown(languages),
         noteContext.of({ path: currentPath ?? '', known, isTooltip: true, localImagesOnly: true }),
+        tagColorsField.init(() => tagColors),
         previewField,
         EditorView.editable.of(false),
         EditorState.readOnly.of(true),
@@ -1946,6 +2003,7 @@ function renderOutline() {
 let filesUnderOutline = false
 let calendarUnderOutline = false
 let tasksUnderOutline = false
+let tagsUnderOutline = false
 function closeOutline() {
   const box = $('outline')
   if (box.hidden) return
@@ -1958,12 +2016,17 @@ function closeOutline() {
     $('tasks-side').hidden = false
     refreshTaskSide()
   }
+  if (tagsUnderOutline) {
+    $('tags-side').hidden = false
+    refreshTagSide()
+  }
   if (filesUnderOutline) {
     $('files').hidden = false
     drawFiles()
   }
   calendarUnderOutline = false
   tasksUnderOutline = false
+  tagsUnderOutline = false
   filesUnderOutline = false
 }
 
@@ -1973,9 +2036,11 @@ function toggleOutline() {
     filesUnderOutline = !$('files').hidden
     calendarUnderOutline = !$('calendar').hidden
     tasksUnderOutline = !$('tasks-side').hidden
+    tagsUnderOutline = !$('tags-side').hidden
     $('files').hidden = true
     $('calendar').hidden = true
     $('tasks-side').hidden = true
+    $('tags-side').hidden = true
     box.hidden = false
     renderOutline()
   } else {
@@ -2036,15 +2101,231 @@ function closeSideIfNarrow() {
   if (!isNarrow()) return
   $('calendar').hidden = true
   $('tasks-side').hidden = true
+  $('tags-side').hidden = true
   $('files').hidden = true
 }
 
-// 一覧もカレンダーもタスクも隠れたら、右の列ごと隠す。
+// 一覧もカレンダーもタスクもタグも隠れたら、右の列ごと隠す。欄を出し隠ししたら、欄の境目と高さの割合も合わせ直す。
 function syncSide() {
-  $('side').hidden = $('calendar').hidden && $('tasks-side').hidden && $('files').hidden
+  $('side').hidden = $('calendar').hidden && $('tasks-side').hidden && $('tags-side').hidden && $('files').hidden
+  applyPanelSplit()
+}
+
+// ---- 右の列の欄の境目（0.1.5 M3） ----
+// タスク・タグ・ファイルの一覧の間の境目をドラッグして、欄の高さを変える。カレンダーは変えない。
+// 覚えるのは欄どうしの割合で、Vault ごとにブラウザーの保存領域に置く（side-split:<Vault>）。計算は side-split.mjs。
+// 覚えた割合がないときは何も足さず、欄の高さは今までどおり style.css の決め方で決まる。
+const PANEL_IDS = { tasks: 'tasks-side', tags: 'tags-side', files: 'files' }
+const PANEL_NAMES = { tasks: 'タスクの欄', tags: 'タグの欄', files: 'ファイルの一覧' }
+const SPLIT_STEP = 24
+
+const splitKey = () => `side-split:${vaultName}`
+const panelShown = (key) => !$(PANEL_IDS[key]).hidden
+const savedSplit = () => (vaultName ? parseSplit(storage.get(splitKey(), null)) : null)
+
+function setPanelShares(shares) {
+  $('side-panels').classList.toggle('panels-sized', Boolean(shares))
+  for (const key of SPLIT_PANELS) {
+    const el = $(PANEL_IDS[key])
+    if (shares && shares[key] !== undefined) el.style.setProperty('--share', String(shares[key] * 1000))
+    else el.style.removeProperty('--share')
+  }
+}
+
+// 境目の上と下の欄（出ている欄のうち、すぐ上とすぐ下）。どちらかがなければ null。
+function splitPair(grip) {
+  const keyOf = (el) => SPLIT_PANELS.find((key) => PANEL_IDS[key] === el.id)
+  let up = grip.previousElementSibling
+  while (up && !(keyOf(up) && !up.hidden)) up = up.previousElementSibling
+  let down = grip.nextElementSibling
+  while (down && !(keyOf(down) && !down.hidden)) down = down.nextElementSibling
+  return up && down ? { upper: keyOf(up), lower: keyOf(down) } : null
+}
+
+// 出ている欄に合わせて、境目を出し隠しし、覚えた割合で高さを決める。
+function applyPanelSplit() {
+  const visible = SPLIT_PANELS.filter(panelShown)
+  for (const grip of document.querySelectorAll('#side-panels > .panel-split')) {
+    const pair = splitPair(grip)
+    // つまみの後ろの欄（タスクの欄・タグの欄）が出ていて、その下にも出ている欄があるときだけ出す。
+    const show = Boolean(pair) && pair.upper === grip.dataset.split
+    if (grip.hidden !== !show) grip.hidden = !show
+    if (show) grip.setAttribute('aria-label', `${PANEL_NAMES[pair.upper]}と${PANEL_NAMES[pair.lower]}の境目`)
+  }
+  setPanelShares(sharesFor(savedSplit(), visible))
+  scheduleSplitValues()
+}
+
+function measurePanels() {
+  const sizes = {}
+  const fixed = {}
+  const mins = {}
+  for (const key of SPLIT_PANELS) {
+    if (!panelShown(key)) continue
+    const el = $(PANEL_IDS[key])
+    const style = getComputedStyle(el)
+    sizes[key] = el.getBoundingClientRect().height
+    fixed[key] = ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'].reduce((sum, name) => sum + (parseFloat(style[name]) || 0), 0)
+    mins[key] = parseFloat(style.minHeight) || 0
+  }
+  return { sizes, fixed, mins }
+}
+
+// 読み上げの値（aria-valuenow・valuemin・valuemax）を、出ている全部の境目で今の高さに合わせる。単位は、上下2つの欄の合計に対する
+// 上の欄の割合（%）。min・max は、実際に動かせる範囲（どちらの欄も見出しだけの高さまで）。
+function splitMins() {
+  const box = $('side-panels')
+  const sized = box.classList.contains('panels-sized')
+  // 動かすときの最小（覚えた割合の決め方の min-height）を読む。切り替えて読むだけで、描き直す前に戻す。
+  if (!sized) box.classList.add('panels-sized')
+  const mins = Object.fromEntries(SPLIT_PANELS.filter(panelShown).map((key) => [key, parseFloat(getComputedStyle($(PANEL_IDS[key])).minHeight) || 0]))
+  if (!sized) box.classList.remove('panels-sized')
+  return mins
+}
+
+function updateSplitValues() {
+  const grips = [...document.querySelectorAll('#side-panels > .panel-split')].filter((grip) => !grip.hidden)
+  if (grips.length === 0) return
+  const mins = splitMins()
+  for (const grip of grips) {
+    const pair = splitPair(grip)
+    if (!pair) continue
+    const a = $(PANEL_IDS[pair.upper]).getBoundingClientRect().height
+    const b = $(PANEL_IDS[pair.lower]).getBoundingClientRect().height
+    if (!(a + b > 0)) continue
+    const pct = (value) => String(Math.max(0, Math.min(100, Math.round((value / (a + b)) * 100))))
+    grip.setAttribute('aria-valuenow', pct(a))
+    grip.setAttribute('aria-valuemin', pct(Math.min(a, mins[pair.upper] ?? 0)))
+    grip.setAttribute('aria-valuemax', pct(Math.max(a, a + b - (mins[pair.lower] ?? 0))))
+  }
+}
+
+// 高さが変わったあとに1回だけ合わせる（続けて呼ばれても、次に描くときに1回）。
+let splitValuesFrame = 0
+function scheduleSplitValues() {
+  if (splitValuesFrame) return
+  splitValuesFrame = requestAnimationFrame(() => {
+    splitValuesFrame = 0
+    updateSplitValues()
+  })
+}
+
+// 動かし始め：今の高さをそのまま割合にして、覚えた割合の決め方に切り替える（見た目は変わらない）。
+// 最小の高さは、切り替えたあとの min-height（見出しだけの高さ）を読む。
+function beginPanelSplit(grip) {
+  const pair = splitPair(grip)
+  if (!pair) return null
+  const start = measurePanels()
+  // 今までどおりの決め方では、タスクとタグの欄は中身より大きくならないので、ファイルの一覧を隠していると、
+  // 欄の下が空いていることがある。覚えた割合の決め方では欄が下まで広がるので、空いている分をいちばん下の欄に足してから
+  // 割合にする（足さないと、押した瞬間に欄が広がり、つまみがポインターから離れる）。
+  const box = $('side-panels')
+  const used = [...box.children].reduce((sum, el) => sum + el.getBoundingClientRect().height, 0)
+  const gap = box.clientHeight - used
+  const last = SPLIT_PANELS.filter((key) => key in start.sizes).at(-1)
+  if (gap > 0.5 && last) start.sizes[last] += gap
+  setPanelShares(sharesFromSizes(start.sizes, start.fixed))
+  const { mins } = measurePanels()
+  return { pair, sizes: start.sizes, fixed: start.fixed, mins }
+}
+
+// delta 動かしたあとの割合。上の欄の高さが変わらない（最小で止まっている）ときは null。
+function movePanelSplit(drag, delta) {
+  const sizes = dragPair(drag.sizes, drag.mins, drag.pair.upper, drag.pair.lower, delta)
+  const shares = sharesFromSizes(sizes, drag.fixed)
+  if (shares) setPanelShares(shares)
+  return Math.abs(sizes[drag.pair.upper] - drag.sizes[drag.pair.upper]) > 0.5 ? shares : null
+}
+
+function savePanelSplit(shares) {
+  if (!shares || !vaultName) return
+  storage.set(splitKey(), mergeSplit(savedSplit(), shares))
+}
+
+// ドラッグを始めるのは、押してからこれだけ動いたとき（それより小さい動きはクリックとして扱い、高さを覚えない）。
+const SPLIT_DRAG_START = 4
+
+function setupPanelSplit() {
+  for (const grip of document.querySelectorAll('#side-panels > .panel-split')) {
+    grip.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || !splitPair(grip)) return
+      event.preventDefault()
+      grip.setPointerCapture(event.pointerId)
+      const y0 = event.clientY
+      let drag = null
+      let shares = null
+      let done = false
+      const samePair = () => {
+        const pair = splitPair(grip)
+        return !grip.hidden && pair && pair.upper === drag.pair.upper && pair.lower === drag.pair.lower
+      }
+      // 終わり（離した・取り消された・ポインターを失った）。動かしていて、上下の欄の組み合わせが変わっていなければ覚える。
+      // 途中で欄を出し隠しして組み合わせが変わったときは、覚えずに、覚えていた高さに戻す。
+      const finish = () => {
+        if (done) return
+        done = true
+        grip.removeEventListener('pointermove', move)
+        grip.removeEventListener('pointerup', finish)
+        grip.removeEventListener('pointercancel', finish)
+        grip.removeEventListener('lostpointercapture', finish)
+        if (grip.hasPointerCapture?.(event.pointerId)) grip.releasePointerCapture(event.pointerId)
+        grip.classList.remove('dragging')
+        document.body.classList.remove('panel-resizing')
+        if (drag && shares && samePair()) savePanelSplit(shares)
+        applyPanelSplit()
+        updateSplitValues()
+      }
+      const move = (e) => {
+        const delta = e.clientY - y0
+        if (!drag) {
+          if (Math.abs(delta) < SPLIT_DRAG_START) return
+          drag = beginPanelSplit(grip)
+          if (!drag) return finish()
+          grip.classList.add('dragging')
+          document.body.classList.add('panel-resizing')
+        }
+        if (!samePair()) {
+          shares = null
+          return finish()
+        }
+        // 少し動かして元の場所に戻したときは null（覚えない）。
+        shares = movePanelSplit(drag, delta)
+      }
+      grip.addEventListener('pointermove', move)
+      grip.addEventListener('pointerup', finish)
+      grip.addEventListener('pointercancel', finish)
+      grip.addEventListener('lostpointercapture', finish)
+    })
+    // つまみにフォーカスして上下の矢印で動かす（Shift を押しながらなら大きく）。高さが変わらない（最小で止まっている）ときは覚えない。
+    grip.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      event.preventDefault()
+      event.stopPropagation()
+      const drag = beginPanelSplit(grip)
+      if (!drag) return
+      const step = (event.shiftKey ? 4 : 1) * SPLIT_STEP
+      savePanelSplit(movePanelSplit(drag, event.key === 'ArrowUp' ? -step : step))
+      applyPanelSplit()
+      updateSplitValues()
+    })
+    grip.addEventListener('focus', () => updateSplitValues())
+    // ダブルクリックで、覚えた割合を消して今までどおりの高さに戻す（全部の境目）。
+    grip.addEventListener('dblclick', () => {
+      if (vaultName) storage.remove(splitKey())
+      applyPanelSplit()
+      updateSplitValues()
+    })
+  }
+  window.addEventListener('resize', scheduleSplitValues)
 }
 new MutationObserver(syncSide).observe($('calendar'), { attributes: true, attributeFilter: ['hidden'] })
 new MutationObserver(syncSide).observe($('tasks-side'), { attributes: true, attributeFilter: ['hidden'] })
+// タグの欄を隠したら（どの道で隠しても）、loading の間の読み直しの予約も消す。
+new MutationObserver(() => {
+  syncSide()
+  if ($('tags-side').hidden) tagSide.stop()
+}).observe($('tags-side'), { attributes: true, attributeFilter: ['hidden'] })
 new MutationObserver(syncSide).observe($('files'), { attributes: true, attributeFilter: ['hidden'] })
 
 function jumpTo(pos) {
@@ -2121,18 +2402,42 @@ let openRequest = 0
 
 // focus：新しく作ったノートのときだけ true。本文にフォーカスを入れて、すぐ打てるようにする。
 // 既にあるノートは入れない。開いた直後のキーが本文に届くと、隠れた記号の前後で打った文字が見た目と違う所に入るため（見出しの # が消えるなど）。
-async function openNote(path, { push = true, anchor = '', startMode = 'live', focus = false } = {}) {
+// push：true ならブラウザーの履歴に積む。'replace' なら今の履歴を置き換える（削除したあとに戻ったとき）。false なら履歴は変えない。
+// 開いている途中の openNote の数（右の枠で消したと左が知ったときに、本人がもう別のノートを開きにいっているかを見る）。
+let openingCount = 0
+// ノートがあるか。ない（404）ときだけ false。読めないなどほかの失敗は true にして、今までどおり開く処理に任せる。
+async function noteExists(path) {
+  return api.read(path).then(
+    () => true,
+    (error) => error.status !== 404,
+  )
+}
+
+async function openNote(path, options) {
+  openingCount += 1
+  try {
+    return await openNoteNow(path, options)
+  } finally {
+    openingCount -= 1
+  }
+}
+
+// trail：開いたノートの順番（noteTrail）の扱い（0.1.5 N3、設計3-2・3-3）。'push' は末尾に足す（今まで）、
+// 'back' は上の帯の「戻る」で開いたとき（戻り先の所で切る）、'pop' はブラウザーの「戻る」「進む」で開いたとき（trailAfterPop）。
+// missing：'skip' なら、ノートがない（404）ときに「新しく作りますか」と聞かずに、何も開かずに戻る（「戻る」で、エディターの外で消したノートを飛ばすため）。
+async function openNoteNow(path, { push = true, anchor = '', startMode = 'live', focus = false, trail = 'push', missing = 'ask' } = {}) {
   openRequest += 1
   const thisRequest = openRequest
   let note
   try {
     note = await api.read(path)
   } catch (error) {
+    if (error.status === 404 && missing === 'skip') return
     if (error.status === 404 && (await askConfirm(`「${path}」はまだありません。新しく作りますか。`, '作る'))) {
       const created = await request(noteUrl(path), { method: 'POST', body: JSON.stringify({ text: '' }) })
       if (created.ok) {
         await refreshNotes()
-        return openNote(path, { push, anchor, startMode: 'live', focus: true })
+        return openNote(path, { push, anchor, startMode: 'live', focus: true, trail })
       }
       showMessage('このノートは作れません。')
       return
@@ -2148,9 +2453,13 @@ async function openNote(path, { push = true, anchor = '', startMode = 'live', fo
   saver?.close()
   saver = null
   currentPath = path
+  if (trail === 'back') noteTrail = trailAfterReturn(noteTrail, path)
+  else if (trail === 'pop') noteTrail = trailAfterPop(noteTrail, path)
+  else noteTrail = pushTrail(noteTrail, path)
   // 右の枠でゴミ箱へ移したノートの代わりに別のノートを開いたので、右の枠を閉じても読み込み直さない。
   reloadAfterSplit = false
   lastTask = null
+  madeTasks = []
   hideTaskNotice()
   // 右の枠では、カレンダーとファイルの一覧を使わない（左の一覧の開閉の記録も書き換えない）。
   if (PANE !== 'right') renderCalendar()
@@ -2174,10 +2483,12 @@ async function openNote(path, { push = true, anchor = '', startMode = 'live', fo
   applyMode(nextMode)
   // タスクのノートは、開いたらすぐステータスや期日を直せるように、プロパティ欄を開いておく。
   if (isTaskNote(note.text)) view.dispatch({ effects: togglePropsPanel.of(true) })
+  // タスクのノートなら「関連」の欄を出す（一覧はもう持っているものですぐ出し、リンクは問い合わせる。N2b）。
+  refreshRelated().catch(() => {})
   renderCrumbs(path)
   $('copy-path').disabled = false
   document.title = path.split('/').at(-1).replace(/\.md$/i, '')
-  if (push) pushNoteUrl(path, anchor)
+  if (push) pushNoteUrl(path, anchor, { replace: push === 'replace' })
   rememberRecent(path)
   const banner = $('banner')
   banner.hidden = true
@@ -2215,6 +2526,10 @@ async function openNote(path, { push = true, anchor = '', startMode = 'live', fo
   jumpToAnchor(anchor)
   sendState()
   if (PANE === 'right') postOpened()
+  syncBackButton()
+  // エディターの外で作ったばかりのノートは、一覧にまだない。そのままだと「戻る」がこのノートを戻り先とみなさないので、
+  // 一覧を読み直す（待たない。読み終わると refreshNotes が「戻る」を押せるかを決め直す）。
+  if (!known?.has(normalizeKey(path))) refreshNotes().catch(() => {})
   // 既にあるノートでは、本文をクリックしてから書き始める。view は使い回すので、前のノートで本文（や表のマスなど）にフォーカスがあると、
   // そのまま残って開いた直後のキーが届く。残っていたら外す（リンクを押したとき、「探す」を閉じたとき、戻るボタンなど）。
   if (focus) view.focus()
@@ -2222,16 +2537,105 @@ async function openNote(path, { push = true, anchor = '', startMode = 'live', fo
   if (restored && saver.isStopped() !== 'conflict') {
     showMessage('前回保存できなかった入力を戻して保存します。いらないときは、右上の「履歴」から前の内容に戻せます。')
   }
-  refreshTaskPanel()
   return undefined
 }
 
-function pushNoteUrl(path, anchor) {
+// replace：今の履歴を置き換える（削除したあとに戻ったとき。ブラウザーの「戻る」でゴミ箱のノートへ行き、「新しく作りますか」と聞かれるのを減らす）。
+function pushNoteUrl(path, anchor, { replace = false } = {}) {
   const url = `/?note=${encodeURIComponent(path)}${anchor ? `#${encodeURIComponent(anchor)}` : ''}`
   // 右の枠で開いたノートを、ブラウザの「戻る」の履歴に積まない。
   // アドレスは /?pane=right のままにする。?note= に変えると、右の枠を読み込み直したときに左として開いてしまう。
   if (PANE === 'right') window.history.replaceState({ path }, '', '/?pane=right')
+  else if (replace) window.history.replaceState({ path }, '', url)
   else window.history.pushState({ path }, '', url)
+}
+
+// タスクのノート（fromPath）をゴミ箱へ移したあと、この枠で前に開いていたノートへ戻る（0.1.5 J、設計9）。
+// gone：一緒にゴミ箱へ移したノート。前のノートがなければ fallback（リンク元のノート）を開く。
+// 開けたら true。どれも開けなければ（ない・読めない・「新しく作りますか」でやめた）false で、呼んだ側が今までどおりに片付ける。
+// start：ゴミ箱へ移し始める前の openRequest（呼んだ側が trashTaskNotes の前に覚えて渡す）。そのあと本人が別のノートを開いたら、
+// 戻り先を開くのをやめる（本人の操作を上書きしない。右の枠の askLeftToSave の待ちや trash の通信の間に押したときも）。
+async function openAfterTrash(fromPath, gone, fallback = null, start = openRequest) {
+  const goneAll = [fromPath, ...(Array.isArray(gone) ? gone : [])]
+  // 本人がもう別のノートを開き終えていれば、何も開かない。
+  if (!stillOnGone(currentPath, goneAll)) return true
+  // 移したノートを一覧から外してから選ぶ（もうないノートへ戻って「新しく作りますか」と聞かれないように）。
+  await refreshNotes().catch(() => {})
+  const before = noteTrail
+  const tries = returnCandidates(before, { gone: goneAll, exists: (path) => Boolean(known?.has(normalizeKey(path))), fallback })
+  // 開けなかったときは、openNote は今のノートを開いたままにする。別のノートが開けたら、そこで終える。
+  const { opened, target } = await openReturn(tries, {
+    fromPath,
+    start,
+    open: (next) => openNote(next.path, { push: 'replace' }),
+    request: () => openRequest,
+    current: () => currentPath,
+  })
+  // 前のノートへ戻れたら、開く前の順番を戻り先の所で切る（リンク元のノートを開いたときは、そのまま末尾に足したまま）。
+  if (target && target.index !== null && currentPath && pathKey(currentPath) === pathKey(target.path)) noteTrail = trailAfterReturn(before, target.path)
+  // 打ち切ったのに、消したノートが開いたまま（本人の押したノートがまだ開いていない・開けなかった）なら、打てないようにする。
+  // 本人の押したノートが開けば、openNote が作り直すので元に戻る。
+  if (opened && !target && stillOnGone(currentPath, goneAll)) lockGoneNote()
+  syncBackButton()
+  return opened
+}
+
+// この枠で、上の帯の「戻る」で戻れるノート（0.1.5 N3）。今のノートと、一覧にないノートを飛ばす。
+function backTries() {
+  return backCandidates(noteTrail, { current: currentPath, exists: (path) => Boolean(known?.has(normalizeKey(path))) })
+}
+
+// 「戻る」を押せるか。戻れるノートがなければ薄くする。
+function syncBackButton() {
+  const button = $('go-back')
+  if (button) button.disabled = backTries().length === 0
+}
+
+// 上の帯の「戻る」（0.1.5 N3、設計3-2）。この枠で開いたノートの順番を1つさかのぼり、さかのぼった分は順番から外す（openNoteNow の trail: 'back'）。
+// 一覧を読み直してから選ぶ（エディターの外で消したノートを候補にしない）。開けなかった候補（読めない・読み直しのあとに消えた）は飛ばす。
+// 押している間にもう一度押したときは、何もしない（1回目が開き終わる前に、古い「今のノート」で2回目の候補を選ばないため）。
+// ほかのノートを開いている途中に押したときも、何もしない（削除の戻りと同じく start を -1 にする。開き終わったノートを「戻る」が上書きしたり、
+// 押した時のノートを開き直したのを「開けなかった」とみなして2つ前へ飛んだりしないため）。
+let backRunning = false
+async function goBack() {
+  if (backRunning) return
+  // ほかのノートを開いている途中に押したときは、押したことが伝わるよう、短い知らせを出して何もしない。
+  if (openingCount > 0) {
+    setStatusHint('ノートを開いているところです')
+    return
+  }
+  backRunning = true
+  let opened = true
+  try {
+    ;({ opened } = await runBack({
+      start: openingCount > 0 ? -1 : openRequest,
+      from: currentPath,
+      refresh: () => refreshNotes(),
+      candidates: backTries,
+      open: (next) => openNote(next.path, { push: 'replace', trail: 'back', missing: 'skip' }),
+      request: () => openRequest,
+      current: () => currentPath,
+    }))
+  } finally {
+    backRunning = false
+    syncBackButton()
+  }
+  if (opened) return
+  showMessage('戻れるノートがありません。')
+  // 一覧にはあっても開けなかった（読めない、サーバーの一覧が古い）ときも薄くする。次に開いたときや一覧を読み直したときに決め直す。
+  if ($('go-back')) $('go-back').disabled = true
+}
+
+// ゴミ箱へ移したノートが開いたままのとき、保存を止めて打てないようにする（打った文字が黙って消えないように）。
+// 止める前に打った分は、saver.close() が一時保存に残す。
+function lockGoneNote() {
+  saver?.close()
+  saver = null
+  editable = false
+  view?.dispatch({ effects: [editableSlot.reconfigure(editableExtensions(false)), setNoteBusy.of(true)] })
+  const banner = $('banner')
+  banner.hidden = false
+  banner.textContent = 'このノートはゴミ箱へ移しました。別のノートを開いてください。'
 }
 
 function rememberRecent(path) {
@@ -2240,7 +2644,10 @@ function rememberRecent(path) {
   storage.set(`recent:${vaultName}`, recent.slice(0, 20))
 }
 
-function openHref(href, newTab) {
+// propLink：プロパティ欄の goal・parent のリンク（widgets.mjs の propLinkBox の data-prop-link）。開く前にノートがあるかを確かめ、
+// なければ「新しく作りますか」と聞かずに「このノートは見つかりません」と知らせるだけにする（N1、設計1-3）。
+// 空のノートを作ると、タスクが空のノートにつながって「リンクが外れたタスク」に出なくなるため。Cmd を押しながら押したときも同じ。
+async function openHref(href, newTab, { propLink = false } = {}) {
   if (isExternal(href)) {
     if (/^https?:|^mailto:/i.test(href)) window.open(href, '_blank', 'noopener')
     return
@@ -2260,6 +2667,10 @@ function openHref(href, newTab) {
     } else {
       showMessage(`「${target.path}」はエディターで開けません。`)
     }
+    return
+  }
+  if (propLink && !(await noteExists(target.path))) {
+    showMessage('このノートは見つかりません。')
     return
   }
   if (newTab && PANE === 'right') {
@@ -2288,7 +2699,43 @@ async function openIn(pane, path, { anchor = '', startMode = 'live', focus = fal
   return undefined
 }
 
+// タグの一覧（# の補完の候補。GET /api/tags の tags）。refreshNotes と同じきっかけで読み直す（右の枠も同じ）。
+// 答えに loading: true が付いているあいだ（サーバーがまだ全部のノートを読み終えていない）は、TAGS_RETRY_MS ごとに読み直し、
+// loading が消えたら止める。読み直しの途中に呼ばれたら、重ねて問い合わせずに印を付け、終わったあとにもう1回読む
+// （途中の問い合わせが、そのきっかけより前の一覧を返していることがあるため）。断られたとき・読めなかったときは、loading の読み直しを止める。
+let tagList = []
+let tagsTimer = null
+let tagsReading = false
+let tagsAgain = false
+const TAGS_RETRY_MS = 400
+
+async function refreshTags() {
+  if (tagsReading) {
+    tagsAgain = true
+    return
+  }
+  clearTimeout(tagsTimer)
+  tagsTimer = null
+  tagsReading = true
+  let again = false
+  try {
+    const result = await request('/api/tags')
+    if (!result.ok || !Array.isArray(result.data?.tags)) return
+    tagList = result.data.tags
+    again = result.data.loading === true
+  } catch {
+    // 読めなかったときは、前の一覧のまま。次のきっかけで読み直す。
+  } finally {
+    tagsReading = false
+    if (tagsAgain) {
+      tagsAgain = false
+      refreshTags()
+    } else if (again) tagsTimer = setTimeout(() => refreshTags(), TAGS_RETRY_MS)
+  }
+}
+
 async function refreshNotes() {
+  refreshTags()
   const result = await request('/api/notes')
   if (!result.ok) return
   notes = result.data.notes
@@ -2297,8 +2744,11 @@ async function refreshNotes() {
   $('files-notice').hidden = !result.data.truncated
   const changed = JSON.stringify([result.data.notes, folders]) !== filesRendered
   known = new Set(result.data.known.map(normalizeKey))
+  notesTruncated = result.data.truncated === true
   // 変わっていなければ描き直さない。キーボードの位置が外れないようにする。
   if (changed && PANE !== 'right') renderFiles()
+  // 一覧が変わると、「戻る」で戻れるノートも変わる（ゴミ箱へ移した・エディターの外で消した・作ったノート）。
+  syncBackButton()
 }
 
 const NARROW_WIDTH = 860
@@ -2510,8 +2960,12 @@ async function doMove(from, to, rename = false, confirm = false) {
   const changes = skipPlan ? [] : plan.data.changes ?? []
   const blocked = skipPlan ? [] : plan.data.blocked ?? []
   const unreadable = skipPlan ? [] : plan.data.unreadable ?? []
+  // 書き換えられないので残す [[ ]] のリンクと、書き直せないので残す goal・parent と、それが編集できないノートにあるもの（relink.mjs の keptLinesText）。
+  const kept = skipPlan ? [] : plan.data.kept ?? []
+  const keptProps = skipPlan ? [] : plan.data.keptProps ?? []
+  const keptLocked = skipPlan ? [] : plan.data.keptLocked ?? []
   const what = rename ? `「${baseOf(from)}」を「${baseOf(to)}」に変えます。` : `「${from}」を「${dirOf(to) || vaultLabel || '一番上'}」へ動かします。`
-  if (changes.length || blocked.length || unreadable.length) {
+  if (changes.length || blocked.length || unreadable.length || kept.length || keptProps.length || keptLocked.length) {
     const links = changes.reduce((sum, change) => sum + change.count, 0)
     const list = changes.slice(0, 5).map((change) => `・${change.path}`).join('\n')
     const lines = [what]
@@ -2519,6 +2973,7 @@ async function doMove(from, to, rename = false, confirm = false) {
     // 改行の形などが違って、このエディターでは書き換えられないノートも知らせる。
     if (unreadable.length) lines.push(`読めないノートが${unreadable.length}件あり、その中のリンクは確かめていません（${unreadable.slice(0, 3).join('、')}${unreadable.length > 3 ? ' など' : ''}）。`)
     if (blocked.length) lines.push(`このほか${blocked.length}件のノートは書き換えられないので、リンクがそのまま残ります（${blocked.slice(0, 3).map((change) => change.path).join('、')}${blocked.length > 3 ? ' など' : ''}）。`)
+    lines.push(...keptLinesText(kept, keptProps, keptLocked))
     const choice = await askChoice(lines.join('\n'), [
       { label: rename ? '名前だけ変える' : '動かすだけ', value: 'move' },
       ...(changes.length ? [{ label: rename ? 'リンクも書き換えて名前を変える' : 'リンクも書き換えて動かす', value: 'relink', primary: true }] : []),
@@ -2601,6 +3056,13 @@ async function trashItem(path, kind) {
     showMessage('ゴミ箱に入れられませんでした。')
     return
   }
+  // 「タスクにする」で作ったタスクのノートもゴミ箱へ移ったら、trashTaskNotes と同じく、「取り消す」の相手と Cmd+Z で見る相手から外す。
+  // そのタスクの「作りました」の知らせが出ていれば、「取り消す」はもう使えないので閉じる。
+  if (lastTask && trashedWith(lastTask.taskPath, path)) {
+    lastTask = null
+    if (taskNotice?.kind === 'created') hideTaskNotice()
+  }
+  madeTasks = madeTasks.filter((task) => !trashedWith(task.taskPath, path))
   if (holdsCurrent) {
     // 開いていたノートがなくなったので、何も開いていない画面に戻す。
     saver?.close()
@@ -2704,6 +3166,18 @@ function renderCrumbs(path) {
   box.title = path
 }
 
+// ファイルの一覧（#files）の中だけを動かして、row を見せる（block: 'start' なら一覧の上の端に、'nearest' なら一覧の外にあるときだけ見えるところまで）。
+// row.scrollIntoView は、#files の外の枠（右の列など）まで動かすことがあるため使わない（0.1.5 M3 のレビューの指摘A）。
+// 右の列はスクロールしない作り（style.css の #side-panels）なので、#files の中に見えていれば窓の中にも見えている。
+function scrollInFiles(row, block) {
+  const box = $('files')
+  const at = row.getBoundingClientRect()
+  const top = box.getBoundingClientRect().top + box.clientTop
+  const bottom = top + box.clientHeight
+  if (block === 'start' || at.top < top) box.scrollTop += at.top - top
+  else if (at.bottom > bottom) box.scrollTop += at.bottom - bottom
+}
+
 function revealFolder(folder) {
   if (folder) {
     for (const item of [...ancestorsOf(`${folder}/x`)]) filesOpen.add(item)
@@ -2711,10 +3185,13 @@ function revealFolder(folder) {
   }
   showFiles(true)
   renderFiles()
+  // 使う人がパンくずで一覧を動かしたので、待っている見せ直し（revealAfterPanels）は取り消す。上の showFiles が開いたノートの行を
+  // 見せ直す行に入れ直すので、ここで消す（先頭で消しても戻ってしまう）。まとめての再レビューの指摘1。
+  revealAfterPanels = null
   const box = $('files')
   const row = folder ? [...box.querySelectorAll('.files-folder')].find((item) => item.dataset.path === folder) : null
   if (row) {
-    row.scrollIntoView({ block: 'start' })
+    scrollInFiles(row, 'start')
     row.classList.add('files-flash')
     setTimeout(() => row.classList.remove('files-flash'), 1500)
   } else {
@@ -2735,10 +3212,54 @@ function revealInFiles(path) {
   renderFiles()
   for (const row of $('files').querySelectorAll('.files-note')) {
     if (row.dataset.path === path) {
-      row.scrollIntoView({ block: 'nearest' })
+      scrollInFiles(row, 'nearest')
+      // タスクとタグの欄の中身がまだ届いていなければ（起動したとき・欄を出したとき）、届いたときに1回だけ見せ直す（revealAfterPanelsLoad）。
+      if (panelsLoading) revealAfterPanels = path
       break
     }
   }
+}
+
+// 待っているタスクとタグの欄の読み込み（起動したときに出ている欄と、あとから出した欄。全部届いたら null）。中身が届くと欄が高くなり、
+// ファイルの一覧が縮んで、先に見せた行が一覧の下に隠れることがある（0.1.5 M3 の右の列のやり直しのレビューの指摘A、まとめてのレビューの指摘1・2）。
+// タグの欄は、loading の付かない答えが届くまで（読めなかったとき・欄を隠したときはそこまで）待つ（tagSide.settled）。
+let panelsLoading = null
+// 欄の中身が届く前に見せた行のパス。届いたときに1回だけ見せ直す。使う人がファイルの一覧を触ったら忘れる（bindLeftChrome）。
+let revealAfterPanels = null
+
+// load（欄の読み込み）が届くのを待つ。ほかにも待っている読み込みがあれば、それも全部届いてから、revealAfterPanels の行を1回だけ見せ直す。
+// path を渡したときは、その行を見せ直す行にする。右の列を見張る仕組みは使わない。
+function revealAfterLoad(load, path = null) {
+  if (path) revealAfterPanels = path
+  const mine = Promise.all([panelsLoading, load]).then(() => {
+    if (panelsLoading !== mine) return
+    panelsLoading = null
+    revealAfterPanelsLoad()
+  })
+  panelsLoading = mine
+}
+
+// 欄を出す前に、開いたノートの行がファイルの一覧（#files）の中に見えていれば、その行。出したあとに見せ直すため（指摘2）。
+// 見えていなかった行（使う人がスクロールして外した行）は、出したあとも動かさない。
+function openRowInView() {
+  const box = $('files')
+  if ($('side').hidden || box.hidden || !currentPath) return null
+  const row = [...box.querySelectorAll('.files-note')].find((item) => item.dataset.path === currentPath)
+  if (!row) return null
+  const at = row.getBoundingClientRect()
+  const top = box.getBoundingClientRect().top + box.clientTop
+  const bottom = top + box.clientHeight
+  return at.top >= top - 1 && at.bottom <= bottom + 1 ? row : null
+}
+
+// タスクとタグの欄の最初の読み込みが終わったとき。そのあと開いたノートが変わっていなければ、ファイルの一覧の中だけを動かして
+// 行を見せ直す。'nearest' なので、行が一覧の中に見えていれば動かさない。右の列を見張る仕組みは使わない（起動したときの1回だけ）。
+function revealAfterPanelsLoad() {
+  const path = revealAfterPanels
+  revealAfterPanels = null
+  if (!path || path !== currentPath || $('files').hidden) return
+  const row = [...$('files').querySelectorAll('.files-note')].find((item) => item.dataset.path === path)
+  if (row) scrollInFiles(row, 'nearest')
 }
 
 // 今日のノートとカレンダー。日付はこのブラウザの現地時刻で決める。
@@ -2780,7 +3301,11 @@ async function openPeriodicNote(period, date, { ask = false, from = 'sidebar', m
     const result = await post()
     if (!result.ok) return refuse(result)
     const { path, created } = result.data
-    if (created) await refreshNotes()
+    if (created) {
+      await refreshNotes()
+      // ひな形から作ったノートにはタグが入っていることがあるので、タグの欄も読み直す（0.1.5 M3 のレビューの指摘E）。
+      refreshTagSide()
+    }
     // 今作ったノートだけ、すぐ打てるように本文にフォーカスを入れる。
     await openIn(targetPane({ meta, from, active: activePane() }), path, { focus: created === true })
     drawCalendar()
@@ -2817,56 +3342,7 @@ function openDateOf(path = currentPath) {
   return dailyDateOf(path, periodicState?.periodicRoot ?? (PANE === 'right' ? (rightPeriodicRoot ?? null) : null))
 }
 
-// ---- デイリーノートの上のタスクのパネル（読み取りだけ） ----
-
-const taskPanel = createTaskPanel({
-  box: $('task-panel'),
-  store: storage,
-  keyOf: (name) => `${name}:${vaultName}`,
-  onOpen: (path, event) => {
-    const newTab = event.metaKey || event.ctrlKey
-    if (newTab && PANE === 'right') return toLeft({ type: MSG.OPEN, path })
-    if (newTab) return openIn(targetPane({ meta: true, from: 'left', active: activePane() }), path)
-    return openNote(path)
-  },
-  // 「直近」の日数を Vault の設定（settings.json）に保存する。保存できたら、反対の枠のパネルも読み直してもらう。
-  onSoonDays: async (days) => {
-    const result = await request('/api/settings', { method: 'PUT', body: JSON.stringify({ taskSoonDays: days }) })
-    // 日数を知らない古いサーバーは、項目を捨てて 200 を返す。書いた中身に日数が入っていなければ、保存できなかったとする。
-    if (!result.ok || result.data?.settings?.tasks?.soonDays !== days) return false
-    if (PANE === 'right') toLeft({ type: MSG.TASKS })
-    else if (split?.isOpen()) split.post({ type: MSG.TASKS })
-    return true
-  },
-})
-let taskPanelRequest = 0
-
-// 開いているのがデイリーノートなら、タスクの一覧を問い合わせて描く。そうでなければ隠す。
-// 呼ぶきっかけ：ノートを開いたとき、60秒ごと、画面に戻ってきたとき。
-async function refreshTaskPanel() {
-  const mine = ++taskPanelRequest
-  const path = currentPath
-  let date = openDateOf(path)
-  if (!date && PANE === 'right' && path) {
-    const loading = ensureRightPeriodicRoot()
-    if (loading) {
-      await loading
-      if (mine !== taskPanelRequest) return
-      date = openDateOf(path)
-    }
-  }
-  await taskPanel.refresh({
-    date,
-    load: async () => {
-      const result = await request('/api/tasks')
-      if (!result.ok) throw new Error('tasks')
-      return result.data
-    },
-    isCurrent: () => path === currentPath,
-  })
-}
-
-// タスクのノート（Tasks/ の下）を保存し終えたら、こちらと反対の枠のパネルを読み直す。
+// タスクのノート（Tasks/ の下）を保存し終えたら、サイドバーのタスクの一覧を読み直す（右の枠なら左に頼む）。
 function isTaskFolderPath(path) {
   return typeof path === 'string' && path.toLowerCase().startsWith(`${TASK_FOLDER.toLowerCase()}/`)
 }
@@ -2876,8 +3352,9 @@ function isTaskFolderPath(path) {
 async function refreshAfterTasks() {
   await refreshNotes()
   redrawLinks()
-  refreshTaskPanel()
   refreshTaskSide()
+  // 右の枠で Tasks/ の下のノートを保存した・タスクを作った・ゴミ箱へ移したときも、タグの欄を読み直す（0.1.5 M3 のレビューの指摘2・5）。
+  refreshTagSide()
 }
 
 // リンクの解決に使う情報を作り直し、表示も作り直す。previewField は setMode・文書の変更・選択の変更でしか描き直さないので、
@@ -2886,9 +3363,12 @@ function redrawLinks() {
   if (view && currentPath) view.dispatch({ effects: [contextSlot.reconfigure(noteContextFor(currentPath, editable)), setMode.of(mode)] })
 }
 
+// タスクの一覧が変わったとき。タグの欄も読み直す（0.1.5 M3 のレビューの指摘2・5）。Tasks/ の下のノートの保存は noteSaved ではなく
+// ここを通る。ゴミ箱へ移したとき・名前を変えたとき（動かしたとき）、タスクを作った・消したときも、refreshNotes のあとにここを通る。
+// 右の枠では、タグの欄は隠れているので読まず、左に MSG.TASKS で知らせる（左は refreshAfterTasks で読み直す）。
 function tasksSaved() {
-  refreshTaskPanel()
   refreshTaskSide()
+  refreshTagSide()
   if (PANE === 'right') toLeft({ type: MSG.TASKS })
   else if (split?.isOpen()) split.post({ type: MSG.TASKS })
 }
@@ -2896,14 +3376,23 @@ function tasksSaved() {
 // ---- 「タスクにする」（段階1-C2） ----
 
 // 開いているノートの日付のノートの置き場。左はカレンダーの問い合わせ、右は B で覚えた置き場を使う。
+// { known, root }：分かった（root が文字）・ないと分かった（root が null）・まだ分からない・読めなかった（known が false）。
 function periodicRootNow() {
-  return periodicState?.periodicRoot ?? (PANE === 'right' ? (rightPeriodicRoot ?? null) : null)
+  return periodicRootOf({ pane: PANE, left: periodicState, right: rightPeriodicRoot })
+}
+
+// 置き場がまだ分からない・読めなかったときだけ、問い合わせて待つ。左はカレンダーの読み直し（失敗しても投げない）、右は B の問い合わせ。
+async function ensurePeriodicRootNow() {
+  if (periodicRootNow().known) return
+  if (PANE === 'right') await ensureRightPeriodicRoot()
+  else await drawCalendar().catch(() => {})
 }
 
 // 今の文書の、1から数えた行がタスクにできるか。
 function taskAtLine(lineNumber) {
   if (!view || !currentPath) return { ok: false, reason: 'no-source' }
-  return taskForDocLine(view.state.doc, lineNumber, { path: currentPath, periodicRoot: periodicRootNow(), known })
+  const root = periodicRootNow()
+  return taskForDocLine(view.state.doc, lineNumber, { path: currentPath, periodicRoot: root.root, periodicUnknown: !root.known, known })
 }
 
 // 書き換えてよい状態か（編集できるノートで、保存が止まっていない。変換中でない）。
@@ -2911,14 +3400,15 @@ function canConvertNow() {
   return Boolean(view && currentPath && editable && saver && !saver.isStopped() && !view.composing && !view.compositionStarted)
 }
 
-// 「タスクにする」が使える行の上だけ、自前のメニューを出す。ほかの場所はブラウザーの標準のメニューのまま。
+// 「タスクにする」が使える行の上だけ、自前のメニューを出す（ふつうのノートの画像の上などは除く。menuForLine）。ほかの場所はブラウザーの標準のメニューのまま。
 // チェックボックスや箇条書きの記号などの部品の上でも出すよう、エディターの handlers ではなく本文の DOM で受ける
 // （部品の中の出来事は CodeMirror の handlers に届かない）。表のマスは自分のメニューを出すので（defaultPrevented）、ここでは何もしない。
 function bindTaskContextMenu() {
   $('editor').addEventListener('contextmenu', (event) => {
     // Shift を押しながらの右クリックは、いつものブラウザーのメニューにする。
     if (event.shiftKey || !view || !view.contentDOM.contains(event.target)) return
-    if (event.target.closest?.('.cm-props, .cm-table-wrap, #task-panel')) return
+    // プロパティ欄・表・タスクの「関連」の欄（N2b）の上では、ブラウザーのいつものメニューにする。
+    if (event.target.closest?.('.cm-props, .cm-table-wrap, .cm-task-related')) return
     // タスクのノートへのリンクの上なら「タスクを削除」。そうでなければ「タスクにする」が使える行か見る。
     if (taskLinkContextMenu(event, view)) return
     taskContextMenu(event, view)
@@ -2932,16 +3422,22 @@ function bindTaskContextMenu() {
 
 function taskContextMenu(event, target) {
   if (event.defaultPrevented || target !== view || !canConvertNow()) return false
-  if (PANE === 'right' && rightPeriodicRoot === undefined) ensureRightPeriodicRoot()
+  // 置き場がまだ分からなければ、問い合わせを始めておく（メニューは待たずに出し、選んだあとで待つ）。
+  if (!periodicRootNow().known) ensurePeriodicRootNow()
   const pos = target.posAtCoords({ x: event.clientX, y: event.clientY })
   if (pos == null) return false
   const lineNumber = target.state.doc.lineAt(pos).number
-  if (!menuForLine(taskAtLine(lineNumber))) return false
+  const onMedia = Boolean(event.target.closest?.('img, video, audio, iframe, .cm-image-box'))
+  // 選んだ文字の上で右クリックしたときだけ「選んでいる」とする（selectedAt）。選んだまま別の行を右クリックしたときは選んでいないものとする。
+  const range = target.state.selection.main
+  const selected = selectedAt(range, pos, target.state.doc)
+  const selection = selected ? target.state.sliceDoc(range.from, range.to) : ''
+  // ふつうのノートでは、文字を選んでいるときと、ただの文の行では出さない（menuForLine）。
+  if (!menuForLine(taskAtLine(lineNumber), { onMedia, selected })) return false
   event.preventDefault()
-  const selection = target.state.sliceDoc(target.state.selection.main.from, target.state.selection.main.to)
   const items = [{ label: 'タスクにする', run: () => makeTask(lineNumber) }]
-  // 自前のメニューを出すと標準のメニューが出ないので、選んだ文字があるときだけ「コピー」も置く。
-  if (selection) items.push('-', { label: 'コピー', run: () => copyText(selection, { clipboard: navigator.clipboard, execCopy }) })
+  // 自前のメニューを出すと標準のメニューが出ないので、選んだ文字の上で右クリックしたときだけ「コピー」も置く。
+  if (selected) items.push('-', { label: 'コピー', run: () => copyText(selection, { clipboard: navigator.clipboard, execCopy }) })
   showMenu(event, items)
   addMenuHint()
   return true
@@ -2977,7 +3473,10 @@ function taskLinkContextMenu(event, target) {
   const info = taskLinkAtEvent(event, target)
   if (!info) return false
   event.preventDefault()
-  const selection = target.state.sliceDoc(target.state.selection.main.from, target.state.selection.main.to)
+  // 「コピー」は taskContextMenu と同じく、選んだ文字の上で右クリックしたときだけ置く（selectedAt）。
+  const pos = target.posAtCoords({ x: event.clientX, y: event.clientY })
+  const range = target.state.selection.main
+  const selection = selectedAt(range, pos, target.state.doc) ? target.state.sliceDoc(range.from, range.to) : ''
   const items = [{ label: 'タスクを削除', run: () => deleteTaskFromLink(info) }]
   if (selection) items.push('-', { label: 'コピー', run: () => copyText(selection, { clipboard: navigator.clipboard, execCopy }) })
   showMenu(event, items)
@@ -3007,7 +3506,8 @@ function makeTaskAtCursor() {
   }
   const lineNumber = view.state.doc.lineAt(view.state.selection.main.head).number
   const found = taskAtLine(lineNumber)
-  if (!found.ok) {
+  // 置き場がまだ分からないだけなら、makeTask が問い合わせて待つ。
+  if (!found.ok && found.reason !== 'periodic-unknown') {
     showMessage(reasonText(found.reason))
     return true
   }
@@ -3016,10 +3516,14 @@ function makeTaskAtCursor() {
 }
 
 let taskBusy = false
-// 最後に作ったタスクの「取り消す」に使う。{ view, path, taskPath, doc, depth, removedText }
+// 最後に作ったタスクの「取り消す」に使う。{ view, path, taskPath, doc, depth, removedText, checkbox }
 // doc・depth は作った直後の文書と履歴の深さ（「取り消す」で履歴の undo をそのまま使えるかを見るため）。
 // removedText：タスクのノートへ移した子の行（元のノートから消した文字。先頭の改行を含む）。移していなければ null。
+// checkbox：行から外したチェックボックスの文字（例 '[ ] '）。なければ ''。
 let lastTask = null
+// このノートで「タスクにする」で作ったタスク（lastTask と同じ形）。新しく作っても前のものを残す。Cmd+Z・Cmd+Shift+Z で、どれかのタスクを
+// 作る前まで戻ったかを見るため（taskNoticeAfterHistory）。ノートを開き直すと空にし、ゴミ箱へ移したタスクは外す。
+let madeTasks = []
 // 出ているタスクの知らせ（#task-notice）の種類。'created'（作ったとき。「取り消す」あり）・'undone'（取り消したあと）・
 // 'deleted'（タスクを削除したあと）。閉じていれば null。undone のときは、取り消したタスク（task: { view, path, taskPath }）も覚える
 // （undo・redo でリンクが戻ったら閉じるため）。
@@ -3031,12 +3535,32 @@ async function makeTask(lineNumber) {
     showMessage(editable ? '今は書き換えられないので、タスクにできません。' : 'このノートは編集できないので、タスクにできません。')
     return
   }
-  const found = taskAtLine(lineNumber)
-  if (!found.ok) {
+  let found = taskAtLine(lineNumber)
+  if (!found.ok && found.reason !== 'periodic-unknown') {
     showMessage(reasonText(found.reason))
     return
   }
   taskBusy = true
+  if (!found.ok) {
+    // 日付のノートの置き場がまだ分からない：問い合わせて待ち、そのあとで行を調べ直す（待っている間にノートや行が変わることがある）。
+    const before = { path: currentPath, view, lineNumber, text: view.state.doc.line(lineNumber).text }
+    try {
+      await ensurePeriodicRootNow()
+    } catch {
+      // 問い合わせられなければ、下の調べ直しで「分からない」のまま知らせる。
+    }
+    if (!sameLineAfterWait(before, { path: currentPath, view, doc: view?.state.doc }) || !canConvertNow()) {
+      taskBusy = false
+      showMessage('作る前にノートか行が変わったので、タスクにしませんでした。もう一度、行を選んでください。')
+      return
+    }
+    found = taskAtLine(lineNumber)
+    if (!found.ok) {
+      taskBusy = false
+      showMessage(reasonText(found.reason))
+      return
+    }
+  }
   let taskPath = null
   // リンクを足し終えたか。足したあとの失敗（一覧の読み直しがつながらないなど）を、リンクを足せなかったと知らせないため。
   let linked = false
@@ -3071,16 +3595,17 @@ async function makeTask(lineNumber) {
     known.add(normalizeKey(taskPath))
     // リンクを足すことと子の行を消すことを1回の変更にする（Cmd+Z 1回で両方が戻る）。plan.children は今の文書での子の行の位置。
     view.dispatch({
-      changes: moveChanges(plan.at, taskPath, plan.children),
+      changes: moveChanges(plan.at, taskPath, plan.children, path),
       // リンクを足した行を見える所へ出す（右クリックした行が画面の外へずれていることがあるため）。
       // 狭いペインでは下半分にチャットの欄が重なるので、真ん中ではなく上のほうに出す。
       effects: [contextSlot.reconfigure(noteContextFor(currentPath, editable)), EditorView.scrollIntoView(plan.at.from, { y: 'start', yMargin: 60 })],
       annotations: [isolateHistory.of('full'), Transaction.userEvent.of('input.task')],
     })
     linked = true
-    lastTask = { view, path, taskPath, doc: view.state.doc, depth: undoDepth(view.state), removedText: plan.children?.text ?? null }
+    lastTask = { view, path, taskPath, doc: view.state.doc, depth: undoDepth(view.state), removedText: plan.children?.text ?? null, checkbox: checkboxOf(plan.at.lineText)?.text ?? '' }
+    madeTasks.push(lastTask)
     saver?.save()
-    showTaskNotice(createdText(created.data.due ?? found.due, { moved: plan.children ? found.children.count : 0 }))
+    showTaskNotice(createdText(created.data.due ?? found.due, { moved: plan.children ? found.children.count : 0, checkbox: Boolean(lastTask.checkbox) }))
     await refreshNotes()
     tasksSaved()
   } catch {
@@ -3101,23 +3626,28 @@ function undoLastTask() {
     showMessage('ノートを切り替えたので、取り消せません。リンクを手で消してください。')
     return
   }
+  // 代わりの「取り消す」で、外したチェックボックスを戻せなかったか（知らせに書く）。
+  let checkboxKept = false
   if (canUndoDirectly(last, { doc: view.state.doc, depth: undoDepth(view.state) })) {
     historyStep(view, 0)
   } else {
     // あとで打った文字があるときは、それを消さないよう、足したリンクの文字だけを外し、移した子の行をその行の下へ戻す。
     const text = view.state.doc.toString()
-    const change = last.removedText ? moveUndoChange(text, last.taskPath, last.removedText) : linkRemoval(text, last.taskPath)
+    // 外したチェックボックスも、その行へ戻す（行がもう箇条書きでない・もうチェックボックスがあるときは、リンクだけを外す）。
+    const change = last.removedText ? moveUndoChange(text, last.taskPath, last.path, last.removedText, last.checkbox) : linkRemoval(text, last.taskPath, last.path, last.checkbox)
     if (!change) {
-      showMessage('リンクが見つからないので、取り消せません。')
+      // 見つからないときと、行を写したなどで2つ以上あるときで、知らせを分ける。どちらもノートは変えていない。
+      showMessage(undoFailedText(taskLinkCount(text, last.taskPath, last.path), { moved: Boolean(last.removedText), checkbox: Boolean(last.checkbox) }))
       return
     }
+    checkboxKept = checkboxLeftOut(text, last.taskPath, last.path, last.checkbox)
     view.dispatch({ changes: change, annotations: [isolateHistory.of('full'), Transaction.userEvent.of('delete.task')] })
   }
   lastTask = null
   saver?.save()
   tasksSaved()
   // 取り消してもタスクのノートは残る（移した行も入ったまま）ので、消し方といっしょに知らせる。
-  showTaskNotice(undoneText({ moved: Boolean(last.removedText) }), { undo: false, task: last })
+  showTaskNotice(undoneText({ moved: Boolean(last.removedText), checkboxKept }), { undo: false, task: last })
 }
 
 // undo: false なら「取り消す」のボタンを出さない（取り消したあとの知らせ）。そのときの task は、取り消したタスク。
@@ -3139,10 +3669,229 @@ function hideTaskNotice() {
 
 // ---- 「タスクを削除」（段階1-E1） ----
 
-// サーバーのタスクの一覧（GET /api/tasks の tasks）。読めなければ null。
+// タスクの照合の表（task-check.mjs の buildTaskTable）。タスクへのリンクを、タスクの状態どおりのチェックボックスとして出すのに使う（K2）。
+// まだ読めていなければ null（チェックボックスを出さない）。読めなかったときは、前の表を残す。
+let taskTable = null
+// タグの色の表（tag-colors.mjs の tagColorTable。0.1.5 M4）。読めていないときは null。
+let tagColors = null
+
+// タスクのノートの「関連」の欄（0.1.5 N2b。refreshRelated）が持つもの。
+// タスクの一覧が、一度も読めていないうちに読めなかったか（欄に「タスクの一覧を読めませんでした」と出す）。
+let taskListFailed = false
+// このノートへのリンクがあるノート（GET /api/backlinks の返事に、問い合わせたパスを付けたもの）。読めなかったときは前の中身を残す。
+let relatedLinks = null
+// リンクを読めなかったノートのパス（前の中身がないときだけ「読めませんでした」と出す）。
+let relatedLinksFailed = null
+// 使っているリンクの返事を頼んだ順の番号と、これまでに頼んだ数（古い返事で新しい中身を上書きしないため）。
+let relatedLinksSeq = 0
+let relatedAsked = 0
+// 問い合わせは、呼んだときに開いていたノートについて聞き、返事にそのパスを付ける。
+// 成功は、今のノートについてのものなら最後に頼んだものでなくても使い、失敗は最後に頼んだものだけを見る（nextRelatedLinks）。
+const relatedLoader = createLatestLoader(
+  async () => {
+    const path = currentPath
+    if (!path) return null
+    const result = await request(`/api/backlinks?path=${encodeURIComponent(path)}`)
+    return result.ok ? { ...result.data, path } : null
+  },
+  { accept: (data) => Array.isArray(data?.notes) && typeof data.path === 'string' },
+)
+
+
+// 一覧（GET /api/tasks の tasks）から表を作り、開いているエディターへ渡す。見た目が同じ表なら、エディターは描き直さない（taskTableField）。
+function applyTaskTable(tasks) {
+  const next = buildTaskTable(tasks)
+  if (!next) return
+  taskTable = next
+  view?.dispatch({ effects: setTaskTable.of(next) })
+  // 押してすぐ変えた見た目（サブタスクの取り消し線）も、「関連」の欄にそろえる。問い合わせはしない。
+  showRelated()
+}
+
+// タスクの一覧の読み込み（K3）。サイドバー、チェックボックスの表、日付の区分は、どれもこの1つの読み込みを使う。
+// 左右の枠のどちらでも、サイドバーを隠していても読む（チェックボックスの表に要るため）。
+// 最後に頼んだものの返事だけを表とサイドバーに使う。読めなかったときは前の一覧を残す。
+const taskLoader = createLatestLoader(async () => {
+  const result = await request('/api/tasks')
+  return result.ok ? result.data : null
+})
+// サーバーの一覧と、押したばかりで書き終わっていないタスクの状態。見せるのは taskView.shown()。
+const taskView = createTaskView()
+
+// 読み直す。頼んだ人には自分の返事（{ tasks, truncated, soonDays }。読めなければ null）を返す。
+// きっかけ：起動、60秒ごと、画面に戻ったとき、タスクを作った・消した・Tasks の下を保存したとき、チェックを書いたあと、
+// 反対の枠からの知らせ、ほかのノートを保存したとき（リンクを手で消すと「外れた」に変わるため。少し待ってまとめる）。
+async function refreshTasks() {
+  const finishSide = PANE === 'right' ? null : taskSide.start()
+  const { data, latest } = await taskLoader.load()
+  if (!latest) return data
+  if (data) {
+    taskView.setServer(data)
+    taskListFailed = false
+    applyTaskTable(taskView.shown().tasks)
+  } else if (!taskView.shown()) {
+    taskListFailed = true
+  }
+  finishSide?.(data ? taskView.shown() : null)
+  // 「関連」の欄も読み直す（60秒ごと・画面に戻ったとき・保存したとき・反対の枠からの知らせが、どれもここを通る。設計2-7）。
+  refreshRelated().catch(() => {})
+  return data
+}
+
+// ---- タスクのノートの「関連」の欄（0.1.5 N2b） ----
+
+// 今のノートがタスクのノートなら、その「関連」の欄の中身。タスクのノートでなければ null。
+function relatedNow() {
+  if (!view || !currentPath) return null
+  const front = frontmatterBlock(view.state.doc.sliceString(0, Math.min(view.state.doc.length, 20000)))
+  const items = front ? parseFrontmatter(front).items : null
+  if (!items || !isTaskItems(items)) return null
+  // 親は、プロパティ欄のリンクと同じ解き方で解いたものを渡す（一覧の parentPath が決まらないときに使う。設計1-1）。
+  const parents = items.filter((item) => item.key === 'parent')
+  const parentLink = parents.length === 1 ? propLinkTarget({ notePath: currentPath, key: 'parent', value: parents[0].value, known }) : null
+  const same = (data) => data && pathKey(data.path) === pathKey(currentPath)
+  return relatedView(currentPath, {
+    taskList: taskView.shown(),
+    taskFailed: taskListFailed,
+    links: same(relatedLinks) ? relatedLinks : null,
+    linksFailed: relatedLinksFailed !== null && pathKey(relatedLinksFailed) === pathKey(currentPath),
+    parentLink,
+  })
+}
+
+// 持っているものだけで欄を組み立て直す（問い合わせない）。
+function showRelated() {
+  view?.dispatch({ effects: setTaskRelated.of(relatedNow()) })
+}
+
+// 欄を組み立て直してから、リンクを問い合わせ、届いたらもう一度組み立てる。タスクのノートでなければ問い合わせない。
+// タスクの一覧とリンクのどちらが先に届いても、届いたほうから出す。返事は、今のノートについてのものだけ使う。
+async function refreshRelated() {
+  showRelated()
+  if (!view?.state.field(taskRelatedField, false)) return
+  const seq = ++relatedAsked
+  const answer = await relatedLoader.load()
+  if (!currentPath) return
+  const state = { links: relatedLinks, linksSeq: relatedLinksSeq, failed: relatedLinksFailed }
+  const next = nextRelatedLinks(state, { ...answer, seq }, currentPath)
+  if (next === state && !answer.latest) return
+  relatedLinks = next.links
+  relatedLinksSeq = next.linksSeq
+  relatedLinksFailed = next.failed
+  showRelated()
+}
+
+// サーバーのタスクの一覧（GET /api/tasks の tasks）。読めなければ null。表とサイドバーも、この返事でそろえる。
 async function loadTaskList() {
-  const result = await request('/api/tasks').catch(() => null)
-  return result?.ok && Array.isArray(result.data?.tasks) ? result.data.tasks : null
+  const data = await refreshTasks()
+  return data ? data.tasks : null
+}
+
+// 押してすぐ変えた見た目（または戻した見た目）を、表とサイドバーに出す。
+function showTaskView() {
+  const shown = taskView.shown()
+  if (!shown) return
+  applyTaskTable(shown.tasks)
+  if (PANE !== 'right') taskSide.update(shown)
+}
+
+// タスクのチェックボックス（ほかのノートのリンク・サイドバー）を押した（K3、設計10）。done：押したあとの状態（true なら完了にする）。
+// すぐ見た目を変え、書けなければ一覧の状態に戻して知らせる。書くのはタスクのノート1つだけ。道を選ぶのは左の枠（右は左に頼む）。
+async function checkTask(path, done) {
+  if (typeof path !== 'string' || !path) return
+  const task = taskOfList(taskView.shown()?.tasks, path)
+  // 同じタスクを書いている途中に押したときは、何もしない（書き終わってから読み直した状態を見せる）。
+  if (!taskView.begin(path, optimisticStatus(task, done))) return
+  showTaskView()
+  let outcome
+  try {
+    outcome = PANE === 'right' ? await askLeftToCheck(path, done) : await setTaskDone(path, done)
+  } catch {
+    outcome = { ok: false, message: TASK_CHECK_FAILED(done) }
+  }
+  if (outcome.ok) taskView.succeed(path, outcome.status)
+  else taskView.fail(path)
+  showTaskView()
+  if (!outcome.ok && outcome.message) showMessage(outcome.message)
+  refreshTasks().catch(() => {})
+}
+
+// 今見せている一覧の照合の表（開いているノートが押したタスクかを見るとき用。中1）。一覧がまだなければ null。
+const shownTaskTable = () => buildTaskTable(taskView.shown()?.tasks)
+
+// タスクのノートに入れる変更の印。「元に戻す」の履歴には積まない（設計12）。
+const taskCheckAnnotations = () => [taskCheckEdit.of(true), Transaction.addToHistory.of(false)]
+
+// この枠のエディターを、task-write.mjs の applyTaskDoneInEditor に渡す受け口。
+const taskEditor = {
+  path: () => (view ? currentPath : null),
+  table: shownTaskTable,
+  // 表のマスやプロパティ欄を編集している最中は、打っている文字とぶつからないよう書き換えない。
+  // 右の枠（iframe）は、フォーカスが左へ移っても activeElement が最後の欄のまま残るので、この枠にフォーカスがあるときだけ見る。
+  busy: () => !canConvertNow() || Boolean(document.hasFocus() && document.activeElement?.closest?.('.cm-cell-editing, .cm-props')),
+  text: () => view.state.doc.toString(),
+  session: () => ({ view, path: currentPath, saver }),
+  same: (session) => session.view === view && session.path === currentPath,
+  insert(change) {
+    const target = view
+    const notePath = currentPath
+    const tr = view.state.update({ changes: change, annotations: taskCheckAnnotations() })
+    if (!tr.docChanged) return null
+    view.dispatch(tr)
+    const after = view.state.doc
+    return {
+      revert() {
+        if (target !== view || notePath !== currentPath || view.state.doc !== after) return false
+        view.dispatch({ changes: tr.changes.invert(tr.startState.doc), annotations: taskCheckAnnotations() })
+        return true
+      },
+    }
+  },
+  flush: async (session) => {
+    await session.saver?.flush()
+  },
+  savedClean: () => savedClean(),
+  read: (path) => api.read(path),
+}
+
+// 左の枠で、タスクのノートの status を書き換える道を選ぶ（設計12。道の選び方は task-write.mjs）。返り値：{ ok, status, message }。
+function setTaskDone(path, done) {
+  return chooseTaskWrite(path, done, {
+    table: shownTaskTable,
+    leftPath: () => (view ? currentPath : null),
+    rightPath: () => (split?.isOpen() ? rightState.path : null),
+    applyLeft: (target, value) => applyTaskDoneInEditor(target, value, taskEditor),
+    askRight: (target, value) => askRightToApply(target, value),
+    read: (target) => api.read(target),
+    write: (target, text, hash) => api.write(target, text, hash),
+  })
+}
+
+const rightApplyWaiters = createReplyWaiters()
+const askRightToApply = createRightAsker({ waiters: rightApplyWaiters, post: (message) => split.post(message), type: MSG.TASK_APPLY })
+
+// 右の枠で：左から頼まれた変更を入れる。期限を過ぎていれば入れずに捨てる。
+function applyForLeft(data) {
+  return answerApplyRequest(data, {
+    apply: (path, done) => applyTaskDoneInEditor(path, done, taskEditor),
+    reply: (answer) => toLeft({ type: MSG.TASK_APPLIED, ...answer }),
+  })
+}
+
+// 右の枠から左へ：チェックを書いてもらう（道は左が選ぶ）。左が右に頼み直して、保存を待つ分も含めて待つ。
+const leftCheckWaiters = createReplyWaiters()
+function askLeftToCheck(path, done) {
+  const { id, promise } = leftCheckWaiters.wait(TASK_APPLY_MS + TASK_SAVE_MS + 10_000, {
+    ok: false,
+    message: 'タスクの状態を変えられたか分かりません。今の一覧の状態を出します。',
+  })
+  toLeft({ type: MSG.TASK_CHECK, id, path, done: done === true })
+  return promise
+}
+
+// 左の枠で：右の枠から頼まれたチェックを書き、結果を返す。
+function checkForRight(data) {
+  return answerCheckRequest(data, { setTaskDone, reply: (answer) => split?.post({ type: MSG.TASK_CHECKED, ...answer }) })
 }
 
 // 保存し終えて、書きかけが残っていないか。
@@ -3153,8 +3902,10 @@ function savedClean() {
 // タスクのノートを順にゴミ箱へ移す。先頭（消すタスク）を移せなければ、子は移さない。
 // 右の枠でそのノートを開いていれば、先に右の書きかけを保存して右の枠を閉じる（trashItem と同じ流れ）。
 // open：右の枠から移したとき、左でそのどれかを開いていれば左で開き直すノート（リンク元。なければ null で何も開いていない画面）。
-async function trashTaskNotes(paths, { open = null } = {}) {
-  if (PANE !== 'right' && split?.isOpen() && rightState.path && paths.some((path) => pathKey(path) === pathKey(rightState.path))) await closeSplit()
+// tasks：移す前に読んだタスクの一覧。開いているノートが移すノートかを、照合の表で決める（大文字小文字だけ違う別のタスクと取り違えない。小2・小3）。
+async function trashTaskNotes(paths, { open = null, tasks = null } = {}) {
+  const table = buildTaskTable(tasks)
+  if (PANE !== 'right' && split?.isOpen() && rightState.path && mayBeAmong(rightState.path, paths, table)) await closeSplit()
   // 右の枠から移すときは、左で同じノートを開いていれば、先に左の書きかけを保存してもらう（ゴミ箱のノートに入れるため）。
   // 保存しきれなかったときは、左の一時保存に残る（打った文字をなくさない）。
   if (PANE === 'right') await askLeftToSave(paths)
@@ -3169,11 +3920,15 @@ async function trashTaskNotes(paths, { open = null } = {}) {
     } else failed.push(path)
   }
   // 「取り消す」の相手がゴミ箱へ行ったら、もう取り消せないので知らせを閉じる。
-  if (lastTask && moved.some((path) => pathKey(path) === pathKey(lastTask.taskPath))) {
+  if (lastTask && mayBeAmong(lastTask.taskPath, moved, table)) {
     lastTask = null
     hideTaskNotice()
   }
-  if (PANE === 'right' && moved.length) toLeft({ type: MSG.TRASHED, paths: moved, open })
+  // ゴミ箱へ移したタスクは、Cmd+Z で作る前まで戻っても「Tasks に残っています」とは言えないので、見るのをやめる。
+  madeTasks = madeTasks.filter((task) => !mayBeAmong(task.taskPath, moved, table))
+  // 左が、開いているノートが移したノートかを移す前の表で決められるよう、移す前の一覧のパスも渡す。
+  const taskPaths = Array.isArray(tasks) ? tasks.map((task) => task?.path).filter((path) => typeof path === 'string') : null
+  if (PANE === 'right' && moved.length) toLeft({ type: MSG.TRASHED, paths: moved, open, taskPaths })
   return { moved, failed }
 }
 
@@ -3181,15 +3936,20 @@ async function trashTaskNotes(paths, { open = null } = {}) {
 // 開き直すノートがないときは、何も開いていない画面に戻す。右の枠が知らせを見せている間は、枠が閉じるまで待つ
 // （すぐ読み込み直すと、右の枠の知らせごと消えるため）。
 let reloadAfterSplit = false
-async function trashedElsewhere({ paths, open }) {
+async function trashedElsewhere({ paths, open, taskPaths }) {
   if (PANE === 'right' || !Array.isArray(paths)) return
-  // 左のファイル一覧・サイドバー・パネル・リンクの見た目は、開いているノートに関係なく読み直す。
+  // 左のファイル一覧・サイドバー・リンクの見た目は、開いているノートに関係なく読み直す。
   refreshAfterTasks().catch(() => {})
-  if (!currentPath || !paths.some((path) => typeof path === 'string' && pathKey(path) === pathKey(currentPath))) return
+  // 比べるのは、右の枠が移す前に読んだ一覧の表（なければ表なし。大文字小文字だけ違うときは、前と同じく同じノートとみなす）。
+  const table = Array.isArray(taskPaths) ? buildTaskTable(taskPaths.map((path) => ({ path }))) : null
+  if (!currentPath || !mayBeAmong(currentPath, paths.filter((path) => typeof path === 'string'), table)) return
+  // 本人が左でもう別のノートを開きにいっていれば（右でゴミ箱へ移している間に押した）、戻り先は開かない（-1 で始めると、すぐやめる）。
+  const start = openingCount > 0 ? -1 : openRequest
   saver?.close()
   saver = null
-  if (typeof open === 'string' && open && pathKey(open) !== pathKey(currentPath)) await openNote(open)
-  else if (split?.isOpen()) {
+  // 左で前に開いていたノートを優先し、なければ右から渡されたリンク元のノートを開く（0.1.5 J）。
+  if (await openAfterTrash(currentPath, paths, typeof open === 'string' ? open : null, start)) return
+  if (split?.isOpen()) {
     reloadAfterSplit = true
     // 枠が閉じるまでの間に打った文字は、保存も一時保存もされないので、打てないようにしておく。
     // 別のノートを開けば（openNote）、読み込み直しはやめる。
@@ -3224,7 +3984,7 @@ async function saveForRight({ id, paths }) {
   }
 }
 
-// 移したあと：知らせ、両方の枠のファイル一覧・パネル・リンクの見た目を読み直す。読み直しの失敗は、次の読み直しで追いつくので知らせない。
+// 移したあと：知らせ、両方の枠のファイル一覧・サイドバー・リンクの見た目を読み直す。読み直しの失敗は、次の読み直しで追いつくので知らせない。
 async function afterTaskTrash({ title, rootPath, result, undo, unlinked, sourceName = '' }) {
   const rootMoved = result.moved.some((path) => pathKey(path) === pathKey(rootPath))
   if (rootMoved) showDeleteNotice(deletedText({ title, movedChildren: result.moved.length - 1, undo, unlinked, sourceName, keyLabel }))
@@ -3271,7 +4031,7 @@ async function deleteTaskFromLink(info) {
     // 開いているノートがリンク元（parent があれば親、なければ goal）でなければ、参照として書いたリンクから消している。
     // そのときは、リンク元の中のリンクも「このタスクを削除」と同じ手順で外す（外せないときは理由を確認の文に書く）。
     const own = sourceNoteOf(task, known)
-    const extra = own && pathKey(own.path) !== pathKey(currentPath) ? await sourceUnlinkPlan(task) : null
+    const extra = own && !sameOpenNote(currentPath, own.path, known) ? await sourceUnlinkPlan(task, list) : null
     const also = extra && extra.unlink !== 'none-source' ? extra : null
     const choice = await askChoice(deleteQuestion({ title, childCount: children.length, unlink: 'line', also }), deleteChoices(children.length))
     if (!choice) return
@@ -3279,21 +4039,21 @@ async function deleteTaskFromLink(info) {
       showMessage('確かめている間にノートが変わったので、削除をやめました。')
       return
     }
-    if (!relocateLink(view.state.doc.toString(), info, { notePath: currentPath, taskPath: task.path, known })) {
+    if (!relocateLink(view.state.doc.toString(), info, { notePath: currentPath, taskPath: task.path, known, tasks: list })) {
       showMessage('外すリンクが見つからない（または同じリンクが2つ以上ある）ので、削除をやめました。')
       return
     }
     // 先にリンク元のリンクを外す（外せなければ、何も変えずにやめる）。
     let sourceUnlinked = ''
     if (also?.unlink === 'source') {
-      if (!(await unlinkInSource(also.source, task, also.sourceName))) return
+      if (!(await unlinkInSource(also.source, task, also.sourceName, list))) return
       sourceUnlinked = also.sourceName
       if (path !== currentPath || target !== view || !canConvertNow()) {
         showMessage('「' + sourceUnlinked + '」の中のリンクは外しましたが、その間にノートが変わったので、行のリンクは外さず、ゴミ箱へも移していません。')
         return
       }
     }
-    const at = relocateLink(view.state.doc.toString(), info, { notePath: currentPath, taskPath: task.path, known })
+    const at = relocateLink(view.state.doc.toString(), info, { notePath: currentPath, taskPath: task.path, known, tasks: list })
     if (!at) {
       showMessage(sourceUnlinked
         ? '「' + sourceUnlinked + '」の中のリンクは外しましたが、行のリンクが見つからなくなったので、ゴミ箱へは移していません。'
@@ -3309,7 +4069,7 @@ async function deleteTaskFromLink(info) {
       return
     }
     const paths = [task.path, ...(choice === 'all' ? children.map((child) => child.path) : [])]
-    const result = await trashTaskNotes(paths, { open: path })
+    const result = await trashTaskNotes(paths, { open: path, tasks: list })
     await afterTaskTrash({ title, rootPath: task.path, result, undo: true, unlinked: true, sourceName: sourceUnlinked })
   } catch {
     showMessage('タスクを削除する途中で失敗しました。ファイル一覧で、残っているものを確かめてください。')
@@ -3320,7 +4080,8 @@ async function deleteTaskFromLink(info) {
 
 // リンク元のノート（parent があれば親、なければ goal）の中のリンクを外せるか調べる。
 // unlink：'source'（ちょうど1つあるので外せる）・'none-count'（0 か 2つ以上）・'none-editable'（編集できない）・'none-missing'（見つからない）・'none-source'（goal も parent もない）。
-async function sourceUnlinkPlan(task) {
+// list：タスクの一覧（リンクがこのタスクを指すかを、一覧で1つに決まるときだけ大文字小文字を問わずに見るため）。
+async function sourceUnlinkPlan(task, list) {
   const source = sourceNoteOf(task, known)
   const sourceName = source ? source.path.split('/').at(-1).replace(/\.md$/i, '') : ''
   let unlink = source ? 'none-missing' : 'none-source'
@@ -3329,7 +4090,7 @@ async function sourceUnlinkPlan(task) {
     const note = await api.read(source.path).catch(() => null)
     if (note && !note.editable) unlink = 'none-editable'
     else if (note) {
-      const plan = planUnlinkInNote(note.text, source.path, task.path, known)
+      const plan = planUnlinkInNote(note.text, source.path, task.path, known, list)
       linkCount = plan.count
       unlink = plan.change ? 'source' : 'none-count'
     }
@@ -3339,9 +4100,9 @@ async function sourceUnlinkPlan(task) {
 
 // リンク元のノートの中のリンクを、今の保存の経路（PUT /api/note のハッシュ照合）で外す。外せなければ知らせて false。
 // 確かめている間に変わっていてもよいよう、読み直してから外す。ハッシュが合わなければ（書き換えられた）外さない。
-async function unlinkInSource(source, task, sourceName) {
+async function unlinkInSource(source, task, sourceName, list) {
   const fresh = await api.read(source.path).catch(() => null)
-  const plan = fresh?.editable ? planUnlinkInNote(fresh.text, source.path, task.path, known) : null
+  const plan = fresh?.editable ? planUnlinkInNote(fresh.text, source.path, task.path, known, list) : null
   if (!plan?.change) {
     showMessage('「' + sourceName + '」の中のリンクが見つからなくなったので、削除をやめました。')
     return false
@@ -3358,7 +4119,8 @@ async function unlinkInSource(source, task, sourceName) {
 // 開いているタスクのノートを削除する（プロパティ欄の「このタスクを削除」）。
 // リンクを外す相手は parent があれば親のノート、なければ goal のノート。その中でこのタスクを指すリンクがちょうど1つなら外す。
 // 開いていないノートなので、今の保存の経路（PUT /api/note のハッシュ照合）で書き換える。
-async function deleteThisTask() {
+// expected：「リンクが外れたタスク」から渡されたときの、そのタスクのパス。開いているノートが一覧でそのタスクでなければやめる（中1）。
+async function deleteThisTask(expected = null) {
   if (taskBusy) return
   if (!view || !currentPath || !editable || !saver || saver.isStopped()) {
     showMessage('今はこのノートを削除できません。')
@@ -3375,30 +4137,36 @@ async function deleteThisTask() {
       showMessage(list ? 'このノートはタスクの一覧にない（Tasks の下の type: task のノートではない）ので、削除できません。' : 'タスクの一覧を読めなかったので、削除できません。')
       return
     }
+    if (typeof expected === 'string' && task.path !== expected) {
+      showMessage('開いているノートが、選んだタスクと別のノートだったので、ゴミ箱へ移すのをやめました。')
+      return
+    }
     const children = collectDescendants(list, task.path)
     const title = taskTitleOf(task)
-    const { source, sourceName, unlink, linkCount } = await sourceUnlinkPlan(task)
+    const { source, sourceName, unlink, linkCount } = await sourceUnlinkPlan(task, list)
     const choice = await askChoice(deleteQuestion({ title, childCount: children.length, unlink, sourceName, linkCount }), deleteChoices(children.length))
     if (!choice) return
     if (taskPath !== currentPath) {
       showMessage('確かめている間に別のノートを開いたので、削除をやめました。')
       return
     }
+    // これより後（リンクを外す・保存する・ゴミ箱へ移す間）に本人が別のノートを押したら、戻り先は開かない。
+    // 本人がもう別のノートを開いている途中なら（openingCount）、すぐやめる（右の知らせを受けたときと同じ。小5）。
+    const start = openingCount > 0 ? -1 : openRequest
     let unlinked = false
     if (unlink === 'source') {
-      if (!(await unlinkInSource(source, task, sourceName))) return
+      if (!(await unlinkInSource(source, task, sourceName, list))) return
       unlinked = true
     }
     commitOpenField()
     await saver?.flush()
     const paths = [task.path, ...(choice === 'all' ? children.map((child) => child.path) : [])]
-    const result = await trashTaskNotes(paths, { open: source?.exists ? source.path : null })
+    const result = await trashTaskNotes(paths, { open: source?.exists ? source.path : null, tasks: list })
     if (result.moved.some((path) => pathKey(path) === pathKey(task.path))) {
-      // 開いていたノートがなくなったので、リンク元のノートを開く（openNote が今の保存の仕組みを閉じる）。
-      // リンク元がなければ、左は知らせを見せてから何も開いていない画面に戻す。右の枠ではそのまま残し、
-      // 今の「ファイルが消えた」ときの扱い（保存を止める）に任せる。
-      if (source?.exists) await openNote(source.path)
-      else {
+      // 開いていたノートがなくなったので、この枠でその前に開いていたノートへ戻る。なければリンク元のノートを開く
+      // （0.1.5 J。openNote が今の保存の仕組みを閉じる）。どちらも開けなければ、左は知らせを見せてから何も開いていない画面に戻し、
+      // 右の枠は枠を閉じてもらう。
+      if (!(await openAfterTrash(task.path, result.moved, source?.exists ? source.path : null, start))) {
         // 移せなかったサブタスクがあれば、同じ知らせに書き添える（このあと画面を移るので、afterTaskTrash は通らない）。
         const failed = result.failed.length ? '\n' + trashFailedNotice({ failed: result.failed, rootMoved: true, keyLabel }) : ''
         await showMessage(deletedText({ title, movedChildren: result.moved.length - 1, undo: false, unlinked, keyLabel }) + failed)
@@ -3432,17 +4200,126 @@ const taskSide = createTaskSide({
   },
   onTrash: (path) => trashUnlinkedTask(path),
   onCreate: () => createTaskFromSide(),
+  onCheck: (path, done) => checkTask(path, done),
+  // 「直近」の日数を Vault の設定（settings.json の tasks.soonDays）に保存する。サイドバーは左の枠にしかないので、右には知らせない。
+  onSoonDays: async (days) => {
+    const result = await request('/api/settings', { method: 'PUT', body: JSON.stringify({ taskSoonDays: days }) })
+    // 日数を知らない古いサーバーは、項目を捨てて 200 を返す。書いた中身に日数が入っていなければ、保存できなかったとする。
+    return result.ok && result.data?.settings?.tasks?.soonDays === days
+  },
 })
 
-// 読み直し。きっかけ：起動、60秒ごと、画面に戻ったとき、タスクを作った・消した・Tasks の下を保存したとき、
-// 反対の枠からの知らせ、ほかのノートを保存したとき（リンクを手で消すと「外れた」に変わるため。少し待ってまとめる）。
+// サイドバーとチェックボックスの表の読み直し（refreshTasks。サイドバーを隠していても、右の枠でも読む）。
+// 返すのは、読み終わって描き直したときに終わる promise（起動したときの見せ直しで待つ。revealAfterPanelsLoad）。
 function refreshTaskSide() {
-  if (PANE === 'right' || $('tasks-side').hidden) return
-  taskSide.refresh(async () => {
-    const result = await request('/api/tasks')
-    if (!result.ok) throw new Error('tasks')
-    return result.data
-  })
+  // タグの色も同じきっかけで読み直す（タグの欄を隠していても、右の枠でも。エディターの中のタグの色に要るため。M4）。
+  loadTagColors().catch(() => {})
+  return refreshTasks().catch(() => {}).then(scheduleSplitValues)
+}
+
+// ---- サイドバーの「タグ」（0.1.5 M3）。左の枠だけで使う ----
+
+// 問い合わせが届かなかったとき（つながらないなど）は null にして、欄は前の一覧のままにする。
+async function tagSideRequest(url) {
+  try {
+    const result = await request(url)
+    return result.ok ? result.data : null
+  } catch {
+    return null
+  }
+}
+
+const tagSide = createTagSide({
+  box: $('tags-side'),
+  store: storage,
+  keyOf: (name) => `${name}:${vaultName}`,
+  loadTags: () => tagSideRequest('/api/tags'),
+  loadNotes: (name) => tagSideRequest(`/api/tags?name=${encodeURIComponent(name)}`),
+  onOpen: (path, event) => openTagNote(path, event),
+  // タグを右クリックしたときの色のメニュー（0.1.5 M4）。タグの欄は左の枠にしかないので、色を変えるのも左だけ。
+  openMenu: (point, items, options) => showMenu(point, items, options),
+  onColor: (name, color) => changeTagColor(name, color),
+})
+
+// ---- タグの色（0.1.5 M4、設計22） ----
+// 色は Vault の settings.json の tags.colors にある。左右の枠のどちらでも、GET /api/settings で読む（refreshTaskSide のたび。
+// 起動、60秒ごと、画面に戻ったとき、保存したとき、反対の枠からの知らせ）。色を変えるのは左のタグの欄だけで、変えたら右へ MSG.TAG_COLORS で知らせ、
+// 右はすぐ読み直す（知らせが届かなくても、次の読み直しで追いつく）。
+
+// 色を変える PUT を送るたび・終わるたびに1つ増やす。GET を送ったときと答えが届いたときで違えば、その GET の答えは捨てる
+// （PUT より前に送った GET の古い答えで、変えたばかりの色を次の読み直しまで戻さないため）。
+let tagColorEpoch = 0
+let tagColorWrites = 0
+let tagColorAsked = 0
+
+// 持っている表と違えば、開いているエディターとタグの欄を描き直す（同じ中身なら、どちらも描き直さない）。
+function applyTagColors(table) {
+  if (sameTagColors(tagColors, table)) return
+  tagColors = table
+  view?.dispatch({ effects: setTagColors.of(table) })
+  tagSide.setColors(table)
+}
+
+// 色を読み直す。読めなかったときは前の色のまま。
+async function loadTagColors() {
+  const asked = ++tagColorAsked
+  const epoch = tagColorEpoch
+  let result = null
+  try {
+    result = await request('/api/settings')
+  } catch {
+    result = null
+  }
+  if (!result?.ok) return
+  // あとから送った GET がある・この GET のあとに PUT を送った（または送っている途中）なら、この答えは使わない。
+  if (asked !== tagColorAsked || epoch !== tagColorEpoch || tagColorWrites > 0) return
+  applyTagColors(tagColorTableOf(result.data?.settings))
+}
+
+// タグの欄のメニューで選んだ色を保存する。name はタグの名前、color は色の名前か null（色なし）。
+// 保存できたかは返事の中身で見る（PUT の返事の settings に、選んだ色が入っているか。色なしなら入っていないか）。
+// 断られたとき（settings.json のほかの項目に誤りがある、壊れているなど）は、サーバーの理由をそのまま知らせる。
+async function changeTagColor(name, color) {
+  tagColorEpoch += 1
+  tagColorWrites += 1
+  let result = null
+  try {
+    result = await request('/api/settings', { method: 'PUT', body: JSON.stringify({ tagColor: { name, color } }) })
+  } catch {
+    result = null
+  } finally {
+    tagColorWrites -= 1
+    tagColorEpoch += 1
+  }
+  const table = result?.ok ? tagColorTableOf(result.data?.settings) : null
+  if (!table || tagColorOf(table, name) !== color) {
+    const errors = Array.isArray(result?.data?.errors) ? result.data.errors.filter((e) => typeof e === 'string' && e) : []
+    const why = errors.length ? errors.join('\n') : result ? `サーバーが受け付けませんでした（${result.status}）。` : 'サーバーにつながりませんでした。'
+    showMessage(`タグの色を変えられませんでした。\n${why}`)
+    return
+  }
+  applyTagColors(table)
+  if (split?.isOpen()) split.post({ type: MSG.TAG_COLORS })
+}
+
+// タグの欄のノートを開く。読み直すまでの間に消えたノートは、「新しく作りますか」と聞かずに知らせ、欄を読み直す
+// （タグを書いたノートを押したのに、空のノートを作ることになるため）。Cmd キーを押しながらなら右の枠（タスクの欄と同じ）。
+async function openTagNote(path, event) {
+  const meta = Boolean(event?.metaKey || event?.ctrlKey)
+  if (!(await noteExists(path))) {
+    showMessage('このノートは見つかりません。')
+    refreshTagSide()
+    return
+  }
+  openIn(targetPane({ meta, from: 'sidebar', active: activePane() }), path)
+  // 狭い幅では右の列が本文に重なるので閉じる（次回の表示の設定は変えない）。
+  closeSideIfNarrow()
+}
+
+// タグの欄の読み直し。隠しているときは読まない（tag-side.mjs が見る）。きっかけはタスクの欄と同じ
+// （60秒ごと、画面に戻ったとき、ノートを保存したとき、欄を出したとき）。
+function refreshTagSide() {
+  return tagSide.refresh().catch(() => {}).then(scheduleSplitValues)
 }
 
 let noteSavedTimer = null
@@ -3452,7 +4329,12 @@ function noteSaved() {
     return
   }
   clearTimeout(noteSavedTimer)
-  noteSavedTimer = setTimeout(refreshTaskSide, 500)
+  // 右の枠にも知らせる（右で開いているタスクのノートの「関連」の欄を読み直すため。設計2-7）。右は読み直すだけで、送り返さない。
+  noteSavedTimer = setTimeout(() => {
+    refreshTaskSide()
+    refreshTagSide()
+    if (split?.isOpen()) split.post({ type: MSG.NOTE_SAVED })
+  }, 500)
 }
 
 // 「新しいタスク」：題名と期日を聞いて、goal も parent もないタスクのノートを作り、開く。
@@ -3486,7 +4368,7 @@ async function saveOpenNotes() {
 async function trashUnlinkedTask(path) {
   if (taskBusy) return
   taskBusy = true
-  let handOff = false
+  let handOff = null
   try {
     // 判定はサーバーのファイルで決まるので、開いているノート（左と右）の書きかけを先に保存する。
     // 判定に関わるノート（このタスクと移すサブタスク、その goal・parent のノート）を保存しきれなければやめる。
@@ -3502,7 +4384,14 @@ async function trashUnlinkedTask(path) {
     const children = collectDescendants(list, task.path)
     // 左で開いているノートで、書き換えられるなら「このタスクを削除」と同じ流れにする。編集できない（BOM つきなど）ときは、
     // 開いていないノートと同じ流れで移す（移したあとは何も開いていない画面に戻す）。
-    const handing = Boolean(currentPath) && pathKey(currentPath) === pathKey(path) && editable && saver && !saver.isStopped()
+    // 開いているノートがこのタスクかは、一覧の表で決める（A.md を開いたまま a.md を押したときに、A.md を消さないように。中1）。
+    // 大文字小文字だけ違い、表で同じとも別とも決まらないときは、開いているかもしれないノートを裏から移さないよう、やめる。
+    const relation = currentPath ? noteRelation(currentPath, task.path, buildTaskTable(list)) : 'other'
+    if (relation === 'maybe') {
+      showMessage('開いているノートがこのタスクのノートかどうか決められないので、ゴミ箱へ移すのをやめました。')
+      return
+    }
+    const handing = relation === 'same' && editable && saver && !saver.isStopped()
     // サブタスクは、ふだんは移すと決めてから（確認のあとで）確かめる。「このタスクを削除」へ渡すときは、そちらでは確かめないのでここで。
     const blocked = unsavedBlockText(stuck, { paths: [task.path, ...(handing ? children.map((child) => child.path) : [])], task, known, split: Boolean(split?.isOpen()) })
     if (blocked) {
@@ -3510,7 +4399,7 @@ async function trashUnlinkedTask(path) {
       return
     }
     if (handing) {
-      handOff = true
+      handOff = task.path
       return
     }
     const title = taskTitleOf(task)
@@ -3537,9 +4426,11 @@ async function trashUnlinkedTask(path) {
       return
     }
     // 左で開いているノートを一緒に移すときは、移したあとは何も開いていない画面に戻す（保存は上で済ませた）。
-    const openGoes = Boolean(currentPath) && paths.some((item) => pathKey(item) === pathKey(currentPath))
-    const result = await trashTaskNotes(paths)
-    if (openGoes && result.moved.some((item) => pathKey(item) === pathKey(currentPath))) {
+    // 比べるのは、移す前の一覧（fresh）の表（移したあとの一覧では、消えた方がもう一方に引かれてしまう。小2）。
+    const freshTable = buildTaskTable(fresh)
+    const openGoes = Boolean(currentPath) && mayBeAmong(currentPath, paths, freshTable)
+    const result = await trashTaskNotes(paths, { tasks: fresh })
+    if (openGoes && mayBeAmong(currentPath, result.moved, freshTable)) {
       // 移せなかったサブタスクがあれば、同じ知らせに書き添える（このあと画面を移るので、afterTaskTrash は通らない）。
       const failed = result.failed.length ? '\n' + trashFailedNotice({ failed: result.failed, rootMoved: true, keyLabel }) : ''
       await showMessage(deletedText({ title, movedChildren: result.moved.length - 1, undo: false, unlinked: false }) + failed)
@@ -3554,7 +4445,7 @@ async function trashUnlinkedTask(path) {
   } finally {
     taskBusy = false
     // 「このタスクを削除」は taskBusy が立っていると何もしないので、下ろしてからすぐ渡す（間に await を挟まない）。
-    if (handOff) deleteThisTask()
+    if (handOff) deleteThisTask(handOff)
   }
 }
 
@@ -3648,18 +4539,34 @@ function showCalendar(show, { remember = true } = {}) {
   }
 }
 
+// 欄を出したとき：欄の分だけファイルの一覧が縮むので、出す前に見えていた開いた行を、割合を当てたあとと、中身が届いたあとに見せ直す。
+// 返すのは、欄の読み込みが届いたときに終わる promise（タグの欄は loading の付かない答えまで。起動したときの見せ直しでも待つ）。
+function showSidePanel(id, show, key, remember, load) {
+  const keep = show && $(id).hidden ? openRowInView() : null
+  $(id).hidden = !show
+  applyPanelSplit()
+  if (remember) storage.set(key, show)
+  if (!show) return undefined
+  closeOutline()
+  $(id).hidden = false
+  if (keep) scrollInFiles(keep, 'nearest')
+  const loaded = load()
+  if (keep) revealAfterLoad(loaded, currentPath)
+  return loaded
+}
+
 function showTasksSide(show, { remember = true } = {}) {
-  $('tasks-side').hidden = !show
-  if (remember) storage.set('tasks-shown', show)
-  if (show) {
-    closeOutline()
-    $('tasks-side').hidden = false
-    refreshTaskSide()
-  }
+  return showSidePanel('tasks-side', show, 'tasks-shown', remember, refreshTaskSide)
+}
+
+function showTagsSide(show, { remember = true } = {}) {
+  return showSidePanel('tags-side', show, 'tags-shown', remember, () => refreshTagSide().then(() => tagSide.settled()))
 }
 
 function showFiles(show) {
   $('files').hidden = !show
+  // 欄の高さの割合は、一覧を描いて開いた行を見せる前に当てる（MutationObserver を待つと、見せたあとで一覧の高さが変わる）。
+  applyPanelSplit()
   storage.set('files-shown', show)
   if (show) {
     closeOutline()
@@ -3901,7 +4808,7 @@ function bindChrome() {
       if (!link) return
       event.preventDefault()
       event.stopPropagation()
-      openHref(link.dataset.href, event.metaKey || event.ctrlKey)
+      openHref(link.dataset.href, event.metaKey || event.ctrlKey, { propLink: link.dataset.propLink !== undefined })
     },
     true,
   )
@@ -3935,7 +4842,7 @@ function bindChrome() {
   })
   window.addEventListener('popstate', () => {
     const path = new URLSearchParams(location.search).get('note')
-    if (path) openNote(path, { push: false })
+    if (path) openNote(path, { push: false, trail: 'pop' })
   })
   window.addEventListener('pagehide', () => {
     unloading = true
@@ -3962,7 +4869,7 @@ function bindPasteOpen() {
     // チェックやリンク、本文の中の部品（箇条書きの記号、コールアウトの題名、表など）を押したときは、その操作のためなので案内を出さない。
     const content = view?.contentDOM
     const onPart = Boolean(pressedPart(event.target, content)) || Boolean(event.target.closest?.('.cm-list-number'))
-    const onBody = event.target.closest?.('#editor') && !event.target.closest('.cm-task-box, [data-href], a, #task-panel') && !onPart
+    const onBody = event.target.closest?.('#editor') && !event.target.closest('.cm-task-box, [data-href], a') && !onPart
     showPasteHint(Boolean(onBody) && pasteOpensNoteAt(document.activeElement))
   })
   // 案内が最後の行に重なるので、読み進めるときは消す。
@@ -3974,6 +4881,14 @@ function bindPasteOpen() {
 }
 
 function bindLeftChrome() {
+  // 使う人がファイルの一覧を動かした・触ったら、起動したときの見せ直し（revealAfterPanelsLoad）はしない。
+  for (const type of ['wheel', 'pointerdown', 'keydown', 'touchstart']) {
+    $('files').addEventListener(type, () => {
+      revealAfterPanels = null
+    }, { passive: true })
+  }
+  // 「戻る」は、右の枠が操作中でも、いつも左の枠に効く（右の枠の帯にも自分の「戻る」がある）。
+  $('go-back').addEventListener('click', () => goBack())
   $('open-note').addEventListener('click', openSwitcher)
   $('new-note').addEventListener('click', () => newNoteFromButton())
   bindFilesPanel()
@@ -3999,6 +4914,7 @@ function bindLeftChrome() {
   $('toggle-outline').addEventListener('click', toggleOutline)
   $('toggle-calendar').addEventListener('click', () => showCalendar($('calendar').hidden))
   $('toggle-tasks').addEventListener('click', () => showTasksSide($('tasks-side').hidden))
+  $('toggle-tags').addEventListener('click', () => showTagsSide($('tags-side').hidden))
   $('today-note').addEventListener('click', () => openPeriodicNote('daily', todayText(), { ask: false }))
   $('toggle-files').addEventListener('click', () => showFiles($('files').hidden))
   // 押しても、書いていた場所からカーソルが動かないようにする。
@@ -4007,6 +4923,7 @@ function bindLeftChrome() {
   $('to-chat').addEventListener('click', () => (rightActive() ? split.post({ type: MSG.CHAT }) : sendSelectionToChat()))
   setupChatBox()
   setupSideResize()
+  setupPanelSplit()
 }
 
 // ---- 左右に分ける（左の枠で使う） ----
@@ -4091,10 +5008,15 @@ function receiveFromRight(data) {
     refreshAfterTasks()
   } else if (data.type === MSG.NOTE_SAVED) {
     refreshTaskSide()
+    refreshTagSide()
   } else if (data.type === MSG.TRASHED) {
     trashedElsewhere(data)
   } else if (data.type === MSG.SAVE_LEFT) {
     saveForRight(data)
+  } else if (data.type === MSG.TASK_CHECK) {
+    checkForRight(data)
+  } else if (data.type === MSG.TASK_APPLIED) {
+    rightApplyWaiters.answer(data.id, { result: data.result, status: data.status, message: data.message })
   } else if (data.type === MSG.CLICKED) {
     split.setActive('right')
   } else if (data.type === MSG.OPENED) {
@@ -4139,6 +5061,12 @@ function sendSelectionToChat() {
 }
 
 function bindRightChrome() {
+  // 右の枠の「戻る」は、右の枠で開いたノートの順番をさかのぼる（左に頼まない）。
+  // 右の枠の帯は300px台しかなく、「← 戻る」だと、ノートの名前が見えなくなり、狭いと閉じる × も外へ押し出されるため、「←」だけにする。
+  $('go-back').textContent = '←'
+  $('go-back').setAttribute('aria-label', '戻る')
+  $('go-back').title = '前に開いていたノートへ戻る'
+  $('go-back').addEventListener('click', () => goBack())
   $('pane-close').hidden = false
   $('pane-close').addEventListener('click', () => toLeft({ type: MSG.CLOSE }))
   // 右の枠を押したり打ったりしたら、左に操作中にしてもらう。
@@ -4181,6 +5109,12 @@ async function receiveFromLeft(data) {
     view.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: 'start', yMargin: 20 }) })
   } else if (data.type === MSG.TASKS) {
     refreshAfterTasks()
+  } else if (data.type === MSG.TAG_COLORS) {
+    // 左のタグの欄で色を変えた（M4）。色を読み直して、右のエディターの色付けを作り直す。
+    loadTagColors().catch(() => {})
+  } else if (data.type === MSG.NOTE_SAVED) {
+    // 左でノートを保存した（N2b）。一覧と「関連」の欄を読み直すだけで、左へは送り返さない（noteSaved は呼ばない）。
+    refreshTaskSide()
   } else if (data.type === MSG.FOCUS) {
     enterBody()
   } else if (data.type === MSG.CHAT) {
@@ -4193,6 +5127,10 @@ async function receiveFromLeft(data) {
     applyTheme()
   } else if (data.type === MSG.LEFT_SAVED) {
     leftSaveWaiters.answer(data.id, { dirty: data.dirty !== false })
+  } else if (data.type === MSG.TASK_APPLY) {
+    applyForLeft(data)
+  } else if (data.type === MSG.TASK_CHECKED) {
+    leftCheckWaiters.answer(data.id, { ok: data.ok === true, status: data.status, message: data.message })
   } else if (data.type === MSG.SAVE) {
     try {
       commitOpenField()
@@ -4359,7 +5297,15 @@ async function start() {
   await refreshNotes()
   const narrow = isNarrow()
   showCalendar(storage.get('calendar-shown', !narrow), { remember: false })
-  showTasksSide(storage.get('tasks-shown', !narrow), { remember: false })
+  const tasksShown = storage.get('tasks-shown', !narrow)
+  const tasksLoad = showTasksSide(tasksShown, { remember: false })
+  // サイドバーを隠していても、タスクへのリンクのチェックボックスの表のために一覧を読む（K3）。
+  if (!tasksShown) refreshTaskSide()
+  // タグの欄は、覚えた値がなければ広い窓でも隠す（本人の決定、2026-11-30）。隠しているときは /api/tags を読まない。
+  const tagsLoad = showTagsSide(tagsShownAtStart(storage), { remember: false })
+  // 境目を動かして覚えた欄の高さの割合は、上の showTagsSide などが、ノートを開く前に当てている。
+  // 出している欄の最初の読み込みを待つ（隠している欄は待たない）。その前に開いたノートの行は、届いたときに見せ直す。
+  revealAfterLoad(Promise.all([tasksLoad, tagsLoad]))
   // カレンダーをたたんでいても、今日のノートのボタンを出すか隠すかは起動時に決める。
   await drawCalendar()
   const params = new URLSearchParams(location.search)
@@ -4380,17 +5326,18 @@ async function start() {
   setInterval(() => {
     refreshNotes()
     drawCalendar().catch(() => {})
-    refreshTaskPanel()
     refreshTaskSide()
+    refreshTagSide()
   }, 60_000)
-  watchTaskPanelVisibility()
+  watchTaskSideVisibility()
 }
 
-function watchTaskPanelVisibility() {
+// 画面に戻ってきたら、タスクの一覧を読み直す（日付が変わっていれば、今日で区分けし直す。右の枠ではチェックボックスの表だけ）。
+function watchTaskSideVisibility() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return
-    refreshTaskPanel()
     refreshTaskSide()
+    refreshTagSide()
   })
 }
 
@@ -4399,6 +5346,7 @@ async function startRight() {
   // カレンダーとファイルの一覧は出さないので、描く処理が動かないよう隠しておく。
   $('calendar').hidden = true
   $('tasks-side').hidden = true
+  $('tags-side').hidden = true
   $('files').hidden = true
   await refreshNotes()
   if (!view) {
@@ -4407,15 +5355,18 @@ async function startRight() {
       parent: $('editor'),
     })
   }
-  // 置き場の問い合わせは待たない（開くノートを受け取るのを遅らせない）。パネルを描くときに、まだなら待つ。
+  // 置き場の問い合わせは待たない（開くノートを受け取るのを遅らせない）。「タスクにする」で期日を決めるときに、まだなら待つ。
   ensureRightPeriodicRoot()
   toLeft({ type: MSG.READY })
+  // タスクへのリンクのチェックボックスの表（K3）。右の枠でも、左と同じように読み直す。
+  refreshTaskSide()
   setInterval(() => {
     refreshNotes()
     // 置き場の設定が変わったときに追いつくよう、60秒ごとに聞き直す（左はカレンダーの読み直しで同じことをしている）。
-    loadRightPeriodicRoot().finally(refreshTaskPanel)
+    loadRightPeriodicRoot()
+    refreshTaskSide()
   }, 60_000)
-  watchTaskPanelVisibility()
+  watchTaskSideVisibility()
 }
 
 window.noteEditor = { getView: () => view, getSaver: () => saver }

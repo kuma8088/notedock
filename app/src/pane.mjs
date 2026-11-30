@@ -18,16 +18,27 @@ export const MSG = {
   SAVE: 'pane:save',
   SAVED: 'pane:saved',
   CLOSE: 'pane:close',
-  // タスクのノートを保存した。反対の枠のタスクのパネルも読み直す。
+  // タスクのノートを保存した。反対の枠はファイル一覧とリンクの見た目を読み直し、左はサイドバーのタスクの一覧も読み直す。
   TASKS: 'pane:tasks',
   // タスクのノートでないノートを保存した（右の枠から左へ）。左はサイドバーのタスクの一覧だけを読み直す（リンクが外れたかが変わるため）。
   NOTE_SAVED: 'pane:note-saved',
+  // 左のタグの欄でタグの色を変えた（左から右へ。0.1.5 M4）。右は GET /api/settings で色を読み直す。
+  TAG_COLORS: 'pane:tag-colors',
   // 右の枠でタスクのノートをゴミ箱へ移した（右から左へ）。{ paths, open }。左でそのどれかを開いていれば、open（リンク元のノート。なければ null）を開き直す。
   TRASHED: 'pane:trashed',
   // 右の枠でタスクのノートをゴミ箱へ移す前に、左で同じノートを開いていれば保存してもらう（右から左へ）。{ id, paths }。
   SAVE_LEFT: 'pane:save-left',
   // SAVE_LEFT の返事（左から右へ）。{ id, dirty }。id は頼みごとと同じ。保存しきれなかった書きかけがあれば dirty: true。
   LEFT_SAVED: 'pane:left-saved',
+  // 右の枠でタスクのチェックボックスを押した（右から左へ）。{ id, path, done }。道は左が選んで書き、TASK_CHECKED で返す（K3、設計12）。
+  TASK_CHECK: 'pane:task-check',
+  // TASK_CHECK の返事（左から右へ）。{ id, ok, status, message }。
+  TASK_CHECKED: 'pane:task-checked',
+  // 右の枠で開いているタスクのノートに、status の変更を入れてもらう（左から右へ）。{ id, path, done, deadline }。
+  // 右は deadline（Date.now() の時刻）を過ぎて届いた頼みを捨てる。
+  TASK_APPLY: 'pane:task-apply',
+  // TASK_APPLY の返事（右から左へ）。{ id, result: 'ok' | 'failed' | 'kept' | 'not-open', status, message }。
+  TASK_APPLIED: 'pane:task-applied',
 }
 
 // 同じアドレスから、pane: の連絡として来たものだけを受け付ける。source を渡したときは、その枠からのものだけ。

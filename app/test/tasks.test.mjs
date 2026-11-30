@@ -5,6 +5,7 @@ import {
   DATE_FIELD_IDLE,
   TASK_DEFAULT_STATUS,
   TASK_STATUSES,
+  TASK_STATUS_BEFORE,
   buildTaskFrontmatter,
   buildTaskNote,
   dateFieldStep,
@@ -63,13 +64,17 @@ test('タスクのノートのプロパティを組み立てる', () => {
   const front = buildTaskFrontmatter({ title: '11月の動画を1本公開する', start: '2026-11-25', due: '2026-11-30', goal: '90_Periodic/2026/Monthly/2026-11.md' })
   assert.equal(
     front,
-    '---\ntitle: "11月の動画を1本公開する"\ntype: task\nstatus: 未着手\nstart: 2026-11-25\ndue: 2026-11-30\ngoal: "[[90_Periodic/2026/Monthly/2026-11]]"\n---',
+    '---\ntitle: "11月の動画を1本公開する"\ntype: task\nstatus: 未着手\nstart: 2026-11-25\ndue: 2026-11-30\ngoal: "90_Periodic/2026/Monthly/2026-11.md"\n---',
   )
   const empty = buildTaskFrontmatter({ title: 'x' })
   assert.equal(empty, '---\ntitle: "x"\ntype: task\nstatus: 未着手\nstart:\ndue:\n---')
-  const child = buildTaskFrontmatter({ title: 'y', goal: '[[a/b]]', parent: 'Tasks/2026-11-24-親' })
-  assert.match(child, /^parent: "\[\[Tasks\/2026-11-24-親\]\]"$/m)
+  const child = buildTaskFrontmatter({ title: 'y', goal: '[[a/b]]', parent: 'Tasks/2026-11-24-親.md' })
+  assert.match(child, /^parent: "Tasks\/2026-11-24-親\.md"$/m)
+  // [[ ]] の値（0.1.4 までの形）はそのまま書く
+  assert.match(child, /^goal: "\[\[a\/b\]\]"$/m)
   assert.equal(parseFrontmatter(child).simple, true)
+  // 素の値は、前後の空白を外すだけで、[[ ]] で包まない・.md を足さない
+  assert.match(buildTaskFrontmatter({ title: 'y', parent: '  Tasks/親  ' }), /^parent: "Tasks\/親"$/m)
 })
 
 test('組み立てたノートを読み直すと同じ値になる（題名の引用符・コロン・バックスラッシュを含む）', () => {
@@ -77,8 +82,10 @@ test('組み立てたノートを読み直すと同じ値になる（題名の�
   const text = buildTaskNote(props, '- [ ] サブタスク\n')
   assert.ok(text.endsWith('---\n- [ ] サブタスク\n'))
   assert.equal(isTaskNote(text), true)
-  assert.deepEqual(readTaskProps(text), props)
+  assert.deepEqual(readTaskProps(text), { ...props, status_before: '' })
   assert.equal(readTaskProps('---\ntype: note\n---\n'), null)
+  // 前の状態も読む（K）
+  assert.equal(readTaskProps(buildTaskNote({ ...props, status: '完了', status_before: '進行中' })).status_before, '進行中')
   assert.equal(buildTaskNote({ title: 'z' }), '---\ntitle: "z"\ntype: task\nstatus: 未着手\nstart:\ndue:\n---\n')
   // 本文の末尾は改行1つで終える（改行で終わっていれば足さない）。頭の改行は外す。改行だけの本文は本文なしと同じ
   assert.ok(buildTaskNote({ title: 'z' }, '- a').endsWith('---\n- a\n'))
@@ -182,6 +189,31 @@ test('先頭のプロパティの部分（frontmatterBlock）：行末の空白�
   assert.equal(isTaskNote('---\ntitle: a\ntype: task\n--- \n本文'), true)
   assert.equal(isTaskNote('--- \ntype: task\n---\n'), true)
   assert.equal(isTaskNote('---\ntype: task\n...\n'), false)
-  assert.deepEqual(readTaskProps('---\ntitle: "a"\ntype: task\nstatus: 進行中\ndue: 2026-06-04\ngoal: "[[g]]"\n---  \n本文'), { title: 'a', status: '進行中', start: '', due: '2026-06-04', goal: '[[g]]', parent: '' })
+  assert.deepEqual(readTaskProps('---\ntitle: "a"\ntype: task\nstatus: 進行中\ndue: 2026-06-04\ngoal: "[[g]]"\n---  \n本文'), { title: 'a', status: '進行中', status_before: '', start: '', due: '2026-06-04', goal: '[[g]]', parent: '' })
   assert.equal(readTaskProps('---\ntype: task\n'), null)
+})
+
+test('完了の前の状態（status_before）は、空なら書かない。値があれば status のすぐ下に書く', () => {
+  assert.equal(TASK_STATUS_BEFORE, 'status_before')
+  // 作るとき（サーバーは前の状態を受け取らない）は書かない
+  assert.doesNotMatch(buildTaskFrontmatter({ title: 'x', status: '完了' }), /status_before/)
+  assert.doesNotMatch(buildTaskNote({ title: 'x', status: '完了', due: '2026-11-30', goal: '[[Notes/a]]' }), /status_before/)
+  assert.doesNotMatch(buildTaskFrontmatter({ title: 'x', status_before: '' }), /status_before/)
+  // 値があれば書く（K で使う）
+  assert.equal(buildTaskFrontmatter({ title: 'x', status: '完了', status_before: '進行中' }), '---\ntitle: "x"\ntype: task\nstatus: 完了\nstatus_before: 進行中\nstart:\ndue:\n---')
+})
+
+test('W：goal・parent の素のパスはいつも二重引用符で書き、読み直すと同じ文字に戻る', () => {
+  const paths = ['Tasks/a: b.md', 'Tasks/a #b.md', 'Tasks/a"b.md', 'a\\b.md', '- dash.md', '? q.md', 'メモ.md', '90_Periodic/2026/Weekly/2026-W48.md']
+  for (const value of paths) {
+    const front = buildTaskFrontmatter({ title: 't', goal: value, parent: value })
+    const goal = front.split('\n').find((line) => line.startsWith('goal:'))
+    assert.match(goal, /^goal: "(?:[^"\\]|\\["\\])*"$/, goal)
+    assert.equal(parseFrontmatter(front).simple, true, value)
+    const props = readTaskProps(front)
+    assert.deepEqual([props.goal, props.parent], [value, value], value)
+  }
+  // 古い [[ ]] の値と混ぜても、どちらもそのまま読める
+  const mixed = readTaskProps(buildTaskNote({ title: 't', goal: '[[90_Periodic/2026/Weekly/2026-W48]]', parent: 'Tasks/親.md' }))
+  assert.deepEqual([mixed.goal, mixed.parent], ['[[90_Periodic/2026/Weekly/2026-W48]]', 'Tasks/親.md'])
 })

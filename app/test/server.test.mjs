@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 
@@ -11,6 +10,7 @@ import { hashText, readNote, writeNote } from '../server/notes.mjs'
 import { listNotes, resolveNotePath } from '../server/paths.mjs'
 import { checkRequest } from '../server/security.mjs'
 import { watchFile } from '../server/watch.mjs'
+import { makeTempDir } from './tmp.mjs'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 let root
@@ -26,9 +26,9 @@ function put(rel, content) {
 }
 
 before(async () => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'editor-root-')))
-  outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'editor-out-')))
-  backupDir = fs.mkdtempSync(path.join(os.tmpdir(), 'editor-bak-'))
+  root = fs.realpathSync(makeTempDir('editor-root-'))
+  outside = fs.realpathSync(makeTempDir('editor-out-'))
+  backupDir = makeTempDir('editor-bak-')
   put('a.md', '# A\n本文\n')
   put('folder/b.md', 'no final newline')
   put('mixed.md', 'a\r\nb\n')
@@ -114,7 +114,7 @@ test('編集できないファイルには書かない', () => {
 })
 
 test('バックアップは3種類を分けて保管し、期限で消す', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'editor-bak2-'))
+  const dir = makeTempDir('editor-bak2-')
   let now = 1_000_000_000_000
   const backups = createBackups(dir, { vaultId: '0123456789abcdef', now: () => now })
   backups.save('n.md', 'p', 'previous')
@@ -294,9 +294,9 @@ test('保存の差し替えが失敗したら500を返し、ノートは元の�
 })
 
 test('たどりきれないVaultでは、/api/notes に truncated が付き、移動の計画は409', async () => {
-  const small = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'editor-small-')))
+  const small = fs.realpathSync(makeTempDir('editor-small-'))
   for (const name of ['a', 'b', 'c', 'd']) fs.writeFileSync(path.join(small, `${name}.md`), 'x')
-  const aux = fs.mkdtempSync(path.join(os.tmpdir(), 'editor-small-aux-'))
+  const aux = makeTempDir('editor-small-aux-')
   const srv = await createApp({ root: small, port: 0, backupDir: aux, stateDir: aux, vaultDir: path.join(aux, 'vault'), noToken: true, scanLimits: { maxEntries: 3 } }).listen(0)
   const url = `http://127.0.0.1:${srv.address().port}`
   try {
@@ -312,6 +312,26 @@ test('たどりきれないVaultでは、/api/notes に truncated が付き、�
   }
 })
 
+test('移動の計画は、書き換えずに残すリンク（kept）と goal・parent（keptProps）も、パスと数だけで返す', async () => {
+  const small = fs.realpathSync(makeTempDir('editor-kept-'))
+  fs.mkdirSync(path.join(small, 'B'))
+  fs.mkdirSync(path.join(small, 'Tasks'))
+  fs.writeFileSync(path.join(small, 'x.md'), '# x\n')
+  fs.writeFileSync(path.join(small, 'B/y.md'), '# y\n')
+  fs.writeFileSync(path.join(small, 'B/link.md'), '[[x]]\n')
+  fs.writeFileSync(path.join(small, 'Tasks/t.md'), '---\ntype: task\ngoal: "x.md"\ngoal: "x.md"\n---\n')
+  const aux = makeTempDir('editor-kept-aux-')
+  const srv = await createApp({ root: small, port: 0, backupDir: aux, stateDir: aux, vaultDir: path.join(aux, 'vault'), noToken: true }).listen(0)
+  const url = `http://127.0.0.1:${srv.address().port}`
+  try {
+    const plan = await fetch(`${url}/api/move/plan`, { method: 'POST', headers: { 'x-note-editor': '1' }, body: JSON.stringify({ from: 'x.md', to: 'y.md' }) })
+    assert.equal(plan.status, 200)
+    assert.deepEqual(await plan.json(), { changes: [], blocked: [], unreadable: [], kept: [{ path: 'B/link.md', count: 1 }], keptProps: [{ path: 'Tasks/t.md', count: 2 }], keptLocked: [] })
+  } finally {
+    await new Promise((resolve) => srv.close(resolve))
+  }
+})
+
 test('画面は、どの読み込みにも参照元を付けない（Mermaidの<image>なども含む）', () => {
   const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')
   assert.match(html, /<meta name="referrer" content="no-referrer">/)
@@ -319,7 +339,7 @@ test('画面は、どの読み込みにも参照元を付けない（Mermaidの<
 
 
 test('起動したとき、7日より古い結び付けのフォルダーと、そこを指すタブの鍵の目録、前の版のチャット欄のファイルを片付ける', async () => {
-  const vdir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'prune-vault-')))
+  const vdir = fs.realpathSync(makeTempDir('prune-vault-'))
   const oldDir = path.join(vdir, 'chats', '1'.repeat(64))
   const newDir = path.join(vdir, 'chats', '2'.repeat(64))
   for (const d of [oldDir, newDir]) {
@@ -355,8 +375,8 @@ describe('Modとのやり取り', () => {
     fetch(mbase + url, { method, headers: { 'content-type': 'application/json', ...extra }, body: body === undefined ? undefined : JSON.stringify(body) })
 
   before(async () => {
-    mroot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mod-root-')))
-    mdir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mod-vault-')))
+    mroot = fs.realpathSync(makeTempDir('mod-root-'))
+    mdir = fs.realpathSync(makeTempDir('mod-vault-'))
     const app = createApp({ root: mroot, backupDir: mdir, stateDir: mdir, vaultDir: mdir })
     mserver = await app.listen(0)
     mbase = `http://127.0.0.1:${mserver.address().port}`
@@ -605,6 +625,21 @@ describe('Modとのやり取り', () => {
     assert.equal((await call('GET', '/api/settings', undefined, { 'x-note-editor': '1' })).status, 401)
   })
 
+  test('GET /api/backlinks は合言葉がなければ401。Vault の外・.md でないパス・パスなしは400', async () => {
+    fs.mkdirSync(path.join(mroot, 'Tasks'), { recursive: true })
+    fs.writeFileSync(path.join(mroot, 'Tasks/a.md'), '---\ntype: task\n---\n')
+    fs.writeFileSync(path.join(mroot, 'from.md'), '[[Tasks/a]]\n')
+    const q = (p) => `/api/backlinks?path=${encodeURIComponent(p)}`
+    assert.equal((await call('GET', q('Tasks/a.md'), undefined, { 'x-note-editor': '1' })).status, 401)
+    const ok = await call('GET', q('Tasks/a.md'))
+    assert.equal(ok.status, 200)
+    assert.deepEqual(await ok.json(), { notes: ['from.md'], truncated: false })
+    for (const bad of ['../x.md', '/etc/passwd.md', 'a/../../x.md', '.obsidian/x.md', 'Tasks/a.txt', 'Tasks']) {
+      assert.equal((await call('GET', q(bad))).status, 400, bad)
+    }
+    assert.equal((await call('GET', '/api/backlinks')).status, 400)
+  })
+
   test('settings を重ねて書き、ほかの項目は残す', async () => {
     fs.writeFileSync(path.join(mdir, 'settings.json'), JSON.stringify({ attachmentDir: 'img' }))
     const res = await call('PUT', '/api/settings', { unlisted: ['archives'] })
@@ -632,6 +667,84 @@ describe('Modとのやり取り', () => {
     assert.equal(res.status, 200)
     assert.deepEqual(readJson('settings.json'), {})
     assert.deepEqual(await res.json(), { settings: {}, errors: [] })
+  })
+
+  test('タグの色（tagColor）は1つのタグだけを変え、tasks.soonDays・tags のほかの項目・ほかのタグの色は残す', async () => {
+    const start = { attachmentDir: 'img', tasks: { soonDays: 5 }, tags: { colors: { 読書: 'blue', Work: 'green' }, later: 'x' }, other: 1 }
+    fs.writeFileSync(path.join(mdir, 'settings.json'), JSON.stringify(start))
+    let res = await call('PUT', '/api/settings', { tagColor: { name: '#仕事', color: 'red' } })
+    assert.equal(res.status, 200)
+    let want = { ...start, tags: { later: 'x', colors: { 読書: 'blue', Work: 'green', 仕事: 'red' } } }
+    assert.deepEqual(readJson('settings.json'), want)
+    assert.deepEqual(await res.json(), { settings: want, errors: [] })
+    // 同じタグ（大文字と小文字の違い）は、前の書き方を消して入れ直す。
+    res = await call('PUT', '/api/settings', { tagColor: { name: 'work', color: 'purple' } })
+    assert.equal(res.status, 200)
+    assert.deepEqual(readJson('settings.json').tags.colors, { 読書: 'blue', 仕事: 'red', work: 'purple' })
+    assert.deepEqual(readJson('settings.json').tasks, { soonDays: 5 })
+    // 入れ子のタグは別のタグ。
+    await call('PUT', '/api/settings', { tagColor: { name: '仕事/会議', color: 'yellow' } })
+    assert.deepEqual(readJson('settings.json').tags.colors, { 読書: 'blue', 仕事: 'red', work: 'purple', '仕事/会議': 'yellow' })
+    // 日数と一緒に送っても、両方とも入る。
+    await call('PUT', '/api/settings', { taskSoonDays: 7, tagColor: { name: '読書', color: 'orange' } })
+    assert.deepEqual(readJson('settings.json').tasks, { soonDays: 7 })
+    assert.equal(readJson('settings.json').tags.colors.読書, 'orange')
+    assert.equal(readJson('settings.json').attachmentDir, 'img')
+    assert.equal(readJson('settings.json').other, 1)
+  })
+
+  test('タグの色を null で消す。色がなくなれば tags.colors を、tags が空なら tags ごと消す', async () => {
+    fs.writeFileSync(path.join(mdir, 'settings.json'), JSON.stringify({ tasks: { soonDays: 2 }, tags: { colors: { a: 'red', B: 'blue' } } }))
+    let res = await call('PUT', '/api/settings', { tagColor: { name: 'a', color: null } })
+    assert.equal(res.status, 200)
+    assert.deepEqual(readJson('settings.json'), { tasks: { soonDays: 2 }, tags: { colors: { B: 'blue' } } })
+    // 書き方の違う名前（b と B）でも消える。
+    res = await call('PUT', '/api/settings', { tagColor: { name: '#b', color: null } })
+    assert.equal(res.status, 200)
+    assert.deepEqual(readJson('settings.json'), { tasks: { soonDays: 2 } })
+    assert.deepEqual((await res.json()).settings, { tasks: { soonDays: 2 } })
+    // 色のないタグを消しても 200 で、何も変わらない。
+    assert.equal((await call('PUT', '/api/settings', { tagColor: { name: 'none', color: null } })).status, 200)
+    assert.deepEqual(readJson('settings.json'), { tasks: { soonDays: 2 } })
+    // tags のほかの項目があれば、colors だけを消す。
+    fs.writeFileSync(path.join(mdir, 'settings.json'), JSON.stringify({ tags: { colors: { a: 'red' }, later: 1 } }))
+    await call('PUT', '/api/settings', { tagColor: { name: 'a', color: null } })
+    assert.deepEqual(readJson('settings.json'), { tags: { later: 1 } })
+  })
+
+  test('タグの色：知らない色・名前のない頼みは400で書かない', async () => {
+    const start = { tags: { colors: { a: 'red' } } }
+    fs.writeFileSync(path.join(mdir, 'settings.json'), JSON.stringify(start))
+    for (const bad of [{ name: 'a', color: 'pink' }, { name: 'a', color: 'Red' }, { name: 'a' }, { name: '', color: 'red' }, { name: '#', color: 'red' }, { color: 'red' }, 'a', ['a', 'red'], null]) {
+      const res = await call('PUT', '/api/settings', { tagColor: bad })
+      assert.equal(res.status, 400, JSON.stringify(bad))
+      assert.equal((await res.json()).errors.length, 1, JSON.stringify(bad))
+    }
+    assert.deepEqual(readJson('settings.json'), start)
+  })
+
+  test('タグの色：settings.json のほかの項目に誤りがあると、色も変えずに400で理由を返す', async () => {
+    for (const start of [
+      { attachmentDir: '../x', tags: { colors: { a: 'red' } } },
+      { tasks: { soonDays: 99 } },
+      { tags: { colors: { a: 'pink' } } },
+      { tags: { colors: ['red'] } },
+      { tags: 'x' },
+    ]) {
+      fs.writeFileSync(path.join(mdir, 'settings.json'), JSON.stringify(start))
+      const res = await call('PUT', '/api/settings', { tagColor: { name: 'b', color: 'blue' } })
+      assert.equal(res.status, 400, JSON.stringify(start))
+      const { errors } = await res.json()
+      assert.ok(errors.length >= 1 && errors.every((e) => typeof e === 'string' && e), JSON.stringify(start))
+      assert.deepEqual(readJson('settings.json'), start, JSON.stringify(start))
+    }
+    // 壊れた JSON なら409（今までどおり）。
+    fs.writeFileSync(path.join(mdir, 'settings.json'), '{oops')
+    assert.equal((await call('PUT', '/api/settings', { tagColor: { name: 'b', color: 'blue' } })).status, 409)
+    fs.rmSync(path.join(mdir, 'settings.json'), { force: true })
+    // ファイルがなければ作る。
+    assert.equal((await call('PUT', '/api/settings', { tagColor: { name: 'b', color: 'blue' } })).status, 200)
+    assert.deepEqual(readJson('settings.json'), { tags: { colors: { b: 'blue' } } })
   })
 
   test('settings に使えない場所があれば、書かずに400で理由を返す', async () => {

@@ -1,7 +1,11 @@
-import { pickedCompletion } from '@codemirror/autocomplete'
+import { closeCompletion, completionStatus, currentCompletions, pickedCompletion, setSelectedCompletion } from '@codemirror/autocomplete'
 import { syntaxTree } from '@codemirror/language'
+import { StateEffect, StateField } from '@codemirror/state'
 
 import { relativeHref, resolveWikiTarget, slugify } from './links.mjs'
+import { TAG_CHAR, beforeTag } from './markdown-syntax.mjs'
+import { frontmatterEnd } from './modes.mjs'
+import { tagKey, tagsIn } from './tags.mjs'
 
 export function headingsOf(state) {
   const found = []
@@ -80,7 +84,7 @@ export function linkCompletion({ notes, currentPath }) {
 }
 
 // シェルの「if [[ -f x ]]」などを打っているときに候補を出さない。
-function insideCode(state, pos) {
+export function insideCode(state, pos) {
   // 閉じる前の「`」は、まだコードとして読み取られていない。
   const line = state.doc.lineAt(pos)
   if ((state.doc.sliceString(line.from, pos).match(/`/g)?.length ?? 0) % 2 === 1) return true
@@ -136,4 +140,198 @@ export function wikiLinkCompletion({ notes, known, currentPath }) {
       filter: true,
     }
   }
+}
+
+// # の補完（M2。見積もりの設計20）。行の頭で # 〜 #### を打つと見出し1〜4の候補、# が1つならタグの候補も出す。
+// 行の途中（前が空白か全角の空白）ではタグの候補だけ。箇条書きの記号や引用の > のあとは、行の途中として扱う。
+// 候補は、サーバーのタグの一覧（tags()。GET /api/tags の tags）に、開いているノートで今打ってあるタグ（保存前のものも）を足して出す。
+export const HEADING_NAMES = ['見出し1', '見出し2', '見出し3', '見出し4']
+const TAG_TAIL = new RegExp(`#(?:${TAG_CHAR.source})*$`, 'u')
+const TAG_HEAD = new RegExp(`^(?:${TAG_CHAR.source})*`, 'u')
+const LINE_HEAD = /^( {0,3})(#{1,4})$/
+// 全角の空白も入る。
+const TAG_GAP = /^[\t 　]/
+
+// pos の前の # が、候補を出す # か。出さないなら null。
+// heading：行の頭の # の数（見出しの候補を出さないときは 0）、tags：タグの候補も出すか、typed：# のあとに打った文字、
+// from：# の位置、wordEnd：カーソルのあとに続くタグの文字の終わり。
+export function hashContext(state, pos) {
+  const line = state.doc.lineAt(pos)
+  const before = state.doc.sliceString(line.from, pos)
+  const head = LINE_HEAD.exec(before)
+  const tail = TAG_TAIL.exec(before)
+  // # のあとにタグに使えない文字がある（空白を打った、など）。
+  if (!head && !tail) return null
+  // 前が英数字や記号（URL の #、[[# と ](# のあと、## のあとの # など）。
+  if (!head && tail.index > 0 && !beforeTag(before.charCodeAt(tail.index - 1))) return null
+  // 先頭のプロパティの中（YAML のコメントの # など）。1行目が --- で、まだ閉じていないときも、プロパティを打っている途中とみなす。
+  const front = frontmatterEnd(state.doc)
+  if (front !== null && pos <= front) return null
+  if (front === null && state.doc.line(1).text.trimEnd() === '---' && line.number > 1) return null
+  // コードの中（字下げのコードも入る）。
+  if (insideCode(state, pos)) return null
+  const after = state.doc.sliceString(pos, line.to)
+  // 後ろに # が続く（今ある見出しの頭で # を打って、レベルを上げている、など）。行の頭で、後ろに空白が続くときも、
+  // もう見出しの形なので出さない（見出しを選ぶと「### # 見出し」のように崩れるため）。
+  if (after.startsWith('#') || (head && /^[\t ]/.test(after))) return null
+  const level = head ? head[2].length : 0
+  return {
+    from: head ? line.from + head[1].length : line.from + tail.index,
+    heading: level,
+    tags: !head || level === 1,
+    typed: head ? '' : tail[0].slice(1),
+    wordEnd: pos + TAG_HEAD.exec(after)[0].length,
+  }
+}
+
+const byCount = (a, b) => b.count - a.count || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+
+// タグの候補の並び。打った文字で頭が合うものを先に、次に途中に含むもの。それぞれ件数の多い順、同じなら名前の順。
+// 大文字小文字と濁点の持ち方は、索引と同じく tagKey でそろえて比べる。
+export function tagChoices(list, typed) {
+  const key = tagKey(typed)
+  const head = []
+  const rest = []
+  for (const tag of list) {
+    const name = tagKey(tag.name)
+    if (name.startsWith(key)) head.push(tag)
+    else if (name.includes(key)) rest.push(tag)
+  }
+  return [...head.sort(byCount), ...rest.sort(byCount)]
+}
+
+// サーバーの一覧に、開いているノートのタグを足す。サーバーにないタグは件数 0 として、同じ頭の中で後ろに並べる。
+export function mergeTags(server, local) {
+  const merged = new Map()
+  for (const tag of server ?? []) {
+    if (typeof tag?.name !== 'string' || !tag.name) continue
+    const key = tagKey(tag.name)
+    if (!merged.has(key)) merged.set(key, { name: tag.name, count: Number(tag.count) || 0 })
+  }
+  for (const name of local) {
+    const key = tagKey(name)
+    if (!merged.has(key)) merged.set(key, { name, count: 0 })
+  }
+  return [...merged.values()]
+}
+
+// タグを選んだら、#名前 のあとに空白を1つ入れる（すぐあとが空白なら入れない）。置き換えるのは # から打った所（カーソル）まで。
+// カーソルのあとの文字は、タグの文字が続いていても残す（今ある文の前で # を打ったとき、その文を消さないため）。
+function applyTag(view, completion, from, to) {
+  const next = view.state.sliceDoc(to, to + 1)
+  const insert = completion.label + (TAG_GAP.test(next) ? '' : ' ')
+  view.dispatch({
+    changes: { from, to, insert },
+    selection: { anchor: from + insert.length },
+    annotations: pickedCompletion.of(completion),
+    userEvent: 'input.complete',
+  })
+}
+
+export function tagCompletion({ tags }) {
+  // 開いているノートのタグ。打っている途中のタグ（カーソルのある #… ）を除いた文字で読む。同じタグを打ち続けるあいだは
+  // 除いた文字が変わらないので、読むのは1回で済む。
+  let memo = { text: null, names: [] }
+  const localTags = (state, from, wordEnd) => {
+    const text = state.doc.sliceString(0, from) + state.doc.sliceString(wordEnd)
+    if (memo.text !== text) memo = { text, names: tagsIn(text) }
+    return memo.names
+  }
+  return (context) => {
+    const at = hashContext(context.state, context.pos)
+    if (!at) return null
+    const options = []
+    if (at.heading) {
+      HEADING_NAMES.forEach((name, index) => {
+        const mark = '#'.repeat(index + 1)
+        options.push({ label: name, detail: mark, type: 'keyword', hashKind: 'heading', apply: `${mark} ` })
+      })
+    }
+    if (at.tags) {
+      const list = tagChoices(mergeTags(tags(), localTags(context.state, at.from, at.wordEnd)), at.typed)
+      for (const tag of list) options.push({ label: `#${tag.name}`, type: 'text', hashKind: 'tag', apply: applyTag })
+    }
+    if (!options.length) return null
+    // 並びは自分で決める（CodeMirror のあいまいな並べ替えを使わない）。validFor がないので、1文字ごとに出し直す。
+    return { from: at.from, options, filter: false }
+  }
+}
+
+// # の候補だけ、開いたときは何も選んでいない形にする（7章の8。案2）。CodeMirror の補完は開くと先頭を選ぶので、
+// 「まだ選んでいない」という印を自前で持つ。hash：今の候補が # の候補か（読み直しで候補が一時的に消えるあいだも覚えておく）。
+// unpicked：まだ選んでいない。開いたとき、文字を打ち足したときに付け、矢印のキーで外す。
+const hashPicked = StateEffect.define()
+const HASH_OFF = { hash: false, unpicked: false }
+// 印の移り変わり（DOM に頼らないので、試験で直接確かめる）。status：completionStatus、kind：出ている候補の先頭の hashKind
+// （候補が出ていなければ null、# の候補でなければ undefined）、docChanged：文字が変わったか、picked：矢印のキーで印を外したか。
+export function nextHashMark(value, { status, kind, docChanged, picked }) {
+  // 候補が閉じた。
+  if (!status) return HASH_OFF
+  // 読み直しの途中（前の候補が押せない形で出ているか、まだ何も出ていない）。# の候補なら、打ち足したときに印を付け直す。
+  if (kind === null) {
+    if (!value.hash) return value
+    return docChanged && !value.unpicked ? { hash: true, unpicked: true } : value
+  }
+  // # の候補でない（[[ と ]( の候補）。
+  if (!kind) return HASH_OFF
+  if (picked) return value.unpicked ? { hash: true, unpicked: false } : value
+  // 開いたとき、選んだあとに打ち足したとき。
+  if (!value.hash || (docChanged && !value.unpicked)) return { hash: true, unpicked: true }
+  return value
+}
+
+export const hashMarkField = StateField.define({
+  create: () => HASH_OFF,
+  update(value, tr) {
+    const list = currentCompletions(tr.state)
+    return nextHashMark(value, {
+      status: completionStatus(tr.state),
+      kind: list.length ? list[0].hashKind : null,
+      docChanged: tr.docChanged,
+      picked: tr.effects.some((effect) => effect.is(hashPicked)),
+    })
+  },
+})
+
+// 印が付いていて、# の候補が出ているか。
+function unpicked(view) {
+  return view.state.field(hashMarkField, false)?.unpicked === true && completionStatus(view.state) !== null
+}
+
+// 候補の一覧に付ける名前（autocompletion の tooltipClass）。印があるときだけ、選んでいる行の色付けを消す（style.css）。
+export function hashTooltipClass(state) {
+  return state.field(hashMarkField, false)?.unpicked ? 'cm-hash-unpicked' : ''
+}
+
+// completionKeymap の前に置くキー。印がないとき・# の候補でないときは、何もせずに今のキーに渡す。
+export function hashKeys() {
+  const clear = (view) => view.dispatch({ effects: hashPicked.of(null) })
+  return [
+    // Enter：候補を閉じて、今の Enter（箇条書きの続きなど）に渡す。
+    { key: 'Enter', run: (view) => (unpicked(view) && closeCompletion(view), false) },
+    // Tab：候補を閉じて、今の Tab（字下げ）に渡す。
+    { key: 'Tab', run: (view) => (unpicked(view) && closeCompletion(view), false) },
+    // 下の矢印の最初の1回：印を外すだけ（選ばれている先頭が、選んだ見た目になる）。
+    {
+      key: 'ArrowDown',
+      run: (view) => {
+        if (!unpicked(view)) return false
+        clear(view)
+        return true
+      },
+    },
+    // 上の矢印の最初の1回：印を外して、末尾を選ぶ。
+    {
+      key: 'ArrowUp',
+      run: (view) => {
+        if (!unpicked(view)) return false
+        const count = currentCompletions(view.state).length
+        view.dispatch({ effects: count ? [hashPicked.of(null), setSelectedCompletion(count - 1)] : hashPicked.of(null) })
+        return true
+      },
+    },
+    // PageDown・PageUp：印を外してから、今のキーで動かす（印が付いたまま、見えない選びが動かないようにする）。
+    { key: 'PageDown', run: (view) => (unpicked(view) && clear(view), false) },
+    { key: 'PageUp', run: (view) => (unpicked(view) && clear(view), false) },
+  ]
 }

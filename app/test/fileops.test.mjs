@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { beforeEach, test } from 'node:test'
 
 import { createBackups } from '../server/backups.mjs'
 import { createFolder, listFolders, moveItem, planMove, trashItem } from '../server/fileops.mjs'
+import { makeTempDir } from './tmp.mjs'
 
 let root
 let backups
@@ -16,8 +16,8 @@ const put = (rel, text) => {
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8')
 
 beforeEach(() => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fileops-')))
-  backups = createBackups(fs.mkdtempSync(path.join(os.tmpdir(), 'fileops-bak-')), { vaultId: '0123456789abcdef' })
+  root = fs.realpathSync(makeTempDir('fileops-'))
+  backups = createBackups(makeTempDir('fileops-bak-'), { vaultId: '0123456789abcdef' })
   put('Home.md', '[企画](プロジェクト/企画.md) [[企画]]\n')
   put('プロジェクト/企画.md', '[家](../Home.md)\n')
   put('日記/2026/11-08.md', 'x')
@@ -150,4 +150,68 @@ test('読めないフォルダーは、計画の unreadable に入る', (t) => {
   } finally {
     fs.chmodSync(path.join(root, 'locked'), 0o755)
   }
+})
+
+test('W：BOM のあるノートと改行が混ざったノートの goal・parent の素のパスは、書き換えずに blocked で知らせる。入れ子のあるノートは書き換える', () => {
+  const BOM = String.fromCharCode(0xfeff)
+  put('Tasks/p.md', '---\ntype: task\n---\n')
+  put('Tasks/bom.md', BOM + '---\ntitle: "b"\ntype: task\nparent: "Tasks/p.md"\n---\n')
+  put('Tasks/mixed.md', '---\r\ntitle: "m"\r\ntype: task\r\nparent: "Tasks/p.md"\r\n---\n本文\n')
+  const nested = '---\ntitle: "n"\ntype: task\nparent: "Tasks/p.md"\nmemo: |\n  1行目\n---\n'
+  put('Tasks/nested.md', nested)
+  const plan = planMove(root, 'Tasks/p.md', 'Tasks/q.md')
+  assert.deepEqual(plan.changes.map((change) => change.path), ['Tasks/nested.md'])
+  assert.deepEqual(plan.blocked.map((change) => change.path).sort(), ['Tasks/bom.md', 'Tasks/mixed.md'])
+  const bomBefore = fs.readFileSync(path.join(root, 'Tasks/bom.md'))
+  const result = moveItem(root, 'Tasks/p.md', 'Tasks/q.md', { relink: true, backups })
+  assert.deepEqual(result.rewritten, [{ path: 'Tasks/nested.md', count: 1 }])
+  assert.deepEqual(result.skipped.sort(), ['Tasks/bom.md', 'Tasks/mixed.md'])
+  assert.equal(read('Tasks/nested.md'), nested.replace('"Tasks/p.md"', '"Tasks/q.md"'))
+  assert.deepEqual(fs.readFileSync(path.join(root, 'Tasks/bom.md')), bomBefore)
+})
+
+
+test('知らせ：planMove は、書き換えずに残すリンク（kept）と goal・parent（keptProps）を返す', () => {
+  put('x.md', '# x\n')
+  put('B/y.md', '# y\n')
+  put('B/link.md', '[[x]]\n')
+  put('Tasks/t.md', '---\ntype: task\ngoal: "x.md"\n  # メモ\n---\n')
+  const plan = planMove(root, 'x.md', 'y.md')
+  assert.deepEqual(plan.kept.map(({ path: p, count }) => [p, count]), [['B/link.md', 1]])
+  assert.deepEqual(plan.keptProps.map(({ path: p, count }) => [p, count]), [['Tasks/t.md', 1]])
+  // 書き換えたあとも、残したリンクは1文字も変えない
+  moveItem(root, 'x.md', 'y.md', { relink: true, backups })
+  assert.equal(read('B/link.md'), '[[x]]\n')
+  assert.equal(read('Tasks/t.md'), '---\ntype: task\ngoal: "x.md"\n  # メモ\n---\n')
+})
+
+test('知らせ：書き換えられないノートで残すリンクは、blocked の知らせだけに出し、kept には入れない', () => {
+  const BOM = String.fromCharCode(0xfeff)
+  put('W/w.md', '# w\n')
+  put('Tasks/bom.md', BOM + '---\ntype: task\ngoal: "W/w.md"\nparent: "W/w.md"\nparent: "W/w.md"\n---\n')
+  const plan = planMove(root, 'W/w.md', 'W/w2.md')
+  assert.deepEqual(plan.blocked.map((change) => change.path), ['Tasks/bom.md'])
+  assert.deepEqual(plan.keptProps, [])
+  assert.deepEqual(plan.keptLocked, [])
+})
+
+test('知らせ：ほかに書き換えるリンクのない、編集できないノートの残すリンクと goal・parent は、kept・keptProps でなく keptLocked に出す。blocked と動かしたあとの skipped は変えない', () => {
+  const BOM = String.fromCharCode(0xfeff)
+  put('n.md', '# n\n')
+  put('B/m.md', '# m\n')
+  // 名前だけの [[n]] が、B/m.md の名前を B/n.md に変えると B/n.md を指すようになる
+  put('B/bom.md', BOM + '[[n]]\n')
+  put('B/mixed.md', '[[n]]\r\n本文\n')
+  // 同じノートに、残す [[ ]] のリンクと、次の行へ続く goal の両方がある（1件にまとめる）
+  put('B/task.md', BOM + '---\ntype: task\ngoal: "B/m.md"\n  # メモ\n---\n[[n]]\n')
+  put('B/ok.md', '[[n]]\n')
+  const plan = planMove(root, 'B/m.md', 'B/n.md')
+  assert.deepEqual(plan.changes, [])
+  assert.deepEqual(plan.blocked, [])
+  assert.deepEqual(plan.kept.map(({ path: p, count }) => [p, count]), [['B/ok.md', 1]])
+  assert.deepEqual(plan.keptProps, [])
+  assert.deepEqual(plan.keptLocked.map(({ path: p, count }) => [p, count]).sort(), [['B/bom.md', 1], ['B/mixed.md', 1], ['B/task.md', 2]])
+  const result = moveItem(root, 'B/m.md', 'B/n.md', { relink: true, backups })
+  assert.deepEqual(result.skipped, [])
+  assert.equal(read('B/ok.md'), '[[n]]\n')
 })

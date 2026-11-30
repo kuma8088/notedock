@@ -3,6 +3,9 @@
 // POST /api/tasks に created（画面の今日）と一緒に送る。ファイル名はサーバーが taskFileName で決める。
 import { parseWikiLink, resolveHref, resolveWikiTarget, isExternal } from './links.mjs'
 import { isValidDate, periodRange, periodicNoteOf, weekRange } from './periodic.mjs'
+import { parser as markdownParser } from '@lezer/markdown'
+
+import { noteSyntaxExtensions } from './markdown-syntax.mjs'
 import { TASK_FOLDER, readTaskProps } from './tasks.mjs'
 
 // ---- 行を読む ----
@@ -105,6 +108,26 @@ export function goalTextOf(lineText) {
   return rest.trim()
 }
 
+// 箇条書きの行のチェックボックス（記号のあとの [ ]・[x]・[X]・[/]・[-] と、その後ろの空白）。
+// 返り値：{ symbol, from, to, text }。from・to は行の頭から数えた位置（行が動いても使えるように、ノートの中の位置にしない）。
+// text は外す文字（例 '[ ] '）。箇条書きの行でない・チェックボックスがないときは null。
+export function checkboxOf(lineText) {
+  const [, quotePart, indent, restRaw] = LINE.exec(String(lineText ?? '').split('\n')[0])
+  const mark = LIST_MARK.exec(restRaw)
+  if (!mark) return null
+  const box = CHECKBOX.exec(restRaw.slice(mark[0].length))
+  if (!box) return null
+  const from = quotePart.length + indent.length + mark[0].length
+  return { symbol: box[0][1], from, to: from + box[0].length, text: box[0] }
+}
+
+// 外したチェックボックスの記号から、作るタスクの status を決める（設計4）。
+// [-] は「やめた・見送った」の意味で使われることが多いので、未着手ではなく保留にする。
+const CHECKBOX_STATUS = { ' ': '未着手', x: '完了', X: '完了', '/': '進行中', '-': '保留' }
+export function statusOfCheckbox(symbol) {
+  return CHECKBOX_STATUS[symbol] ?? ''
+}
+
 // 行の中の週のリンク（[[2026-W10]]・[[…/2026-W10]]・[[2026-W10|表示名]]）と、そのすぐ右の (M/D-M/D)。
 // valid: 週として成り立つ名前か（W54、52週の年の W53 は false）。期日には成り立つものだけを使う。
 const RANGE = /^(?:\*\*|__)?[\t ]*[(（][\t ]*(\d{1,2})[\t ]*\/[\t ]*(\d{1,2})[\t ]*[-–—~〜～][\t ]*(\d{1,2})[\t ]*\/[\t ]*(\d{1,2})[\t ]*[)）]/
@@ -159,11 +182,19 @@ export function hasTaskLink(text, notePath, known, folder = TASK_FOLDER) {
 
 // ---- どのノートから作るか ----
 
-const linkOfPath = (path) => '[[' + path.replace(/\.md$/i, '') + ']]'
+// goal・parent に書く値。Vault の根からのパスに .md を付けたもの（"Tasks/a.md"。囲む引用符はサーバーが付ける）。
+// 名前やフォルダー名に [ ] | # があるパスは書かない（''）。読む側（server/tasks.mjs の linkTarget、task-delete.mjs の propTarget）が
+// | と # で切るので、書くと別のノートを指すことがある（[[…]] の中でも、[ ] は囲みを閉じ、| は表示名、# は見出しへの印になる）。
+const UNLINKABLE = /[\[\]|#]/
+const linkOfPath = (path) => (UNLINKABLE.test(path.replace(/\.md$/i, '')) ? '' : path)
 
-// 開いているノートが、タスクを作れるノートか。週・月・四半期のノートなら kind: 'periodic'、
-// Tasks/ の下（フォルダー名の大文字小文字は問わない）の type: task のノートなら kind: 'task'。ほかは null。
-export function taskSourceOf({ path, text, periodicRoot }) {
+// 開いているノートから、どんなタスクを作るか。週・月・四半期のノートなら kind: 'periodic'、
+// Tasks/ の下（フォルダー名の大文字小文字は問わない）の type: task のノートなら kind: 'task'、
+// ほかのノート（デイリーノート、年のノート、ふつうのノート、Tasks/ の外の type: task のノート）は kind: 'note'（期日は空、goal はそのノート）。
+// periodicUnknown：日付のノートの置き場がまだ分からない・読めなかった。そのときは、タスクのノート以外を kind: 'unknown' にする
+// （月のノートを、ふつうのノートと取り違えて期日なしで作らないため）。置き場がないと分かっているときは periodicRoot を null にする。
+// path が文字でなければ null。
+export function taskSourceOf({ path, text, periodicRoot, periodicUnknown = false }) {
   if (typeof path !== 'string') return null
   const periodic = periodicRoot ? periodicNoteOf(periodicRoot, path) : null
   if (periodic && ['weekly', 'monthly', 'quarterly'].includes(periodic.period)) {
@@ -171,7 +202,9 @@ export function taskSourceOf({ path, text, periodicRoot }) {
   }
   const props = underFolder(path) ? readTaskProps(text) : null
   if (props) return { kind: 'task', goal: props.goal, parent: linkOfPath(path), due: isValidDate(props.due) ? props.due : '' }
-  return null
+  if (periodicUnknown) return { kind: 'unknown' }
+  // 名前に [ ] | # があるノートは、正しく指せないので goal を書かない（linkOfPath が '' を返す）。
+  return { kind: 'note', goal: linkOfPath(path), parent: '', due: '' }
 }
 
 // ---- 期日の初期値 ----
@@ -348,14 +381,79 @@ export function childrenOf(text, index, rows = analyzeLines(text)) {
 
 // ---- まとめ ----
 
+// ただの文の行が、エディターの読み取り（lezer）でどのかたまりに入るか。ふつうの段落（と引用・箇条書きの中の段落）なら null、
+// 表・HTML・数式・コメント・コード（字下げで書いたものも）・見出し（下線の形と、項目の下に字下げしたもの）・区切り線・リンクの参照先の定義なら、その理由。
+// analyzeLines は行ごとにしか見ないので、$$ の中の行・| のない表の行・下線の見出しは、ここで見分ける。
+const textParser = markdownParser.configure(noteSyntaxExtensions)
+const parsedTrees = new Map()
+const BLOCK_REASONS = {
+  Table: 'table',
+  HTMLBlock: 'html',
+  CommentBlock: 'html',
+  ProcessingInstructionBlock: 'html',
+  MathBlock: 'math',
+  ObsidianCommentBlock: 'comment',
+  // 字下げで書いたコード（4つ以上の空白かタブ）。リストの中の字下げした文の行は、リストの項目の段落なのでここに来ない。
+  CodeBlock: 'indented',
+  FencedCode: 'code',
+  SetextHeading1: 'heading',
+  SetextHeading2: 'heading',
+  // 項目の下に字下げして書いた見出しと区切り線（lineShape は字下げが4つ以上だとただの文の行にする）。
+  ATXHeading1: 'heading',
+  ATXHeading2: 'heading',
+  ATXHeading3: 'heading',
+  ATXHeading4: 'heading',
+  ATXHeading5: 'heading',
+  ATXHeading6: 'heading',
+  HorizontalRule: 'rule',
+  LinkReference: 'link-reference',
+}
+function treeOf(text) {
+  let tree = parsedTrees.get(text)
+  if (!tree) {
+    tree = textParser.parse(text)
+    // 同じ文書を続けて調べる（メニューを出すときと選んだとき）ので、最後の1つだけ覚える。
+    parsedTrees.clear()
+    parsedTrees.set(text, tree)
+  }
+  return tree
+}
+// list: 箇条書きの行。箇条書きの行は、かたまり（コメント・HTML・数式・字下げのコード・コードの囲み）の中かだけを見る
+// （見出し・区切り線・リンクの参照先は、箇条書きの記号のあとに書いても今までどおり選べる）。
+// ただの文の行は、英字の項目（a. など。alpha-list-syntax.mjs）がその行から始まるかも見る（a. の中の続きの行や、子の行は選べる）。
+const LIST_BLOCKS = new Set(['html', 'math', 'comment', 'indented', 'code'])
+// 箇条書きの行は、記号より前から始まるかたまりだけを見る（「- <iframe …>」のように、項目の中身が HTML のかたまりの行は選べる）。
+function textBlockReason(text, row, { list = false } = {}) {
+  const end = row.from + row.text.replace(/\s+$/, '').length
+  const mark = row.from + /^(?:[\t ]*>[\t ]?)*[\t ]*/.exec(row.text)[0].length
+  for (let node = treeOf(text).resolveInner(end, -1); node; node = node.parent) {
+    if (node.from > end || node.to < row.from) continue
+    if (list && node.from > mark) continue
+    if (!list && node.name === 'AlphaItem' && node.from >= row.from) return 'alpha-list'
+    const reason = BLOCK_REASONS[node.name]
+    if (reason && (!list || LIST_BLOCKS.has(reason))) return reason
+  }
+  return null
+}
+
+// 脚注の定義の行（[^1]: …）。
+const FOOTNOTE = /^\[\^[^\]\n]+\]:/
+
 // 行（1 から数える）からタスクを作れるか。作れれば中身、作れなければ reason を返す。
-// reason: 'no-source'（週・月・四半期・タスクのノートでない）・'no-line'・'front'・'code'・'heading'・'not-list'・
-//         'empty'・'week-link'・'struck'・'has-task-link'・'callout'
-// 作れるとき: { ok: true, line, from, to, lineText, title, due, goal, parent, source, children }
+// reason: 'no-source'（ノートの場所が分からない）・'no-line'・'front'・'code'・'heading'・'rule'・'empty'・'callout'・
+//         'indented'（字下げで、エディターの読み取りがコードとするただの文の行）・'table'・'html'・'math'・'comment'・'link-reference'・
+//         'alpha-list'（英字の項目 a. など）・'footnote'（脚注の定義）・'week-link'・'struck'・'has-task-link'・
+//         'periodic-unknown'（行は選べるが、日付のノートの置き場がまだ分からないので、今は作れない）
+// 箇条書きの行（チェックボックスがあってもなくても）と、ただの文の行を選べる。
+// 'periodic-unknown' のときは、右クリックのメニューを決めるため、title と list も返す。
+// 作れるとき: { ok: true, line, from, to, lineText, title, due, goal, parent, source, list, children, checkbox, status }
+//   list: 箇条書きの行なら true、ただの文の行なら false。
 //   from・to は行の位置（text の中の文字の位置。改行は含まない）。画面は、書き換える前に lineText と同じか確かめる。
-//   children: その行の子の行（childrenOf の結果）。子がなければ null。
-export function taskFromLine({ path, text, line, periodicRoot, known }) {
-  const source = taskSourceOf({ path, text, periodicRoot })
+//   children: その行の子の行（childrenOf の結果）。子がなければ null。ただの文の行は、いつも null（行は変えず、リンクを足すだけ。設計4）。
+//   checkbox: 行のチェックボックス（checkboxOf の結果。行の頭からの位置）。なければ null。作るときに外す。
+//   status: チェックボックスの記号から決めた status（statusOfCheckbox）。チェックボックスがなければ ''（サーバーの初期値の未着手）。
+export function taskFromLine({ path, text, line, periodicRoot, periodicUnknown = false, known }) {
+  const source = taskSourceOf({ path, text, periodicRoot, periodicUnknown })
   if (!source) return { ok: false, reason: 'no-source' }
   const rows = analyzeLines(text)
   const row = rows[Number(line) - 1]
@@ -364,23 +462,45 @@ export function taskFromLine({ path, text, line, periodicRoot, known }) {
   if (row.kind === 'front') return no('front')
   if (row.kind === 'code') return no('code')
   if (row.kind === 'heading') return no('heading')
-  if (row.kind !== 'list') return no(row.quote > 0 && /^\[!/.test(row.rest) ? 'callout' : 'not-list')
-  if (row.body === '') return no('empty')
-  if (isWeekLinkOnly(row.body)) return no('week-link')
-  if (isStruck(row.body)) return no('struck')
-  if (hasTaskLink(row.body, path, known)) return no('has-task-link')
+  if (row.kind === 'rule') return no('rule')
+  if (row.kind === 'blank') return no('empty')
+  let body = row.body
+  if (row.kind !== 'list') {
+    // ただの文の行。囲みの見出し・表の行・かたまりの中の行（字下げで書いたコードも）は選べない。
+    // 字下げの数では止めない（リストの項目の下にタブで字下げした文の行は、項目の段落として選べる）。
+    if (row.quote > 0 && /^\[!/.test(row.rest)) return no('callout')
+    if (/^\|/.test(row.rest)) return no('table')
+    if (FOOTNOTE.test(row.rest)) return no('footnote')
+    const block = textBlockReason(String(text ?? ''), row)
+    if (block) return no(block)
+    body = row.rest.trim()
+  } else {
+    // 箇条書きの行も、コメント・HTML・数式・字下げのコードのかたまりの中なら選べない（設計4）。
+    const block = textBlockReason(String(text ?? ''), row, { list: true })
+    if (block) return no(block)
+  }
+  if (body === '') return no('empty')
+  if (isWeekLinkOnly(body)) return no('week-link')
+  if (isStruck(body)) return no('struck')
+  if (hasTaskLink(body, path, known)) return no('has-task-link')
+  const list = row.kind === 'list'
+  const title = list ? goalTextOf(row.text) : body
+  if (source.kind === 'unknown') return { ok: false, reason: 'periodic-unknown', title, list }
   let due = ''
   let parent = ''
-  let goal = source.goal
+  const goal = source.goal
   if (source.kind === 'periodic') {
     // 親の週のリンクを先に見る。親になければ、その行自身の週のリンク。どちらもなければノートの期間の最終日。
-    const week = [...ancestorsOf(rows, row.index), row].map((r) => weekLinksOf(r.body).find((link) => link.valid)).find(Boolean)
+    const week = [...ancestorsOf(rows, row.index), row].map((r) => weekLinksOf(r.body ?? r.rest).find((link) => link.valid)).find(Boolean)
     due = week ? weekDue(week.name, week.range) : source.end
   } else {
+    // タスクのノート：親の due と、そのノートを parent に。ほかのノート（note）：期日も parent も空。
     due = source.due
     parent = source.parent
   }
-  return { ok: true, line: row.index + 1, from: row.from, to: row.to, lineText: row.text, title: goalTextOf(row.text), due, goal, parent, source: source.kind, children: childrenOf(text, row.index, rows) }
+  const checkbox = list ? checkboxOf(row.text) : null
+  const children = list ? childrenOf(text, row.index, rows) : null
+  return { ok: true, line: row.index + 1, from: row.from, to: row.to, lineText: row.text, title, due, goal, parent, source: source.kind, list, children, checkbox, status: checkbox ? statusOfCheckbox(checkbox.symbol) : '' }
 }
 
 // ---- ファイル名 ----

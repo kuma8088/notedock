@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { makeTempDir } from './tmp.mjs'
 
 const script = fileURLToPath(new URL('../scripts/third-party.mjs', import.meta.url))
 
 function tmpDir() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'third-party-'))
+  return makeTempDir('third-party-')
 }
 
 // 作り物の node_modules と meta.json を用意する

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 
 import { CHAT_HEADER, chatHashOf, createApp } from '../server/app.mjs'
+import { makeTempDir } from './tmp.mjs'
 
 const LINK = 'L'.repeat(43)
 import { canonicalRoot, defaultStateDir, isRefusedRoot, vaultDirOf, vaultIdOf } from '../server/config.mjs'
@@ -24,7 +24,7 @@ test('vaultIdOf は場所から16文字を作る', () => {
 })
 
 test('canonicalRoot は実際の書き方にそろえる', (t) => {
-  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cfg-')))
+  const tmp = fs.realpathSync(makeTempDir('cfg-'))
   fs.mkdirSync(path.join(tmp, 'Notes'))
   const insensitive = fs.existsSync(path.join(tmp, 'notes'))
   if (!insensitive) return t.skip('大文字と小文字を区別するディスク')
@@ -45,7 +45,7 @@ test('isRefusedRoot はMacでは大文字と小文字を区別せず、ホーム
   for (const r of ['/users', '/USERS/', '/Users/A', '/users/a/']) assert.equal(isRefusedRoot(r, mac), true, r)
   assert.equal(isRefusedRoot('/Users/a/notes', mac), false)
   // ホームがシンボリックリンク経由で渡されても、たどった先と比べる。
-  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'home-')))
+  const tmp = fs.realpathSync(makeTempDir('home-'))
   fs.mkdirSync(path.join(tmp, 'Real'))
   fs.symlinkSync(path.join(tmp, 'Real'), path.join(tmp, 'link'))
   const linked = { platform: 'darwin', home: path.join(tmp, 'link') }
@@ -59,12 +59,13 @@ test('isRefusedRoot はMacでは大文字と小文字を区別せず、ホーム
 })
 
 test('createApp は stateDir と vaultDir が必須', () => {
-  assert.throws(() => createApp({ root: os.tmpdir(), port: 0, backupDir: os.tmpdir(), vaultDir: os.tmpdir() }), /stateDir/)
-  assert.throws(() => createApp({ root: os.tmpdir(), port: 0, backupDir: os.tmpdir(), stateDir: os.tmpdir() }), /vaultDir/)
+  const dir = makeTempDir('cfg-need-')
+  assert.throws(() => createApp({ root: dir, port: 0, backupDir: dir, vaultDir: dir }), /stateDir/)
+  assert.throws(() => createApp({ root: dir, port: 0, backupDir: dir, stateDir: dir }), /vaultDir/)
 })
 
 test('同名で場所の違う2つのVaultは、開いているノートの状態のファイルが別になる', async () => {
-  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'two-')))
+  const tmp = fs.realpathSync(makeTempDir('two-'))
   const stateDir = path.join(tmp, 'state')
   const servers = []
   const dirs = []

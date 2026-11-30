@@ -8,9 +8,13 @@ import { headingsOf, linkCompletion } from '../src/complete.mjs'
 import { relativeHref, resolveHref, slugify } from '../src/links.mjs'
 import { noteMarkdown } from '../src/markdown-ext.mjs'
 import { editableExtensions } from '../src/modes.mjs'
-import { atNoteStart, findCallouts, headingPlace, hiddenRanges, noteContext, noteMode, previewField, setComposing, setMode, setNoteBusy, togglePropsPanel } from '../src/preview.mjs'
+import { atNoteStart, findCallouts, headingPlace, hiddenRanges, noteContext, noteMode, previewField, propLinksOf, setComposing, setMode, setNoteBusy, setTaskRelated, setTaskTable, taskRelatedField, taskTableField, togglePropsPanel } from '../src/preview.mjs'
+import { relatedView } from '../src/task-related.mjs'
+import { setTagColors, tagColorsField } from '../src/preview.mjs'
+import { tagColorTable } from '../src/tag-colors.mjs'
+import { buildTaskTable, withTaskStatus } from '../src/task-check.mjs'
 import { addColumn, addRow, deleteRow, parseTable, replaceCell, setAlign, sortRows, splitRow } from '../src/table-model.mjs'
-import { CheckboxWidget, FrontmatterWidget, TableWidget, cleanCss, hasExternalRef, imagePlan, isExternalHref, keepHref } from '../src/widgets.mjs'
+import { CheckboxWidget, FrontmatterWidget, TaskAliasWidget, TaskRelatedWidget, TableWidget, cleanCss, hasExternalRef, imagePlan, isExternalHref, keepHref, samePropLinks } from '../src/widgets.mjs'
 import { deleteProperty, inferType, parseFrontmatter, renameProperty, setProperty } from '../src/yaml-lite.mjs'
 
 function make(doc, cursor = doc.length) {
@@ -310,9 +314,26 @@ test('プロパティ欄で直した値：タスクのノートの title だけ�
   const source = '---\ntitle: "x"\ntype: task\nstatus: 未着手\n---'
   assert.equal(propsValueSource(source, 'title', 'yes', true), '---\ntitle: "yes"\ntype: task\nstatus: 未着手\n---')
   assert.equal(propsValueSource(source, 'title', 'a"b', true), '---\ntitle: "a\\"b"\ntype: task\nstatus: 未着手\n---')
-  assert.equal(propsValueSource(source, 'status', '完了', true), '---\ntitle: "x"\ntype: task\nstatus: 完了\n---')
+  // 完了にしたら、前の状態も同じ変更で書く（K3）。
+  assert.equal(propsValueSource(source, 'status', '完了', true), '---\ntitle: "x"\ntype: task\nstatus: 完了\nstatus_before: 未着手\n---')
   // タスクでないノートは今までどおり（必要なときだけ囲む）。
   assert.equal(propsValueSource('---\ntitle: x\n---', 'title', 'yes', false), '---\ntitle: yes\n---')
+})
+
+test('プロパティ欄のステータス：完了にしたら前の状態を書き、外したら覚えを消す。完了でないものどうしでは前の状態に触らない', async () => {
+  const { propsValueSource } = await import('../src/widgets.mjs')
+  const doing = '---\ntitle: "x"\ntype: task\nstatus: 進行中\ndue: 2026-12-01\n---'
+  const done = propsValueSource(doing, 'status', '完了', true)
+  assert.equal(done, '---\ntitle: "x"\ntype: task\nstatus: 完了\nstatus_before: 進行中\ndue: 2026-12-01\n---')
+  // 外したら（どの値へでも）覚えを消す。プルダウンで選んだ値をそのまま書く。
+  assert.equal(propsValueSource(done, 'status', '保留', true), '---\ntitle: "x"\ntype: task\nstatus: 保留\ndue: 2026-12-01\n---')
+  // 完了でないものどうし：前の状態の行はそのまま。
+  const kept = '---\ntitle: "x"\ntype: task\nstatus: 未着手\nstatus_before: 進行中\n---'
+  assert.equal(propsValueSource(kept, 'status', '保留', true), '---\ntitle: "x"\ntype: task\nstatus: 保留\nstatus_before: 進行中\n---')
+  // 空（未設定）から完了：覚えない。古い覚えがあれば消す。
+  assert.equal(propsValueSource('---\ntype: task\nstatus: ""\nstatus_before: 保留\n---', 'status', '完了', true), '---\ntype: task\nstatus: 完了\n---')
+  // 完了から完了：何も変えない。
+  assert.equal(propsValueSource(done, 'status', '完了', true), done)
 })
 
 test('閉じていないYAMLや数式の枠があっても、その先の文書を読める', () => {
@@ -449,4 +470,423 @@ test('見出しの上の余白の印: 先頭、段落などのあと、見出し
   assert.equal(at('## コールアウトのあと'), '')
   assert.equal(at('## 区切り線のあと'), '')
   assert.equal(at('## 表のあと'), ' cm-heading-after-block')
+})
+
+// ---- チェックの連動（エイリアス型、0.1.5 の K2・L） ----
+
+const aliasTasks = buildTaskTable([
+  { path: 'Tasks/a.md', title: 'A', status: '進行中' },
+  { path: 'Tasks/d.md', title: 'D', status: '完了' },
+])
+const aliasKnown = new Set(['Tasks/a.md', 'Tasks/d.md', 'Notes/x.md', 'Notes/other.md'])
+
+function makeTasks(doc, { cursor = doc.length, table = aliasTasks, editable = true, onTaskCheck = () => {}, path = 'Notes/x.md', withField = true } = {}) {
+  const ctx = { path, known: aliasKnown, editable }
+  if (onTaskCheck) ctx.onTaskCheck = onTaskCheck
+  return EditorState.create({
+    doc,
+    selection: EditorSelection.cursor(cursor),
+    extensions: [noteMarkdown(), noteContext.of(ctx), ...(withField ? [taskTableField.init(() => table)] : []), previewField],
+  })
+}
+
+// 飾りを、テストで比べやすい形にする。
+function taskDecos(state) {
+  const out = { alias: [], boxes: [], done: [] }
+  state.field(previewField).deco.between(0, state.doc.length, (from, to, deco) => {
+    const widget = deco.spec.widget
+    if (widget instanceof TaskAliasWidget) out.alias.push({ from, to, path: widget.path, done: widget.done, inline: widget.inline, locked: widget.locked, side: deco.spec.side ?? 0 })
+    else if (widget instanceof CheckboxWidget) out.boxes.push({ from, to, checked: widget.checked })
+    else if (deco.spec.class === 'cm-task-done') out.done.push(state.doc.sliceString(from, to))
+  })
+  return out
+}
+
+test('作った形の行は、行の頭（箇条書きの記号のあと）にタスクのチェックボックスを出す。カーソルが行にあっても出したまま', () => {
+  const text = '- 目標 [[Tasks/a|→タスク]]\n\n次'
+  for (const cursor of [text.length, 4, 0]) {
+    const found = taskDecos(makeTasks(text, { cursor }))
+    assert.deepEqual(found.alias, [{ from: 2, to: 2, path: 'Tasks/a.md', done: false, inline: false, locked: false, side: -1 }], String(cursor))
+    assert.deepEqual(found.done, [])
+  }
+  // リンクの文字の中にカーソルがあるときは、リンクの記号を見せる今の動きのまま（チェックボックスも出たまま）
+  const inside = makeTasks(text, { cursor: text.indexOf('Tasks') + 2 })
+  assert.equal(taskDecos(inside).alias.length, 1)
+  assert.ok(!hiddenRanges(inside).some((part) => part.includes('[[')))
+})
+
+test('作った形の行の頭：番号・引用の中・字下げ・ただの文の行', () => {
+  const head = (text) => taskDecos(makeTasks(text + '\n\n次')).alias.map((item) => item.from)
+  assert.deepEqual(head('1. 目標 [[Tasks/a|→タスク]]'), [3])
+  assert.deepEqual(head('> - 目標 [[Tasks/a|→タスク]]'), [4])
+  assert.deepEqual(head('- 親\n\t- 目標 [[Tasks/a|→タスク]]'), ['- 親\n\t- '.length])
+  assert.deepEqual(head('買い物 [[Tasks/a|→タスク]]'), [0])
+  assert.deepEqual(head('- 目標 [→タスク](../Tasks/a.md)'), [2])
+})
+
+test('作った形の行のタスクが完了なら、行に取り消し線を付ける', () => {
+  const found = taskDecos(makeTasks('- 済んだ [[Tasks/d|→タスク]]\n\n次'))
+  assert.equal(found.alias[0].done, true)
+  assert.deepEqual(found.done, ['済んだ [[Tasks/d|→タスク]]'])
+})
+
+test('0.1.4 の行（本物の [ ] と →タスク）：本物のチェックボックスを隠し、その [x] の取り消し線を付けない', () => {
+  // [x] でもタスクが未完了なら、取り消し線は付けない
+  const checked = taskDecos(makeTasks('- [x] 目標 [[Tasks/a|→タスク]]\n\n次'))
+  assert.deepEqual(checked.boxes, [])
+  assert.deepEqual(checked.done, [])
+  assert.deepEqual(checked.alias, [{ from: 2, to: 5, path: 'Tasks/a.md', done: false, inline: false, locked: false, side: 0 }])
+  // [ ] でタスクが完了なら、タスクの状態で取り消し線
+  const open = taskDecos(makeTasks('- [ ] 目標 [[Tasks/d|→タスク]]\n\n次'))
+  assert.deepEqual(open.boxes, [])
+  assert.deepEqual(open.done, ['目標 [[Tasks/d|→タスク]]'])
+  // 引用の中
+  const quoted = taskDecos(makeTasks('> - [ ] 目標 [[Tasks/a|→タスク]]\n\n次'))
+  assert.deepEqual(quoted.boxes, [])
+  assert.equal(quoted.alias.length, 1)
+  // 引用の中の [x] でも、タスクが未完了なら本物のチェックボックスを隠し、取り消し線を付けない
+  const quotedChecked = taskDecos(makeTasks('> - [x] 目標 [[Tasks/a|→タスク]]\n\n次'))
+  assert.deepEqual(quotedChecked.boxes, [])
+  assert.deepEqual(quotedChecked.done, [])
+  assert.deepEqual(quotedChecked.alias.map((item) => [item.from, item.to, item.done]), [[4, 7, false]])
+  // Markdown のリンク（[→タスク](../Tasks/a.md)）の行の [x] でも同じ
+  const mdChecked = taskDecos(makeTasks('- [x] 目標 [→タスク](../Tasks/a.md)\n\n次'))
+  assert.deepEqual(mdChecked.boxes, [])
+  assert.deepEqual(mdChecked.done, [])
+  assert.deepEqual(mdChecked.alias.map((item) => [item.from, item.to, item.done]), [[2, 5, false]])
+  // カーソルが本物の [ ] に触れているときは、[ ] の文字を見せたまま、その前にタスクのチェックボックスを出す
+  const touching = taskDecos(makeTasks('- [ ] 目標 [[Tasks/a|→タスク]]\n\n次', { cursor: 3 }))
+  assert.deepEqual(touching.boxes, [])
+  assert.deepEqual(touching.alias.map((item) => [item.from, item.to, item.side]), [[2, 2, -1]])
+})
+
+test('それ以外のタスクへのリンクは、リンクの前に小さなチェックボックスを出すだけ。本物のチェックボックスと取り消し線はそのまま', () => {
+  const text = '- [x] 自分のチェックリスト [[Tasks/a]]\n\n次'
+  const found = taskDecos(makeTasks(text))
+  assert.deepEqual(found.alias, [{ from: text.indexOf('[[Tasks/a]]'), to: text.indexOf('[[Tasks/a]]'), path: 'Tasks/a.md', done: false, inline: true, locked: false, side: -1 }])
+  assert.deepEqual(found.boxes, [{ from: 2, to: 5, checked: true }])
+  assert.deepEqual(found.done, ['自分のチェックリスト [[Tasks/a]]'])
+  // 完了のタスクでも、行に取り消し線は付けない
+  const plain = taskDecos(makeTasks('メモ [[Tasks/d]] と [b](../Tasks/a.md)\n\n次'))
+  assert.deepEqual(plain.alias.map((item) => [item.path, item.inline, item.done]), [['Tasks/d.md', true, true], ['Tasks/a.md', true, false]])
+  assert.deepEqual(plain.done, [])
+})
+
+test('→タスク のリンクが2つ以上ある行・行き先がタスクでない →タスク があるときは、作った形の行にしない', () => {
+  const two = taskDecos(makeTasks('- [ ] 目標 [[Tasks/a|→タスク]] [[Tasks/d|→タスク]]\n\n次'))
+  assert.deepEqual(two.alias.map((item) => item.inline), [true, true])
+  assert.deepEqual(two.boxes.length, 1, '本物のチェックボックスはそのまま')
+  const gone = taskDecos(makeTasks('- [ ] 目標 [[Tasks/gone|→タスク]] [[Tasks/a|→タスク]]\n\n次'))
+  assert.deepEqual(gone.alias.map((item) => item.inline), [true])
+  assert.equal(gone.boxes.length, 1)
+  // 見出しの中は、リンクの前だけ
+  assert.deepEqual(taskDecos(makeTasks('## 見出し [[Tasks/a|→タスク]]\n\n次')).alias.map((item) => item.inline), [true])
+})
+
+test('一覧を読めていない・一覧にない行き先・タスクでないリンクには、何も出さず、本物のチェックボックスは今のまま', () => {
+  const text = '- [x] 目標 [[Tasks/a|→タスク]]\n\n次'
+  for (const options of [{ table: null }, { withField: false }, { table: buildTaskTable([]) }]) {
+    const found = taskDecos(makeTasks(text, options))
+    assert.deepEqual(found.alias, [], JSON.stringify(options))
+    assert.deepEqual(found.boxes, [{ from: 2, to: 5, checked: true }])
+    assert.deepEqual(found.done, ['目標 [[Tasks/a|→タスク]]'])
+  }
+  assert.deepEqual(taskDecos(makeTasks('[[Notes/other]] と [o](other.md) と [w](https://example.com/Tasks/a.md)\n')).alias, [])
+})
+
+test('コードの中・先頭のプロパティの中・埋め込み・表の中・自分自身へのリンクには出さない', () => {
+  const cases = [
+    '```\n- [[Tasks/a|→タスク]]\n```\n',
+    '`[[Tasks/a]]`\n',
+    '---\ngoal: "[[Tasks/a]]"\n---\n本文\n',
+    '![[Tasks/a]]\n',
+    '| a | b |\n| - | - |\n| [[Tasks/a]] | x |\n\n次',
+    '- | a |\n  | - |\n  | [[Tasks/a]] |\n\n次',
+    '<!-- [[Tasks/a]] -->\n\n次',
+  ]
+  for (const text of cases) assert.deepEqual(taskDecos(makeTasks(text, { cursor: text.length })).alias, [], text)
+  assert.deepEqual(taskDecos(makeTasks('[[Tasks/a]] [[#見出し]]\n\n次', { path: 'Tasks/a.md' })).alias, [])
+})
+
+test('短い形のリンク（[[a|→タスク]]・フォルダなし）も、Vault のノートの集まりから行き先を決めて出す', () => {
+  const found = taskDecos(makeTasks('- 目標 [[a|→タスク]]\n\n次'))
+  assert.deepEqual(found.alias.map((item) => [item.path, item.done]), [['Tasks/a.md', false]])
+  const gone = taskDecos(makeTasks('- 目標 [[zzz|→タスク]]\n\n次'))
+  assert.deepEqual(gone.alias, [])
+})
+
+test('編集できないノート・押したときの処理がないときは、押せないチェックボックス。ソースの表示では出さない', () => {
+  const text = '- 目標 [[Tasks/a|→タスク]]\n\n次'
+  assert.equal(taskDecos(makeTasks(text, { editable: false })).alias[0].locked, true)
+  assert.equal(taskDecos(makeTasks(text, { onTaskCheck: null })).alias[0].locked, true)
+  let reading = makeTasks(text)
+  reading = reading.update({ effects: setMode.of('reading') }).state
+  assert.equal(taskDecos(reading).alias[0].locked, true)
+  let source = makeTasks(text)
+  source = source.update({ effects: setMode.of('source') }).state
+  assert.deepEqual(taskDecos(source).alias, [])
+})
+
+test('照合の表を入れ替えると描き直す。見た目が同じ表なら、前の飾りのまま', () => {
+  const text = '- 目標 [[Tasks/a|→タスク]]\n\n次'
+  let state = makeTasks(text, { table: null })
+  assert.deepEqual(taskDecos(state).alias, [])
+  state = state.update({ effects: setTaskTable.of(aliasTasks) }).state
+  assert.equal(taskDecos(state).alias[0].done, false)
+  const before = state.field(previewField)
+  state = state.update({ effects: setTaskTable.of(buildTaskTable([{ path: 'Tasks/a.md', title: 'A', status: '保留' }, { path: 'Tasks/d.md', title: 'D', status: '完了' }])) }).state
+  assert.equal(state.field(previewField), before, '見た目が同じなら作り直さない')
+  state = state.update({ effects: setTaskTable.of(withTaskStatus(aliasTasks, 'Tasks/a.md', '完了')) }).state
+  assert.equal(taskDecos(state).alias[0].done, true)
+  assert.deepEqual(taskDecos(state).done, ['目標 [[Tasks/a|→タスク]]'])
+  // 変換中に入れ替わっても、変換が終われば新しい表で描く
+  state = state.update({ effects: setComposing.of(true) }).state
+  state = state.update({ effects: setTaskTable.of(aliasTasks) }).state
+  state = state.update({ effects: setComposing.of(false) }).state
+  assert.equal(taskDecos(state).alias[0].done, false)
+})
+
+test('タスクのチェックボックスの部品：状態・場所・題名・押せるか・出し方で比べる。押すと渡された処理を呼ぶだけ', () => {
+  const base = { path: 'Tasks/a.md', title: 'A', done: false, locked: false, inline: false }
+  const one = new TaskAliasWidget(base)
+  assert.equal(one.eq(new TaskAliasWidget({ ...base, onCheck: () => {} })), true)
+  for (const change of [{ done: true }, { path: 'Tasks/b.md' }, { title: 'B' }, { locked: true }, { inline: true }]) {
+    assert.equal(one.eq(new TaskAliasWidget({ ...base, ...change })), false, JSON.stringify(change))
+  }
+  assert.equal(one.ignoreEvent(), true)
+  // 押したときは、そのときのノートの onTaskCheck(path, done) を呼ぶ（K3 でつなぐ口）
+  const calls = []
+  const state = makeTasks('- 目標 [[Tasks/a|→タスク]]\n\n次', { onTaskCheck: (path, done) => calls.push([path, done]) })
+  let widget = null
+  state.field(previewField).deco.between(0, state.doc.length, (from, to, deco) => {
+    if (deco.spec.widget instanceof TaskAliasWidget) widget = deco.spec.widget
+  })
+  widget.onCheck({ state }, widget.path, !widget.done)
+  assert.deepEqual(calls, [['Tasks/a.md', true]])
+  // 処理のないノートでは何も起きない
+  const bare = makeTasks('x', { onTaskCheck: null })
+  assert.doesNotThrow(() => widget.onCheck({ state: bare }, widget.path, true))
+})
+
+// ---- W：リンクの既定の形（行のリンクはノートからの相対パス） ----
+
+test('W：デイリーノートの [→タスク](../../../Tasks/…) の行は作った形の行になる。深さの違うノートでは出さない', () => {
+  const DAY = '90_Periodic/2026/Daily/2026-11-29.md'
+  const table = buildTaskTable([
+    { path: 'Tasks/2026-11-29-買い物 (急ぎ) #1.md', title: '買い物', status: '未着手' },
+    { path: 'Tasks/2026-11-29-古.md', title: '古', status: '完了' },
+  ])
+  const line = '- 買い物 [→タスク](../../../Tasks/2026-11-29-買い物%20%28急ぎ%29%20%231.md)'
+  const at = (doc, path) => {
+    const ctx = { path, known: new Set([DAY, '90_Periodic/2026/2026.md', 'Tasks/2026-11-29-買い物 (急ぎ) #1.md', 'Tasks/2026-11-29-古.md']), editable: true, onTaskCheck: () => {} }
+    return taskDecos(EditorState.create({ doc, selection: EditorSelection.cursor(doc.length), extensions: [noteMarkdown(), noteContext.of(ctx), taskTableField.init(() => table), previewField] }))
+  }
+  const day = at(line + '\n\n次', DAY)
+  assert.deepEqual(day.alias.map((item) => [item.from, item.path, item.inline]), [[2, 'Tasks/2026-11-29-買い物 (急ぎ) #1.md', false]])
+  // 0.1.4 の - [ ] の行でも、行のチェックボックスを隠して1つだけ出す
+  const boxed = at('- [ ] 買い物 [→タスク](../../../Tasks/2026-11-29-買い物%20%28急ぎ%29%20%231.md)\n\n次', DAY)
+  assert.deepEqual([boxed.alias.length, boxed.boxes.length], [1, 0])
+  // 同じ行を年のノートで描くと、タスクを指さないのでチェックボックスは出ない
+  assert.deepEqual(at(line + '\n\n次', '90_Periodic/2026/2026.md').alias, [])
+  // 古い [[…|→タスク]] の行も今までどおり
+  const old = at('- 古 [[Tasks/2026-11-29-古|→タスク]]\n\n次', DAY)
+  assert.deepEqual(old.alias.map((item) => [item.from, item.done, item.inline]), [[2, true, false]])
+})
+
+// ---- N1：プロパティ欄の goal・parent のリンク ----
+
+test('N1：タスクのノートのプロパティ欄に、goal・parent の行き先が渡る。タスクでないノートには渡らない', () => {
+  const known = new Set(['Tasks/x.md', 'Tasks/親.md', '90_Periodic/2026/Weekly/2026-W48.md', 'Notes/a b (1).md'])
+  const stateOf = (doc, { open = true, k = known } = {}) => {
+    const base = EditorState.create({
+      doc,
+      selection: EditorSelection.cursor(doc.length),
+      extensions: [noteMarkdown(), noteContext.of({ path: 'Tasks/x.md', known: k, editable: true }), previewField, editableExtensions(true)],
+    })
+    return base.update({ effects: [setMode.of('live'), togglePropsPanel.of(open)] }).state
+  }
+  const task = '---\ntitle: "x"\ntype: task\nstatus: 未着手\ngoal: "90_Periodic/2026/Weekly/2026-W48.md"\nparent: "[[Tasks/親|親のタスク]]"\n---\n本文'
+  const [w] = widgetsOf(stateOf(task), FrontmatterWidget)
+  assert.deepEqual(w.links, {
+    goal: { label: '2026-W48', href: '/90_Periodic/2026/Weekly/2026-W48.md', missing: false },
+    parent: { label: '親のタスク', href: '/Tasks/親.md', missing: false },
+  })
+  // href は本文の [[ ]] と同じく、空白やかっこを % で包む
+  const spaced = '---\ntype: task\ngoal: "Notes/a b (1).md"\n---\n'
+  assert.equal(widgetsOf(stateOf(spaced), FrontmatterWidget)[0].links.goal.href, '/Notes/a%20b%20%281%29.md')
+  // ないノートは missing。[[ ]] でない値は、切らずに値をそのまま出す
+  const gone = '---\ntype: task\nparent: "Tasks/消した.md"\n---\n'
+  assert.deepEqual(widgetsOf(stateOf(gone), FrontmatterWidget)[0].links, { parent: { label: 'Tasks/消した.md', href: '/Tasks/消した.md', missing: true } })
+  // タスクでないノートには渡らない
+  const plain = '---\ntitle: "x"\ngoal: "Tasks/親.md"\n---\n本文'
+  assert.equal(widgetsOf(stateOf(plain), FrontmatterWidget)[0].links, null)
+  // 欄を閉じているときは解かない
+  assert.equal(widgetsOf(stateOf(task, { open: false }), FrontmatterWidget)[0].links, null)
+  // 空・リスト・リンクでない文字・同じ項目が2つあるときは入れない（文字の欄のまま）
+  const odd = '---\ntype: task\ngoal:\nparent:\n  - a\n---\n'
+  assert.deepEqual(widgetsOf(stateOf(odd), FrontmatterWidget)[0].links, {})
+  const twice = '---\ntype: task\ngoal: "Tasks/親.md"\ngoal: "Tasks/x.md"\nparent: "[[a"\n---\n'
+  assert.deepEqual(widgetsOf(stateOf(twice), FrontmatterWidget)[0].links, {})
+})
+
+test('N1：goal・parent の行き先が変われば eq は false、同じなら true（読み直しで描き直さない）', () => {
+  const doc = '---\ntype: task\nparent: "Tasks/親.md"\n---\n本文'
+  const widgetWith = (known) => {
+    const base = EditorState.create({
+      doc,
+      selection: EditorSelection.cursor(doc.length),
+      extensions: [noteMarkdown(), noteContext.of({ path: 'Tasks/x.md', known, editable: true }), previewField, editableExtensions(true)],
+    })
+    return widgetsOf(base.update({ effects: [setMode.of('live'), togglePropsPanel.of(true)] }).state, FrontmatterWidget)[0]
+  }
+  const before = widgetWith(new Set(['Tasks/x.md']))
+  const after = widgetWith(new Set(['Tasks/x.md', 'Tasks/親.md']))
+  assert.equal(before.links.parent.missing, true)
+  assert.equal(after.links.parent.missing, false)
+  assert.equal(before.eq(after), false)
+  // 一覧を読み直して別の Set になっても、行き先が同じなら作り直さない
+  assert.equal(after.eq(widgetWith(new Set(['Tasks/親.md', 'Tasks/x.md', 'Notes/y.md']))), true)
+  assert.equal(samePropLinks(null, null), true)
+  assert.equal(samePropLinks(null, {}), false)
+  assert.equal(samePropLinks({ goal: { label: 'a', href: '/a.md', missing: false } }, { goal: { label: 'a', href: '/a.md', missing: false } }), true)
+  assert.equal(samePropLinks({ goal: { label: 'a', href: '/a.md', missing: false } }, { goal: { label: 'b', href: '/a.md', missing: false } }), false)
+  assert.equal(samePropLinks({ goal: { label: 'a', href: '/a.md', missing: false } }, {}), false)
+})
+
+test('N1：propLinksOf は ctx の path から名前だけの値を解く', () => {
+  const known = new Set(['メモ.md', 'Tasks/メモ.md'])
+  const src = '---\ntype: task\ngoal: "メモ.md"\nparent: "メモ"\n---'
+  assert.deepEqual(propLinksOf(src, { path: 'Tasks/x.md', known }), {
+    goal: { label: 'メモ', href: '/メモ.md', missing: false },
+    parent: { label: 'メモ', href: '/Tasks/メモ.md', missing: false },
+  })
+})
+
+// ---- N2b：タスクのノートの「関連」の欄 ----
+
+const RELATED_TASK = '---\ntitle: "x"\ntype: task\nstatus: 未着手\n---\n本文'
+const relatedModel = (notes = ['Notes/a.md'], path = 'Tasks/x.md') =>
+  relatedView(path, { taskList: { tasks: [{ path: 'Tasks/x.md', title: 'x', status: '未着手' }], truncated: false }, links: { notes, truncated: false } })
+function relatedState(doc, { path = 'Tasks/x.md', model = relatedModel(), tooltip = false, cursor = doc.length, open = true, field = true } = {}) {
+  const base = EditorState.create({
+    doc,
+    selection: EditorSelection.cursor(cursor),
+    extensions: [noteMarkdown(), noteContext.of({ path, known: new Set(), editable: true, ...(tooltip ? { isTooltip: true } : {}) }), ...(field ? [taskRelatedField] : []), previewField, editableExtensions(true)],
+  })
+  return base.update({ effects: [setMode.of(tooltip ? 'reading' : 'live'), togglePropsPanel.of(open), setTaskRelated.of(model)] }).state
+}
+function relatedAt(state) {
+  const found = []
+  state.field(previewField).deco.between(0, state.doc.length, (from, to, value) => {
+    if (value.spec.widget instanceof TaskRelatedWidget) found.push({ from, side: value.spec.side, block: value.spec.block, widget: value.spec.widget })
+  })
+  return found
+}
+
+test('N2b：「関連」の欄は、タスクのノートのプロパティ欄のすぐ後ろ（閉じの --- の行の終わり）に出る', () => {
+  const state = relatedState(RELATED_TASK)
+  const found = relatedAt(state)
+  assert.equal(found.length, 1)
+  assert.equal(found[0].from, RELATED_TASK.indexOf('---\n本文') + 3)
+  assert.equal(state.doc.lineAt(found[0].from).text, '---')
+  assert.deepEqual([found[0].side, found[0].block], [1, true])
+  // プロパティ欄を閉じても出したまま
+  assert.equal(relatedAt(relatedState(RELATED_TASK, { open: false })).length, 1)
+  // カーソルがプロパティの中にあって文字のまま見せているときも、同じ所に出す
+  const inside = relatedAt(relatedState(RELATED_TASK, { cursor: 5 }))
+  assert.equal(inside.length, 1)
+  assert.equal(inside[0].from, found[0].from)
+})
+
+test('N2b：タスクのノートだけに出る。小窓・ソースの表示・欄のない状態・別のノートの中身では出ない', () => {
+  assert.equal(relatedAt(relatedState('---\ntitle: "x"\n---\n本文')).length, 0)
+  assert.equal(relatedAt(relatedState('本文だけ')).length, 0)
+  assert.equal(relatedAt(relatedState(RELATED_TASK, { tooltip: true })).length, 0)
+  const source = relatedState(RELATED_TASK).update({ effects: setMode.of('source') }).state
+  assert.equal(relatedAt(source).length, 0)
+  // ソースの表示から編集の表示へ戻すと、また出る
+  assert.equal(relatedAt(source.update({ effects: setMode.of('live') }).state).length, 1)
+  // 中身を渡していない（null）
+  assert.equal(relatedAt(relatedState(RELATED_TASK, { model: null })).length, 0)
+  // 欄そのものがない状態（チャット欄など）
+  const bare = EditorState.create({ doc: RELATED_TASK, extensions: [noteMarkdown(), noteContext.of({ path: 'Tasks/x.md', known: new Set() }), previewField] })
+  assert.equal(relatedAt(bare.update({ effects: setMode.of('live') }).state).length, 0)
+  // ほかのノートの中身
+  assert.equal(relatedAt(relatedState(RELATED_TASK, { model: relatedModel(['Notes/a.md'], 'Tasks/y.md') })).length, 0)
+})
+
+test('N2b：中身が同じなら入れ替えず eq が true、変われば描き直す。プロパティ欄の eq には響かない', () => {
+  const state = relatedState(RELATED_TASK)
+  const [before] = relatedAt(state)
+  const [frontBefore] = widgetsOf(state, FrontmatterWidget)
+  // 同じ中身（別のオブジェクト）を入れても、欄の値は前のまま
+  const same = state.update({ effects: setTaskRelated.of(relatedModel()) }).state
+  assert.equal(same.field(taskRelatedField), state.field(taskRelatedField))
+  assert.equal(relatedAt(same)[0].widget.eq(before.widget), true)
+  // 中身が変わる
+  const changed = state.update({ effects: setTaskRelated.of(relatedModel(['Notes/a.md', 'Notes/b.md'])) }).state
+  const [after] = relatedAt(changed)
+  assert.equal(after.widget.eq(before.widget), false)
+  assert.equal(after.widget.model.notes.length, 2)
+  // プロパティ欄は同じ部品のまま（打っている途中の欄を作り直さない）
+  assert.equal(widgetsOf(changed, FrontmatterWidget)[0].eq(frontBefore), true)
+})
+
+// ---- タグの色（0.1.5 M4） ----
+
+function makeTagged(doc, colors, { cursor = doc.length } = {}) {
+  return EditorState.create({
+    doc,
+    selection: EditorSelection.cursor(cursor),
+    extensions: [noteMarkdown(), noteContext.of({ path: 'a.md', known: null }), tagColorsField.init(() => colors), previewField],
+  })
+}
+
+function tagClasses(state) {
+  const out = []
+  state.field(previewField).deco.between(0, state.doc.length, (from, to, deco) => {
+    const cls = deco.spec.class ?? ''
+    if (cls.split(' ').includes('cm-tag')) out.push([state.doc.sliceString(from, to), cls])
+  })
+  return out
+}
+
+test('タグの色：色を付けたタグに cm-tag-<色> を足す。大文字と小文字は同じタグ、入れ子のタグは親の色を引き継がない', () => {
+  const text = '#仕事 と #Reading と #仕事/会議 と #ほか\n\n最後'
+  const state = makeTagged(text, tagColorTable({ 仕事: 'red', reading: 'blue' }))
+  assert.deepEqual(tagClasses(state), [
+    ['#仕事', 'cm-tag cm-tag-red'],
+    ['#Reading', 'cm-tag cm-tag-blue'],
+    ['#仕事/会議', 'cm-tag'],
+    ['#ほか', 'cm-tag'],
+  ])
+  // 表がない（読めていない）・欄がないときは色を付けない。
+  assert.deepEqual(tagClasses(makeTagged(text, null)).map((x) => x[1]), ['cm-tag', 'cm-tag', 'cm-tag', 'cm-tag'])
+  assert.deepEqual(tagClasses(make(text, text.length)).map((x) => x[1]), ['cm-tag', 'cm-tag', 'cm-tag', 'cm-tag'])
+  // カーソルがタグの上にあっても色は付いたまま。
+  assert.deepEqual(tagClasses(makeTagged(text, tagColorTable({ 仕事: 'red' }), { cursor: 1 }))[0], ['#仕事', 'cm-tag cm-tag-red'])
+  // ソースの表示では付けない（タグの印そのものを出さない）。
+  let source = makeTagged(text, tagColorTable({ 仕事: 'red' }))
+  source = source.update({ effects: setMode.of('source') }).state
+  assert.deepEqual(tagClasses(source), [])
+})
+
+test('タグの色：表を入れ替えると描き直す。中身が同じ表なら前の飾りのまま。変換中に入れ替わっても、終われば新しい色で描く', () => {
+  const text = '#仕事 です\n\n次'
+  let state = makeTagged(text, tagColorTable({ 仕事: 'red' }))
+  assert.equal(tagClasses(state)[0][1], 'cm-tag cm-tag-red')
+  const before = state.field(previewField)
+  state = state.update({ effects: setTagColors.of(tagColorTable({ 仕事: 'red' })) }).state
+  assert.equal(state.field(previewField), before, '同じ中身なら作り直さない')
+  state = state.update({ effects: setTagColors.of(tagColorTable({ 仕事: 'green' })) }).state
+  assert.equal(tagClasses(state)[0][1], 'cm-tag cm-tag-green')
+  state = state.update({ effects: setTagColors.of(tagColorTable({})) }).state
+  assert.equal(tagClasses(state)[0][1], 'cm-tag')
+  state = state.update({ effects: setComposing.of(true) }).state
+  state = state.update({ effects: setTagColors.of(tagColorTable({ 仕事: 'purple' })) }).state
+  state = state.update({ effects: setComposing.of(false) }).state
+  assert.equal(tagClasses(state)[0][1], 'cm-tag cm-tag-purple')
+  // null を入れたら色を外す。
+  state = state.update({ effects: setTagColors.of(null) }).state
+  assert.equal(tagClasses(state)[0][1], 'cm-tag')
 })

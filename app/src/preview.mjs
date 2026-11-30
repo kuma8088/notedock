@@ -3,7 +3,14 @@ import { Facet, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, EditorView } from '@codemirror/view'
 
 import { alphaItemsIn } from './alpha-list.mjs'
-import { isExternal, normalizeKey, resolveHref, wikiLinkOf } from './links.mjs'
+import { encodePathPart, isExternal, normalizeKey, parseWikiLink, resolveHref, wikiLinkOf } from './links.mjs'
+import { sameTaskTable, taskOfLink } from './task-check.mjs'
+import { sameRelated } from './task-related.mjs'
+import { sameTagColors, tagColorOf } from './tag-colors.mjs'
+import { TASK_LINK_LABEL } from './task-convert.mjs'
+import { propLinkTarget } from './task-delete.mjs'
+import { isTaskItems } from './tasks.mjs'
+import { parseFrontmatter } from './yaml-lite.mjs'
 import {
   BulletWidget,
   CalloutTitleWidget,
@@ -15,6 +22,8 @@ import {
   MathWidget,
   MermaidWidget,
   TableWidget,
+  TaskAliasWidget,
+  TaskRelatedWidget,
   WikiLinkWidget,
 } from './widgets.mjs'
 
@@ -87,9 +96,69 @@ export function cursorQuiet(state) {
 export const togglePropsPanel = StateEffect.define()
 // ノートを動かしている間など、プロパティ欄をすべて止めるとき true。false に戻すと表示を作り直す。
 export const setNoteBusy = StateEffect.define()
+// タスクの照合の表（task-check.mjs の buildTaskTable。読めていないときは null）。チェックの連動（エイリアス型、0.1.5 の K）。
+// 表は main.mjs が持ち、ノートを開くたびに taskTableField.init(() => 表) で入れ、一覧を読み直したら setTaskTable で入れ替える。
+// この欄のない状態（テストや、表を渡さない小窓）では、チェックボックスを出さない。
+export const setTaskTable = StateEffect.define()
+export const taskTableField = StateField.define({
+  create: () => null,
+  update(value, tr) {
+    for (const effect of tr.effects) {
+      // 見た目が同じ表なら、前の表のまま（60秒ごとの読み直しで、どのエディターも描き直さないように）。
+      if (effect.is(setTaskTable)) value = sameTaskTable(value, effect.value ?? null) ? value : effect.value ?? null
+    }
+    return value
+  },
+})
+
+// タスクのノートの「関連」の欄の中身（task-related.mjs の relatedView。0.1.5 N2b）。出さないときは null。
+// main.mjs が、ノートを開いたときと一覧・リンクを読み直したときに setTaskRelated で入れる。中身が同じなら入れ替えない。
+// この欄のない状態（マウスを乗せたときの小窓、チャット欄、テスト）では、欄を出さない。
+export const setTaskRelated = StateEffect.define()
+export const taskRelatedField = StateField.define({
+  create: () => null,
+  update(value, tr) {
+    for (const effect of tr.effects) {
+      if (effect.is(setTaskRelated)) value = sameRelated(value, effect.value ?? null) ? value : effect.value ?? null
+    }
+    return value
+  },
+})
+
+// タグの色の表（tag-colors.mjs の tagColorTable。tagKey → 色の名前 の Map。0.1.5 M4）。読めていないときは null（色を付けない）。
+// 表は main.mjs が持ち、ノートを開くたびに tagColorsField.init(() => 表) で入れ、色を読み直したら setTagColors で入れ替える。
+// 中身が同じ表なら前の表のまま（60秒ごとの読み直しで、どのエディターも描き直さないように）。
+export const setTagColors = StateEffect.define()
+export const tagColorsField = StateField.define({
+  create: () => null,
+  update(value, tr) {
+    for (const effect of tr.effects) {
+      if (effect.is(setTagColors)) value = sameTagColors(value, effect.value ?? null) ? value : effect.value ?? null
+    }
+    return value
+  },
+})
+
 export const noteContext = Facet.define({
   combine: (values) => values[0] ?? { path: 'note.md', known: null, api: null },
 })
+
+// タスクのノートのプロパティ欄で、goal・parent を押せるリンクにするための行き先（N1）。
+// 返り値：{ goal?, parent? }（それぞれ { label, href, missing }）か、タスクのノートでなければ null。
+// href は本文の [[ ]] のリンク（links.mjs の wikiLinkOf）と同じ、Vault の一番上からの /フォルダー/名前.md の形。
+// 同じ項目が2つある・リンクとして読めない値の項目は入れない（今までどおりの文字の欄で出す）。
+export function propLinksOf(source, ctx) {
+  const { items } = parseFrontmatter(source)
+  if (!isTaskItems(items)) return null
+  const links = {}
+  for (const key of ['goal', 'parent']) {
+    const found = items.filter((item) => item.key === key)
+    if (found.length !== 1) continue
+    const target = propLinkTarget({ notePath: ctx?.path ?? '', key, value: found[0].value, known: ctx?.known ?? null })
+    if (target) links[key] = { label: target.label, href: '/' + target.path.split('/').map(encodePathPart).join('/'), missing: !target.exists }
+  }
+  return links
+}
 
 export const CALLOUT_KINDS = ['note', 'tip', 'important', 'warning', 'caution']
 const CALLOUT_LINE = /^\s*>\s*\[!(note|tip|important|warning|caution)\]\s*$/i
@@ -151,6 +220,30 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
   const reading = mode === 'reading'
   const locked = reading || state.readOnly
   const checksLocked = ctx.editable === false
+  // チェックの連動（K2）。行き先がタスクのリンクと、本物のチェックボックスは、木をたどったあとで行ごとに決める
+  // （同じ行では本物のチェックボックスがリンクより先に来るので、たどっている途中では、作った形の行かが分からない）。
+  const taskTable = state.field(taskTableField, false) ?? null
+  const tagColors = state.field(tagColorsField, false) ?? null
+  // 「関連」の欄（N2b）。小窓には出さない。今のノートの中身でなければ出さない（別のノートへ移った直後に、前のタスクの欄を出さない）。
+  const related = state.field(taskRelatedField, false) ?? null
+  const relatedShown = related && !ctx.isTooltip && normalizeKey(related.path ?? '') === normalizeKey(ctx.path ?? '') ? related : null
+  const taskLinks = []
+  const taskMarkers = []
+  const taskLocked = reading || checksLocked || typeof ctx.onTaskCheck !== 'function'
+  const noteTaskLink = (node, ref, label) => {
+    if (!taskTable || !ref) return
+    // 埋め込み（![[…]]）と、表のマスの中（引用や箇条書きの中の表は、文字のまま見せるので木をたどる）には出さない。
+    if (node.name === 'WikiLink' && doc.sliceString(node.from - 1, node.from) === '!') return
+    let heading = false
+    for (let up = node.node.parent; up; up = up.parent) {
+      if (up.name === 'Table') return
+      if (/^(?:ATX|Setext)Heading/.test(up.name)) heading = true
+    }
+    const task = taskOfLink(taskTable, ctx.path, ref, ctx.known ?? null)
+    const alias = String(label ?? '').trim() === TASK_LINK_LABEL
+    if (!task && !alias) return
+    taskLinks.push({ from: node.from, to: node.to, lineFrom: doc.lineAt(node.from).from, task, alias, heading })
+  }
   const ranges = []
   const add = (from, to, deco) => ranges.push(deco.range(from, to))
   const addLine = (pos, cls) => {
@@ -174,12 +267,19 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
       const { name, from, to } = node
       switch (name) {
         case 'Frontmatter': {
+          // 「関連」の欄は、閉じの --- のすぐ後ろに置く。プロパティを文字のまま見せているとき（カーソルが中にある）も、
+          // プロパティ欄を閉じているときも出したままにする（カーソルを動かすたびに本文がずれないように。設計2-4）。
+          if (relatedShown && from === 0 && isTaskItems(parseFrontmatter(doc.sliceString(from, to)).items)) {
+            add(to, to, Decoration.widget({ widget: new TaskRelatedWidget(relatedShown), block: true, side: 1 }))
+          }
           if (touches(from, to)) {
             eachLine(state, from, to, (line) => addLine(line.from, 'cm-frontmatter-line'))
             return false
           }
           const text = doc.sliceString(from, to)
-          add(from, to, Decoration.replace({ widget: new FrontmatterWidget(text, propsOpen, from, { noteEditable: ctx.editable === true, viewEditable: state.facet(EditorView.editable), busy }), block: true }))
+          // goal・parent の行き先は、欄を開いているときだけ解く（閉じていれば行を描かない）。
+          const links = propsOpen ? propLinksOf(text, ctx) : null
+          add(from, to, Decoration.replace({ widget: new FrontmatterWidget(text, propsOpen, from, { noteEditable: ctx.editable === true, viewEditable: state.facet(EditorView.editable), busy, links }), block: true }))
           return false
         }
         case 'ATXHeading1':
@@ -219,7 +319,12 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
         }
         case 'Tag':
           // リンクの文字の中の # は、Obsidianと同じくタグとして見せない。
-          if (node.node.parent?.name !== 'Link') add(from, to, Decoration.mark({ class: 'cm-tag', attributes: { title: doc.sliceString(from, to) } }))
+          // 色を付けたタグ（M4）は cm-tag-<色> を足す。照合は tagKey で、入れ子のタグ（#仕事/会議）には #仕事 の色を引き継がない。
+          if (node.node.parent?.name !== 'Link') {
+            const text = doc.sliceString(from, to)
+            const color = tagColorOf(tagColors, text)
+            add(from, to, Decoration.mark({ class: color ? `cm-tag cm-tag-${color}` : 'cm-tag', attributes: { title: text } }))
+          }
           return false
         case 'ObsidianComment':
           // のぞくだけの表示では、Obsidianの閲覧と同じく見せない。ノートの表示では薄く見せる。
@@ -261,6 +366,7 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
           const href = doc.sliceString(url.from, url.to)
           const textFrom = marks[0].to
           const textTo = marks[1].from
+          if (!isExternal(href)) noteTaskLink(node, { href }, doc.sliceString(textFrom, textTo))
           if (touches(from, to)) {
             add(url.from, url.to, Decoration.mark({ class: 'cm-url' }))
             return undefined
@@ -273,6 +379,8 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
           return undefined
         }
         case 'WikiLink': {
+          const parsed = parseWikiLink(doc.sliceString(from + 2, to - 2))
+          if (parsed) noteTaskLink(node, { wiki: parsed.file }, parsed.alias)
           if (touches(from, to)) {
             add(from, to, Decoration.mark({ class: 'cm-url' }))
             return false
@@ -350,18 +458,10 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
           }
           return undefined
         }
-        case 'TaskMarker': {
-          const checked = /x/i.test(doc.sliceString(from, to))
-          const parent = node.node.parent
-          if (checked && parent) {
-            const textFrom = Math.min(to + 1, parent.to)
-            if (parent.to > textFrom) add(textFrom, parent.to, Decoration.mark({ class: 'cm-task-done' }))
-          }
-          if (!touches(from, to)) {
-            add(from, to, Decoration.replace({ widget: new CheckboxWidget(checked, from, checksLocked) }))
-          }
+        case 'TaskMarker':
+          // 作った形の行（K2）では隠すので、出すかは木をたどったあとで決める。
+          taskMarkers.push({ from, to, parentTo: node.node.parent?.to ?? to, lineFrom: doc.lineAt(from).from })
           return undefined
-        }
         case 'HorizontalRule':
           if (!lineTouched(from)) {
             addLine(from, 'cm-hr')
@@ -444,6 +544,7 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
     },
   })
 
+  decorateTaskChecks(state, { taskLinks, taskMarkers, touches, add, checksLocked, taskLocked })
   addIndentGuides(state, add)
   // 「a. 」「b. 」の英字の項目（alpha-list.mjs）。記号を番号と同じ色にし、字下げの線を付ける。
   for (const item of alphaItemsIn(state)) {
@@ -451,6 +552,73 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
     if (item.indent) add(item.line.from + item.quote.length, item.markFrom, Decoration.mark({ class: 'cm-indent-guide' }))
   }
   return Decoration.set(ranges, true)
+}
+
+// 本物のチェックボックス（- [ ] 〜）。0.1.4 と同じ見せ方。
+function addCheckbox(doc, marker, touches, add, checksLocked) {
+  const { from, to, parentTo } = marker
+  const checked = /x/i.test(doc.sliceString(from, to))
+  const textFrom = Math.min(to + 1, parentTo)
+  if (checked && parentTo > textFrom) add(textFrom, parentTo, Decoration.mark({ class: 'cm-task-done' }))
+  if (!touches(from, to)) add(from, to, Decoration.replace({ widget: new CheckboxWidget(checked, from, checksLocked) }))
+}
+
+// 行の頭（引用の >・字下げ・箇条書きの記号のあと）。作った形の行で、本物のチェックボックスがないときに、タスクのチェックボックスを出す位置。
+const LINE_HEAD = /^((?:[\t ]*>[\t ]?)*)([\t ]*)((?:[-*+]|\d{1,9}[.)])[\t ]+)?/
+
+// チェックボックスを押したときは、そのとき開いているノートの noteContext の onTaskCheck(path, done) を呼ぶ（つなぐのは main.mjs。K3）。
+// 部品には関数を持たせず、押したときに読む（ノートの情報を作り直しても、部品を作り直さなくてよいように）。
+function askTaskCheck(view, path, done) {
+  const handler = view.state.facet(noteContext).onTaskCheck
+  if (typeof handler === 'function') handler(path, done)
+}
+
+// チェックの連動（エイリアス型、K2・L）。行き先がタスクのリンクを、タスクの状態どおりのチェックボックスとして出す。出し方は2つ（設計13）。
+// - 作った形の行（表示名が →タスク のリンクがちょうど1つあり、その行き先が表のタスク。見出しは除く）：行の頭に出し、完了なら行に取り消し線。
+//   行の本物のチェックボックス（0.1.4 の行）は隠し、その [x] による取り消し線も付けない。カーソルが本物の [ ] に触れているときは、
+//   [ ] の文字を見せたまま、その前にタスクのチェックボックスを出す。
+// - それ以外のタスクへのリンク：リンクの前に小さなチェックボックスを出すだけ。行の取り消し線も本物のチェックボックスも、今のまま。
+// どちらも、カーソルが行にあっても出したまま。ファイルの文字は変えない。
+function decorateTaskChecks(state, { taskLinks, taskMarkers, touches, add, checksLocked, taskLocked }) {
+  const doc = state.doc
+  const widget = (task, inline) => new TaskAliasWidget({ path: task.path, title: task.title, done: task.done, locked: taskLocked, inline, onCheck: askTaskCheck })
+  const byLine = new Map()
+  for (const link of taskLinks) {
+    if (!byLine.has(link.lineFrom)) byLine.set(link.lineFrom, [])
+    byLine.get(link.lineFrom).push(link)
+  }
+  const lineLink = new Map()
+  for (const [lineFrom, links] of byLine) {
+    const aliases = links.filter((link) => link.alias)
+    if (aliases.length === 1 && aliases[0].task && !aliases[0].heading) lineLink.set(lineFrom, aliases[0])
+  }
+  const marked = new Map()
+  for (const marker of taskMarkers) {
+    const link = lineLink.get(marker.lineFrom)
+    if (!link || marked.has(marker.lineFrom)) {
+      addCheckbox(doc, marker, touches, add, checksLocked)
+      continue
+    }
+    marked.set(marker.lineFrom, marker)
+    if (!touches(marker.from, marker.to)) add(marker.from, marker.to, Decoration.replace({ widget: widget(link.task, false) }))
+    else add(marker.from, marker.from, Decoration.widget({ widget: widget(link.task, false), side: -1 }))
+  }
+  for (const [lineFrom, link] of lineLink) {
+    const line = doc.lineAt(lineFrom)
+    const marker = marked.get(lineFrom)
+    let textFrom
+    if (marker) {
+      textFrom = Math.min(marker.to + 1, line.to)
+    } else {
+      textFrom = line.from + line.text.match(LINE_HEAD)[0].length
+      add(textFrom, textFrom, Decoration.widget({ widget: widget(link.task, false), side: -1 }))
+    }
+    if (link.task.done && line.to > textFrom) add(textFrom, line.to, Decoration.mark({ class: 'cm-task-done' }))
+  }
+  for (const link of taskLinks) {
+    if (!link.task || lineLink.get(link.lineFrom) === link) continue
+    add(link.from, link.from, Decoration.widget({ widget: widget(link.task, true), side: -1 }))
+  }
 }
 
 function decorateInlineHtml(node, doc, touches, add) {
@@ -550,6 +718,12 @@ export const previewField = StateField.define({
         changed = true
       }
     }
+    // タスクの照合の表が入れ替わったとき（taskTableField は、見た目が同じ表なら入れ替えない）。
+    if (tr.startState.field(taskTableField, false) !== tr.state.field(taskTableField, false)) changed = true
+    // 「関連」の欄の中身が入れ替わったとき（taskRelatedField は、同じ中身なら入れ替えない）。
+    if (tr.startState.field(taskRelatedField, false) !== tr.state.field(taskRelatedField, false)) changed = true
+    // タグの色の表が入れ替わったとき（tagColorsField は、同じ中身なら入れ替えない。M4）。
+    if (tr.startState.field(tagColorsField, false) !== tr.state.field(tagColorsField, false)) changed = true
     // 日本語の変換中は表示を切り替えない。変換が終わってからまとめて直す。
     // 印は変換中も覚えておく（開いてすぐ日本語を打ったときに、印が残ったままにならないように）。
     if (composing) return { ...value, composing, mode, propsOpen, busy, quiet, deco: value.deco.map(tr.changes) }

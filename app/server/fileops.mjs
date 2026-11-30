@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { planRelink } from '../src/relink.mjs'
+import { planRelinkDetail } from '../src/relink.mjs'
 import { renameWithRetry, replaceFile } from './durable.mjs'
 import { hashText, readNote, toDisk } from './notes.mjs'
 import { moveToTrash } from './platform.mjs'
@@ -103,8 +103,22 @@ export function planMove(root, from, to, scanOptions) {
   }
   const hashes = new Map(notes.map((note) => [note.path, note.hash]))
   const eols = new Map(notes.map((note) => [note.path, note.eol]))
-  const all = planRelink(notes, { from, to }, known).map((change) => ({ ...change, hash: hashes.get(change.from), eol: eols.get(change.from) }))
-  return { changes: all.filter((change) => !locked.has(change.from)), blocked: all.filter((change) => locked.has(change.from)), unreadable }
+  const detail = planRelinkDetail(notes, { from, to }, known)
+  const all = detail.changes.map((change) => ({ ...change, hash: hashes.get(change.from), eol: eols.get(change.from) }))
+  const blocked = all.filter((change) => locked.has(change.from))
+  // 書き換えずに残すリンク（kept・keptProps）。書き換えられないノート（blocked）は、そちらの知らせに「リンクがそのまま残る」と出るので除く。
+  // ほかに書き換えるリンクがない、編集できないノート（locked）は、「手で直す」「プロパティ欄で直す」ができないので、keptLocked に分ける
+  // （同じノートが kept と keptProps の両方にあれば1件にまとめる）。blocked には混ぜない（動かしたあとの skipped と知らせを変えないため）。
+  const isBlocked = (item) => blocked.some((change) => change.from === item.from)
+  const leftOut = (list) => list.filter((item) => !isBlocked(item) && !locked.has(item.from))
+  const keptLocked = []
+  for (const item of [...detail.kept, ...detail.keptProps]) {
+    if (isBlocked(item) || !locked.has(item.from)) continue
+    const same = keptLocked.find((other) => other.from === item.from)
+    if (same) same.count += item.count
+    else keptLocked.push({ ...item })
+  }
+  return { changes: all.filter((change) => !locked.has(change.from)), blocked, unreadable, kept: leftOut(detail.kept), keptProps: leftOut(detail.keptProps), keptLocked }
 }
 
 // 一時ファイルに書いてから置き換える。置き換える直前に、計画したときと同じ中身かをもう一度確かめる。

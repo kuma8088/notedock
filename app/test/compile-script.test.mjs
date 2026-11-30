@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { makeTempDir } from './tmp.mjs'
 
 const appDir = fileURLToPath(new URL('..', import.meta.url))
 // 公開用の並び（mod/.claude-plugin/plugin.json があれば mod/）か、作業用の並び（mod/notedock/）か
@@ -15,7 +15,7 @@ const MOD_VERSION = /^export const VERSION = "([^"]+)"$/m.exec(fs.readFileSync(m
 // app と mod の最小の写しを一時フォルダーに作る（本物の version.mjs を触らない）。
 // Deno は「何も作らず、引数を記録するだけ」の偽物にする。
 function setup({ serverVersion = '0.0.0-dev', publicLayout = false } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'compile-script-'))
+  const root = makeTempDir('compile-script-')
   const app = path.join(root, 'app')
   fs.mkdirSync(path.join(app, 'scripts'), { recursive: true })
   fs.mkdirSync(path.join(app, 'server'), { recursive: true })

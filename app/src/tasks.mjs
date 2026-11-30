@@ -9,7 +9,13 @@ export const TASK_TYPE = 'task'
 export const TASK_FOLDER = 'Tasks'
 export const TASK_DATE_KEYS = Object.freeze(['start', 'due'])
 // プロパティの並び順。
-const TASK_KEYS = ['title', 'type', 'status', 'start', 'due', 'goal', 'parent']
+// 完了にする前の状態を覚えるプロパティ（設計11）。完了にしたときに書き、外したときに消す。作るときは書かない。
+export const TASK_STATUS_BEFORE = 'status_before'
+const TASK_KEYS = ['title', 'type', 'status', TASK_STATUS_BEFORE, 'start', 'due', 'goal', 'parent']
+// 空なら書かない項目。ほかは空でも欄を残し、あとから日付を入れられるようにする。
+const OMIT_WHEN_EMPTY = new Set([TASK_STATUS_BEFORE, 'goal', 'parent'])
+// 作るときに、いつも二重引用符で囲む項目。
+const QUOTED_KEYS = new Set(['title', 'goal', 'parent'])
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -59,16 +65,19 @@ export function statusOptions(current) {
   return TASK_STATUSES.includes(value) ? [...TASK_STATUSES] : [value, ...TASK_STATUSES]
 }
 
-// 終わっていないものとして扱うか。知らない値は終わっていないとみなす。
+// 完了を表す値。値を変えるときは TASK_STATUSES も直す（ここ1か所。task-check.mjs はこれを使う）。
+export const TASK_DONE_STATUS = '完了'
+
+// 終わっているものとして扱うか。知らない値は終わっていないとみなす。
 export function isTaskDone(status) {
-  return status === '完了'
+  return status === TASK_DONE_STATUS
 }
 
-function wikiOf(target) {
+// goal・parent の値。[[…]] で送られた値（0.1.4 までの形）はそのまま書き、それ以外（"Tasks/a.md" のようなパス）は
+// 前後の空白を外すだけで、[[ ]] で包まない・.md を足さない・外さない。
+function linkValueOf(target) {
   if (!target) return ''
-  const text = String(target).trim()
-  if (/^\[\[[^\[\]]+\]\]$/.test(text)) return text
-  return `[[${text.replace(/\.md$/i, '')}]]`
+  return String(target).trim()
 }
 
 // プロパティ欄の1行を直せるか。DOM に頼らない形で決める。
@@ -115,16 +124,15 @@ export function dateFieldStep(state, event) {
 }
 
 // タスクのノートのプロパティ（先頭の --- から --- まで）を組み立てる。
-// goal・parent はリンクにして、引用符で囲む（setProperty が [ で始まる値を囲む）。
-// title は、どんな文字でも標準の YAML で文字として読めるように、いつも二重引用符で囲む（\ と " は逃がす）。
-export function buildTaskFrontmatter({ title = '', status = TASK_DEFAULT_STATUS, start = '', due = '', goal = '', parent = '' } = {}) {
-  const values = { title, type: TASK_TYPE, status, start, due, goal: wikiOf(goal), parent: wikiOf(parent) }
+// title・goal・parent は、どんな文字でも標準の YAML で文字として読めるように、いつも二重引用符で囲む（\ と " は逃がす）。
+// goal・parent は Vault の根からのパス（"Tasks/a.md"）。頭が - や ? のパスも、囲めば読める。
+export function buildTaskFrontmatter({ title = '', status = TASK_DEFAULT_STATUS, start = '', due = '', goal = '', parent = '', [TASK_STATUS_BEFORE]: before = '' } = {}) {
+  const values = { title, type: TASK_TYPE, status, [TASK_STATUS_BEFORE]: before, start, due, goal: linkValueOf(goal), parent: linkValueOf(parent) }
   let source = '---\n---'
   for (const key of TASK_KEYS) {
-    // 親がないときは parent を書かない。ほかは空でも欄を残し、あとから日付を入れられるようにする。
-    if (key === 'parent' && !values.parent) continue
-    if (key === 'goal' && !values.goal) continue
-    source = setProperty(source, key, values[key], { quote: key === 'title' })
+    // 親がないときは parent を、goal がないときは goal を、前の状態がないときは前の状態を書かない。
+    if (OMIT_WHEN_EMPTY.has(key) && !values[key]) continue
+    source = setProperty(source, key, values[key], { quote: QUOTED_KEYS.has(key) })
   }
   return source
 }
@@ -148,5 +156,5 @@ export function readTaskProps(text) {
     const value = items.find((item) => item.key === key)?.value
     return typeof value === 'string' ? value : ''
   }
-  return { title: get('title'), status: get('status'), start: get('start'), due: get('due'), goal: get('goal'), parent: get('parent') }
+  return { title: get('title'), status: get('status'), [TASK_STATUS_BEFORE]: get(TASK_STATUS_BEFORE), start: get('start'), due: get('due'), goal: get('goal'), parent: get('parent') }
 }

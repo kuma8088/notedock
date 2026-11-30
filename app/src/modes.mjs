@@ -86,9 +86,10 @@ export function pressedPart(target, content) {
   return part
 }
 
-// 部品の種類。props：ノートの情報の欄（先頭の --- の部分）。table：表。line：行の頭から始まる部品（コールアウトの題名など）。
+// 部品の種類。props：ノートの情報の欄（先頭の --- の部分）と、そのすぐ下のタスクの「関連」の欄（N2b）。table：表。line：行の頭から始まる部品（コールアウトの題名など）。
+// 「関連」の欄は閉じの --- のすぐ後ろに置くので、エディターに任せるとカーソルが閉じの --- の行に置かれ、Backspace で欄が壊れることがある。
 export function partKind(part) {
-  if (part?.closest?.('.cm-props, .cm-frontmatter')) return 'props'
+  if (part?.closest?.('.cm-props, .cm-frontmatter, .cm-task-related')) return 'props'
   if (part?.closest?.('.cm-table-wrap')) return 'table'
   return 'other'
 }
@@ -120,9 +121,11 @@ export function partCursor(state, { pos, kind, length = 0 }) {
 }
 
 // ノートの情報の欄で押した所が、何もない所（入力欄・選ぶ欄・ボタンでない所）か。
+// goal・parent のリンクの箱（.cm-props-linkbox。ないノートの押せない文字も入る）も、何もない所に数えない（N1）。
+// タスクの「関連」の欄（.cm-task-related）の、リンクでない所も何もない所に数える（N2b）。
 export function propsBlankAt(target) {
   const el = target?.closest ? target : target?.parentElement
-  return Boolean(el?.closest?.('.cm-props')) && !el.closest('input, select, textarea, button, a, [data-href]')
+  return Boolean(el?.closest?.('.cm-props, .cm-task-related')) && !el.closest('input, select, textarea, button, a, [data-href], .cm-props-linkbox')
 }
 
 // ノートの先頭の frontmatter（「---」で始まり「---」の行で閉じる部分）の終わり（閉じの --- の行の終わり）。なければ null。

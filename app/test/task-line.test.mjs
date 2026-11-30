@@ -4,6 +4,8 @@ import test from 'node:test'
 import {
   analyzeLines,
   ancestorsOf,
+  checkboxOf,
+  statusOfCheckbox,
   childRange,
   childrenOf,
   cutBytes,
@@ -88,7 +90,7 @@ test('週・月・四半期のノートの箇条書きと引用の中の箇条�
   assert.equal(quoted.ok, true)
   assert.equal(quoted.title, '**¥10,000**（教室¥6K + 物販¥4K）')
   assert.equal(quoted.due, '2026-05-31')
-  assert.equal(quoted.goal, '[[90_Periodic/2026/Monthly/2026-05]]')
+  assert.equal(quoted.goal, '90_Periodic/2026/Monthly/2026-05.md')
   assert.equal(quoted.parent, '')
   assert.equal(quoted.source, 'periodic')
   const box = at(MAY_PATH, MAY, '12回描く')
@@ -116,8 +118,6 @@ test('タスクにできない行', () => {
   assert.equal(reason('## Target'), 'heading')
   assert.equal(reason('### 1. 🎨'), 'heading')
   assert.equal(reason('[!収益目標]'), 'callout')
-  assert.equal(reason('練習の習慣化'), 'not-list')
-  assert.equal(reason('主軸メッセージ'), 'not-list')
   assert.equal(reason('コードの中の行'), 'code')
   assert.equal(reason('\x60\x60\x60text'), 'code')
   assert.equal(reason('[[2026-W18]] (5/4-5/10)'), 'week-link')
@@ -129,7 +129,7 @@ test('タスクにできない行', () => {
   const lines = MAY.split('\n')
   assert.equal(taskFromLine({ path: MAY_PATH, text: MAY, line: lines.indexOf('- ') + 1, periodicRoot: ROOT }).reason, 'empty')
   assert.equal(taskFromLine({ path: MAY_PATH, text: MAY, line: lines.indexOf('> - ') + 1, periodicRoot: ROOT }).reason, 'empty')
-  assert.equal(taskFromLine({ path: MAY_PATH, text: MAY, line: lines.indexOf('') + 1, periodicRoot: ROOT }).reason, 'not-list')
+  assert.equal(taskFromLine({ path: MAY_PATH, text: MAY, line: lines.indexOf('') + 1, periodicRoot: ROOT }).reason, 'empty')
   assert.equal(taskFromLine({ path: MAY_PATH, text: MAY, line: 999, periodicRoot: ROOT }).reason, 'no-line')
   assert.equal(taskFromLine({ path: MAY_PATH, text: MAY, line: 0, periodicRoot: ROOT }).reason, 'no-line')
 })
@@ -197,7 +197,8 @@ test('2026-03 の書き方：引用の見出し・タブの字下げ・注記つ
   assert.equal(money.title, '💰**収益目標：1万円(教室: $50)**')
   assert.equal(money.due, '2026-03-31')
   assert.equal(at(MARCH_PATH, MARCH, '小さい絵').title, '小さい絵 x 1')
-  assert.equal(at(MARCH_PATH, MARCH, '※ 流れ').reason, 'not-list')
+  // 項目の下にタブ1つ（4つ分）で字下げしたただの文の行も選べる（エディターの読み取りでは項目の段落）
+  assert.equal(at(MARCH_PATH, MARCH, '※ 流れ').ok, true)
   assert.equal(at(MARCH_PATH, MARCH, '[[2026-W13]]').reason, 'week-link')
   // 週の行が2段上。(3/23-3/31) は ISO の日曜（3/29）とずれているが、書いてある日を使う。
   assert.equal(at(MARCH_PATH, MARCH, '下描き・色塗り').due, '2026-03-31')
@@ -274,12 +275,13 @@ test('2026-W14・2026-Q2 の書き方（優先度の見出しの下、曜日の�
   assert.equal(at(path, week, '絵を7枚').due, '2026-04-05')
   assert.equal(at(path, week, '1枚目').title, '#絵 1枚目 — 公開済み')
   assert.equal(at(path, week, '月の振り返り').reason, 'struck')
-  assert.equal(at(path, week, '[[2026-04]]').reason, 'not-list')
+  // 月のリンクだけのただの文の行は、選べる（週のリンクだけの行とは違う）
+  assert.equal(at(path, week, '[[2026-04]]').ok, true)
   const quarter = ['## Target', '> - [ ] 📊**品質：毎週3枚以上**', '### 1. 🎬 絵', '- [ ] 週3枚の維持（Q2で36枚）', '  - 構図の型を3つ'].join('\n')
   const qPath = '90_Periodic/2026/Quarterly/2026-Q2.md'
   assert.equal(at(qPath, quarter, '品質').due, '2026-06-30')
   assert.equal(at(qPath, quarter, '構図の型').due, '2026-06-30')
-  assert.equal(at(qPath, quarter, '構図の型').goal, '[[90_Periodic/2026/Quarterly/2026-Q2]]')
+  assert.equal(at(qPath, quarter, '構図の型').goal, '90_Periodic/2026/Quarterly/2026-Q2.md')
 })
 
 test('タスクのノートの行：goal を引き継ぎ、parent にそのノート、期日は親の due', () => {
@@ -288,7 +290,7 @@ test('タスクのノートの行：goal を引き継ぎ、parent にそのノ�
   assert.equal(result.ok, true)
   assert.equal(result.source, 'task')
   assert.equal(result.goal, '[[90_Periodic/2026/Monthly/2026-05]]')
-  assert.equal(result.parent, '[[Tasks/2026-05-01-作品展へ出す]]')
+  assert.equal(result.parent, 'Tasks/2026-05-01-作品展へ出す.md')
   assert.equal(result.due, '2026-06-04')
   assert.equal(at('Tasks/2026-05-01-作品展へ出す.md', parent, '搬入').reason, 'has-task-link')
   assert.equal(at('Tasks/2026-05-01-作品展へ出す.md', parent, 'title:').reason, 'front')
@@ -297,12 +299,13 @@ test('タスクのノートの行：goal を引き継ぎ、parent にそのノ�
   const sub = at('Tasks/memo.md', bare, '下の行')
   assert.equal(sub.due, '')
   assert.equal(sub.goal, '')
-  assert.equal(sub.parent, '[[Tasks/memo]]')
+  assert.equal(sub.parent, 'Tasks/memo.md')
   // タスクのノートとして扱うのは Tasks/ の下だけ（フォルダー名の大文字小文字は問わない）。
-  assert.equal(at('Other/t.md', bare, '下の行').reason, 'no-source')
-  assert.equal(at('TasksX/t.md', bare, '下の行').reason, 'no-source')
+  // Tasks/ の外の type: task のノートは、ふつうのノート（note）として作る：goal はそのノート、parent と期日は空
+  assert.deepEqual([at('Other/t.md', bare, '下の行').source, at('Other/t.md', bare, '下の行').goal, at('Other/t.md', bare, '下の行').parent], ['note', 'Other/t.md', ''])
+  assert.equal(at('TasksX/t.md', bare, '下の行').source, 'note')
   assert.equal(at('tasks/sub/t.md', bare, '下の行').ok, true)
-  assert.equal(at('TASKS/t.md', bare, '下の行').parent, '[[TASKS/t]]')
+  assert.equal(at('TASKS/t.md', bare, '下の行').parent, 'TASKS/t.md')
 })
 
 test('サブタスクの作成：parent が自分を指す・輪になった親・親の due がない／日付でない・親の goal がない', () => {
@@ -310,13 +313,13 @@ test('サブタスクの作成：parent が自分を指す・輪になった親�
   const self = buildTaskNote({ title: '自分', due: '2026-06-04', goal: '[[90_Periodic/2026/Monthly/2026-05]]', parent: '[[Tasks/self]]' }) + '- [ ] 下の行\n  - 孫\n'
   const fromSelf = at('Tasks/self.md', self, '下の行')
   assert.equal(fromSelf.ok, true)
-  assert.equal(fromSelf.parent, '[[Tasks/self]]')
+  assert.equal(fromSelf.parent, 'Tasks/self.md')
   assert.equal(fromSelf.goal, '[[90_Periodic/2026/Monthly/2026-05]]')
   assert.equal(fromSelf.due, '2026-06-04')
   assert.deepEqual(fromSelf.children.lines, ['- 孫'])
   // A.parent=B・B.parent=A の輪：A の行から作れる。goal は A の値をそのまま
   const a = buildTaskNote({ title: 'A', goal: '[[g]]', parent: '[[Tasks/B]]' }) + '- [ ] Aの行\n'
-  assert.deepEqual([at('Tasks/A.md', a, 'Aの行').parent, at('Tasks/A.md', a, 'Aの行').goal], ['[[Tasks/A]]', '[[g]]'])
+  assert.deepEqual([at('Tasks/A.md', a, 'Aの行').parent, at('Tasks/A.md', a, 'Aの行').goal], ['Tasks/A.md', '[[g]]'])
   // 親の due が日付でなければ空（期日なし）
   const odd = '---\ntitle: "親"\ntype: task\nstatus: 未着手\ndue: あした\n---\n- [ ] 下の行\n'
   assert.equal(at('Tasks/odd.md', odd, '下の行').due, '')
@@ -324,20 +327,104 @@ test('サブタスクの作成：parent が自分を指す・輪になった親�
   // 親の goal がなければ parent だけで作る
   const noGoal = at('Tasks/odd.md', odd, '下の行')
   assert.equal(noGoal.goal, '')
-  assert.equal(noGoal.parent, '[[Tasks/odd]]')
+  assert.equal(noGoal.parent, 'Tasks/odd.md')
 })
 
-test('週・月・四半期・タスクのノート以外では作れない', () => {
+test('週・月・四半期・タスクのノート以外は、期日なしの note として作る（0.1.5 G）', () => {
   const text = '- [ ] 行'
-  const reason = (path, periodicRoot = ROOT) => taskFromLine({ path, text, line: 1, periodicRoot }).reason
-  assert.equal(reason('90_Periodic/2026/Daily/2026-05-01.md'), 'no-source')
-  assert.equal(reason('90_Periodic/2026/2026.md'), 'no-source')
-  assert.equal(reason('Notes/a.md'), 'no-source')
-  assert.equal(reason('90_Periodic/2026/Monthly/2026-13.md'), 'no-source')
-  assert.equal(reason('90_Periodic/2026/Monthly/2027-01.md'), 'no-source')
-  assert.equal(reason('90_Periodic/2026/Monthly/2026-05.md', null), 'no-source')
+  const make = (path) => taskFromLine({ path, text, line: 1, periodicRoot: ROOT })
+  for (const path of ['90_Periodic/2026/Daily/2026-05-01.md', '90_Periodic/2026/2026.md', 'Notes/a.md', '90_Periodic/2026/Monthly/2026-13.md', '90_Periodic/2026/Monthly/2027-01.md']) {
+    const found = make(path)
+    assert.equal(found.ok, true, path)
+    assert.equal(found.source, 'note', path)
+    assert.equal(found.due, '', path)
+    assert.equal(found.parent, '', path)
+    assert.equal(found.goal, path, path)
+  }
   assert.equal(taskSourceOf({ path: '90_Periodic/2026/Monthly/2026-05.md', text, periodicRoot: ROOT }).kind, 'periodic')
-  assert.equal(taskSourceOf({ path: 'Notes/a.md', text: '---\ntype: memo\n---\n', periodicRoot: ROOT }), null)
+  assert.deepEqual(taskSourceOf({ path: 'Notes/a.md', text: '---\ntype: memo\n---\n', periodicRoot: ROOT }), { kind: 'note', goal: 'Notes/a.md', parent: '', due: '' })
+  assert.equal(taskSourceOf({ path: null, text, periodicRoot: ROOT }), null)
+  // 週・月・四半期のノートは今までどおり期日の初期値が入る
+  assert.equal(make('90_Periodic/2026/Monthly/2026-05.md').due, '2026-05-31')
+  // [[…]] で正しく指せない名前（[ ] | #）のノートでは、goal を書かない
+  for (const path of ['Notes/a#b.md', 'Notes/a|b.md', 'Notes/[a].md']) assert.equal(make(path).goal, '', path)
+})
+
+test('日付のノートの置き場：ないと分かっていれば note で作り、まだ分からなければ作らない', () => {
+  const text = '- [ ] 行'
+  const make = (path, extra) => taskFromLine({ path, text, line: 1, ...extra })
+  const MONTH_PATH = '90_Periodic/2026/Monthly/2026-05.md'
+  // ないと分かっている（periodicRoot: null）：月の形の名前でも、ふつうのノートとして期日なしで作る
+  const none = make(MONTH_PATH, { periodicRoot: null })
+  assert.deepEqual([none.ok, none.source, none.due], [true, 'note', ''])
+  assert.equal(make('Notes/a.md', { periodicRoot: null }).source, 'note')
+  // まだ分からない・読めなかった（periodicUnknown）：作らない。行が選べないときは、その理由を先に返す
+  assert.equal(make(MONTH_PATH, { periodicRoot: null, periodicUnknown: true }).reason, 'periodic-unknown')
+  assert.equal(make('Notes/a.md', { periodicRoot: null, periodicUnknown: true }).reason, 'periodic-unknown')
+  assert.equal(taskFromLine({ path: 'Notes/a.md', text: '## 見出し', line: 1, periodicRoot: null, periodicUnknown: true }).reason, 'heading')
+  // タスクのノートは、置き場が分からなくても作れる（週・月・四半期のノートと取り違えない）
+  const task = buildTaskNote({ title: '親', due: '2026-06-04' }) + '- [ ] 下の行\n'
+  const sub = taskFromLine({ path: 'Tasks/親.md', text: task, line: lineOf(task, '下の行'), periodicRoot: null, periodicUnknown: true })
+  assert.deepEqual([sub.ok, sub.source, sub.due], [true, 'task', '2026-06-04'])
+})
+
+test('ただの文の行も選べる。表・HTML・数式・コメント・字下げで書いたコードなどは選べない', () => {
+  const path = '90_Periodic/2026/Daily/2026-05-01.md'
+  const at1 = (text, needle) => at(path, text, needle)
+  const plain = at1('買い物に行く', '買い物に行く')
+  assert.deepEqual([plain.ok, plain.title, plain.checkbox, plain.status, plain.source], [true, '買い物に行く', null, '', 'note'])
+  // 引用の中の文、太字の文、字下げ3つまで、項目の下の続きの文
+  assert.equal(at(MAY_PATH, MAY, '練習の習慣化').title, '5月は「**練習の習慣化**」が大きなテーマ。')
+  assert.equal(at(MAY_PATH, MAY, '主軸メッセージ').ok, true)
+  assert.equal(at1('   字下げ3つ', '字下げ3つ').title, '字下げ3つ')
+  assert.equal(at1('- 項目\n  続きの文', '続きの文').ok, true)
+  // 選べない行
+  const reason = (text, needle) => at1(text, needle).reason
+  assert.equal(reason('    字下げ4つ', '字下げ4つ'), 'indented')
+  assert.equal(reason('| a | b |\n|---|---|\n| c | d |', '| c'), 'table')
+  assert.equal(reason('a | b\n--- | ---\nc | d', 'c | d'), 'table')
+  assert.equal(reason('<div>\nHTML の中\n</div>', 'HTML の中'), 'html')
+  assert.equal(reason('<div>\nHTML の中\n</div>', '<div>'), 'html')
+  assert.equal(reason('<!--\nコメント\n-->', 'コメント'), 'html')
+  assert.equal(reason('$$\nx = 1\n$$', 'x = 1'), 'math')
+  assert.equal(reason('$$\nx = 1\n$$', '$$'), 'math')
+  assert.equal(reason('%%\n隠したメモ\n%%', '隠したメモ'), 'comment')
+  assert.equal(reason('見出しの文\n===', '見出しの文'), 'heading')
+  assert.equal(reason('[参照]: https://example.com', '[参照]'), 'link-reference')
+  assert.equal(reason('> [!NOTE] 囲み', '[!NOTE]'), 'callout')
+  assert.equal(reason('~~やめた予定~~ → 来週', 'やめた予定'), 'struck')
+  assert.equal(reason('[[2026-W18]] (5/4-5/10)', '2026-W18'), 'week-link')
+  assert.equal(reason('もうある [[Tasks/a|→タスク]]', 'もうある'), 'has-task-link')
+  assert.equal(reason('---\ntags: a\n---\n本文', 'tags'), 'front')
+})
+
+test('チェックボックスの位置と記号ごとの status（作るときに外す）', () => {
+  const path = 'Notes/a.md'
+  const box = (text) => at(path, text, '目標')
+  const cases = [
+    ['- [ ] 目標', ' ', '未着手', 2],
+    ['* [x] 目標', 'x', '完了', 2],
+    ['- [X] 目標', 'X', '完了', 2],
+    ['1. [/] 目標', '/', '進行中', 3],
+    ['+ [-] 目標', '-', '保留', 2],
+    ['> - [ ] 目標', ' ', '未着手', 4],
+    ['- 親\n\t- 子\n\t\t- [x] 目標', 'x', '完了', 4],
+    ['  > 10) [ ]\t目標', ' ', '未着手', 8],
+  ]
+  for (const [text, symbol, status, from] of cases) {
+    const found = box(text)
+    assert.equal(found.ok, true, text)
+    assert.equal(found.checkbox.symbol, symbol, text)
+    assert.equal(found.status, status, text)
+    assert.equal(found.checkbox.from, from, text)
+    assert.equal(found.lineText.slice(found.checkbox.to), '目標', text)
+    assert.equal(found.title, '目標', text)
+  }
+  // チェックボックスのない行・知らない記号は status なし（サーバーの初期値の未着手）
+  assert.deepEqual([box('- 目標').checkbox, box('- 目標').status], [null, ''])
+  assert.deepEqual([box('- [?] 目標').checkbox, box('- [?] 目標').status], [null, ''])
+  assert.equal(checkboxOf('ただの文 [ ] 目標'), null)
+  assert.equal(statusOfCheckbox('?'), '')
 })
 
 test('行の種類の読み分け', () => {
@@ -540,9 +627,11 @@ test('さかのぼる途中の箇条書きでない行は飛ばす。見出し�
     '\t- [ ] 注記の下の行',
     '- [[2026-W11]] (3/9-3/15)',
     '## 見出し',
+    '- 見出しの下の項目',
     '\t- [ ] 見出しの下の行',
     '- [[2026-W12]] (3/16-3/22)',
     '* * *',
+    '- 区切り線の下の項目',
     '\t- [ ] 区切り線の下の行',
     '- [[2026-W13]] (3/23-3/29)',
     '> \t- [ ] 引用の中の行',
@@ -553,6 +642,9 @@ test('さかのぼる途中の箇条書きでない行は飛ばす。見出し�
   assert.equal(due('見出しの下の行'), '2026-03-31')
   assert.equal(due('区切り線の下の行'), '2026-03-31')
   assert.equal(due('引用の中の行'), '2026-03-31')
+  // 見出しや区切り線のすぐ下にタブで字下げした行は、エディターが字下げのコードと読むので選べない（レビュー中1）
+  assert.equal(at(path, '## 見出し\n\t- [ ] 行', '行').reason, 'indented')
+  assert.equal(at(path, '* * *\n\t- [ ] 行', '行').reason, 'indented')
   assert.deepEqual(ancestorsOf(analyzeLines('- a\n\tメモ\n\t\t- b'), 2).map((row) => row.body), ['a'])
 })
 
@@ -562,8 +654,8 @@ test('区切り線と、チェックボックスの記号', () => {
   assert.deepEqual(rows.slice(4).map((row) => row.checkbox), [true, true, true, true, true, false, false, false])
   assert.deepEqual(rows.slice(4).map((row) => row.body), ['a', 'b', 'c', 'd', 'e', '[?] f', '[>] g', '-'])
   const path = '90_Periodic/2026/Monthly/2026-03.md'
-  assert.equal(taskFromLine({ path, text: '- - -', line: 1, periodicRoot: ROOT }).reason, 'not-list')
-  assert.equal(taskFromLine({ path, text: '* * *', line: 1, periodicRoot: ROOT }).reason, 'not-list')
+  assert.equal(taskFromLine({ path, text: '- - -', line: 1, periodicRoot: ROOT }).reason, 'rule')
+  assert.equal(taskFromLine({ path, text: '* * *', line: 1, periodicRoot: ROOT }).reason, 'rule')
   assert.equal(goalTextOf('- [?] 問い'), '[?] 問い')
 })
 
@@ -730,7 +822,7 @@ test('childrenOf と taskFromLine の children', () => {
   // タスクのノートの行でも子を返す
   const note = buildTaskNote({ title: '親', due: '2026-06-04' }) + '\n- [ ] 下の行\n  - 孫\n'
   const sub = at('Tasks/2026-05-01-親.md', note, '下の行')
-  assert.equal(sub.parent, '[[Tasks/2026-05-01-親]]')
+  assert.equal(sub.parent, 'Tasks/2026-05-01-親.md')
   assert.deepEqual(sub.children.lines, ['- 孫'])
 })
 
@@ -928,9 +1020,113 @@ test('先頭のプロパティの閉じの --- の行末に空白があっても
 test('閉じの --- の行末に空白があるタスクのノートでも、行からサブタスクを作れる', () => {
   const text = '---\ntitle: "親"\ntype: task\nstatus: 未着手\ndue: 2026-06-04\ngoal: "[[90_Periodic/2026/Monthly/2026-05]]"\n--- \n- [ ] 下の行\n'
   const source = taskSourceOf({ path: 'Tasks/2026-05-01-親.md', text, periodicRoot: ROOT })
-  assert.deepEqual(source, { kind: 'task', goal: '[[90_Periodic/2026/Monthly/2026-05]]', parent: '[[Tasks/2026-05-01-親]]', due: '2026-06-04' })
+  assert.deepEqual(source, { kind: 'task', goal: '[[90_Periodic/2026/Monthly/2026-05]]', parent: 'Tasks/2026-05-01-親.md', due: '2026-06-04' })
   const found = at('Tasks/2026-05-01-親.md', text, '下の行')
   assert.equal(found.ok, true)
-  assert.equal(found.parent, '[[Tasks/2026-05-01-親]]')
+  assert.equal(found.parent, 'Tasks/2026-05-01-親.md')
   assert.equal(found.due, '2026-06-04')
+})
+
+test('タブで字下げしたただの文の行：リストの中なら選べ、エディターがコードと読む行は選べない', () => {
+  const path = 'Notes/入れ子.md'
+  const pick = (text, needle) => at(path, text, needle)
+  // リストの項目の下にタブで字下げした文の行（本人のノートの入れ子の書き方）
+  const tab = pick('- 項目\n\t続きの文', '続きの文')
+  assert.deepEqual([tab.ok, tab.title, tab.source], [true, '続きの文', 'note'])
+  assert.equal(pick('- 項目\n\t- 子\n\t\t子の下の文', '子の下の文').ok, true)
+  assert.equal(pick('- 項目\n\n\tあいだを空けた段落', 'あいだを空けた段落').ok, true)
+  assert.equal(pick('> - 項目\n> \t引用の中の続き', '引用の中の続き').ok, true)
+  // エディターの読み取りで字下げのコードになる行
+  assert.equal(pick('\tタブだけのコード', 'タブだけのコード').reason, 'indented')
+  assert.equal(pick('段落\n\n    コード', 'コード').reason, 'indented')
+  assert.equal(pick('- 項目\n\n\t\t項目の中のコード', '項目の中のコード').reason, 'indented')
+  // 項目の下に字下げして書いた見出しと区切り線は、今までどおり選べない
+  assert.equal(pick('- 項目\n\n\t# 見出し', '見出し').reason, 'heading')
+  assert.equal(pick('- 項目\n\n\t---', '---').reason, 'rule')
+})
+
+test('箇条書きの行も、コメント・HTML・数式・字下げのコードのかたまりの中では選べない。入れ子の箇条書きは選べる（レビュー中1）', () => {
+  const path = 'Notes/a.md'
+  const pick = (text, needle) => at(path, text, needle)
+  const reason = (text, needle) => pick(text, needle).reason
+  assert.equal(reason('%%\n- [ ] 隠したタスク\n%%', '隠したタスク'), 'comment')
+  assert.equal(reason('<!--\n- コメントの中\n-->', 'コメントの中'), 'html')
+  assert.equal(reason('<div>\n- HTML の中\n</div>', 'HTML の中'), 'html')
+  assert.equal(reason('$$\n- 数式の中\n$$', '数式の中'), 'math')
+  assert.equal(reason('    - 字下げのコード', '字下げのコード'), 'indented')
+  assert.equal(reason('段落\n\n    - 字下げのコード', '字下げのコード'), 'indented')
+  assert.equal(reason('- 項目\n  \x60\x60\x60\n  - 囲みの中\n  \x60\x60\x60', '囲みの中'), 'code')
+  // 入れ子の箇条書きの行（2スペース・タブ・4スペース・引用の中）は今までどおり選べる
+  const nested = '- 一\n  - 二\n    - 三\n\t- タブの子\n\t\t- タブの孫\n- 四\n    - 4スペースの子\n> - 引用\n>   - 引用の子'
+  for (const needle of ['二', '三', 'タブの子', 'タブの孫', '4スペースの子', '引用の子']) assert.equal(pick(nested, needle).ok, true, needle)
+  // 項目の中身が HTML や見出しの形でも、箇条書きの行なら今までどおり選べる
+  assert.equal(pick('- <iframe src="a"></iframe>', 'iframe').ok, true)
+  assert.equal(pick('- # 見出しの形', '見出しの形').ok, true)
+  assert.equal(pick('- [参照]: https://example.com', '参照').ok, true)
+  // 箇条書きの行のあとのコメントは、ほかの行に関わらない
+  assert.equal(pick('- 前の行\n\n%%\nメモ\n%%', '前の行').ok, true)
+})
+
+test('英字の箇条書きの行と脚注の行は選べない（レビュー小4）', () => {
+  const path = 'Notes/a.md'
+  const pick = (text, needle) => at(path, text, needle)
+  assert.equal(pick('a. 英字の項目', '英字の項目').reason, 'alpha-list')
+  assert.equal(pick('a. [ ] チェックつき', 'チェックつき').reason, 'alpha-list')
+  assert.equal(pick('1. 番号\n\ta. 字下げした英字の項目', '字下げした英字').reason, 'alpha-list')
+  assert.equal(pick('[^1]: これは 長い 脚注', '脚注').reason, 'footnote')
+  assert.equal(pick('[^note]: An English sentence here.', 'English').reason, 'footnote')
+  // 英字の項目の中の続きの行と子の行、英字の項目と読まない行は、今までどおり選べる
+  assert.equal(pick('a. 項目\n   続きの文', '続きの文').ok, true)
+  assert.equal(pick('a. 項目\n\t- 子の行', '子の行').ok, true)
+  assert.equal(pick('本文\ne. g. これは例', 'これは例').ok, true)
+  assert.equal(pick('- 箇条書きの中の [^1] の参照', '参照').ok, true)
+})
+
+test('ただの文の行は、下の字下げした行を子にしない（レビュー中2）', () => {
+  const path = 'Notes/a.md'
+  const pick = (text, needle) => at(path, text, needle)
+  for (const [text, needle] of [['買い物に行く\n  - 牛乳', '買い物'], ['段落の1行目\n  段落の続き', '1行目'], ['- item\n  続きの文\n    - sub', '続きの文']]) {
+    const found = pick(text, needle)
+    assert.deepEqual([found.ok, found.list, found.children], [true, false, null], text)
+  }
+  const list = pick('- item\n  - sub', 'item')
+  assert.deepEqual([list.list, list.children.count], [true, 1])
+  // 置き場がまだ分からないときも、メニューを決めるための title と list を返す
+  const unknown = taskFromLine({ path, text: 'ただの文', line: 1, periodicRoot: null, periodicUnknown: true })
+  assert.deepEqual(unknown, { ok: false, reason: 'periodic-unknown', title: 'ただの文', list: false })
+})
+
+// ---- W：リンクの既定の形（goal・parent は .md 付きのパス、行のリンクは相対パス） ----
+
+test('W：3つの種類で goal・parent が .md 付きのパスになり、[ ] | # のある名前では書かない', () => {
+  const week = taskSourceOf({ path: '90_Periodic/2026/Weekly/2026-W48.md', text: '', periodicRoot: ROOT })
+  assert.equal(week.goal, '90_Periodic/2026/Weekly/2026-W48.md')
+  const task = taskSourceOf({ path: 'Tasks/2026-11-28-親.md', text: buildTaskNote({ title: '親', goal: '90_Periodic/2026/Weekly/2026-W48.md' }), periodicRoot: ROOT })
+  assert.deepEqual([task.goal, task.parent], ['90_Periodic/2026/Weekly/2026-W48.md', 'Tasks/2026-11-28-親.md'])
+  assert.equal(taskSourceOf({ path: 'メモ.md', text: '', periodicRoot: ROOT }).goal, 'メモ.md')
+  // 名前やフォルダー名に [ ] | # があるときは書かない（ふつうのノート・週のノート・タスクのノート）
+  for (const path of ['Notes/C#.md', 'Notes/a|b.md', 'Notes/[x].md']) assert.equal(taskSourceOf({ path, text: '', periodicRoot: ROOT }).goal, '', path)
+  assert.equal(taskSourceOf({ path: 'P#/2026/Weekly/2026-W48.md', text: '', periodicRoot: 'P#' }).goal, '')
+  const odd = taskSourceOf({ path: 'Tasks/a#b.md', text: buildTaskNote({ title: 'a' }), periodicRoot: ROOT })
+  assert.deepEqual([odd.kind, odd.parent], ['task', ''])
+  // 古い形の goal を持つ親から作ったサブタスクは、その値をそのまま写す。新しい形の goal も同じ
+  const old = buildTaskNote({ title: '親', goal: '[[90_Periodic/2026/Weekly/2026-W48]]' }) + '- [ ] 子\n'
+  assert.equal(at('Tasks/2026-11-28-親.md', old, '子').goal, '[[90_Periodic/2026/Weekly/2026-W48]]')
+  const now = buildTaskNote({ title: '親', goal: '90_Periodic/2026/Weekly/2026-W48.md' }) + '- [ ] 子\n'
+  assert.deepEqual([at('Tasks/2026-11-28-親.md', now, '子').goal, at('Tasks/2026-11-28-親.md', now, '子').parent], ['90_Periodic/2026/Weekly/2026-W48.md', 'Tasks/2026-11-28-親.md'])
+})
+
+test('W：「もうタスクになっている行」は、相対パスのリンクを書いたノートから解く', () => {
+  const line = '- 買い物 [→タスク](../../../Tasks/2026-11-29-買い物%20%28急ぎ%29%20%231.md)'
+  assert.equal(hasTaskLink(line, '90_Periodic/2026/Daily/2026-11-29.md'), true)
+  assert.equal(hasTaskLink(line, '90_Periodic/2026/Weekly/2026-W48.md'), true)
+  // 深さの違うノート（年のノート・根のノート・深いノート）では、タスクを指さない
+  assert.equal(hasTaskLink(line, '90_Periodic/2026/2026.md'), false)
+  assert.equal(hasTaskLink(line, 'メモ.md'), false)
+  assert.equal(hasTaskLink(line, '10_Projects/a/b/c/d.md'), false)
+  // タスクのノートの中のサブタスクの行と、古い [[ ]] の行
+  assert.equal(hasTaskLink('- 子 [→タスク](2026-11-29-子.md)', 'Tasks/2026-11-28-親.md'), true)
+  assert.equal(hasTaskLink('- 買い物 [[Tasks/2026-11-29-買い物|→タスク]]', '90_Periodic/2026/Daily/2026-11-29.md'), true)
+  // 選べないこと（has-task-link）も同じ
+  assert.equal(at('90_Periodic/2026/Daily/2026-11-29.md', line, '買い物').reason, 'has-task-link')
 })
