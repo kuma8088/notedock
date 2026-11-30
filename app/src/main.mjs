@@ -37,7 +37,8 @@ import { noteMarkdown } from './markdown-ext.mjs'
 import { MSG, createReplyWaiters, draftKey, isPaneMessage, pickDraft, targetPane } from './pane.mjs'
 import { minimalChange } from './merge.mjs'
 import { editableExtensions, endQuietAfterClick, focusEndsQuiet, frontmatterEnd, frontmatterGuard, frontmatterRepair, partCursor, partKind, pasteOpensNote, pastePlace, pressedPart, propsBlankAt, refocusesBody } from './modes.mjs'
-import { cursorQuiet, keyEndsQuiet, noteContext, noteMode, previewField, setComposing, setCursorQuiet, setMode, setNoteBusy, setTaskRelated, setTaskTable, taskRelatedField, taskTableField, togglePropsPanel, typingStart } from './preview.mjs'
+import { cursorQuiet, keyEndsQuiet, noteContext, noteMode, previewField, setComposing, setCursorQuiet, setMode, setNoteBusy, setTagColors, setTaskRelated, setTaskTable, tagColorsField, taskRelatedField, taskTableField, togglePropsPanel, typingStart } from './preview.mjs'
+import { sameTagColors, tagColorOf, tagColorTableOf } from './tag-colors.mjs'
 import { createSaver } from './save.mjs'
 import { createSplit } from './split.mjs'
 import { calloutSpec, codeBlockSpec, currentFormat, headingSpec, horizontalRuleSpec, inlineSpec, lineKindSpec, linkSpec, tableSpec } from './toolbar.mjs'
@@ -959,6 +960,7 @@ const hoverPreview = hoverTooltip(
               noteContext.of({ path: resolved.path, known, isTooltip: true }),
               // 小窓でも、タスクへのリンクは押せないチェックボックスで出す（K2）。
               taskTableField.init(() => taskTable),
+              tagColorsField.init(() => tagColors),
               previewField,
               EditorView.editable.of(false),
               EditorState.readOnly.of(true),
@@ -1008,6 +1010,8 @@ function extensionsFor(path, canEdit) {
     contextSlot.of(noteContextFor(path, canEdit)),
     // タスクの照合の表（K2）。ノートを開くたびに状態を作り直すので、今の表を最初から入れる。
     taskTableField.init(() => taskTable),
+    // タグの色の表（M4）。同じく、今の表を最初から入れる。
+    tagColorsField.init(() => tagColors),
     // タスクのノートの「関連」の欄（N2b）。開いた直後は空で、openNoteNow の refreshRelated がすぐ中身を入れる。
     taskRelatedField,
     previewField,
@@ -1167,6 +1171,7 @@ function readerView(parent, text) {
       extensions: [
         noteMarkdown(languages),
         noteContext.of({ path: currentPath ?? '', known, isTooltip: true, localImagesOnly: true }),
+        tagColorsField.init(() => tagColors),
         previewField,
         EditorView.editable.of(false),
         EditorState.readOnly.of(true),
@@ -3667,6 +3672,8 @@ function hideTaskNotice() {
 // タスクの照合の表（task-check.mjs の buildTaskTable）。タスクへのリンクを、タスクの状態どおりのチェックボックスとして出すのに使う（K2）。
 // まだ読めていなければ null（チェックボックスを出さない）。読めなかったときは、前の表を残す。
 let taskTable = null
+// タグの色の表（tag-colors.mjs の tagColorTable。0.1.5 M4）。読めていないときは null。
+let tagColors = null
 
 // タスクのノートの「関連」の欄（0.1.5 N2b。refreshRelated）が持つもの。
 // タスクの一覧が、一度も読めていないうちに読めなかったか（欄に「タスクの一覧を読めませんでした」と出す）。
@@ -4205,6 +4212,8 @@ const taskSide = createTaskSide({
 // サイドバーとチェックボックスの表の読み直し（refreshTasks。サイドバーを隠していても、右の枠でも読む）。
 // 返すのは、読み終わって描き直したときに終わる promise（起動したときの見せ直しで待つ。revealAfterPanelsLoad）。
 function refreshTaskSide() {
+  // タグの色も同じきっかけで読み直す（タグの欄を隠していても、右の枠でも。エディターの中のタグの色に要るため。M4）。
+  loadTagColors().catch(() => {})
   return refreshTasks().catch(() => {}).then(scheduleSplitValues)
 }
 
@@ -4227,7 +4236,71 @@ const tagSide = createTagSide({
   loadTags: () => tagSideRequest('/api/tags'),
   loadNotes: (name) => tagSideRequest(`/api/tags?name=${encodeURIComponent(name)}`),
   onOpen: (path, event) => openTagNote(path, event),
+  // タグを右クリックしたときの色のメニュー（0.1.5 M4）。タグの欄は左の枠にしかないので、色を変えるのも左だけ。
+  openMenu: (point, items, options) => showMenu(point, items, options),
+  onColor: (name, color) => changeTagColor(name, color),
 })
+
+// ---- タグの色（0.1.5 M4、設計22） ----
+// 色は Vault の settings.json の tags.colors にある。左右の枠のどちらでも、GET /api/settings で読む（refreshTaskSide のたび。
+// 起動、60秒ごと、画面に戻ったとき、保存したとき、反対の枠からの知らせ）。色を変えるのは左のタグの欄だけで、変えたら右へ MSG.TAG_COLORS で知らせ、
+// 右はすぐ読み直す（知らせが届かなくても、次の読み直しで追いつく）。
+
+// 色を変える PUT を送るたび・終わるたびに1つ増やす。GET を送ったときと答えが届いたときで違えば、その GET の答えは捨てる
+// （PUT より前に送った GET の古い答えで、変えたばかりの色を次の読み直しまで戻さないため）。
+let tagColorEpoch = 0
+let tagColorWrites = 0
+let tagColorAsked = 0
+
+// 持っている表と違えば、開いているエディターとタグの欄を描き直す（同じ中身なら、どちらも描き直さない）。
+function applyTagColors(table) {
+  if (sameTagColors(tagColors, table)) return
+  tagColors = table
+  view?.dispatch({ effects: setTagColors.of(table) })
+  tagSide.setColors(table)
+}
+
+// 色を読み直す。読めなかったときは前の色のまま。
+async function loadTagColors() {
+  const asked = ++tagColorAsked
+  const epoch = tagColorEpoch
+  let result = null
+  try {
+    result = await request('/api/settings')
+  } catch {
+    result = null
+  }
+  if (!result?.ok) return
+  // あとから送った GET がある・この GET のあとに PUT を送った（または送っている途中）なら、この答えは使わない。
+  if (asked !== tagColorAsked || epoch !== tagColorEpoch || tagColorWrites > 0) return
+  applyTagColors(tagColorTableOf(result.data?.settings))
+}
+
+// タグの欄のメニューで選んだ色を保存する。name はタグの名前、color は色の名前か null（色なし）。
+// 保存できたかは返事の中身で見る（PUT の返事の settings に、選んだ色が入っているか。色なしなら入っていないか）。
+// 断られたとき（settings.json のほかの項目に誤りがある、壊れているなど）は、サーバーの理由をそのまま知らせる。
+async function changeTagColor(name, color) {
+  tagColorEpoch += 1
+  tagColorWrites += 1
+  let result = null
+  try {
+    result = await request('/api/settings', { method: 'PUT', body: JSON.stringify({ tagColor: { name, color } }) })
+  } catch {
+    result = null
+  } finally {
+    tagColorWrites -= 1
+    tagColorEpoch += 1
+  }
+  const table = result?.ok ? tagColorTableOf(result.data?.settings) : null
+  if (!table || tagColorOf(table, name) !== color) {
+    const errors = Array.isArray(result?.data?.errors) ? result.data.errors.filter((e) => typeof e === 'string' && e) : []
+    const why = errors.length ? errors.join('\n') : result ? `サーバーが受け付けませんでした（${result.status}）。` : 'サーバーにつながりませんでした。'
+    showMessage(`タグの色を変えられませんでした。\n${why}`)
+    return
+  }
+  applyTagColors(table)
+  if (split?.isOpen()) split.post({ type: MSG.TAG_COLORS })
+}
 
 // タグの欄のノートを開く。読み直すまでの間に消えたノートは、「新しく作りますか」と聞かずに知らせ、欄を読み直す
 // （タグを書いたノートを押したのに、空のノートを作ることになるため）。Cmd キーを押しながらなら右の枠（タスクの欄と同じ）。
@@ -5036,6 +5109,9 @@ async function receiveFromLeft(data) {
     view.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: 'start', yMargin: 20 }) })
   } else if (data.type === MSG.TASKS) {
     refreshAfterTasks()
+  } else if (data.type === MSG.TAG_COLORS) {
+    // 左のタグの欄で色を変えた（M4）。色を読み直して、右のエディターの色付けを作り直す。
+    loadTagColors().catch(() => {})
   } else if (data.type === MSG.NOTE_SAVED) {
     // 左でノートを保存した（N2b）。一覧と「関連」の欄を読み直すだけで、左へは送り返さない（noteSaved は呼ばない）。
     refreshTaskSide()

@@ -5,6 +5,7 @@
 // （初めは名前と件数だけを読み、ノートの一覧は開いたタグの分だけ読む。答えに loading が付いている間は retryMs ごとに読み直し、
 // 読み込みの途中で問い合わせが失敗したら、読み終わった一覧が届くまで stalledRetryMs ごとに読み直す）。
 // 問い合わせとタイマーは外から渡すので、DOM のまねで確かめられる。
+import { TAG_COLORS, TAG_COLOR_LABELS, sameTagColors, tagColorOf } from './tag-colors.mjs'
 import { tagKey } from './tags.mjs'
 
 const el = (tag, className, text) => {
@@ -71,8 +72,13 @@ export function tagNoteRows(paths) {
 // onOpen(path, event): ノートの名前を押したとき（Cmd キーを押しながらなら右の枠。タスクの欄と同じ）。
 // retryMs: 答えに loading が付いている間に読み直すまでの間。stalledRetryMs: 読み込みの途中で問い合わせが失敗したときに読み直すまでの間。
 // schedule(fn, ms)・cancel(id): その2つの読み直しのタイマー（試験で差し替える）。
-export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, retryMs = TAG_RETRY_MS, stalledRetryMs = TAG_STALLED_RETRY_MS, schedule = (fn, ms) => setTimeout(fn, ms), cancel = (id) => clearTimeout(id) }) {
+// openMenu(point, items, { onClose }): タグを右クリックしたときの色のメニュー（main.mjs は widgets.mjs の showMenu を渡す。
+// ここで import しないのは、DOM のまねの試験で CodeMirror を読まないため）。onColor(name, color): メニューで選んだとき
+// （name はタグの名前、color は色の名前か null）。色の表は setColors で入れる（0.1.5 M4）。
+export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, openMenu = null, onColor = null, retryMs = TAG_RETRY_MS, stalledRetryMs = TAG_STALLED_RETRY_MS, schedule = (fn, ms) => setTimeout(fn, ms), cancel = (id) => clearTimeout(id) }) {
   let tags = null
+  // タグの色の表（tag-colors.mjs の tagColorTable。tagKey → 色の名前）。読めていなければ null（色を付けない）。
+  let colors = null
   let truncated = false
   let loading = false
   // 一覧を一度も読めていない（tags が null）ときだけ、読めなかったと出す。読めた一覧があれば、それを残す。
@@ -108,6 +114,9 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
   // 描き直すので、押したボタンが入れ替わってクリックが消えないようにする。描き直しは離したあとにする。
   let pressing = false
   let pendingDraw = false
+  // 色のメニューを開いている間は描き直さない（loading の間の0.4秒ごとの描き直しで、右クリックしたボタンが入れ替わらないように）。
+  // 閉じたとき（どの道でも showMenu の onClose が呼ばれる）に、待っていた描き直しをする。
+  let menuOpen = false
   box.addEventListener?.('pointerdown', (event) => {
     if (event?.button === 0) pressing = true
   })
@@ -122,8 +131,43 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
   document.addEventListener?.('visibilitychange', released)
   globalThis.window?.addEventListener?.('blur', released)
   function flushDraw() {
-    if (!pendingDraw || pressing) return
+    if (!pendingDraw || pressing || menuOpen) return
     draw({ force: true })
+  }
+
+  // 色の表を入れ替える（main.mjs が、色を読み直したとき・色を変えたときに呼ぶ）。中身が同じなら描き直さない。
+  function setColors(next) {
+    const table = next ?? null
+    if (sameTagColors(colors, table)) return
+    colors = table
+    draw()
+  }
+
+  // タグを右クリックしたとき。メニューで選んだときの相手は、DOM のボタンではなく、開いたときのタグの名前で決める
+  // （メニューを閉じたあとの描き直しでボタンが入れ替わっても、別のタグに色が付かないように）。
+  function showColorMenu(event, name, head) {
+    if (typeof openMenu !== 'function' || typeof onColor !== 'function') return
+    event.preventDefault?.()
+    // キーボード（メニューキー・Shift+F10）で開いたときは、位置が 0,0 になるので、ボタンの下に出す。
+    let point = { clientX: event.clientX ?? 0, clientY: event.clientY ?? 0 }
+    if (!point.clientX && !point.clientY && typeof head.getBoundingClientRect === 'function') {
+      const rect = head.getBoundingClientRect()
+      point = { clientX: rect.left, clientY: rect.bottom + 2 }
+    }
+    const current = tagColorOf(colors, name)
+    const mark = (on, label) => (on ? '✓ ' : '　') + label
+    const items = [
+      ...TAG_COLORS.map((color) => ({ label: mark(current === color, TAG_COLOR_LABELS[color]), color, run: () => onColor(name, color) })),
+      '-',
+      { label: mark(current === null, '色なし'), color: null, run: () => onColor(name, null) },
+    ]
+    menuOpen = true
+    openMenu(point, items, {
+      onClose: () => {
+        menuOpen = false
+        setTimeout(flushDraw, 0)
+      },
+    })
   }
 
   function stopTimer() {
@@ -164,8 +208,11 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
     const head = button('task-section-head tag-head', undefined, '#' + tag.name)
     head.dataset.key = 'tag:' + encodeURIComponent(key)
     head.setAttribute('aria-expanded', String(open))
-    head.append(el('span', 'task-caret', open ? '▾' : '▸'), el('span', 'task-section-label tag-name', '#' + tag.name), el('span', 'task-count', String(tag.count)))
+    const color = tagColorOf(colors, tag.name)
+    const label = el('span', color ? `task-section-label tag-name tag-colored tag-color-${color}` : 'task-section-label tag-name', '#' + tag.name)
+    head.append(el('span', 'task-caret', open ? '▾' : '▸'), label, el('span', 'task-count', String(tag.count)))
     head.addEventListener('click', () => toggle(tag.name))
+    head.addEventListener('contextmenu', (event) => showColorMenu(event, tag.name, head))
     li.append(head)
     if (!open) return li
     if (notes && notes.key === key) {
@@ -192,12 +239,14 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
   // focus がなくても、欄の中のボタンにフォーカスがあれば、描き直したあとに戻す。
   function draw({ force = false, focus = null } = {}) {
     if (box.hidden) return
-    if (!force && pressing) {
+    if (!force && (pressing || menuOpen)) {
       pendingDraw = true
       return
     }
     const open = openName()
-    const key = JSON.stringify([tags, truncated, loading, stalled, failed, open === null ? null : tagKey(open), notes, notesFailed])
+    // 色の表も鍵に入れる（色を変えたら、件数などが同じでも描き直す。M4）。
+    const colorKey = colors ? [...colors].sort((a, b) => plain(a[0], b[0])) : null
+    const key = JSON.stringify([tags, truncated, loading, stalled, failed, open === null ? null : tagKey(open), notes, notesFailed, colorKey])
     if (!force && key === drawn) return
     drawn = key
     pendingDraw = false
@@ -321,5 +370,5 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
     }
   }
 
-  return { refresh, stop, settled, draw, waiting: () => timer !== null, tags: () => tags, notes: () => notes }
+  return { refresh, stop, settled, draw, setColors, colors: () => colors, menuOpen: () => menuOpen, waiting: () => timer !== null, tags: () => tags, notes: () => notes }
 }

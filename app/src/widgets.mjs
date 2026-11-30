@@ -534,12 +534,20 @@ function focusPropsField(view, key) {
   }
 }
 
-const menuHost = { current: null }
+const menuHost = { current: null, onDown: null, onClose: null }
 
+// メニューを閉じる道は4つ（項目を押す、Escape、外を押す、次の showMenu）。どれもここを通るので、外を押したときの見張りと
+// 閉じたときの知らせ（onClose）もここで外す・呼ぶ。見張りを残すと、次に開いたメニューの項目を押したときに、古い見張りが
+// 新しいメニューを閉じてしまい、押した項目が動かない。
 function closeMenu() {
+  const onClose = menuHost.onClose
   menuHost.current?.remove()
   menuHost.current = null
+  menuHost.onClose = null
+  if (menuHost.onDown) document.removeEventListener('mousedown', menuHost.onDown)
+  menuHost.onDown = null
   document.removeEventListener('keydown', closeOnEscape, true)
+  onClose?.()
 }
 
 function closeOnEscape(event) {
@@ -549,7 +557,8 @@ function closeOnEscape(event) {
   closeMenu()
 }
 
-export function showMenu(event, items) {
+// onClose：どの道で閉じても1回呼ぶ（タグの欄が、メニューを開いている間は描き直さないため。0.1.5 M4）。
+export function showMenu(event, items, { onClose = null } = {}) {
   closeMenu()
   const menu = element('div', { class: 'note-menu', role: 'menu' })
   // 押してもエディターのカーソルと選択を保つ。
@@ -570,16 +579,20 @@ export function showMenu(event, items) {
   menu.style.top = `${event.clientY}px`
   document.body.append(menu)
   menuHost.current = menu
+  menuHost.onClose = onClose
   document.addEventListener('keydown', closeOnEscape, true)
   const rect = menu.getBoundingClientRect()
   if (rect.bottom > innerHeight) menu.style.top = `${Math.max(4, innerHeight - rect.height - 4)}px`
   if (rect.right > innerWidth) menu.style.left = `${Math.max(4, innerWidth - rect.width - 4)}px`
-  setTimeout(() => document.addEventListener('mousedown', function onDown(e) {
-    if (!menu.contains(e.target)) {
-      closeMenu()
-      document.removeEventListener('mousedown', onDown)
+  setTimeout(() => {
+    // 待っている間に閉じた・次のメニューに替わったときは見張らない。
+    if (menuHost.current !== menu) return
+    const onDown = (e) => {
+      if (menuHost.current === menu && !menu.contains(e.target)) closeMenu()
     }
-  }), 0)
+    menuHost.onDown = onDown
+    document.addEventListener('mousedown', onDown)
+  }, 0)
 }
 
 // マスと欄で、打った文字をブラウザーの取り消しで戻した状態を覚えておく。

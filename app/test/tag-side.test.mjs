@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 
+import { tagColorTable } from '../src/tag-colors.mjs'
 import { TAGS_LOADING_TEXT, TAGS_STALLED_TEXT, TAGS_TRUNCATED_TEXT, createTagSide, sortTags, tagNoteRows, tagsShownAtStart } from '../src/tag-side.mjs'
 
 
@@ -724,4 +725,135 @@ test('settled()：読んでいる途中に呼んでも、その答えに loading
   await reading
   await tick()
   assert.equal(done, true)
+})
+
+// ---- タグの色（0.1.5 M4） ----
+
+// メニューを開く関数のまね。開いたメニューを menus に残す。close() で閉じたことにする（showMenu の onClose を呼ぶ）。
+function fakeMenus() {
+  const menus = []
+  const open = (point, items, { onClose } = {}) => {
+    const menu = { point, items, closed: false }
+    menu.close = () => {
+      if (menu.closed) return
+      menu.closed = true
+      onClose?.()
+    }
+    menu.choose = (label) => {
+      const item = items.find((it) => it !== '-' && it.label.trim().endsWith(label))
+      menu.close()
+      item.run()
+    }
+    menus.push(menu)
+  }
+  return { menus, open }
+}
+const nameNode = (name) => headOf(name).querySelector('.tag-name')
+
+test('タグの色：setColors で名前に色を出す。中身が同じ表なら描き直さない。入れ子のタグは親の色を引き継がない', async () => {
+  await side.refresh()
+  assert.equal(nameNode('仕事').classList.contains('tag-colored'), false)
+  side.setColors(tagColorTable({ 仕事: 'red', 読書: 'blue' }))
+  assert.equal(nameNode('仕事').className, 'task-section-label tag-name tag-colored tag-color-red')
+  assert.equal(nameNode('読書').className, 'task-section-label tag-name tag-colored tag-color-blue')
+  assert.equal(nameNode('仕事/会議').classList.contains('tag-colored'), false)
+  const before = headOf('仕事')
+  side.setColors(tagColorTable({ 読書: 'blue', 仕事: 'red' }))
+  assert.equal(headOf('仕事'), before, '同じ中身なら描き直さない')
+  // 色だけを変えても（タグの件数などは同じでも）描き直す。
+  side.setColors(tagColorTable({ 仕事: 'green', 読書: 'blue' }))
+  assert.equal(nameNode('仕事').className.includes('tag-color-green'), true)
+  // 読み直しで描き直しても色はそのまま。
+  loadTags.set({ ...TAGS, tags: [...TAGS.tags, { name: '新しい', count: 1 }] })
+  await side.refresh()
+  assert.equal(nameNode('仕事').className.includes('tag-color-green'), true)
+  side.setColors(null)
+  assert.equal(nameNode('仕事').classList.contains('tag-colored'), false)
+})
+
+test('タグの色：右クリックで6色と「色なし」のメニュー。今の色に印。選ぶとタグの名前で onColor を呼ぶ', async () => {
+  const m = fakeMenus()
+  const chosen = []
+  side = make({ openMenu: m.open, onColor: (name, color) => chosen.push([name, color]) })
+  await side.refresh()
+  side.setColors(tagColorTable({ 仕事: 'red' }))
+  let prevented = false
+  headOf('仕事').fire('contextmenu', { clientX: 30, clientY: 40, preventDefault: () => (prevented = true) })
+  assert.equal(prevented, true)
+  assert.equal(m.menus.length, 1)
+  const menu = m.menus[0]
+  assert.deepEqual(menu.point, { clientX: 30, clientY: 40 })
+  assert.deepEqual(menu.items.map((it) => (it === '-' ? '-' : it.label)), ['✓ 赤', '　オレンジ', '　黄', '　緑', '　青', '　紫', '-', '　色なし'])
+  assert.equal(side.menuOpen(), true)
+  menu.choose('青')
+  assert.deepEqual(chosen, [['仕事', 'blue']])
+  assert.equal(side.menuOpen(), false)
+  // 色のないタグでは「色なし」に印。
+  headOf('読書').fire('contextmenu', { clientX: 1, clientY: 1 })
+  assert.equal(m.menus[1].items.at(-1).label, '✓ 色なし')
+  m.menus[1].choose('色なし')
+  assert.deepEqual(chosen.at(-1), ['読書', null])
+  // メニューを渡していなければ何もしない（右クリックの既定のメニューのまま）。
+  side = make()
+  await side.refresh()
+  let prevented2 = false
+  headOf('仕事').fire('contextmenu', { clientX: 1, clientY: 1, preventDefault: () => (prevented2 = true) })
+  assert.equal(prevented2, false)
+})
+
+test('タグの色：キーボードでメニューを開いたとき（位置が 0,0）は、ボタンの下に出す', async () => {
+  const m = fakeMenus()
+  side = make({ openMenu: m.open, onColor: () => {} })
+  await side.refresh()
+  const head = headOf('仕事')
+  head.getBoundingClientRect = () => ({ left: 12, bottom: 50 })
+  head.fire('contextmenu', { clientX: 0, clientY: 0 })
+  assert.deepEqual(m.menus[0].point, { clientX: 12, clientY: 52 })
+})
+
+test('タグの色：メニューを開いている間は loading の読み直しでも描き直さず、閉じたら描き直す。選んだ相手は開いたときのタグ', async () => {
+  const m = fakeMenus()
+  const chosen = []
+  side = make({ openMenu: m.open, onColor: (name, color) => chosen.push([name, color]) })
+  loadTags.set({ ...TAGS, loading: true })
+  await side.refresh()
+  assert.equal(timers.pending.size, 1)
+  const target = headOf('読書')
+  target.fire('contextmenu', { clientX: 5, clientY: 5 })
+  // 右クリックの contextmenu で、押している間の守り（released）が動いても描き直さない。
+  for (const fn of docListeners.contextmenu ?? []) fn({})
+  await tick()
+  // 読み直しで件数が変わり、並びも変わる（読書が先頭に来る）。
+  loadTags.set({ tags: [{ name: '読書', count: 9 }, ...TAGS.tags.filter((t) => t.name !== '読書')], truncated: false, loading: true })
+  timers.fire()
+  await tick()
+  await tick()
+  assert.equal(side.tags()[0].name, '読書')
+  assert.equal(headOf('読書'), target, 'メニューを開いている間は描き直さない')
+  assert.equal(box.querySelector('.task-count') && headOf('読書').querySelector('.task-count').textContent, '2')
+  // 選んだら、開いたときのタグ（読書）に色を付ける。閉じたあとに描き直す。
+  m.menus[0].choose('緑')
+  assert.deepEqual(chosen, [['読書', 'green']])
+  await tick()
+  assert.notEqual(headOf('読書'), target)
+  assert.equal(headOf('読書').querySelector('.task-count').textContent, '9')
+  // Escape や外を押して閉じたとき（選ばずに閉じる）も、待っていた描き直しをする。
+  const again = headOf('仕事')
+  again.fire('contextmenu', { clientX: 5, clientY: 5 })
+  loadTags.set({ tags: [{ name: '仕事', count: 20 }, { name: '読書', count: 9 }], truncated: false, loading: false })
+  timers.fire()
+  await tick()
+  await tick()
+  assert.equal(headOf('仕事'), again)
+  m.menus[1].close()
+  await tick()
+  assert.equal(headOf('仕事').querySelector('.task-count').textContent, '20')
+  assert.equal(chosen.length, 1)
+  // メニューを開いている間に色が届いても（左右の枠の片方で変えたとき）、閉じたら色を出す。
+  headOf('仕事').fire('contextmenu', { clientX: 5, clientY: 5 })
+  side.setColors(tagColorTable({ 仕事: 'purple' }))
+  assert.equal(nameNode('仕事').classList.contains('tag-colored'), false)
+  m.menus[2].close()
+  await tick()
+  assert.equal(nameNode('仕事').className.includes('tag-color-purple'), true)
 })

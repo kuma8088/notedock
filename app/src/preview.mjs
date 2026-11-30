@@ -6,6 +6,7 @@ import { alphaItemsIn } from './alpha-list.mjs'
 import { encodePathPart, isExternal, normalizeKey, parseWikiLink, resolveHref, wikiLinkOf } from './links.mjs'
 import { sameTaskTable, taskOfLink } from './task-check.mjs'
 import { sameRelated } from './task-related.mjs'
+import { sameTagColors, tagColorOf } from './tag-colors.mjs'
 import { TASK_LINK_LABEL } from './task-convert.mjs'
 import { propLinkTarget } from './task-delete.mjs'
 import { isTaskItems } from './tasks.mjs'
@@ -124,6 +125,20 @@ export const taskRelatedField = StateField.define({
   },
 })
 
+// タグの色の表（tag-colors.mjs の tagColorTable。tagKey → 色の名前 の Map。0.1.5 M4）。読めていないときは null（色を付けない）。
+// 表は main.mjs が持ち、ノートを開くたびに tagColorsField.init(() => 表) で入れ、色を読み直したら setTagColors で入れ替える。
+// 中身が同じ表なら前の表のまま（60秒ごとの読み直しで、どのエディターも描き直さないように）。
+export const setTagColors = StateEffect.define()
+export const tagColorsField = StateField.define({
+  create: () => null,
+  update(value, tr) {
+    for (const effect of tr.effects) {
+      if (effect.is(setTagColors)) value = sameTagColors(value, effect.value ?? null) ? value : effect.value ?? null
+    }
+    return value
+  },
+})
+
 export const noteContext = Facet.define({
   combine: (values) => values[0] ?? { path: 'note.md', known: null, api: null },
 })
@@ -208,6 +223,7 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
   // チェックの連動（K2）。行き先がタスクのリンクと、本物のチェックボックスは、木をたどったあとで行ごとに決める
   // （同じ行では本物のチェックボックスがリンクより先に来るので、たどっている途中では、作った形の行かが分からない）。
   const taskTable = state.field(taskTableField, false) ?? null
+  const tagColors = state.field(tagColorsField, false) ?? null
   // 「関連」の欄（N2b）。小窓には出さない。今のノートの中身でなければ出さない（別のノートへ移った直後に、前のタスクの欄を出さない）。
   const related = state.field(taskRelatedField, false) ?? null
   const relatedShown = related && !ctx.isTooltip && normalizeKey(related.path ?? '') === normalizeKey(ctx.path ?? '') ? related : null
@@ -303,7 +319,12 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
         }
         case 'Tag':
           // リンクの文字の中の # は、Obsidianと同じくタグとして見せない。
-          if (node.node.parent?.name !== 'Link') add(from, to, Decoration.mark({ class: 'cm-tag', attributes: { title: doc.sliceString(from, to) } }))
+          // 色を付けたタグ（M4）は cm-tag-<色> を足す。照合は tagKey で、入れ子のタグ（#仕事/会議）には #仕事 の色を引き継がない。
+          if (node.node.parent?.name !== 'Link') {
+            const text = doc.sliceString(from, to)
+            const color = tagColorOf(tagColors, text)
+            add(from, to, Decoration.mark({ class: color ? `cm-tag cm-tag-${color}` : 'cm-tag', attributes: { title: text } }))
+          }
           return false
         case 'ObsidianComment':
           // のぞくだけの表示では、Obsidianの閲覧と同じく見せない。ノートの表示では薄く見せる。
@@ -701,6 +722,8 @@ export const previewField = StateField.define({
     if (tr.startState.field(taskTableField, false) !== tr.state.field(taskTableField, false)) changed = true
     // 「関連」の欄の中身が入れ替わったとき（taskRelatedField は、同じ中身なら入れ替えない）。
     if (tr.startState.field(taskRelatedField, false) !== tr.state.field(taskRelatedField, false)) changed = true
+    // タグの色の表が入れ替わったとき（tagColorsField は、同じ中身なら入れ替えない。M4）。
+    if (tr.startState.field(tagColorsField, false) !== tr.state.field(tagColorsField, false)) changed = true
     // 日本語の変換中は表示を切り替えない。変換が終わってからまとめて直す。
     // 印は変換中も覚えておく（開いてすぐ日本語を打ったときに、印が残ったままにならないように）。
     if (composing) return { ...value, composing, mode, propsOpen, busy, quiet, deco: value.deco.map(tr.changes) }

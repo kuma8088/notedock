@@ -41,6 +41,19 @@
   --note-margin: 26px;
   /* 入れ子の縦の線（Obsidianの --indentation-guide-color と同じ、文字の色の12%）。 */
   --indent-guide: color-mix(in srgb, var(--text) 12%, transparent);
+  /* タグの色（0.1.5 M4）。名前はハイライトの6色にそろえる。文字は背景の色の上で読めるよう濃いめにし、背景はハイライトと同じ色味を薄く敷く。 */
+  --tag-red: #c4282e;
+  --tag-red-bg: color-mix(in srgb, #e5484d 16%, transparent);
+  --tag-orange: #b04a00;
+  --tag-orange-bg: color-mix(in srgb, #f76b15 16%, transparent);
+  --tag-yellow: #7c5f00;
+  --tag-yellow-bg: color-mix(in srgb, #f5d000 30%, transparent);
+  --tag-green: #1a7445;
+  --tag-green-bg: color-mix(in srgb, #30a46c 16%, transparent);
+  --tag-blue: #0a5fb8;
+  --tag-blue-bg: color-mix(in srgb, #0090ff 14%, transparent);
+  --tag-purple: #7134a8;
+  --tag-purple-bg: color-mix(in srgb, #8e4ec6 15%, transparent);
 }
 
 /* 暗い画面。アプリが暗いとき（エディターで明るい画面を選んだときを除く）と、エディターで暗い画面を選んだときに使う。 */
@@ -64,6 +77,18 @@
     --code-type: #6fc5d0;
     --warn-bg: #4a3a12;
     --warn-text: #f4e2b0;
+    --tag-red: #ff9592;
+    --tag-red-bg: color-mix(in srgb, #e5484d 26%, transparent);
+    --tag-orange: #ffa057;
+    --tag-orange-bg: color-mix(in srgb, #f76b15 24%, transparent);
+    --tag-yellow: #f5d94a;
+    --tag-yellow-bg: color-mix(in srgb, #f5d000 20%, transparent);
+    --tag-green: #6fd6a0;
+    --tag-green-bg: color-mix(in srgb, #30a46c 26%, transparent);
+    --tag-blue: #75bfff;
+    --tag-blue-bg: color-mix(in srgb, #0090ff 24%, transparent);
+    --tag-purple: #cfa4f5;
+    --tag-purple-bg: color-mix(in srgb, #8e4ec6 30%, transparent);
   }
 }
 
@@ -86,6 +111,18 @@
   --code-type: #6fc5d0;
   --warn-bg: #4a3a12;
   --warn-text: #f4e2b0;
+  --tag-red: #ff9592;
+  --tag-red-bg: color-mix(in srgb, #e5484d 26%, transparent);
+  --tag-orange: #ffa057;
+  --tag-orange-bg: color-mix(in srgb, #f76b15 24%, transparent);
+  --tag-yellow: #f5d94a;
+  --tag-yellow-bg: color-mix(in srgb, #f5d000 20%, transparent);
+  --tag-green: #6fd6a0;
+  --tag-green-bg: color-mix(in srgb, #30a46c 26%, transparent);
+  --tag-blue: #75bfff;
+  --tag-blue-bg: color-mix(in srgb, #0090ff 24%, transparent);
+  --tag-purple: #cfa4f5;
+  --tag-purple-bg: color-mix(in srgb, #8e4ec6 30%, transparent);
 }
 
 :root[data-theme="light"] {
@@ -906,6 +943,13 @@ body[data-mode='source'] .cm-editor {
   border-radius: 999px;
   padding: 0 6px;
 }
+/* 色を付けたタグ（0.1.5 M4）。エディターの中のタグと、タグの欄の名前の両方に使う。 */
+.cm-tag-red, #tags-side .tag-color-red { color: var(--tag-red); background: var(--tag-red-bg); }
+.cm-tag-orange, #tags-side .tag-color-orange { color: var(--tag-orange); background: var(--tag-orange-bg); }
+.cm-tag-yellow, #tags-side .tag-color-yellow { color: var(--tag-yellow); background: var(--tag-yellow-bg); }
+.cm-tag-green, #tags-side .tag-color-green { color: var(--tag-green); background: var(--tag-green-bg); }
+.cm-tag-blue, #tags-side .tag-color-blue { color: var(--tag-blue); background: var(--tag-blue-bg); }
+.cm-tag-purple, #tags-side .tag-color-purple { color: var(--tag-purple); background: var(--tag-purple-bg); }
 .cm-mark,
 .cm-url { color: var(--muted); }
 .cm-inline-code {
@@ -2059,6 +2103,12 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
 #tags-side .tag-name {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* 色を付けたタグの名前は、エディターの中のタグと同じく丸い帯にする（M4）。 */
+#tags-side .tag-colored {
+  border-radius: 999px;
+  padding: 0 6px;
 }
 
 #tags-side .tag-notes {

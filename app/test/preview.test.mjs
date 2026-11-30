@@ -10,6 +10,8 @@ import { noteMarkdown } from '../src/markdown-ext.mjs'
 import { editableExtensions } from '../src/modes.mjs'
 import { atNoteStart, findCallouts, headingPlace, hiddenRanges, noteContext, noteMode, previewField, propLinksOf, setComposing, setMode, setNoteBusy, setTaskRelated, setTaskTable, taskRelatedField, taskTableField, togglePropsPanel } from '../src/preview.mjs'
 import { relatedView } from '../src/task-related.mjs'
+import { setTagColors, tagColorsField } from '../src/preview.mjs'
+import { tagColorTable } from '../src/tag-colors.mjs'
 import { buildTaskTable, withTaskStatus } from '../src/task-check.mjs'
 import { addColumn, addRow, deleteRow, parseTable, replaceCell, setAlign, sortRows, splitRow } from '../src/table-model.mjs'
 import { CheckboxWidget, FrontmatterWidget, TaskAliasWidget, TaskRelatedWidget, TableWidget, cleanCss, hasExternalRef, imagePlan, isExternalHref, keepHref, samePropLinks } from '../src/widgets.mjs'
@@ -828,4 +830,63 @@ test('N2b：中身が同じなら入れ替えず eq が true、変われば描�
   assert.equal(after.widget.model.notes.length, 2)
   // プロパティ欄は同じ部品のまま（打っている途中の欄を作り直さない）
   assert.equal(widgetsOf(changed, FrontmatterWidget)[0].eq(frontBefore), true)
+})
+
+// ---- タグの色（0.1.5 M4） ----
+
+function makeTagged(doc, colors, { cursor = doc.length } = {}) {
+  return EditorState.create({
+    doc,
+    selection: EditorSelection.cursor(cursor),
+    extensions: [noteMarkdown(), noteContext.of({ path: 'a.md', known: null }), tagColorsField.init(() => colors), previewField],
+  })
+}
+
+function tagClasses(state) {
+  const out = []
+  state.field(previewField).deco.between(0, state.doc.length, (from, to, deco) => {
+    const cls = deco.spec.class ?? ''
+    if (cls.split(' ').includes('cm-tag')) out.push([state.doc.sliceString(from, to), cls])
+  })
+  return out
+}
+
+test('タグの色：色を付けたタグに cm-tag-<色> を足す。大文字と小文字は同じタグ、入れ子のタグは親の色を引き継がない', () => {
+  const text = '#仕事 と #Reading と #仕事/会議 と #ほか\n\n最後'
+  const state = makeTagged(text, tagColorTable({ 仕事: 'red', reading: 'blue' }))
+  assert.deepEqual(tagClasses(state), [
+    ['#仕事', 'cm-tag cm-tag-red'],
+    ['#Reading', 'cm-tag cm-tag-blue'],
+    ['#仕事/会議', 'cm-tag'],
+    ['#ほか', 'cm-tag'],
+  ])
+  // 表がない（読めていない）・欄がないときは色を付けない。
+  assert.deepEqual(tagClasses(makeTagged(text, null)).map((x) => x[1]), ['cm-tag', 'cm-tag', 'cm-tag', 'cm-tag'])
+  assert.deepEqual(tagClasses(make(text, text.length)).map((x) => x[1]), ['cm-tag', 'cm-tag', 'cm-tag', 'cm-tag'])
+  // カーソルがタグの上にあっても色は付いたまま。
+  assert.deepEqual(tagClasses(makeTagged(text, tagColorTable({ 仕事: 'red' }), { cursor: 1 }))[0], ['#仕事', 'cm-tag cm-tag-red'])
+  // ソースの表示では付けない（タグの印そのものを出さない）。
+  let source = makeTagged(text, tagColorTable({ 仕事: 'red' }))
+  source = source.update({ effects: setMode.of('source') }).state
+  assert.deepEqual(tagClasses(source), [])
+})
+
+test('タグの色：表を入れ替えると描き直す。中身が同じ表なら前の飾りのまま。変換中に入れ替わっても、終われば新しい色で描く', () => {
+  const text = '#仕事 です\n\n次'
+  let state = makeTagged(text, tagColorTable({ 仕事: 'red' }))
+  assert.equal(tagClasses(state)[0][1], 'cm-tag cm-tag-red')
+  const before = state.field(previewField)
+  state = state.update({ effects: setTagColors.of(tagColorTable({ 仕事: 'red' })) }).state
+  assert.equal(state.field(previewField), before, '同じ中身なら作り直さない')
+  state = state.update({ effects: setTagColors.of(tagColorTable({ 仕事: 'green' })) }).state
+  assert.equal(tagClasses(state)[0][1], 'cm-tag cm-tag-green')
+  state = state.update({ effects: setTagColors.of(tagColorTable({})) }).state
+  assert.equal(tagClasses(state)[0][1], 'cm-tag')
+  state = state.update({ effects: setComposing.of(true) }).state
+  state = state.update({ effects: setTagColors.of(tagColorTable({ 仕事: 'purple' })) }).state
+  state = state.update({ effects: setComposing.of(false) }).state
+  assert.equal(tagClasses(state)[0][1], 'cm-tag cm-tag-purple')
+  // null を入れたら色を外す。
+  state = state.update({ effects: setTagColors.of(null) }).state
+  assert.equal(tagClasses(state)[0][1], 'cm-tag')
 })
