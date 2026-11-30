@@ -89,6 +89,13 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
   let reading = false
   let again = false
   let timer = null
+  // settled() で待っている人。loading の付かない答えが届いたとき・読めなかったとき・隠したときに知らせる。
+  let waiters = []
+  const wake = () => {
+    const list = waiters
+    waiters = []
+    for (const resolve of list) resolve()
+  }
 
   // 開いたタグ（名前。なければ null）。Vault の名前が決まる前に作られるので、覚えた値はその都度読む。
   const openName = () => {
@@ -129,6 +136,14 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
   function stop() {
     stopTimer()
     again = false
+    wake()
+  }
+
+  // 読み込みが落ち着くまで待つ（起動したときと欄を出したときに、開いた行を見せ直すため。main.mjs）。
+  // 落ち着くのは、loading の付かない答えを描いたとき、問い合わせが失敗したとき、欄を隠したとき。
+  function settled() {
+    if (!reading && timer === null) return Promise.resolve()
+    return new Promise((resolve) => waiters.push(resolve))
   }
 
   function toggle(name) {
@@ -233,6 +248,8 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
     reading = true
     // 次に読み直すまでの間。null なら予約しない。
     let retry = null
+    // この回の問い合わせが失敗したか（失敗したら、settled() の待ちを終える）。
+    let readFailed = false
     try {
       let list = null
       try {
@@ -245,6 +262,7 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
         // 読めなかった。前の一覧があればそのまま残し、「読み込んでいます」は外す（読み直しがいつ来るか分からないため）。
         // 途中までの一覧を出しているときは「途中で止まりました」と出し、欄が見えている間は stalledRetryMs あけて読み直す
         // （読み終わった一覧が届くまで）。それ以外の失敗では予約せず、次のきっかけで読む。
+        readFailed = true
         failed = tags === null
         loading = false
         if (incomplete && tags !== null) {
@@ -299,8 +317,9 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
           refresh()
         }, retry)
       }
+      if (!reading && (timer === null || readFailed)) wake()
     }
   }
 
-  return { refresh, stop, draw, waiting: () => timer !== null, tags: () => tags, notes: () => notes }
+  return { refresh, stop, settled, draw, waiting: () => timer !== null, tags: () => tags, notes: () => notes }
 }

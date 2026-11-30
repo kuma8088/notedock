@@ -2148,6 +2148,7 @@ function applyPanelSplit() {
     if (show) grip.setAttribute('aria-label', `${PANEL_NAMES[pair.upper]}と${PANEL_NAMES[pair.lower]}の境目`)
   }
   setPanelShares(sharesFor(savedSplit(), visible))
+  scheduleSplitValues()
 }
 
 function measurePanels() {
@@ -2165,12 +2166,43 @@ function measurePanels() {
   return { sizes, fixed, mins }
 }
 
-function updateSplitValue(grip) {
-  const pair = splitPair(grip)
-  if (!pair) return
-  const a = $(PANEL_IDS[pair.upper]).getBoundingClientRect().height
-  const b = $(PANEL_IDS[pair.lower]).getBoundingClientRect().height
-  if (a + b > 0) grip.setAttribute('aria-valuenow', String(Math.round((a / (a + b)) * 100)))
+// 読み上げの値（aria-valuenow・valuemin・valuemax）を、出ている全部の境目で今の高さに合わせる。単位は、上下2つの欄の合計に対する
+// 上の欄の割合（%）。min・max は、実際に動かせる範囲（どちらの欄も見出しだけの高さまで）。
+function splitMins() {
+  const box = $('side-panels')
+  const sized = box.classList.contains('panels-sized')
+  // 動かすときの最小（覚えた割合の決め方の min-height）を読む。切り替えて読むだけで、描き直す前に戻す。
+  if (!sized) box.classList.add('panels-sized')
+  const mins = Object.fromEntries(SPLIT_PANELS.filter(panelShown).map((key) => [key, parseFloat(getComputedStyle($(PANEL_IDS[key])).minHeight) || 0]))
+  if (!sized) box.classList.remove('panels-sized')
+  return mins
+}
+
+function updateSplitValues() {
+  const grips = [...document.querySelectorAll('#side-panels > .panel-split')].filter((grip) => !grip.hidden)
+  if (grips.length === 0) return
+  const mins = splitMins()
+  for (const grip of grips) {
+    const pair = splitPair(grip)
+    if (!pair) continue
+    const a = $(PANEL_IDS[pair.upper]).getBoundingClientRect().height
+    const b = $(PANEL_IDS[pair.lower]).getBoundingClientRect().height
+    if (!(a + b > 0)) continue
+    const pct = (value) => String(Math.max(0, Math.min(100, Math.round((value / (a + b)) * 100))))
+    grip.setAttribute('aria-valuenow', pct(a))
+    grip.setAttribute('aria-valuemin', pct(Math.min(a, mins[pair.upper] ?? 0)))
+    grip.setAttribute('aria-valuemax', pct(Math.max(a, a + b - (mins[pair.lower] ?? 0))))
+  }
+}
+
+// 高さが変わったあとに1回だけ合わせる（続けて呼ばれても、次に描くときに1回）。
+let splitValuesFrame = 0
+function scheduleSplitValues() {
+  if (splitValuesFrame) return
+  splitValuesFrame = requestAnimationFrame(() => {
+    splitValuesFrame = 0
+    updateSplitValues()
+  })
 }
 
 // 動かし始め：今の高さをそのまま割合にして、覚えた割合の決め方に切り替える（見た目は変わらない）。
@@ -2192,11 +2224,12 @@ function beginPanelSplit(grip) {
   return { pair, sizes: start.sizes, fixed: start.fixed, mins }
 }
 
+// delta 動かしたあとの割合。上の欄の高さが変わらない（最小で止まっている）ときは null。
 function movePanelSplit(drag, delta) {
   const sizes = dragPair(drag.sizes, drag.mins, drag.pair.upper, drag.pair.lower, delta)
   const shares = sharesFromSizes(sizes, drag.fixed)
   if (shares) setPanelShares(shares)
-  return shares
+  return Math.abs(sizes[drag.pair.upper] - drag.sizes[drag.pair.upper]) > 0.5 ? shares : null
 }
 
 function savePanelSplit(shares) {
@@ -2204,42 +2237,61 @@ function savePanelSplit(shares) {
   storage.set(splitKey(), mergeSplit(savedSplit(), shares))
 }
 
+// ドラッグを始めるのは、押してからこれだけ動いたとき（それより小さい動きはクリックとして扱い、高さを覚えない）。
+const SPLIT_DRAG_START = 4
+
 function setupPanelSplit() {
   for (const grip of document.querySelectorAll('#side-panels > .panel-split')) {
     grip.addEventListener('pointerdown', (event) => {
-      if (event.button !== 0) return
-      const drag = beginPanelSplit(grip)
-      if (!drag) return
+      if (event.button !== 0 || !splitPair(grip)) return
       event.preventDefault()
       grip.setPointerCapture(event.pointerId)
-      grip.classList.add('dragging')
-      document.body.classList.add('panel-resizing')
       const y0 = event.clientY
+      let drag = null
       let shares = null
-      const move = (e) => {
-        const delta = e.clientY - y0
-        const next = dragPair(drag.sizes, drag.mins, drag.pair.upper, drag.pair.lower, delta)
-        const moved = Math.abs(next[drag.pair.upper] - drag.sizes[drag.pair.upper]) > 0.5
-        // 少し動かして元の場所に戻したときは、動かさなかったのと同じにする（覚えない）。
-        shares = movePanelSplit(drag, delta)
-        if (!moved) shares = null
+      let done = false
+      const samePair = () => {
+        const pair = splitPair(grip)
+        return !grip.hidden && pair && pair.upper === drag.pair.upper && pair.lower === drag.pair.lower
       }
-      const end = () => {
+      // 終わり（離した・取り消された・ポインターを失った）。動かしていて、上下の欄の組み合わせが変わっていなければ覚える。
+      // 途中で欄を出し隠しして組み合わせが変わったときは、覚えずに、覚えていた高さに戻す。
+      const finish = () => {
+        if (done) return
+        done = true
         grip.removeEventListener('pointermove', move)
-        grip.removeEventListener('pointerup', end)
-        grip.removeEventListener('pointercancel', end)
+        grip.removeEventListener('pointerup', finish)
+        grip.removeEventListener('pointercancel', finish)
+        grip.removeEventListener('lostpointercapture', finish)
+        if (grip.hasPointerCapture?.(event.pointerId)) grip.releasePointerCapture(event.pointerId)
         grip.classList.remove('dragging')
         document.body.classList.remove('panel-resizing')
-        // 動かさずに離したときは覚えない（今までどおりの高さのまま）。
-        if (shares) savePanelSplit(shares)
-        else applyPanelSplit()
-        updateSplitValue(grip)
+        if (drag && shares && samePair()) savePanelSplit(shares)
+        applyPanelSplit()
+        updateSplitValues()
+      }
+      const move = (e) => {
+        const delta = e.clientY - y0
+        if (!drag) {
+          if (Math.abs(delta) < SPLIT_DRAG_START) return
+          drag = beginPanelSplit(grip)
+          if (!drag) return finish()
+          grip.classList.add('dragging')
+          document.body.classList.add('panel-resizing')
+        }
+        if (!samePair()) {
+          shares = null
+          return finish()
+        }
+        // 少し動かして元の場所に戻したときは null（覚えない）。
+        shares = movePanelSplit(drag, delta)
       }
       grip.addEventListener('pointermove', move)
-      grip.addEventListener('pointerup', end)
-      grip.addEventListener('pointercancel', end)
+      grip.addEventListener('pointerup', finish)
+      grip.addEventListener('pointercancel', finish)
+      grip.addEventListener('lostpointercapture', finish)
     })
-    // つまみにフォーカスして上下の矢印で動かす（Shift を押しながらなら大きく）。
+    // つまみにフォーカスして上下の矢印で動かす（Shift を押しながらなら大きく）。高さが変わらない（最小で止まっている）ときは覚えない。
     grip.addEventListener('keydown', (event) => {
       if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
       if (event.metaKey || event.ctrlKey || event.altKey) return
@@ -2249,16 +2301,18 @@ function setupPanelSplit() {
       if (!drag) return
       const step = (event.shiftKey ? 4 : 1) * SPLIT_STEP
       savePanelSplit(movePanelSplit(drag, event.key === 'ArrowUp' ? -step : step))
-      updateSplitValue(grip)
+      applyPanelSplit()
+      updateSplitValues()
     })
-    grip.addEventListener('focus', () => updateSplitValue(grip))
+    grip.addEventListener('focus', () => updateSplitValues())
     // ダブルクリックで、覚えた割合を消して今までどおりの高さに戻す（全部の境目）。
     grip.addEventListener('dblclick', () => {
       if (vaultName) storage.remove(splitKey())
       applyPanelSplit()
-      updateSplitValue(grip)
+      updateSplitValues()
     })
   }
+  window.addEventListener('resize', scheduleSplitValues)
 }
 new MutationObserver(syncSide).observe($('calendar'), { attributes: true, attributeFilter: ['hidden'] })
 new MutationObserver(syncSide).observe($('tasks-side'), { attributes: true, attributeFilter: ['hidden'] })
@@ -3151,18 +3205,44 @@ function revealInFiles(path) {
   for (const row of $('files').querySelectorAll('.files-note')) {
     if (row.dataset.path === path) {
       scrollInFiles(row, 'nearest')
-      // 起動したあと、タスクとタグの欄の中身がまだ届いていなければ、届いたときに1回だけ見せ直す（revealAfterPanelsLoad）。
-      if (sidePanelsFirstLoad) revealAfterPanels = path
+      // タスクとタグの欄の中身がまだ届いていなければ（起動したとき・欄を出したとき）、届いたときに1回だけ見せ直す（revealAfterPanelsLoad）。
+      if (panelsLoading) revealAfterPanels = path
       break
     }
   }
 }
 
-// 起動したときに出ているタスクとタグの欄の、最初の読み込み（両方が届いたら null）。中身が届くと欄が高くなり、
-// ファイルの一覧が縮んで、先に見せた行が一覧の下に隠れることがある（0.1.5 M3 の右の列のやり直しのレビューの指摘A）。
-let sidePanelsFirstLoad = null
+// 待っているタスクとタグの欄の読み込み（起動したときに出ている欄と、あとから出した欄。全部届いたら null）。中身が届くと欄が高くなり、
+// ファイルの一覧が縮んで、先に見せた行が一覧の下に隠れることがある（0.1.5 M3 の右の列のやり直しのレビューの指摘A、まとめてのレビューの指摘1・2）。
+// タグの欄は、loading の付かない答えが届くまで（読めなかったとき・欄を隠したときはそこまで）待つ（tagSide.settled）。
+let panelsLoading = null
 // 欄の中身が届く前に見せた行のパス。届いたときに1回だけ見せ直す。使う人がファイルの一覧を触ったら忘れる（bindLeftChrome）。
 let revealAfterPanels = null
+
+// load（欄の読み込み）が届くのを待つ。ほかにも待っている読み込みがあれば、それも全部届いてから、revealAfterPanels の行を1回だけ見せ直す。
+// path を渡したときは、その行を見せ直す行にする。右の列を見張る仕組みは使わない。
+function revealAfterLoad(load, path = null) {
+  if (path) revealAfterPanels = path
+  const mine = Promise.all([panelsLoading, load]).then(() => {
+    if (panelsLoading !== mine) return
+    panelsLoading = null
+    revealAfterPanelsLoad()
+  })
+  panelsLoading = mine
+}
+
+// 欄を出す前に、開いたノートの行がファイルの一覧（#files）の中に見えていれば、その行。出したあとに見せ直すため（指摘2）。
+// 見えていなかった行（使う人がスクロールして外した行）は、出したあとも動かさない。
+function openRowInView() {
+  const box = $('files')
+  if ($('side').hidden || box.hidden || !currentPath) return null
+  const row = [...box.querySelectorAll('.files-note')].find((item) => item.dataset.path === currentPath)
+  if (!row) return null
+  const at = row.getBoundingClientRect()
+  const top = box.getBoundingClientRect().top + box.clientTop
+  const bottom = top + box.clientHeight
+  return at.top >= top - 1 && at.bottom <= bottom + 1 ? row : null
+}
 
 // タスクとタグの欄の最初の読み込みが終わったとき。そのあと開いたノートが変わっていなければ、ファイルの一覧の中だけを動かして
 // 行を見せ直す。'nearest' なので、行が一覧の中に見えていれば動かさない。右の列を見張る仕組みは使わない（起動したときの1回だけ）。
@@ -4122,7 +4202,7 @@ const taskSide = createTaskSide({
 // サイドバーとチェックボックスの表の読み直し（refreshTasks。サイドバーを隠していても、右の枠でも読む）。
 // 返すのは、読み終わって描き直したときに終わる promise（起動したときの見せ直しで待つ。revealAfterPanelsLoad）。
 function refreshTaskSide() {
-  return refreshTasks().catch(() => {})
+  return refreshTasks().catch(() => {}).then(scheduleSplitValues)
 }
 
 // ---- サイドバーの「タグ」（0.1.5 M3）。左の枠だけで使う ----
@@ -4163,7 +4243,7 @@ async function openTagNote(path, event) {
 // タグの欄の読み直し。隠しているときは読まない（tag-side.mjs が見る）。きっかけはタスクの欄と同じ
 // （60秒ごと、画面に戻ったとき、ノートを保存したとき、欄を出したとき）。
 function refreshTagSide() {
-  return tagSide.refresh().catch(() => {})
+  return tagSide.refresh().catch(() => {}).then(scheduleSplitValues)
 }
 
 let noteSavedTimer = null
@@ -4383,26 +4463,28 @@ function showCalendar(show, { remember = true } = {}) {
   }
 }
 
-function showTasksSide(show, { remember = true } = {}) {
-  $('tasks-side').hidden = !show
+// 欄を出したとき：欄の分だけファイルの一覧が縮むので、出す前に見えていた開いた行を、割合を当てたあとと、中身が届いたあとに見せ直す。
+// 返すのは、欄の読み込みが届いたときに終わる promise（タグの欄は loading の付かない答えまで。起動したときの見せ直しでも待つ）。
+function showSidePanel(id, show, key, remember, load) {
+  const keep = show && $(id).hidden ? openRowInView() : null
+  $(id).hidden = !show
   applyPanelSplit()
-  if (remember) storage.set('tasks-shown', show)
-  if (show) {
-    closeOutline()
-    $('tasks-side').hidden = false
-    return refreshTaskSide()
-  }
+  if (remember) storage.set(key, show)
+  if (!show) return undefined
+  closeOutline()
+  $(id).hidden = false
+  if (keep) scrollInFiles(keep, 'nearest')
+  const loaded = load()
+  if (keep) revealAfterLoad(loaded, currentPath)
+  return loaded
+}
+
+function showTasksSide(show, { remember = true } = {}) {
+  return showSidePanel('tasks-side', show, 'tasks-shown', remember, refreshTaskSide)
 }
 
 function showTagsSide(show, { remember = true } = {}) {
-  $('tags-side').hidden = !show
-  applyPanelSplit()
-  if (remember) storage.set('tags-shown', show)
-  if (show) {
-    closeOutline()
-    $('tags-side').hidden = false
-    return refreshTagSide()
-  }
+  return showSidePanel('tags-side', show, 'tags-shown', remember, () => refreshTagSide().then(() => tagSide.settled()))
 }
 
 function showFiles(show) {
@@ -5144,10 +5226,7 @@ async function start() {
   const tagsLoad = showTagsSide(tagsShownAtStart(storage), { remember: false })
   // 境目を動かして覚えた欄の高さの割合は、上の showTagsSide などが、ノートを開く前に当てている。
   // 出している欄の最初の読み込みを待つ（隠している欄は待たない）。その前に開いたノートの行は、届いたときに見せ直す。
-  sidePanelsFirstLoad = Promise.all([tasksLoad, tagsLoad]).then(() => {
-    sidePanelsFirstLoad = null
-    revealAfterPanelsLoad()
-  })
+  revealAfterLoad(Promise.all([tasksLoad, tagsLoad]))
   // カレンダーをたたんでいても、今日のノートのボタンを出すか隠すかは起動時に決める。
   await drawCalendar()
   const params = new URLSearchParams(location.search)

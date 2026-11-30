@@ -666,3 +666,62 @@ test('引用符を含むタグでも、押したあとのフォーカスを戻�
   await tick()
   assert.equal(heads()[0].focused, true)
 })
+
+// 起動したときと欄を出したときの見せ直しは、settled() で待つ（0.1.5 M3 の右の列のまとめてのレビューの指摘1）。
+test('settled()：loading の付いた答えの間は待ち、loading の付かない答えを描いたら終わる', async () => {
+  loadTags = answers([{ ...TAGS, tags: TAGS.tags.slice(0, 1), loading: true }, { ...TAGS, loading: true }, TAGS])
+  let done = false
+  await side.refresh()
+  side.settled().then(() => {
+    done = true
+  })
+  await tick()
+  assert.equal(done, false)
+  timers.fire()
+  await tick()
+  assert.equal(done, false)
+  timers.fire()
+  await tick()
+  await tick()
+  assert.equal(done, true)
+  assert.equal(heads().length, 4)
+})
+
+test('settled()：読んでいないときはすぐ終わる。問い合わせが失敗したとき・隠したときも終わる', async () => {
+  await side.refresh()
+  let done = 0
+  await side.settled().then(() => done++)
+  assert.equal(done, 1)
+  // loading の途中で失敗（途中までだと知らせて、数秒あけて読み直す予約は残る）でも、待ちは終える。
+  loadTags = answers([{ ...TAGS, loading: true }, null])
+  await side.refresh()
+  const failed = side.settled().then(() => done++)
+  timers.fire()
+  await failed
+  assert.equal(done, 2)
+  assert.equal(side.waiting(), true)
+  // 隠したとき
+  loadTags = answers([{ ...TAGS, loading: true }])
+  await side.refresh()
+  const hidden = side.settled().then(() => done++)
+  box.hidden = true
+  side.stop()
+  await hidden
+  assert.equal(done, 3)
+})
+
+test('settled()：読んでいる途中に呼んでも、その答えに loading がなければ終わる', async () => {
+  let release
+  loadTags = () => new Promise((resolve) => (release = () => resolve(TAGS)))
+  const reading = side.refresh()
+  let done = false
+  side.settled().then(() => {
+    done = true
+  })
+  await tick()
+  assert.equal(done, false)
+  release()
+  await reading
+  await tick()
+  assert.equal(done, true)
+})
