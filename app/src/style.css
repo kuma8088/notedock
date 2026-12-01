@@ -231,7 +231,7 @@ body[data-pane='right'] #copy-path { display: none !important; }
 #note-path .crumb-note:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
 
 /* 上の段が1段に収まらないときは、フォルダーを隠してノートの名前だけにする（0.1.6。本人の決定 A-004 log-011 は「狭い幅では名前だけ」。
-   収まるかで決めるのは実装役が決めたこと。決め方は main.mjs の fitBar）。
+   収まるかで決めるのは実装役が決めたことで、広い画面でも長いパスなら名前だけになることは本人が認めた（A-004 log-012）。決め方は main.mjs の fitBar）。
    名前は、状態の表示より先に中身の幅まで広がる（flex-grow を状態の表示の1000倍にする）。入らなければ縮んで末尾を「…」で切る。
    flex-basis を 0 にして、名前が長くてもボタンを次の段へ押し出さないようにする。 */
 body.crumbs-short #note-path .crumb,
