@@ -206,13 +206,26 @@ test('アイコンのボタンに display を付けても、hidden のボタン�
   assert.match(html, /<button id="today-note" type="button" hidden data-icon="calendar-check"/)
 })
 
-test('上の段が1段に収まらないか、パンくずが切れるときだけ、フォルダーを隠してノートの名前だけにする（本人の決定 A-004 log-011）', () => {
+test('上の段が1段に収まらないか、パンくずが切れるときだけ、フォルダーを隠してノートの名前だけにする。状態の表示の長さは判断に入れない', () => {
   const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
   assert.match(css, /body\.crumbs-short #note-path \.crumb,\nbody\.crumbs-short #note-path \.crumb-sep \{ display: none; \}/)
-  assert.match(css, /body\.crumbs-short #note-path \{ flex: 1000 1 0; min-width: 4em; max-width: max-content; \}/)
+  assert.match(css, /body\.crumbs-short #note-path \{ flex: 1000000 1 0; min-width: 4em; max-width: max-content; \}/)
+  // 状態の表示は、並びを決めるときは最小の幅（flex-basis 0）。名前より後に広がり、入らなければ先に切れる。
+  const status = css.match(/\n#status \{([^}]*)\}/)[1]
+  for (const decl of ['flex: 1000 1 0;', 'min-width: 3.2em;', 'max-width: max-content;', 'overflow: hidden;', 'text-overflow: ellipsis;']) assert.ok(status.includes(decl), decl)
+  assert.equal(/body\.crumbs-short #status/.test(css), false)
   const fit = main.slice(main.indexOf('function fitBar() {'), main.indexOf('function watchBarFit() {'))
   assert.match(fit, /if \(PANE === 'right' \|\| isNarrow\(\)\)/)
-  assert.match(fit, /if \(!barOneRow\(\$\('bar'\)\) \|\| path\.scrollWidth > path\.clientWidth \+ 1\) body\.classList\.add\('crumbs-short'\)/)
+  assert.match(fit, /if \(!oneRow\(barRects\(\$\('bar'\)\)\) \|\| path\.scrollWidth > path\.clientWidth \+ 1\) body\.classList\.add\('crumbs-short'\)/)
+  // 状態の表示の中の変化では測り直さない。フォントの読み込みと見た目の設定の変化では測り直す。
+  const watch = main.slice(main.indexOf('function watchBarFit() {'), main.indexOf('function watchBarFit() {') + 1500)
+  assert.match(watch, /records\.some\(\(record\) => !status\.contains\(record\.target\)\)/)
+  assert.match(watch, /document\.fonts\?\.addEventListener\?\.\('loadingdone', scheduleBarFit\)/)
+  const appearanceFn = main.slice(main.indexOf('function applyAppearance() {'), main.indexOf('async function syncAppearance('))
+  assert.match(appearanceFn, /scheduleBarFit\(\)/)
+  // 状態の表示は、文字が同じなら書き換えない。
+  const setStatusFn = main.slice(main.indexOf('function setStatus('), main.indexOf('function bannerButton('))
+  assert.match(setStatusFn, /if \(box\.textContent !== text\) box\.textContent = text/)
   // ノートの名前は Tab で移れて、札に場所の全体が出る。
   const crumbs = main.slice(main.indexOf('function renderCrumbs('), main.indexOf('// ---- 上の段を1段に収める'))
   assert.match(crumbs, /name\.tabIndex = 0\n\s*name\.setAttribute\('aria-label', \[vaultLabel \|\| 'Vault', \.\.\.parts\]\.join\(' › '\)\)/)

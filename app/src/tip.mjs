@@ -71,10 +71,14 @@ export function setupTips(doc, { selector, delay = TIP_DELAY_MS, blocked = () =>
     if (pressed && !pressed.contains(event.relatedTarget)) pressed = null
     if (target && !target.contains(event.relatedTarget)) hide()
   })
-  // キーボードで移ったとき（:focus-visible）は、すぐに出す。マウスで押したときのフォーカスでは出さない。
+  // Tab・Shift+Tab で移ったときだけ、すぐに出す。直前に押したキーが Tab かで見分ける。
+  // マウスで押したときのフォーカスと、ダイアログを Esc で閉じてフォーカスが戻ったとき（ブラウザーは :focus-visible にする）は出さない。
+  let tabbed = false
   doc.addEventListener('focusin', (event) => {
+    const viaTab = tabbed
+    tabbed = false
     const button = event.target.closest?.(selector) ?? null
-    if (!button || button !== event.target || !button.matches(':focus-visible')) return
+    if (!viaTab || !button || button !== event.target || !button.matches(':focus-visible')) return
     hide()
     target = button
     show()
@@ -84,10 +88,16 @@ export function setupTips(doc, { selector, delay = TIP_DELAY_MS, blocked = () =>
   })
   doc.addEventListener('pointerdown', (event) => {
     pressed = event.target.closest?.(selector) ?? null
+    tabbed = false
     hide()
   }, true)
-  // 打ったり回したりしたら消す。Tab で次のボタンへ移ったときは、移った先の focusin で出し直す。
-  for (const type of ['keydown', 'wheel', 'scroll']) doc.addEventListener(type, hide, true)
+  // 打ったら消す。Tab で次のボタンへ移ったときは、移った先の focusin で出し直す。
+  doc.addEventListener('keydown', (event) => {
+    tabbed = event.key === 'Tab'
+    hide()
+  }, true)
+  // 回したら消す。
+  for (const type of ['wheel', 'scroll']) doc.addEventListener(type, hide, true)
   win.addEventListener('blur', hide)
   return { hide }
 }

@@ -62,6 +62,7 @@ import { backCandidates, openReturn, pushTrail, returnCandidates, runBack, still
 import { parseFrontmatter, setProperty } from './yaml-lite.mjs'
 import { fillIcons, showHeadingButton, showSplitButton, showThemeButton } from './icons.mjs'
 import { setupTips } from './tip.mjs'
+import { oneRow } from './bar-fit.mjs'
 
 const $ = (id) => document.getElementById(id)
 
@@ -504,9 +505,12 @@ function setStatus(state, detail = {}) {
   // つながらない間は、保存側の「未保存」「保存中」などでつながらない表示を消さない。
   const watched = connectionWatch?.state()
   if (watched && watched !== 'online' && ['saved', 'updated', 'dirty', 'saving', 'offline'].includes(state)) state = watched
-  $('status').textContent = STATUS_TEXT[state] ?? ''
-  $('status').dataset.state = state
-  delete $('status').dataset.hint
+  // 文字と状態が前と同じなら書き換えない（打つたびに同じ表示を書き直さない）。
+  const box = $('status')
+  const text = STATUS_TEXT[state] ?? ''
+  if (box.textContent !== text) box.textContent = text
+  if (box.dataset.state !== state) box.dataset.state = state
+  if ('hint' in box.dataset) delete box.dataset.hint
   scheduleState()
   const banner = $('banner')
   if (state === 'conflict') {
@@ -3173,23 +3177,16 @@ function renderCrumbs(path) {
   box.replaceChildren(...nodes)
 }
 
-// ---- 上の段を1段に収める（0.1.6、本人の決定 A-004 log-011） ----
-// 左の枠の上の段が1段に収まらないとき、またはパンくずが幅（45%）に入らずに切れるときだけ、
-// パンくずのフォルダーを隠してノートの名前だけにする（body.crumbs-short）。切れたままにすると、末尾のノートの名前が読めなくなるため。
-// 幅の境目で決めないのは、収まるかどうかが Vault の名前、パスの深さ、今日のノートのボタン、状態の表示で変わるため。
-// 名前だけでも入らないときは、名前の末尾を「…」で切る（style.css）。640px 以下は、場所を2段目に出す作りのまま。
-function barItems(bar) {
-  return [...bar.children].flatMap((el) => (el.id === 'path-row' ? [...el.children] : [el])).filter((el) => {
-    const rect = el.getBoundingClientRect()
-    return rect.width > 0 && rect.height > 0
-  })
-}
-
-function barOneRow(bar) {
-  const rects = barItems(bar).map((el) => el.getBoundingClientRect())
-  if (rects.length === 0) return true
-  const firstBottom = Math.min(...rects.map((rect) => rect.bottom))
-  return rects.every((rect) => rect.top < firstBottom)
+// ---- 上の段を1段に収める（0.1.6） ----
+// 本人の決定（A-004 log-011）は「狭い幅では、パンくずをノートの名前だけにする（右の枠と同じやり方）」。
+// 次の決め方は、実装役が聞かずに決めた：幅の境目は使わず、上の段が1段に収まらないとき、またはパンくずが幅（45%）に入らずに
+// 切れるときだけ、フォルダーを隠してノートの名前だけにする（body.crumbs-short）。このため広い画面でも、長いパスなら名前だけになる。
+// 幅の境目で決めないのは、収まるかどうかが Vault の名前、パスの深さ、今日のノートのボタンで変わるため。
+// 状態の表示の長さは判断に入れない（style.css で最小の幅として並べ、入らない分は状態の表示の末尾を先に「…」で切る）。
+// 長い状態の表示が出たり消えたりするたびに、パンくずとコピーのボタンが左右に動かないようにするため。
+// 名前だけでも入らないときは、名前の末尾を「…」で切る。640px 以下は、場所を2段目に出す作りのまま。
+function barRects(bar) {
+  return [...bar.children].flatMap((el) => (el.id === 'path-row' ? [...el.children] : [el])).map((el) => el.getBoundingClientRect())
 }
 
 function fitBar() {
@@ -3202,23 +3199,31 @@ function fitBar() {
   // 外して測り、収まらなければ付け直す。同じ処理の中で付け直すので、画面には出ない。
   body.classList.remove('crumbs-short')
   const path = $('note-path')
-  if (!barOneRow($('bar')) || path.scrollWidth > path.clientWidth + 1) body.classList.add('crumbs-short')
+  if (!oneRow(barRects($('bar'))) || path.scrollWidth > path.clientWidth + 1) body.classList.add('crumbs-short')
 }
+
+// 測り直しを次の描画の前に1回だけ行う。watchBarFit を呼ぶまでは何もしない（右の枠では使わない）。
+let scheduleBarFit = () => {}
 
 function watchBarFit() {
   let frame = 0
-  const schedule = () => {
+  scheduleBarFit = () => {
     if (frame) return
     frame = requestAnimationFrame(() => {
       frame = 0
       fitBar()
     })
   }
-  // パンくず、状態の表示、ボタンの出し入れ（今日のノート、右に分ける）が変わったときと、窓の幅が変わったとき。
-  new MutationObserver(schedule).observe($('bar'), { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] })
-  window.addEventListener('resize', schedule)
-  document.fonts?.ready?.then(schedule)
-  schedule()
+  // パンくずとボタンの出し入れ（今日のノート、右に分ける）が変わったとき。状態の表示（#status）の中の変化では測り直さない。
+  new MutationObserver((records) => {
+    const status = $('status')
+    if (records.some((record) => !status.contains(record.target))) scheduleBarFit()
+  }).observe($('bar'), { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] })
+  // 窓の幅が変わったとき、フォントがあとから読み込まれたとき。見た目の設定で UI のフォントが変わったときは applyAppearance から呼ぶ。
+  window.addEventListener('resize', scheduleBarFit)
+  document.fonts?.ready?.then(scheduleBarFit)
+  document.fonts?.addEventListener?.('loadingdone', scheduleBarFit)
+  scheduleBarFit()
 }
 
 // ファイルの一覧（#files）の中だけを動かして、row を見せる（block: 'start' なら一覧の上の端に、'nearest' なら一覧の外にあるときだけ見えるところまで）。
@@ -5234,7 +5239,7 @@ async function copyNotePath() {
 function setStatusHint(text) {
   const box = $('status')
   const previous = box.dataset.state
-  box.textContent = text
+  if (box.textContent !== text) box.textContent = text
   // 右の枠では「saved」（保存済み）を隠すので、案内を出している間だけ印を付けて見えるようにする。
   box.dataset.hint = '1'
   setTimeout(() => {
@@ -5301,6 +5306,8 @@ function applyAppearance() {
   appliedVars = Object.keys(vars)
   // 文字の大きさが変わると、行の高さの計算をやり直す必要がある。
   view?.requestMeasure()
+  // UI のフォントや文字の大きさが変わると、上の段に入る幅も変わる。
+  scheduleBarFit()
 }
 
 async function syncAppearance() {

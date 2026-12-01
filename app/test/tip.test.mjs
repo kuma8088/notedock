@@ -158,15 +158,16 @@ test('名前の札：押したボタンからマウスが離れるまでと、�
   assert.deepEqual(env.lines(), ['見出しの大きさ'])
 })
 
-test('名前の札：キーボードで移ったとき（:focus-visible）はすぐ出し、マウスで押したときのフォーカスでは出さない。Esc やフォーカスが外れると消える', () => {
+test('名前の札：Tab・Shift+Tab で移ったとき（:focus-visible）はすぐ出し、マウスで押したときのフォーカスでは出さない。Esc やフォーカスが外れると消える', () => {
   const env = tipEnv()
   const search = env.button('探す', 50, 'ノートを探す（Cmd+O）')
   const files = env.button('ファイル', 300, 'フォルダーからノートを開く')
+  env.fire('keydown', { key: 'Tab' })
   search.b.focusVisible = true
   env.fire('focusin', { target: search.b })
   assert.deepEqual(env.lines(), ['探す', 'ノートを探す（Cmd+O）'])
   // Tab：キーを押した時点で消え、次のボタンのフォーカスで出る。
-  env.fire('keydown', { key: 'Tab' })
+  env.fire('keydown', { key: 'Tab', shiftKey: true })
   env.fire('focusout', { target: search.b })
   assert.equal(env.lines(), null)
   files.b.focusVisible = true
@@ -174,17 +175,64 @@ test('名前の札：キーボードで移ったとき（:focus-visible）はす
   assert.deepEqual(env.lines(), ['ファイル', 'フォルダーからノートを開く'])
   env.fire('keydown', { key: 'Escape' })
   assert.equal(env.lines(), null)
-  // マウスで押したときのフォーカス（:focus-visible でない）では出さず、押したあとも出っぱなしにならない。
+  // マウスで押したときのフォーカスでは出さず、押したあとも出っぱなしにならない。
   env.fire('pointerdown', { target: search.svg })
-  search.b.focusVisible = false
   env.fire('focusin', { target: search.b })
   env.advance(TIP_DELAY_MS * 3)
   assert.equal(env.lines(), null)
-  // 外を押したらフォーカスが外れて消える。
-  files.b.focusVisible = true
-  env.fire('focusin', { target: files.b })
+})
+
+test('名前の札：キーを押さずにフォーカスだけが外れたとき（ほかの窓や本文へ移ったなど）も消える', () => {
+  const env = tipEnv()
+  const search = env.button('探す', 50, 'ノートを探す（Cmd+O）')
+  env.fire('keydown', { key: 'Tab' })
+  search.b.focusVisible = true
+  env.fire('focusin', { target: search.b })
   assert.ok(env.lines())
-  env.fire('pointerdown', { target: env.outside })
-  env.fire('focusout', { target: files.b })
+  env.fire('focusout', { target: search.b })
   assert.equal(env.lines(), null)
+})
+
+test('名前の札：ダイアログを Esc で閉じてフォーカスがボタンに戻ったときは出さない（ブラウザーは :focus-visible にする）', () => {
+  const env = tipEnv()
+  const search = env.button('探す', 50, 'ノートを探す（Cmd+O）')
+  // マウスで押してダイアログを開き、Esc で閉じる。フォーカスはボタンに戻り、:focus-visible になる。
+  env.fire('pointerover', over(search.svg))
+  env.fire('pointerdown', { target: search.svg })
+  env.fire('pointerout', { target: search.svg, relatedTarget: env.outside })
+  env.fire('pointerover', over(env.outside))
+  env.fire('keydown', { key: 'Escape' })
+  search.b.focusVisible = true
+  env.fire('focusin', { target: search.b })
+  env.advance(TIP_DELAY_MS * 3)
+  assert.equal(env.lines(), null)
+  // そのあと Tab で移れば出る。
+  env.fire('keydown', { key: 'Tab' })
+  env.fire('focusout', { target: search.b })
+  env.fire('focusin', { target: search.b })
+  assert.deepEqual(env.lines(), ['探す', 'ノートを探す（Cmd+O）'])
+})
+
+test('名前の札：メニューを開かないボタン（明るさ、右に分ける）を押したあとも、絵が替わってマウスが乗り直した扱いになっても出さない', () => {
+  const env = tipEnv()
+  const theme = env.button('暗い画面にする', 866)
+  env.fire('pointerover', over(theme.svg))
+  env.advance(TIP_DELAY_MS)
+  assert.ok(env.lines())
+  env.fire('pointerdown', { target: theme.svg })
+  assert.equal(env.lines(), null)
+  // 押すと絵が差し替わり、新しい絵の上で pointerover が来る。
+  const sun = { ...theme.svg }
+  sun.parent = theme.b
+  theme.b.children = [sun]
+  theme.b.attrs['aria-label'] = '明るい画面にする'
+  env.fire('pointerover', over(sun))
+  env.advance(TIP_DELAY_MS * 3)
+  assert.equal(env.lines(), null)
+  // ボタンから離れて乗せ直せば、新しい名前で出る。
+  env.fire('pointerout', { target: sun, relatedTarget: env.outside })
+  env.fire('pointerover', over(env.outside))
+  env.fire('pointerover', over(sun))
+  env.advance(TIP_DELAY_MS)
+  assert.deepEqual(env.lines(), ['明るい画面にする'])
 })

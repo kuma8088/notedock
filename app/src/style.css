@@ -230,20 +230,27 @@ body[data-pane='right'] #copy-path { display: none !important; }
 /* #note-path は overflow: hidden なので、外側の枠線は切れる。内側に線を引く。 */
 #note-path .crumb-note:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
 
-/* 上の段が1段に収まらないときは、フォルダーを隠してノートの名前だけにする（0.1.6、本人の決定 A-004 log-011。決め方は main.mjs の fitBar）。
-   名前と状態の表示は、中身の幅までは先に広がり（flex-grow を大きくする）、入らなければ縮んで末尾を「…」で切る。
-   flex-basis を 0 にして、名前や状態が長くてもボタンを次の段へ押し出さないようにする。 */
+/* 上の段が1段に収まらないときは、フォルダーを隠してノートの名前だけにする（0.1.6。本人の決定 A-004 log-011 は「狭い幅では名前だけ」。
+   収まるかで決めるのは実装役が決めたこと。決め方は main.mjs の fitBar）。
+   名前は、状態の表示より先に中身の幅まで広がる（flex-grow を状態の表示の1000倍にする）。入らなければ縮んで末尾を「…」で切る。
+   flex-basis を 0 にして、名前が長くてもボタンを次の段へ押し出さないようにする。 */
 body.crumbs-short #note-path .crumb,
 body.crumbs-short #note-path .crumb-sep { display: none; }
-body.crumbs-short #note-path { flex: 1000 1 0; min-width: 4em; max-width: max-content; }
-body.crumbs-short #status { flex: 1000 1 0; min-width: 3.2em; max-width: max-content; overflow: hidden; text-overflow: ellipsis; }
+body.crumbs-short #note-path { flex: 1000000 1 0; min-width: 4em; max-width: max-content; }
 #note-path .crumb-sep { color: var(--muted); margin: 0 1px; font-weight: 400; }
 
-/* min-width は「saved」「未保存」「saving」のどれでも同じ幅にする（入れ替わるたびに上の段の並びが変わらないように）。 */
+/* 状態の表示は、上の段の並びを決めるときには最小の幅（3.2em。「saved」「未保存」「saving」が入る幅）として数え、
+   余った幅の中で中身の幅まで広がる（flex-basis 0、flex-grow を大きく、max-width は中身の幅）。入らない分は末尾を「…」で切る。
+   「saved（外の変更を反映）」や「サーバーにつながりません」のような長い表示が出ても、ボタンを次の段へ押し出さず、
+   パンくずとコピーのボタンの位置も変えない（main.mjs の fitBar）。 */
 #status {
   color: var(--muted);
   white-space: nowrap;
+  flex: 1000 1 0;
   min-width: 3.2em;
+  max-width: max-content;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #status[data-state='conflict'],
