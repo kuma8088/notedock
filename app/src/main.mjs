@@ -25,7 +25,7 @@ import { findHeading, hashKeys, hashMarkField, hashTooltipClass, headingsOf, lin
 import { calendarModel, shiftMonth } from './calendar.mjs'
 import { periodInfo, todayButtonHidden } from './periodic.mjs'
 import { PRODUCT } from './product.mjs'
-import { askChoice, askConfirm, askNewNote, askNewTask, askPlace, askText, showCopyable, showHint, showMessage } from './dialogs.mjs'
+import { askChoice, askConfirm, askNewNote, askNewTask, askPlace, askText, showCopyable, showMessage } from './dialogs.mjs'
 import { copyText } from './copy.mjs'
 import { isBodyKey, keyLabel, localizeKeyHints } from './keys.mjs'
 import { isExternal, normalizeKey, relativeHref, resolveHref, wikiLinkOf } from './links.mjs'
@@ -62,6 +62,7 @@ import { backCandidates, openReturn, pushTrail, returnCandidates, runBack, still
 import { parseFrontmatter, setProperty } from './yaml-lite.mjs'
 import { fillIcons, showHeadingButton, showSplitButton, showThemeButton } from './icons.mjs'
 import { setupTips } from './tip.mjs'
+import { setupToast } from './toast.mjs'
 import { oneRow } from './bar-fit.mjs'
 
 const $ = (id) => document.getElementById(id)
@@ -5104,7 +5105,7 @@ function receiveFromRight(data) {
       sendState()
     }
   } else if (data.type === MSG.HINT) {
-    if (typeof data.text === 'string' && data.text) showHint(data.text)
+    if (typeof data.text === 'string' && data.text) hint(data.text)
   } else if (data.type === MSG.SEARCH) {
     openSwitcher()
   } else if (data.type === MSG.CLOSE) {
@@ -5234,8 +5235,7 @@ async function copyNotePath() {
   // 表のマスなどで入力していた場所へ戻す。
   const before = document.activeElement
   if (await copyText(full, { clipboard: navigator.clipboard, execCopy })) {
-    // 知らせを閉じてから、表のマスなどで入力していた場所へ戻す（開いている間は、フォーカスが知らせの中にあるため）。
-    await hint('コピーしました')
+    hint('コピーしました')
     if (view && before === view.contentDOM) view.focus()
     else if (before instanceof HTMLElement && before !== document.body && before.isConnected) before.focus()
   } else {
@@ -5243,14 +5243,17 @@ async function copyNotePath() {
   }
 }
 
-// 一時的な案内（「コピーしました」など）を、上の段の状態の表示ではなく小さな画面で出す（0.1.6、本人の決定 A-004 log-012）。
-// 右の枠では左へ頼み、左のページ全体の上に出す（MSG.HINT）。返り値は、閉じたときに終わる Promise（右の枠では、すぐ終わる）。
+// 一時的な案内（「コピーしました」など）を、上の段の状態の表示ではなく、画面の端に出して数秒で消える知らせで出す
+// （0.1.6、本人の決定 A-004 log-012、log-013。toast.mjs）。フォーカスを取らないので、出ている間も打てる。
+// 右の枠では左へ頼み、左のページで1つだけ出す（MSG.HINT）。
+let toast = null
+
 function hint(text) {
   if (PANE === 'right') {
     toLeft({ type: MSG.HINT, text })
-    return Promise.resolve(false)
+    return
   }
-  return showHint(text)
+  toast?.show(text)
 }
 
 // 右の枠から見た左の文書（同じサーバーのページなので読める）。名前の札が、左で押した Tab を見るのに使う（tip.mjs の keyDocs）。
@@ -5343,6 +5346,7 @@ async function start() {
   fillIcons(document)
   // ノートの名前（パンくずの最後）にも、場所の全体を札で出す。メニュー（見出し ▾、囲み ▾ など）を開いている間は札を出さない。
   setupTips(document, { selector: '#bar button[aria-label], #toolbar button[aria-label], #note-path .crumb-note', blocked: () => Boolean(document.querySelector('.note-menu')), keyDocs: leftDocument() })
+  if (PANE !== 'right') toast = setupToast(document, $('editor'))
   if (PANE !== 'right') watchBarFit()
   await takeTicket()
   await bindChat()

@@ -486,6 +486,40 @@ button[aria-pressed='true'] > .tool-caret { color: inherit; }
   display: none;
 }
 
+/* 一時的な案内（「コピーしました」など。0.1.6、本人の決定 A-004 log-013。toast.mjs）。
+   左の枠の本文の上の端の真ん中に出す。右の枠（#split-right）は #editor の外なので重ならない。右の列にも重ならない。
+   上の端にするのは、下の端の真ん中に「コピーしたパスをここに貼り付けると…」の案内（#paste-hint）が出るため。
+   チャットの欄を上の端に置いて開いているときは、チャットの欄と重ならないよう下の端へ移し、貼り付けの案内が出ていればその上に出す。
+   色は文字の色と背景の色を入れ替えて、明るい表示でも暗い表示でも本文と見分けられるようにする。
+   出ていないときは中身を空にし、マウスも通す。フォーカスは取らない（tabindex を付けない）。 */
+#toast {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 12px;
+  z-index: 30;
+  width: fit-content;
+  max-width: calc(100% - 32px);
+  margin: 0 auto;
+  padding: 7px 14px;
+  border-radius: 8px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 13px;
+  line-height: 1.45;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease-out;
+}
+#toast.show { opacity: 1; pointer-events: auto; }
+#toast:empty { padding: 0; box-shadow: none; }
+body:has(#chat-panel[data-dock^='top']:not([hidden])) #toast { top: auto; bottom: 18px; }
+body.paste-ready:has(#chat-panel[data-dock^='top']:not([hidden])) #toast { bottom: 64px; }
+@media (prefers-reduced-motion: reduce) {
+  #toast { transition: none; }
+}
+
 #paste-hint kbd {
   font-family: var(--mono);
   font-size: 0.92em;

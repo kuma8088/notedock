@@ -302,14 +302,6 @@ export function showCopyable(message, text) {
   })
 }
 
-// 一時的な案内（「コピーしました」など。0.1.6、本人の決定 A-004 log-012）。上の段の状態の表示には出さず、
-// 「Vaultの外へのリンクは開けません」などと同じ小さな画面（showMessage）で、全文を出す。
-// ほかの小さな画面やダイアログが開いているときは、重ねて出さない（閉じたあとに次の画面が残らないように）。出さなかったら false。
-export function showHint(message) {
-  if (document.querySelector('dialog[open]')) return Promise.resolve(false)
-  return showMessage(message)
-}
-
 export function showMessage(message) {
   return open((dialog, finish) => {
     const label = document.createElement('p')
