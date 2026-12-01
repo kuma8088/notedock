@@ -3171,6 +3171,7 @@ function renderCrumbs(path) {
   name.className = 'crumb-note'
   name.textContent = parts.at(-1)
   // 場所の全体は、ノートの名前にマウスを乗せるか、Tab で移ると札で出る（tip.mjs）。フォルダーを隠しているときも、これで場所が分かる。
+  // マウスを乗せて出すのは本人の決定（A-004 log-011「フォルダーの部分はマウスを乗せると出す」）。Tab で移れるようにして出すのは、実装役が決めた。
   name.tabIndex = 0
   name.setAttribute('aria-label', [vaultLabel || 'Vault', ...parts].join(' › '))
   nodes.push(sep(), name)
