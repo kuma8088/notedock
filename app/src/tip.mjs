@@ -1,4 +1,4 @@
-// 文字を外したボタン（0.1.6 でアイコンにした上の2段）に、マウスを乗せたときの名前の札を出す。
+// 文字を外したボタン（0.1.6 でアイコンにした上の2段）に、マウスを乗せたときやキーボードで移ったときの名前の札を出す。
 // 札の文字は、ボタンの aria-label（名前）と data-hint（説明。ショートカットなど）から作る。読み上げには aria-label が渡るので、札は読み上げない。
 // ブラウザーの title の札は、画面を撮っても写らず、出るまでも遅いので使わない。
 
@@ -22,7 +22,8 @@ export function tipPlace(rect, size, view, gap = 6, margin = 4) {
 
 export const TIP_DELAY_MS = 350
 
-export function setupTips(doc, { selector, delay = TIP_DELAY_MS } = {}) {
+// blocked：札を出さないときに true を返す（メニューを開いている間など）。
+export function setupTips(doc, { selector, delay = TIP_DELAY_MS, blocked = () => false } = {}) {
   const win = doc.defaultView
   const tip = doc.createElement('div')
   tip.id = 'tip'
@@ -31,6 +32,8 @@ export function setupTips(doc, { selector, delay = TIP_DELAY_MS } = {}) {
   doc.body.append(tip)
   let target = null
   let timer = 0
+  // マウスで押したボタン。マウスがそのボタンから離れるまで、札を出さない（押して開いたメニューの下から札がのぞかないように）。
+  let pressed = null
   const hide = () => {
     win.clearTimeout(timer)
     timer = 0
@@ -39,7 +42,7 @@ export function setupTips(doc, { selector, delay = TIP_DELAY_MS } = {}) {
   }
   const show = () => {
     timer = 0
-    if (!target?.isConnected || target.hidden) return hide()
+    if (!target?.isConnected || target.hidden || blocked()) return hide()
     const lines = tipLines(target.getAttribute('aria-label'), target.dataset.hint)
     if (!lines.length) return hide()
     tip.replaceChildren(...lines.map((text, i) => {
@@ -48,6 +51,9 @@ export function setupTips(doc, { selector, delay = TIP_DELAY_MS } = {}) {
       line.textContent = text
       return line
     }))
+    // 測る前に左上へ戻す。前に右端で出した位置のまま測ると、画面の端までの幅に縮んだ札を測ってしまい、細長く折り返す。
+    tip.style.left = '0px'
+    tip.style.top = '0px'
     tip.hidden = false
     const place = tipPlace(target.getBoundingClientRect(), { width: tip.offsetWidth, height: tip.offsetHeight }, { width: win.innerWidth, height: win.innerHeight })
     tip.style.left = `${place.left}px`
@@ -55,18 +61,33 @@ export function setupTips(doc, { selector, delay = TIP_DELAY_MS } = {}) {
   }
   doc.addEventListener('pointerover', (event) => {
     const button = event.target.closest?.(selector) ?? null
-    if (button === target) return
+    if (button === target || button === pressed) return
     hide()
     if (!button || event.pointerType === 'touch') return
     target = button
     timer = win.setTimeout(show, delay)
   })
   doc.addEventListener('pointerout', (event) => {
+    if (pressed && !pressed.contains(event.relatedTarget)) pressed = null
     if (target && !target.contains(event.relatedTarget)) hide()
   })
-  // 押したり打ったりしたら消す。押して絵が入れ替わるボタン（明るさ、右に分ける）は、新しい絵の上でマウスが乗り直した扱いになり、
-  // 少し待って新しい名前で出し直す。
-  for (const type of ['pointerdown', 'keydown', 'wheel', 'scroll']) doc.addEventListener(type, hide, true)
+  // キーボードで移ったとき（:focus-visible）は、すぐに出す。マウスで押したときのフォーカスでは出さない。
+  doc.addEventListener('focusin', (event) => {
+    const button = event.target.closest?.(selector) ?? null
+    if (!button || button !== event.target || !button.matches(':focus-visible')) return
+    hide()
+    target = button
+    show()
+  })
+  doc.addEventListener('focusout', (event) => {
+    if (target && event.target === target) hide()
+  })
+  doc.addEventListener('pointerdown', (event) => {
+    pressed = event.target.closest?.(selector) ?? null
+    hide()
+  }, true)
+  // 打ったり回したりしたら消す。Tab で次のボタンへ移ったときは、移った先の focusin で出し直す。
+  for (const type of ['keydown', 'wheel', 'scroll']) doc.addEventListener(type, hide, true)
   win.addEventListener('blur', hide)
   return { hide }
 }

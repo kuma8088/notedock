@@ -134,3 +134,22 @@ export function labelButton(button, name, hint = '') {
   else delete button.dataset.hint
   button.removeAttribute('title')
 }
+
+// 絵と名前が状態で変わるボタン。絵と名前は、いつも一緒に変える。
+// 明るさの切り替え：暗い表示なら太陽（明るくする）、明るい表示なら月（暗くする）。
+export function showThemeButton(button, dark) {
+  setIcon(button, dark ? 'sun' : 'moon')
+  labelButton(button, dark ? '明るい画面にする' : '暗い画面にする')
+}
+
+// 右に分ける：分けている間は、閉じる絵と名前にする。
+export function showSplitButton(button, open) {
+  setIcon(button, open ? 'panel-right-close' : 'columns-2')
+  labelButton(button, open ? '分割を閉じる' : '右に分ける', open ? '右の枠を閉じる' : 'ノートを左右に並べる')
+}
+
+// 見出し：カーソルの行の見出しの大きさ（0 は見出しでない）を、H1〜H6 の絵と名前で見せる。
+export function showHeadingButton(button, level) {
+  setIcon(button, level > 0 ? `heading-${level}` : 'letter-h')
+  labelButton(button, level > 0 ? `見出し（今は見出し${level}）` : '見出し', '見出しの大きさ')
+}

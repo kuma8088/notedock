@@ -60,7 +60,7 @@ import { buildTaskTable, createLatestLoader, createTaskView, mayBeAmong, noteRel
 import { TASK_APPLY_MS, TASK_CHECK_FAILED, TASK_SAVE_MS, answerApplyRequest, answerCheckRequest, applyTaskDoneInEditor, chooseTaskWrite, createRightAsker } from './task-write.mjs'
 import { backCandidates, openReturn, pushTrail, returnCandidates, runBack, stillOnGone, trailAfterPop, trailAfterReturn } from './note-trail.mjs'
 import { parseFrontmatter, setProperty } from './yaml-lite.mjs'
-import { fillIcons, labelButton, setIcon } from './icons.mjs'
+import { fillIcons, showHeadingButton, showSplitButton, showThemeButton } from './icons.mjs'
 import { setupTips } from './tip.mjs'
 
 const $ = (id) => document.getElementById(id)
@@ -662,9 +662,7 @@ function syncToolbar() {
     if (button.dataset.action in pressed) button.setAttribute('aria-pressed', String(pressed[button.dataset.action]))
   }
   // 見出しのボタンは、カーソルの行の見出しの大きさを、絵（H1〜H6）と名前で見せる。
-  const headingButton = bar.querySelector('[data-action="heading"]')
-  setIcon(headingButton, format.heading > 0 ? `heading-${format.heading}` : 'letter-h')
-  labelButton(headingButton, format.heading > 0 ? `見出し（今は見出し${format.heading}）` : '見出し', '見出しの大きさ')
+  showHeadingButton(bar.querySelector('[data-action="heading"]'), format.heading)
 }
 
 function bindToolbar() {
@@ -3168,9 +3166,59 @@ function renderCrumbs(path) {
   const name = document.createElement('span')
   name.className = 'crumb-note'
   name.textContent = parts.at(-1)
+  // 場所の全体は、ノートの名前にマウスを乗せるか、Tab で移ると札で出る（tip.mjs）。フォルダーを隠しているときも、これで場所が分かる。
+  name.tabIndex = 0
+  name.setAttribute('aria-label', [vaultLabel || 'Vault', ...parts].join(' › '))
   nodes.push(sep(), name)
   box.replaceChildren(...nodes)
-  box.title = path
+}
+
+// ---- 上の段を1段に収める（0.1.6、本人の決定 A-004 log-011） ----
+// 左の枠の上の段が1段に収まらないとき、またはパンくずが幅（45%）に入らずに切れるときだけ、
+// パンくずのフォルダーを隠してノートの名前だけにする（body.crumbs-short）。切れたままにすると、末尾のノートの名前が読めなくなるため。
+// 幅の境目で決めないのは、収まるかどうかが Vault の名前、パスの深さ、今日のノートのボタン、状態の表示で変わるため。
+// 名前だけでも入らないときは、名前の末尾を「…」で切る（style.css）。640px 以下は、場所を2段目に出す作りのまま。
+function barItems(bar) {
+  return [...bar.children].flatMap((el) => (el.id === 'path-row' ? [...el.children] : [el])).filter((el) => {
+    const rect = el.getBoundingClientRect()
+    return rect.width > 0 && rect.height > 0
+  })
+}
+
+function barOneRow(bar) {
+  const rects = barItems(bar).map((el) => el.getBoundingClientRect())
+  if (rects.length === 0) return true
+  const firstBottom = Math.min(...rects.map((rect) => rect.bottom))
+  return rects.every((rect) => rect.top < firstBottom)
+}
+
+function fitBar() {
+  const body = document.body
+  const short = body.classList.contains('crumbs-short')
+  if (PANE === 'right' || isNarrow()) {
+    if (short) body.classList.remove('crumbs-short')
+    return
+  }
+  // 外して測り、収まらなければ付け直す。同じ処理の中で付け直すので、画面には出ない。
+  body.classList.remove('crumbs-short')
+  const path = $('note-path')
+  if (!barOneRow($('bar')) || path.scrollWidth > path.clientWidth + 1) body.classList.add('crumbs-short')
+}
+
+function watchBarFit() {
+  let frame = 0
+  const schedule = () => {
+    if (frame) return
+    frame = requestAnimationFrame(() => {
+      frame = 0
+      fitBar()
+    })
+  }
+  // パンくず、状態の表示、ボタンの出し入れ（今日のノート、右に分ける）が変わったときと、窓の幅が変わったとき。
+  new MutationObserver(schedule).observe($('bar'), { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] })
+  window.addEventListener('resize', schedule)
+  document.fonts?.ready?.then(schedule)
+  schedule()
 }
 
 // ファイルの一覧（#files）の中だけを動かして、row を見せる（block: 'start' なら一覧の上の端に、'nearest' なら一覧の外にあるときだけ見えるところまで）。
@@ -4939,8 +4987,7 @@ function syncSplitButton() {
   const button = $('toggle-split')
   const open = split.isOpen()
   button.hidden = isNarrow()
-  setIcon(button, open ? 'panel-right-close' : 'columns-2')
-  labelButton(button, open ? '分割を閉じる' : '右に分ける', open ? '右の枠を閉じる' : 'ノートを左右に並べる')
+  showSplitButton(button, open)
 }
 
 async function openSplit() {
@@ -5227,8 +5274,7 @@ function applyTheme() {
   else delete document.documentElement.dataset.theme
   const button = $('toggle-theme')
   const dark = isDark()
-  setIcon(button, dark ? 'sun' : 'moon')
-  labelButton(button, dark ? '明るい画面にする' : '暗い画面にする')
+  showThemeButton(button, dark)
   applyAppearance()
   // 本文の中の図（Mermaid）を、新しい明暗で描き直す。
   view?.dispatch({ effects: setMode.of(mode) })
@@ -5273,7 +5319,9 @@ async function start() {
   localizeKeyHints(document) // WindowsではCmdの案内をCtrlにする（鍵の確認を待たずに）
   // 上の2段のボタンにアイコンを入れ、マウスを乗せたときの名前の札を出せるようにする（0.1.6）。
   fillIcons(document)
-  setupTips(document, { selector: '#bar button[aria-label], #toolbar button[aria-label]' })
+  // ノートの名前（パンくずの最後）にも、場所の全体を札で出す。メニュー（見出し ▾、囲み ▾ など）を開いている間は札を出さない。
+  setupTips(document, { selector: '#bar button[aria-label], #toolbar button[aria-label], #note-path .crumb-note', blocked: () => Boolean(document.querySelector('.note-menu')) })
+  if (PANE !== 'right') watchBarFit()
   await takeTicket()
   await bindChat()
   bindChrome()

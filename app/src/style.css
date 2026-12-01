@@ -226,11 +226,24 @@ body[data-pane='right'] #copy-path { display: none !important; }
 }
 
 #note-path .crumb:hover { background: var(--hover); color: var(--text); }
+#note-path .crumb-note { border-radius: 4px; }
+/* #note-path は overflow: hidden なので、外側の枠線は切れる。内側に線を引く。 */
+#note-path .crumb-note:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* 上の段が1段に収まらないときは、フォルダーを隠してノートの名前だけにする（0.1.6、本人の決定 A-004 log-011。決め方は main.mjs の fitBar）。
+   名前と状態の表示は、中身の幅までは先に広がり（flex-grow を大きくする）、入らなければ縮んで末尾を「…」で切る。
+   flex-basis を 0 にして、名前や状態が長くてもボタンを次の段へ押し出さないようにする。 */
+body.crumbs-short #note-path .crumb,
+body.crumbs-short #note-path .crumb-sep { display: none; }
+body.crumbs-short #note-path { flex: 1000 1 0; min-width: 4em; max-width: max-content; }
+body.crumbs-short #status { flex: 1000 1 0; min-width: 3.2em; max-width: max-content; overflow: hidden; text-overflow: ellipsis; }
 #note-path .crumb-sep { color: var(--muted); margin: 0 1px; font-weight: 400; }
 
+/* min-width は「saved」「未保存」「saving」のどれでも同じ幅にする（入れ替わるたびに上の段の並びが変わらないように）。 */
 #status {
   color: var(--muted);
   white-space: nowrap;
+  min-width: 3.2em;
 }
 
 #status[data-state='conflict'],
@@ -378,11 +391,14 @@ button > svg.icon {
 button[aria-pressed='true'] > .tool-caret { color: inherit; }
 
 /* マウスを乗せたときの名前の札（tip.mjs）。 */
+/* 幅は中身に合わせ（max-content）、画面の幅（右の枠の幅）から両端の4pxずつを引いた幅を超えない。長いパスは途中で折り返す。 */
 #tip {
   position: fixed;
   z-index: 1000;
   pointer-events: none;
-  max-width: 280px;
+  width: max-content;
+  max-width: min(280px, calc(100vw - 8px));
+  overflow-wrap: anywhere;
   padding: 4px 8px;
   border: 1px solid var(--line);
   border-radius: 6px;
