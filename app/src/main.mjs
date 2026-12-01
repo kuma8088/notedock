@@ -5248,6 +5248,13 @@ async function copyNotePath() {
 // 右の枠では左へ頼み、左のページで1つだけ出す（MSG.HINT）。
 let toast = null
 
+// 検索の欄（CodeMirror の .cm-panels-top）が開いているときは、その下に出す。開いていなければ CSS のまま（null）。
+function toastTop() {
+  const panels = $('editor').querySelector('.cm-panels-top')
+  if (!panels || panels.offsetHeight === 0) return null
+  return Math.round(panels.getBoundingClientRect().bottom - $('editor').getBoundingClientRect().top + 8)
+}
+
 function hint(text) {
   if (PANE === 'right') {
     toLeft({ type: MSG.HINT, text })
@@ -5346,7 +5353,7 @@ async function start() {
   fillIcons(document)
   // ノートの名前（パンくずの最後）にも、場所の全体を札で出す。メニュー（見出し ▾、囲み ▾ など）を開いている間は札を出さない。
   setupTips(document, { selector: '#bar button[aria-label], #toolbar button[aria-label], #note-path .crumb-note', blocked: () => Boolean(document.querySelector('.note-menu')), keyDocs: leftDocument() })
-  if (PANE !== 'right') toast = setupToast(document, $('editor'))
+  if (PANE !== 'right') toast = setupToast(document, $('editor'), { top: toastTop })
   if (PANE !== 'right') watchBarFit()
   await takeTicket()
   await bindChat()

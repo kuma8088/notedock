@@ -22,26 +22,30 @@ function toastEnv() {
   const focusCalls = []
   const make = (tag) => {
     const classes = new Set()
-    return {
-      tag, attrs: {}, children: [], textContent: '', listeners: {},
+    const node = {
+      tag, attrs: {}, children: [], textContent: '', listeners: {}, vars: {},
+      style: { setProperty(k, v) { this.owner.vars[k] = v }, removeProperty(k) { delete this.owner.vars[k] } },
       classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) },
       setAttribute(k, v) { this.attrs[k] = String(v) },
       append(...nodes) { this.children.push(...nodes) },
       addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn) },
       focus() { focusCalls.push(this) },
     }
+    node.style.owner = node
+    return node
   }
   const doc = { defaultView: win, createElement: make }
   const parent = make('div')
-  const api = setupToast(doc, parent)
+  let topAt = null
+  const api = setupToast(doc, parent, { top: () => topAt })
   const box = parent.children[0]
   const advance = (ms) => {
     now += ms
     for (const [id, t] of [...timers]) if (t.at <= now) { timers.delete(id); t.fn() }
   }
-  const fire = (type) => { for (const fn of box.listeners[type] ?? []) fn({}) }
+  const fire = (type, x = 0, y = 0) => { for (const fn of box.listeners[type] ?? []) fn({ clientX: x, clientY: y }) }
   const shown = () => (box.classList.contains('show') ? box.textContent : null)
-  return { api, box, advance, fire, shown, parent, focusCalls }
+  return { api, box, advance, fire, shown, parent, focusCalls, setTop: (v) => { topAt = v } }
 }
 
 test('知らせ：読み上げの領域（role="status"、aria-live="polite"）を出す前から置き、フォーカスを取らない', () => {
@@ -71,18 +75,39 @@ test('知らせ：数秒でひとりでに消える。続けて出すと前の�
   assert.equal(env.box.textContent, '', '消えたら中身も空にする')
 })
 
-test('知らせ：マウスを乗せている間は消さず、離れてから数え直す', () => {
+test('知らせ：マウスを動かして乗せている間は消さず、離れてから数え直す', () => {
   const env = toastEnv()
   env.api.show('先に文字を選んでください')
   env.advance(1000)
-  env.fire('pointerenter')
+  env.fire('pointerenter', 100, 20)
+  env.fire('pointermove', 104, 21)
   env.advance(TOAST_MS * 3)
   assert.equal(env.shown(), '先に文字を選んでください')
-  env.fire('pointerleave')
+  env.fire('pointerleave', 300, 200)
   env.advance(TOAST_MS - 1)
   assert.equal(env.shown(), '先に文字を選んでください')
   env.advance(1)
   assert.equal(env.shown(), null)
+})
+
+test('知らせ：止まっているマウスの下に出たときは、マウスを動かさなければ4秒で消える', () => {
+  const env = toastEnv()
+  env.api.show('コピーしました')
+  // 知らせが出ると、止まっているマウスの下でも pointerenter が来る。同じ位置の pointermove が来ても、動いたとは数えない。
+  env.fire('pointerenter', 150, 30)
+  env.fire('pointermove', 150, 30)
+  env.advance(TOAST_MS)
+  assert.equal(env.shown(), null)
+})
+
+test('知らせ：検索の欄が開いているときは、その下に出す（出すたびに位置を決め直す）', () => {
+  const env = toastEnv()
+  env.setTop(52)
+  env.api.show('コピーしました')
+  assert.equal(env.box.vars['--toast-top'], '52px')
+  env.setTop(null)
+  env.api.show('コピーしました')
+  assert.equal('--toast-top' in env.box.vars, false)
 })
 
 test('main.mjs：一時的な案内は hint から知らせ（toast）で出す。小さな画面（showMessage）や状態の表示（#status）には出さない', () => {
@@ -96,7 +121,9 @@ test('main.mjs：一時的な案内は hint から知らせ（toast）で出す�
   assert.match(fn, /toast\?\.show\(text\)/)
   assert.equal(fn.includes('showMessage'), false)
   // 知らせは左の枠だけで用意し、左の本文の欄（#editor）に置く。
-  assert.match(main, /if \(PANE !== 'right'\) toast = setupToast\(document, \$\('editor'\)\)/)
+  assert.match(main, /if \(PANE !== 'right'\) toast = setupToast\(document, \$\('editor'\), \{ top: toastTop \}\)/)
+  // 検索の欄（.cm-panels-top）が開いていれば、その下に出す。
+  assert.match(main, /function toastTop\(\) \{\n\s*const panels = \$\('editor'\)\.querySelector\('\.cm-panels-top'\)/)
   // 状態の表示に出す言葉は、保存の状態と、帯に全文が出る知らせの見出しだけ。
   const table = main.slice(main.indexOf('const STATUS_TEXT = {'), main.indexOf('}', main.indexOf('const STATUS_TEXT = {'))).replace(/\/\/.*$/gm, '')
   for (const text of ['コピーしました', '送りました', '入力は続けられます']) assert.equal(table.includes(text), false, text)
@@ -120,6 +147,10 @@ test('main.mjs：パスのコピーは、知らせを待たずに、すぐ入力
 test('style.css：知らせは出ていないときはマウスを通し、出ている間だけ見える。チャットの欄を上の端に置いたときは下の端へ移す', () => {
   assert.match(css, /#toast \{[^}]*position: absolute;[^}]*opacity: 0;[^}]*pointer-events: none;/)
   assert.match(css, /#toast\.show \{ opacity: 1; pointer-events: auto; \}/)
+  // 検索の欄（CodeMirror の .cm-panels-top は z-index 300）より上に出す。
+  const z = Number(css.match(/#toast \{[^}]*z-index: (\d+);/)[1])
+  assert.ok(z > 300 && z < 1000, String(z))
+  assert.match(css, /#toast \{[^}]*top: var\(--toast-top, 12px\);/)
   assert.match(css, /body:has\(#chat-panel\[data-dock\^='top'\]:not\(\[hidden\]\)\) #toast \{ top: auto; bottom: 18px; \}/)
 })
 

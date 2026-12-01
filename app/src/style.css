@@ -491,13 +491,15 @@ button[aria-pressed='true'] > .tool-caret { color: inherit; }
    上の端にするのは、下の端の真ん中に「コピーしたパスをここに貼り付けると…」の案内（#paste-hint）が出るため。
    チャットの欄を上の端に置いて開いているときは、チャットの欄と重ならないよう下の端へ移し、貼り付けの案内が出ていればその上に出す。
    色は文字の色と背景の色を入れ替えて、明るい表示でも暗い表示でも本文と見分けられるようにする。
-   出ていないときは中身を空にし、マウスも通す。フォーカスは取らない（tabindex を付けない）。 */
+   出ていないときは中身を空にし、マウスも通す。フォーカスは取らない（tabindex を付けない）。
+   検索の欄（.cm-panels-top）が開いているときは、その下に出す（main.mjs の toastTop が --toast-top を決める）。 */
 #toast {
   position: absolute;
   left: 16px;
   right: 16px;
-  top: 12px;
-  z-index: 30;
+  top: var(--toast-top, 12px);
+  /* 検索の欄（.cm-panels-top、z-index 300）より上、メニュー（.note-menu）と名前の札（#tip）の 1000 より下。 */
+  z-index: 400;
   width: fit-content;
   max-width: calc(100% - 32px);
   margin: 0 auto;
