@@ -239,10 +239,12 @@ body.crumbs-short #note-path .crumb-sep { display: none; }
 body.crumbs-short #note-path { flex: 1000000 1 0; min-width: 4em; max-width: max-content; }
 #note-path .crumb-sep { color: var(--muted); margin: 0 1px; font-weight: 400; }
 
-/* 状態の表示は、上の段の並びを決めるときには最小の幅（3.2em。「saved」「未保存」「saving」が入る幅）として数え、
-   余った幅の中で中身の幅まで広がる（flex-basis 0、flex-grow を大きく、max-width は中身の幅）。入らない分は末尾を「…」で切る。
-   「saved（外の変更を反映）」や「サーバーにつながりません」のような長い表示が出ても、ボタンを次の段へ押し出さず、
-   パンくずとコピーのボタンの位置も変えない（main.mjs の fitBar）。 */
+/* 状態の表示に出すのは、保存の状態の短い言葉（saved、saving、未保存、saved（外の変更を反映））と、帯に全文が出る知らせの
+   短い見出しだけ。「コピーしました」などの一時的な案内は、ここに出さずに小さな画面で出す（0.1.6、本人の決定 A-004 log-012）。
+   並びを決めるときは最小の幅（3.2em。「saved」「未保存」「saving」が入る幅）として数え、余った幅の中で中身の幅まで広がる
+   （flex-basis 0、flex-grow を大きく、max-width は中身の幅）。入らない分は末尾を「…」で切る。
+   こうするのは、本人が決めた言葉の「saved（外の変更を反映）」が12.5pxの文字で約147pxあり、帯も出ないため。
+   中身の幅で並べると、この表示が出たり消えたりするたびに、名前だけにするかの判断が変わってパンくずとコピーのボタンが動く。 */
 #status {
   color: var(--muted);
   white-space: nowrap;
@@ -316,8 +318,8 @@ body[data-pane='right'] #pane-close { flex: none; }
 body[data-pane='right'] #bar { padding-left: 8px; padding-right: 8px; gap: 6px; }
 body[data-pane='right'] #note-path .crumb,
 body[data-pane='right'] #note-path .crumb-sep { display: none; }
-body[data-pane='right'] #status[data-state='saved']:not([data-hint]),
-body[data-pane='right'] #status[data-state='updated']:not([data-hint]) { display: none; }
+body[data-pane='right'] #status[data-state='saved'],
+body[data-pane='right'] #status[data-state='updated'] { display: none; }
 body[data-pane='right'] #modes button { padding-left: 6px; padding-right: 6px; }
 /* 書式のボタンも、右の枠の幅からはみ出さないよう、余白を詰めてボタンの並びの中でも折り返す。 */
 body[data-pane='right'] #toolbar,

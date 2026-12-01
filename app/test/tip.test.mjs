@@ -6,7 +6,7 @@ import { TIP_DELAY_MS, setupTips } from '../src/tip.mjs'
 // setupTips の動きを、DOM のない環境で確かめるための作り物。
 // 札（#tip）の幅は、ブラウザーの position: fixed の箱と同じく、置いた場所から画面の右端までの幅に縮むものとして測る
 // （前に右端で出した位置のまま測ると細長くなった不具合を、ここで再現できるように）。
-function tipEnv({ width = 900, height = 600 } = {}) {
+function tipEnv({ width = 900, height = 600, keyDocs = [] } = {}) {
   const handlers = {}
   const timers = new Map()
   let now = 0
@@ -68,10 +68,10 @@ function tipEnv({ width = 900, height = 600 } = {}) {
   const outside = make('div')
   body.append(outside)
   let menuOpen = false
-  const api = setupTips(doc, { selector: 'button[aria-label]', blocked: () => menuOpen })
+  const api = setupTips(doc, { selector: 'button[aria-label]', blocked: () => menuOpen, keyDocs })
   const tip = body.children.find((c) => c.attrs['aria-hidden'] === 'true')
   const lines = () => (tip.hidden ? null : tip.children.map(textOf))
-  return { fire, advance, button, outside, tip, lines, api, setMenu: (v) => { menuOpen = v }, win }
+  return { fire, advance, button, outside, tip, lines, api, setMenu: (v) => { menuOpen = v }, win, winHandlers: (type) => handlers['win:' + type] ?? [] }
 }
 
 const over = (target) => ({ target, pointerType: 'mouse' })
@@ -147,6 +147,7 @@ test('名前の札：押したボタンからマウスが離れるまでと、�
   assert.equal(env.lines(), null)
   // メニューを開いたまま、ほかのボタンに乗せても出さない。
   env.fire('pointerout', { target: heading.svg, relatedTarget: bold.svg })
+  env.fire('pointermove', { target: bold.svg, clientX: 210, clientY: 19 })
   env.fire('pointerover', over(bold.svg))
   env.advance(TIP_DELAY_MS)
   assert.equal(env.lines(), null)
@@ -231,8 +232,62 @@ test('名前の札：メニューを開かないボタン（明るさ、右に�
   assert.equal(env.lines(), null)
   // ボタンから離れて乗せ直せば、新しい名前で出る。
   env.fire('pointerout', { target: sun, relatedTarget: env.outside })
+  env.fire('pointermove', { target: env.outside, clientX: 700, clientY: 300 })
   env.fire('pointerover', over(env.outside))
   env.fire('pointerover', over(sun))
   env.advance(TIP_DELAY_MS)
   assert.deepEqual(env.lines(), ['明るい画面にする'])
+})
+
+test('名前の札：マウスをボタンに置いたまま、押して開いたダイアログを Esc で閉じても出さない。ボタンの外へ動かしてから乗せ直せば出る', () => {
+  const env = tipEnv()
+  const search = env.button('探す', 50, 'ノートを探す（Cmd+O）')
+  env.fire('pointerover', over(search.svg))
+  env.fire('pointerdown', { target: search.svg })
+  // ダイアログがボタンを覆うと、マウスが動いていなくても pointerout が来る（行き先はダイアログ）。
+  const dialog = { parent: null }
+  env.fire('pointerout', { target: search.svg, relatedTarget: dialog })
+  env.fire('pointerover', over(dialog))
+  // ダイアログの中で、ボタンの上のままの位置の pointermove が来ても、押した印は消さない。
+  env.fire('pointermove', { target: dialog, clientX: 63, clientY: 19 })
+  // Esc で閉じると、フォーカスがボタンに戻り（:focus-visible）、マウスの下のボタンに pointerover がもう一度来る。pointermove は来ない。
+  env.fire('keydown', { key: 'Escape' })
+  search.b.focusVisible = true
+  env.fire('focusin', { target: search.b })
+  env.fire('pointerout', { target: dialog, relatedTarget: search.svg })
+  env.fire('pointerover', over(search.svg))
+  env.advance(TIP_DELAY_MS * 3)
+  assert.equal(env.lines(), null)
+  // ボタンの外へ動かしてから乗せ直せば出る。
+  env.fire('pointerout', { target: search.svg, relatedTarget: env.outside })
+  env.fire('pointermove', { target: env.outside, clientX: 300, clientY: 300 })
+  env.fire('pointerover', over(env.outside))
+  env.fire('pointermove', { target: search.svg, clientX: 63, clientY: 19 })
+  env.fire('pointerover', over(search.svg))
+  env.advance(TIP_DELAY_MS)
+  assert.deepEqual(env.lines(), ['探す', 'ノートを探す（Cmd+O）'])
+})
+
+test('名前の札：右の枠（iframe）では、左の文書で押した Tab でフォーカスが移ってきたときも、すぐ出す', () => {
+  const leftHandlers = {}
+  const leftDoc = {
+    addEventListener(type, fn) { (leftHandlers[type] ??= []).push(fn) },
+    removeEventListener(type, fn) { leftHandlers[type] = (leftHandlers[type] ?? []).filter((f) => f !== fn) },
+  }
+  const env = tipEnv({ width: 400, keyDocs: [leftDoc] })
+  const name = env.button('vault › Notes › 一段下のノート.md', 60)
+  // 左の本文で Esc のあと Tab を押すと、keydown は左の文書で起き、フォーカスは右の枠のノートの名前へ移る。
+  for (const fn of leftHandlers.keydown) fn({ key: 'Escape' })
+  for (const fn of leftHandlers.keydown) fn({ key: 'Tab' })
+  name.b.focusVisible = true
+  env.fire('focusin', { target: name.b })
+  assert.deepEqual(env.lines(), ['vault › Notes › 一段下のノート.md'])
+  // 左の文書でほかのキーを押したあとに移ってきたフォーカス（Tab 以外）では出さない。
+  env.fire('focusout', { target: name.b })
+  for (const fn of leftHandlers.keydown) fn({ key: 'a' })
+  env.fire('focusin', { target: name.b })
+  assert.equal(env.lines(), null)
+  // 右の枠のページが消えるときに、左の文書の見張りを外す。
+  for (const fn of env.winHandlers('pagehide')) fn({})
+  assert.equal((leftHandlers.keydown ?? []).length, 0)
 })

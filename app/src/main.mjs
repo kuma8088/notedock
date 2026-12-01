@@ -25,7 +25,7 @@ import { findHeading, hashKeys, hashMarkField, hashTooltipClass, headingsOf, lin
 import { calendarModel, shiftMonth } from './calendar.mjs'
 import { periodInfo, todayButtonHidden } from './periodic.mjs'
 import { PRODUCT } from './product.mjs'
-import { askChoice, askConfirm, askNewNote, askNewTask, askPlace, askText, showCopyable, showMessage } from './dialogs.mjs'
+import { askChoice, askConfirm, askNewNote, askNewTask, askPlace, askText, showCopyable, showHint, showMessage } from './dialogs.mjs'
 import { copyText } from './copy.mjs'
 import { isBodyKey, keyLabel, localizeKeyHints } from './keys.mjs'
 import { isExternal, normalizeKey, relativeHref, resolveHref, wikiLinkOf } from './links.mjs'
@@ -112,7 +112,8 @@ const STATUS_TEXT = {
   updated: 'saved（外の変更を反映）',
   dirty: '未保存',
   saving: 'saving',
-  offline: 'サーバーにつながりません。入力は続けられます',
+  // 帯（#banner）に全文が出る知らせは、上の段には短い見出しだけを出す。「入力は続けられます」は帯の文にある。
+  offline: 'サーバーにつながりません',
   gone: 'サーバーにつながりません',
   'save-failed': '保存できませんでした',
   conflict: '保存を止めています',
@@ -510,7 +511,6 @@ function setStatus(state, detail = {}) {
   const text = STATUS_TEXT[state] ?? ''
   if (box.textContent !== text) box.textContent = text
   if (box.dataset.state !== state) box.dataset.state = state
-  if ('hint' in box.dataset) delete box.dataset.hint
   scheduleState()
   const banner = $('banner')
   if (state === 'conflict') {
@@ -2610,7 +2610,7 @@ async function goBack() {
   if (backRunning) return
   // ほかのノートを開いている途中に押したときは、押したことが伝わるよう、短い知らせを出して何もしない。
   if (openingCount > 0) {
-    setStatusHint('ノートを開いているところです')
+    hint('ノートを開いているところです')
     return
   }
   backRunning = true
@@ -3182,8 +3182,9 @@ function renderCrumbs(path) {
 // 次の決め方は、実装役が聞かずに決めた：幅の境目は使わず、上の段が1段に収まらないとき、またはパンくずが幅（45%）に入らずに
 // 切れるときだけ、フォルダーを隠してノートの名前だけにする（body.crumbs-short）。このため広い画面でも、長いパスなら名前だけになる。
 // 幅の境目で決めないのは、収まるかどうかが Vault の名前、パスの深さ、今日のノートのボタンで変わるため。
-// 状態の表示の長さは判断に入れない（style.css で最小の幅として並べ、入らない分は状態の表示の末尾を先に「…」で切る）。
-// 長い状態の表示が出たり消えたりするたびに、パンくずとコピーのボタンが左右に動かないようにするため。
+// 状態の表示の長さは判断に入れない（style.css で最小の幅として並べ、入らない分は状態の表示の末尾を「…」で切る）。
+// 状態の表示に出るのは保存の状態の短い言葉と、帯に全文が出る知らせの見出しだけ（一時的な案内は小さな画面で出す。本人の決定 A-004 log-012）。
+// それでも本人が決めた「saved（外の変更を反映）」は長いので、出たり消えたりするたびにパンくずとコピーのボタンが動かないよう、判断に入れない。
 // 名前だけでも入らないときは、名前の末尾を「…」で切る。640px 以下は、場所を2段目に出す作りのまま。
 function barRects(bar) {
   return [...bar.children].flatMap((el) => (el.id === 'path-row' ? [...el.children] : [el])).map((el) => el.getBoundingClientRect())
@@ -4823,7 +4824,7 @@ function openFromPaste(event) {
     event.preventDefault()
     openIn(targetPane({ meta: false, from: 'sidebar', active: activePane() }), pasted)
   } else if (/\.md\b/i.test(text) && text.includes('/')) {
-    setStatusHint('コピーしたパスのノートが見つかりません')
+    hint('コピーしたパスのノートが見つかりません')
   }
 }
 
@@ -5096,10 +5097,12 @@ function receiveFromRight(data) {
     if (data.askChat) {
       // 右の枠で選んだ文字を、左の「チャットへ」と同じくチャットの入力欄へ送る。
       putRightState({ askChat: data.askChat })
-      setStatusHint('チャットの入力欄へ送りました')
+      hint('チャットの入力欄へ送りました')
     } else if (rightActive()) {
       sendState()
     }
+  } else if (data.type === MSG.HINT) {
+    if (typeof data.text === 'string' && data.text) showHint(data.text)
   } else if (data.type === MSG.SEARCH) {
     openSwitcher()
   } else if (data.type === MSG.CLOSE) {
@@ -5112,11 +5115,12 @@ function sendSelectionToChat() {
   const selection = view.state.selection.main
   const text = view.state.sliceDoc(selection.from, selection.to)
   if (!text) {
-    setStatusHint('先に文字を選んでください')
+    hint('先に文字を選んでください')
     return
   }
   sendState({ askChat: { text: text.slice(0, 4000), at: Date.now() } })
-  setStatusHint('チャットの入力欄へ送りました')
+  // 右の枠から送ったときは、受け取った左が知らせる（左右で2つ出さない）。
+  if (PANE !== 'right') hint('チャットの入力欄へ送りました')
 }
 
 function bindRightChrome() {
@@ -5228,7 +5232,8 @@ async function copyNotePath() {
   // 表のマスなどで入力していた場所へ戻す。
   const before = document.activeElement
   if (await copyText(full, { clipboard: navigator.clipboard, execCopy })) {
-    setStatusHint('コピーしました')
+    // 知らせを閉じてから、表のマスなどで入力していた場所へ戻す（開いている間は、フォーカスが知らせの中にあるため）。
+    await hint('コピーしました')
     if (view && before === view.contentDOM) view.focus()
     else if (before instanceof HTMLElement && before !== document.body && before.isConnected) before.focus()
   } else {
@@ -5236,17 +5241,25 @@ async function copyNotePath() {
   }
 }
 
-function setStatusHint(text) {
-  const box = $('status')
-  const previous = box.dataset.state
-  if (box.textContent !== text) box.textContent = text
-  // 右の枠では「saved」（保存済み）を隠すので、案内を出している間だけ印を付けて見えるようにする。
-  box.dataset.hint = '1'
-  setTimeout(() => {
-    if (box.textContent !== text) return
-    box.textContent = STATUS_TEXT[previous] ?? ''
-    delete box.dataset.hint
-  }, 2500)
+// 一時的な案内（「コピーしました」など）を、上の段の状態の表示ではなく小さな画面で出す（0.1.6、本人の決定 A-004 log-012）。
+// 右の枠では左へ頼み、左のページ全体の上に出す（MSG.HINT）。返り値は、閉じたときに終わる Promise（右の枠では、すぐ終わる）。
+function hint(text) {
+  if (PANE === 'right') {
+    toLeft({ type: MSG.HINT, text })
+    return Promise.resolve(false)
+  }
+  return showHint(text)
+}
+
+// 右の枠から見た左の文書（同じサーバーのページなので読める）。名前の札が、左で押した Tab を見るのに使う（tip.mjs の keyDocs）。
+// 左の枠と、左の文書を読めないときは空。
+function leftDocument() {
+  if (PANE !== 'right') return []
+  try {
+    return window.parent && window.parent !== window && window.parent.document ? [window.parent.document] : []
+  } catch {
+    return []
+  }
 }
 
 // チャットからClaudeが設定ファイルを書き換えたら、開いている画面にも反映する。
@@ -5327,7 +5340,7 @@ async function start() {
   // 上の2段のボタンにアイコンを入れ、マウスを乗せたときの名前の札を出せるようにする（0.1.6）。
   fillIcons(document)
   // ノートの名前（パンくずの最後）にも、場所の全体を札で出す。メニュー（見出し ▾、囲み ▾ など）を開いている間は札を出さない。
-  setupTips(document, { selector: '#bar button[aria-label], #toolbar button[aria-label], #note-path .crumb-note', blocked: () => Boolean(document.querySelector('.note-menu')) })
+  setupTips(document, { selector: '#bar button[aria-label], #toolbar button[aria-label], #note-path .crumb-note', blocked: () => Boolean(document.querySelector('.note-menu')), keyDocs: leftDocument() })
   if (PANE !== 'right') watchBarFit()
   await takeTicket()
   await bindChat()

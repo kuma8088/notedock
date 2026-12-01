@@ -23,7 +23,9 @@ export function tipPlace(rect, size, view, gap = 6, margin = 4) {
 export const TIP_DELAY_MS = 350
 
 // blocked：札を出さないときに true を返す（メニューを開いている間など）。
-export function setupTips(doc, { selector, delay = TIP_DELAY_MS, blocked = () => false } = {}) {
+// keyDocs：Tab を見張るほかの文書。右の枠（iframe）では左の文書を渡す。左で押した Tab でフォーカスが右の枠へ移ったとき、
+// その keydown は左の文書で起きて右の文書には届かないため。
+export function setupTips(doc, { selector, delay = TIP_DELAY_MS, blocked = () => false, keyDocs = [] } = {}) {
   const win = doc.defaultView
   const tip = doc.createElement('div')
   tip.id = 'tip'
@@ -32,7 +34,9 @@ export function setupTips(doc, { selector, delay = TIP_DELAY_MS, blocked = () =>
   doc.body.append(tip)
   let target = null
   let timer = 0
-  // マウスで押したボタン。マウスがそのボタンから離れるまで、札を出さない（押して開いたメニューの下から札がのぞかないように）。
+  // マウスで押したボタン。マウスが実際にそのボタンの外へ動くまで、札を出さない（押して開いたメニューの下から札がのぞかないように）。
+  // 離れたかどうかは pointerout ではなく、pointermove の座標がボタンの外かで決める。押して開いたダイアログがボタンを覆うと、
+  // マウスが動いていなくても pointerout が来て、閉じたときに pointerover がもう一度来るため（そのとき pointermove は来ない）。
   let pressed = null
   const hide = () => {
     win.clearTimeout(timer)
@@ -68,9 +72,14 @@ export function setupTips(doc, { selector, delay = TIP_DELAY_MS, blocked = () =>
     timer = win.setTimeout(show, delay)
   })
   doc.addEventListener('pointerout', (event) => {
-    if (pressed && !pressed.contains(event.relatedTarget)) pressed = null
     if (target && !target.contains(event.relatedTarget)) hide()
   })
+  doc.addEventListener('pointermove', (event) => {
+    if (!pressed) return
+    const rect = pressed.getBoundingClientRect()
+    const inside = event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom
+    if (!inside || !pressed.isConnected) pressed = null
+  }, true)
   // Tab・Shift+Tab で移ったときだけ、すぐに出す。直前に押したキーが Tab かで見分ける。
   // マウスで押したときのフォーカスと、ダイアログを Esc で閉じてフォーカスが戻ったとき（ブラウザーは :focus-visible にする）は出さない。
   let tabbed = false
@@ -96,6 +105,11 @@ export function setupTips(doc, { selector, delay = TIP_DELAY_MS, blocked = () =>
     tabbed = event.key === 'Tab'
     hide()
   }, true)
+  // ほかの文書（右の枠から見た左の文書）で押したキーも、Tab かどうかだけ覚える。
+  const watchKey = (event) => { tabbed = event.key === 'Tab' }
+  for (const other of keyDocs) other.addEventListener('keydown', watchKey, true)
+  // 右の枠を閉じたあとも左の文書に見張りが残らないよう、ページが消えるときに外す。
+  if (keyDocs.length) win.addEventListener('pagehide', () => { for (const other of keyDocs) other.removeEventListener?.('keydown', watchKey, true) })
   // 回したら消す。
   for (const type of ['wheel', 'scroll']) doc.addEventListener(type, hide, true)
   win.addEventListener('blur', hide)

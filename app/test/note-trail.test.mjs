@@ -408,7 +408,7 @@ test('main.mjs のつなぎ：「戻る」は順番を戻り先で切り、404 �
   assert.match(open, /focus: true, trail \}\)/)
   const back = main.slice(main.indexOf('async function goBack('), main.indexOf('function lockGoneNote('))
   assert.match(back, /open: \(next\) => openNote\(next\.path, \{ push: 'replace', trail: 'back', missing: 'skip' \}\)/)
-  assert.match(back, /if \(backRunning\) return\n\s*(\/\/.*\n\s*)?if \(openingCount > 0\) \{\n\s*setStatusHint\('ノートを開いているところです'\)\n\s*return\n\s*\}/)
+  assert.match(back, /if \(backRunning\) return\n\s*(\/\/.*\n\s*)?if \(openingCount > 0\) \{\n\s*hint\('ノートを開いているところです'\)\n\s*return\n\s*\}/)
   // 0.1.6 から、左右どちらの枠でも同じアイコンのボタン。右の枠で中身を書き換えない。
   assert.equal(main.includes("$('go-back').textContent"), false)
   assert.match(back, /start: openingCount > 0 \? -1 : openRequest,\n\s*from: currentPath,/)

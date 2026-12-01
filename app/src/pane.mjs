@@ -39,6 +39,9 @@ export const MSG = {
   TASK_APPLY: 'pane:task-apply',
   // TASK_APPLY の返事（右から左へ）。{ id, result: 'ok' | 'failed' | 'kept' | 'not-open', status, message }。
   TASK_APPLIED: 'pane:task-applied',
+  // 右の枠の一時的な案内（右から左へ）。{ text }。左が小さな画面（showHint）で出す。右の枠の中で出すと、
+  // 左のチャットの欄が右の枠の右下に重なり、閉じるボタンが隠れるため（0.1.6、本人の決定 A-004 log-012）。
+  HINT: 'pane:hint',
 }
 
 // 同じアドレスから、pane: の連絡として来たものだけを受け付ける。source を渡したときは、その枠からのものだけ。
