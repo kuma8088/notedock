@@ -39,6 +39,9 @@ export const MSG = {
   TASK_APPLY: 'pane:task-apply',
   // TASK_APPLY の返事（右から左へ）。{ id, result: 'ok' | 'failed' | 'kept' | 'not-open', status, message }。
   TASK_APPLIED: 'pane:task-applied',
+  // 右の枠の一時的な案内（右から左へ）。{ text }。左が、本文の上の端に出て数秒で消える知らせ（toast.mjs）で1つだけ出す
+  // （0.1.6、本人の決定 A-004 log-012、log-013）。
+  HINT: 'pane:hint',
 }
 
 // 同じアドレスから、pane: の連絡として来たものだけを受け付ける。source を渡したときは、その枠からのものだけ。

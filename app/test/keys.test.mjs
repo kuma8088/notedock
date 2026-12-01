@@ -52,7 +52,7 @@ test('キーの案内は、MacではCmdのまま、Mac以外ではCtrlにする'
   assert.equal(keyLabel('CmdShiftではない文字', false), 'CmdShiftではない文字')
 })
 
-test('画面の title・placeholder・kbd の案内を、Mac以外ではCtrlに書き換える', () => {
+test('画面の title・placeholder・data-hint・kbd の案内を、Mac以外ではCtrlに書き換える', () => {
   const el = (attrs, text = '') => ({
     attrs: { ...attrs },
     textContent: text,
@@ -63,10 +63,13 @@ test('画面の title・placeholder・kbd の案内を、Mac以外ではCtrlに�
   const input = el({ placeholder: 'Claudeに送る（Cmd+Enterで送信）' })
   const kbd = el({}, 'Cmd+V')
   const plain = el({ title: '閉じる' })
+  // アイコンのボタン（0.1.6）は、マウスを乗せたときの説明を data-hint に持つ。
+  const icon = el({ 'aria-label': '探す', 'data-hint': 'ノートを探す（Cmd+O）' })
   const root = {
     querySelectorAll(sel) {
       if (sel === '[title]') return [button, plain]
       if (sel === '[placeholder]') return [input]
+      if (sel === '[data-hint]') return [icon]
       if (sel === 'kbd') return [kbd]
       return []
     },
@@ -78,4 +81,6 @@ test('画面の title・placeholder・kbd の案内を、Mac以外ではCtrlに�
   assert.equal(input.attrs.placeholder, 'Claudeに送る（Ctrl+Enterで送信）')
   assert.equal(kbd.textContent, 'Ctrl+V')
   assert.equal(plain.attrs.title, '閉じる')
+  assert.equal(icon.attrs['data-hint'], 'ノートを探す（Ctrl+O）')
+  assert.equal(icon.attrs['aria-label'], '探す')
 })

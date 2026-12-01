@@ -60,6 +60,10 @@ import { buildTaskTable, createLatestLoader, createTaskView, mayBeAmong, noteRel
 import { TASK_APPLY_MS, TASK_CHECK_FAILED, TASK_SAVE_MS, answerApplyRequest, answerCheckRequest, applyTaskDoneInEditor, chooseTaskWrite, createRightAsker } from './task-write.mjs'
 import { backCandidates, openReturn, pushTrail, returnCandidates, runBack, stillOnGone, trailAfterPop, trailAfterReturn } from './note-trail.mjs'
 import { parseFrontmatter, setProperty } from './yaml-lite.mjs'
+import { fillIcons, showHeadingButton, showSplitButton, showThemeButton } from './icons.mjs'
+import { setupTips } from './tip.mjs'
+import { setupToast } from './toast.mjs'
+import { oneRow } from './bar-fit.mjs'
 
 const $ = (id) => document.getElementById(id)
 
@@ -103,11 +107,14 @@ const REASONS = {
   excalidraw: 'Excalidrawのノートなので、データを壊さないよう編集できない状態で開いています。',
 }
 const STATUS_TEXT = {
-  saved: '保存済み',
-  updated: '保存済み（ほかからの変更を反映）',
+  // ふだん出る短い状態は、前より幅が狭くなるときだけ短い言葉にする（0.1.6）。「未保存」は英語にすると広くなるので、そのまま。
+  // 保存できなかったときなど、何かをしてほしい知らせは日本語のまま。
+  saved: 'saved',
+  updated: 'saved（外の変更を反映）',
   dirty: '未保存',
-  saving: '保存中…',
-  offline: 'サーバーにつながりません。入力は続けられます',
+  saving: 'saving',
+  // 帯（#banner）に全文が出る知らせは、上の段には短い見出しだけを出す。「入力は続けられます」は帯の文にある。
+  offline: 'サーバーにつながりません',
   gone: 'サーバーにつながりません',
   'save-failed': '保存できませんでした',
   conflict: '保存を止めています',
@@ -500,9 +507,11 @@ function setStatus(state, detail = {}) {
   // つながらない間は、保存側の「未保存」「保存中」などでつながらない表示を消さない。
   const watched = connectionWatch?.state()
   if (watched && watched !== 'online' && ['saved', 'updated', 'dirty', 'saving', 'offline'].includes(state)) state = watched
-  $('status').textContent = STATUS_TEXT[state] ?? ''
-  $('status').dataset.state = state
-  delete $('status').dataset.hint
+  // 文字と状態が前と同じなら書き換えない（打つたびに同じ表示を書き直さない）。
+  const box = $('status')
+  const text = STATUS_TEXT[state] ?? ''
+  if (box.textContent !== text) box.textContent = text
+  if (box.dataset.state !== state) box.dataset.state = state
   scheduleState()
   const banner = $('banner')
   if (state === 'conflict') {
@@ -657,7 +666,8 @@ function syncToolbar() {
     button.setAttribute('aria-disabled', String(busy))
     if (button.dataset.action in pressed) button.setAttribute('aria-pressed', String(pressed[button.dataset.action]))
   }
-  $('toolbar-heading-label').textContent = format.heading > 0 ? `見出し${format.heading}` : '見出し'
+  // 見出しのボタンは、カーソルの行の見出しの大きさを、絵（H1〜H6）と名前で見せる。
+  showHeadingButton(bar.querySelector('[data-action="heading"]'), format.heading)
 }
 
 function bindToolbar() {
@@ -2535,7 +2545,7 @@ async function openNoteNow(path, { push = true, anchor = '', startMode = 'live',
   if (focus) view.focus()
   else if ($('editor').contains(document.activeElement)) document.activeElement.blur()
   if (restored && saver.isStopped() !== 'conflict') {
-    showMessage('前回保存できなかった入力を戻して保存します。いらないときは、右上の「履歴」から前の内容に戻せます。')
+    showMessage('前回保存できなかった入力を戻して保存します。いらないときは、右上の「履歴」のボタン（時計と矢印のアイコン）から前の内容に戻せます。')
   }
   return undefined
 }
@@ -2601,7 +2611,7 @@ async function goBack() {
   if (backRunning) return
   // ほかのノートを開いている途中に押したときは、押したことが伝わるよう、短い知らせを出して何もしない。
   if (openingCount > 0) {
-    setStatusHint('ノートを開いているところです')
+    hint('ノートを開いているところです')
     return
   }
   backRunning = true
@@ -3161,9 +3171,63 @@ function renderCrumbs(path) {
   const name = document.createElement('span')
   name.className = 'crumb-note'
   name.textContent = parts.at(-1)
+  // 場所の全体は、ノートの名前にマウスを乗せるか、Tab で移ると札で出る（tip.mjs）。フォルダーを隠しているときも、これで場所が分かる。
+  // マウスを乗せて出すのは本人の決定（A-004 log-011「フォルダーの部分はマウスを乗せると出す」）。Tab で移れるようにして出すのは、実装役が決めた。
+  name.tabIndex = 0
+  name.setAttribute('aria-label', [vaultLabel || 'Vault', ...parts].join(' › '))
   nodes.push(sep(), name)
   box.replaceChildren(...nodes)
-  box.title = path
+}
+
+// ---- 上の段を1段に収める（0.1.6） ----
+// 本人の決定（A-004 log-011）は「狭い幅では、パンくずをノートの名前だけにする（右の枠と同じやり方）」。
+// 次の決め方は、実装役が決めた：幅の境目は使わず、上の段が1段に収まらないとき、またはパンくずが幅（45%）に入らずに
+// 切れるときだけ、フォルダーを隠してノートの名前だけにする（body.crumbs-short）。このため広い画面でも、長いパスなら名前だけになる。
+// 広い画面でも長いパスなら名前だけにすることは、あとで本人が認めた（A-004 log-012）。
+// 幅の境目で決めないのは、収まるかどうかが Vault の名前、パスの深さ、今日のノートのボタンで変わるため。
+// 状態の表示の長さは判断に入れない（style.css で最小の幅として並べ、入らない分は状態の表示の末尾を「…」で切る）。
+// 状態の表示に出るのは保存の状態の短い言葉と、帯に全文が出る知らせの見出しだけ（一時的な案内は小さな画面で出す。本人の決定 A-004 log-012）。
+// それでも本人が決めた「saved（外の変更を反映）」は長いので、出たり消えたりするたびにパンくずとコピーのボタンが動かないよう、判断に入れない。
+// 名前だけでも入らないときは、名前の末尾を「…」で切る。640px 以下は、場所を2段目に出す作りのまま。
+function barRects(bar) {
+  return [...bar.children].flatMap((el) => (el.id === 'path-row' ? [...el.children] : [el])).map((el) => el.getBoundingClientRect())
+}
+
+function fitBar() {
+  const body = document.body
+  const short = body.classList.contains('crumbs-short')
+  if (PANE === 'right' || isNarrow()) {
+    if (short) body.classList.remove('crumbs-short')
+    return
+  }
+  // 外して測り、収まらなければ付け直す。同じ処理の中で付け直すので、画面には出ない。
+  body.classList.remove('crumbs-short')
+  const path = $('note-path')
+  if (!oneRow(barRects($('bar'))) || path.scrollWidth > path.clientWidth + 1) body.classList.add('crumbs-short')
+}
+
+// 測り直しを次の描画の前に1回だけ行う。watchBarFit を呼ぶまでは何もしない（右の枠では使わない）。
+let scheduleBarFit = () => {}
+
+function watchBarFit() {
+  let frame = 0
+  scheduleBarFit = () => {
+    if (frame) return
+    frame = requestAnimationFrame(() => {
+      frame = 0
+      fitBar()
+    })
+  }
+  // パンくずとボタンの出し入れ（今日のノート、右に分ける）が変わったとき。状態の表示（#status）の中の変化では測り直さない。
+  new MutationObserver((records) => {
+    const status = $('status')
+    if (records.some((record) => !status.contains(record.target))) scheduleBarFit()
+  }).observe($('bar'), { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] })
+  // 窓の幅が変わったとき、フォントがあとから読み込まれたとき。見た目の設定で UI のフォントが変わったときは applyAppearance から呼ぶ。
+  window.addEventListener('resize', scheduleBarFit)
+  document.fonts?.ready?.then(scheduleBarFit)
+  document.fonts?.addEventListener?.('loadingdone', scheduleBarFit)
+  scheduleBarFit()
 }
 
 // ファイルの一覧（#files）の中だけを動かして、row を見せる（block: 'start' なら一覧の上の端に、'nearest' なら一覧の外にあるときだけ見えるところまで）。
@@ -4763,7 +4827,7 @@ function openFromPaste(event) {
     event.preventDefault()
     openIn(targetPane({ meta: false, from: 'sidebar', active: activePane() }), pasted)
   } else if (/\.md\b/i.test(text) && text.includes('/')) {
-    setStatusHint('コピーしたパスのノートが見つかりません')
+    hint('コピーしたパスのノートが見つかりません')
   }
 }
 
@@ -4932,8 +4996,7 @@ function syncSplitButton() {
   const button = $('toggle-split')
   const open = split.isOpen()
   button.hidden = isNarrow()
-  button.textContent = open ? '分割を閉じる' : '右に分ける'
-  button.title = open ? '右の枠を閉じる' : 'ノートを左右に並べる'
+  showSplitButton(button, open)
 }
 
 async function openSplit() {
@@ -5037,10 +5100,12 @@ function receiveFromRight(data) {
     if (data.askChat) {
       // 右の枠で選んだ文字を、左の「チャットへ」と同じくチャットの入力欄へ送る。
       putRightState({ askChat: data.askChat })
-      setStatusHint('チャットの入力欄へ送りました')
+      hint('チャットの入力欄へ送りました')
     } else if (rightActive()) {
       sendState()
     }
+  } else if (data.type === MSG.HINT) {
+    if (typeof data.text === 'string' && data.text) hint(data.text)
   } else if (data.type === MSG.SEARCH) {
     openSwitcher()
   } else if (data.type === MSG.CLOSE) {
@@ -5053,19 +5118,17 @@ function sendSelectionToChat() {
   const selection = view.state.selection.main
   const text = view.state.sliceDoc(selection.from, selection.to)
   if (!text) {
-    setStatusHint('先に文字を選んでください')
+    hint('先に文字を選んでください')
     return
   }
   sendState({ askChat: { text: text.slice(0, 4000), at: Date.now() } })
-  setStatusHint('チャットの入力欄へ送りました')
+  // 右の枠から送ったときは、受け取った左が知らせる（左右で2つ出さない）。
+  if (PANE !== 'right') hint('チャットの入力欄へ送りました')
 }
 
 function bindRightChrome() {
   // 右の枠の「戻る」は、右の枠で開いたノートの順番をさかのぼる（左に頼まない）。
-  // 右の枠の帯は300px台しかなく、「← 戻る」だと、ノートの名前が見えなくなり、狭いと閉じる × も外へ押し出されるため、「←」だけにする。
-  $('go-back').textContent = '←'
-  $('go-back').setAttribute('aria-label', '戻る')
-  $('go-back').title = '前に開いていたノートへ戻る'
+  // ボタンは左の枠と同じアイコン（0.1.6）。右の枠の帯は300px台しかないが、アイコンだけなのでノートの名前と閉じる × が収まる。
   $('go-back').addEventListener('click', () => goBack())
   $('pane-close').hidden = false
   $('pane-close').addEventListener('click', () => toLeft({ type: MSG.CLOSE }))
@@ -5172,7 +5235,7 @@ async function copyNotePath() {
   // 表のマスなどで入力していた場所へ戻す。
   const before = document.activeElement
   if (await copyText(full, { clipboard: navigator.clipboard, execCopy })) {
-    setStatusHint('コピーしました')
+    hint('コピーしました')
     if (view && before === view.contentDOM) view.focus()
     else if (before instanceof HTMLElement && before !== document.body && before.isConnected) before.focus()
   } else {
@@ -5180,17 +5243,35 @@ async function copyNotePath() {
   }
 }
 
-function setStatusHint(text) {
-  const box = $('status')
-  const previous = box.dataset.state
-  box.textContent = text
-  // 右の枠では「保存済み」を隠すので、案内を出している間だけ印を付けて見えるようにする。
-  box.dataset.hint = '1'
-  setTimeout(() => {
-    if (box.textContent !== text) return
-    box.textContent = STATUS_TEXT[previous] ?? ''
-    delete box.dataset.hint
-  }, 2500)
+// 一時的な案内（「コピーしました」など）を、上の段の状態の表示ではなく、画面の端に出して数秒で消える知らせで出す
+// （0.1.6、本人の決定 A-004 log-012、log-013。toast.mjs）。フォーカスを取らないので、出ている間も打てる。
+// 右の枠では左へ頼み、左のページで1つだけ出す（MSG.HINT）。
+let toast = null
+
+// 検索の欄（CodeMirror の .cm-panels-top）が開いているときは、その下に出す。開いていなければ CSS のまま（null）。
+function toastTop() {
+  const panels = $('editor').querySelector('.cm-panels-top')
+  if (!panels || panels.offsetHeight === 0) return null
+  return Math.round(panels.getBoundingClientRect().bottom - $('editor').getBoundingClientRect().top + 8)
+}
+
+function hint(text) {
+  if (PANE === 'right') {
+    toLeft({ type: MSG.HINT, text })
+    return
+  }
+  toast?.show(text)
+}
+
+// 右の枠から見た左の文書（同じサーバーのページなので読める）。名前の札が、左で押した Tab を見るのに使う（tip.mjs の keyDocs）。
+// 左の枠と、左の文書を読めないときは空。
+function leftDocument() {
+  if (PANE !== 'right') return []
+  try {
+    return window.parent && window.parent !== window && window.parent.document ? [window.parent.document] : []
+  } catch {
+    return []
+  }
 }
 
 // チャットからClaudeが設定ファイルを書き換えたら、開いている画面にも反映する。
@@ -5223,9 +5304,7 @@ function applyTheme() {
   else delete document.documentElement.dataset.theme
   const button = $('toggle-theme')
   const dark = isDark()
-  button.textContent = dark ? '☀' : '☾'
-  button.title = dark ? '明るい画面にする' : '暗い画面にする'
-  button.setAttribute('aria-label', button.title)
+  showThemeButton(button, dark)
   applyAppearance()
   // 本文の中の図（Mermaid）を、新しい明暗で描き直す。
   view?.dispatch({ effects: setMode.of(mode) })
@@ -5252,6 +5331,8 @@ function applyAppearance() {
   appliedVars = Object.keys(vars)
   // 文字の大きさが変わると、行の高さの計算をやり直す必要がある。
   view?.requestMeasure()
+  // UI のフォントや文字の大きさが変わると、上の段に入る幅も変わる。
+  scheduleBarFit()
 }
 
 async function syncAppearance() {
@@ -5268,6 +5349,12 @@ async function syncAppearance() {
 
 async function start() {
   localizeKeyHints(document) // WindowsではCmdの案内をCtrlにする（鍵の確認を待たずに）
+  // 上の2段のボタンにアイコンを入れ、マウスを乗せたときの名前の札を出せるようにする（0.1.6）。
+  fillIcons(document)
+  // ノートの名前（パンくずの最後）にも、場所の全体を札で出す。メニュー（見出し ▾、囲み ▾ など）を開いている間は札を出さない。
+  setupTips(document, { selector: '#bar button[aria-label], #toolbar button[aria-label], #note-path .crumb-note', blocked: () => Boolean(document.querySelector('.note-menu')), keyDocs: leftDocument() })
+  if (PANE !== 'right') toast = setupToast(document, $('editor'), { top: toastTop })
+  if (PANE !== 'right') watchBarFit()
   await takeTicket()
   await bindChat()
   bindChrome()

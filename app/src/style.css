@@ -226,11 +226,33 @@ body[data-pane='right'] #copy-path { display: none !important; }
 }
 
 #note-path .crumb:hover { background: var(--hover); color: var(--text); }
+#note-path .crumb-note { border-radius: 4px; }
+/* #note-path は overflow: hidden なので、外側の枠線は切れる。内側に線を引く。 */
+#note-path .crumb-note:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* 上の段が1段に収まらないときは、フォルダーを隠してノートの名前だけにする（0.1.6。本人の決定 A-004 log-011 は「狭い幅では名前だけ」。
+   収まるかで決めるのは実装役が決めたことで、広い画面でも長いパスなら名前だけになることは本人が認めた（A-004 log-012）。決め方は main.mjs の fitBar）。
+   名前は、状態の表示より先に中身の幅まで広がる（flex-grow を状態の表示の1000倍にする）。入らなければ縮んで末尾を「…」で切る。
+   flex-basis を 0 にして、名前が長くてもボタンを次の段へ押し出さないようにする。 */
+body.crumbs-short #note-path .crumb,
+body.crumbs-short #note-path .crumb-sep { display: none; }
+body.crumbs-short #note-path { flex: 1000000 1 0; min-width: 4em; max-width: max-content; }
 #note-path .crumb-sep { color: var(--muted); margin: 0 1px; font-weight: 400; }
 
+/* 状態の表示に出すのは、保存の状態の短い言葉（saved、saving、未保存、saved（外の変更を反映））と、帯に全文が出る知らせの
+   短い見出しだけ。「コピーしました」などの一時的な案内は、ここに出さずに小さな画面で出す（0.1.6、本人の決定 A-004 log-012）。
+   並びを決めるときは最小の幅（3.2em。「saved」「未保存」「saving」が入る幅）として数え、余った幅の中で中身の幅まで広がる
+   （flex-basis 0、flex-grow を大きく、max-width は中身の幅）。入らない分は末尾を「…」で切る。
+   こうするのは、本人が決めた言葉の「saved（外の変更を反映）」が12.5pxの文字で約147pxあり、帯も出ないため。
+   中身の幅で並べると、この表示が出たり消えたりするたびに、名前だけにするかの判断が変わってパンくずとコピーのボタンが動く。 */
 #status {
   color: var(--muted);
   white-space: nowrap;
+  flex: 1000 1 0;
+  min-width: 3.2em;
+  max-width: max-content;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #status[data-state='conflict'],
@@ -292,12 +314,12 @@ body[data-pane='right'] #modes,
 body[data-pane='right'] #pane-close { flex: none; }
 /* いつもの画面の幅では、右の枠は300px台しかない。ノートの名前が見えるよう、帯を詰める。
    フォルダーは出さず名前だけにする（マウスを乗せると場所が出る）。
-   「保存済み」は出さず、保存中・未保存・つながらないときなど、気にしてほしいときだけ出す。 */
+   「saved」（保存済み）は出さず、保存中・未保存・つながらないときなど、気にしてほしいときだけ出す。 */
 body[data-pane='right'] #bar { padding-left: 8px; padding-right: 8px; gap: 6px; }
 body[data-pane='right'] #note-path .crumb,
 body[data-pane='right'] #note-path .crumb-sep { display: none; }
-body[data-pane='right'] #status[data-state='saved']:not([data-hint]),
-body[data-pane='right'] #status[data-state='updated']:not([data-hint]) { display: none; }
+body[data-pane='right'] #status[data-state='saved'],
+body[data-pane='right'] #status[data-state='updated'] { display: none; }
 body[data-pane='right'] #modes button { padding-left: 6px; padding-right: 6px; }
 /* 書式のボタンも、右の枠の幅からはみ出さないよう、余白を詰めてボタンの並びの中でも折り返す。 */
 body[data-pane='right'] #toolbar,
@@ -353,9 +375,50 @@ body.split-open .tool-group { flex-wrap: wrap; }
   cursor: default;
 }
 
-.tool-bold { font-weight: 700; }
-.tool-italic { font-style: italic; }
-.tool-strike { text-decoration: line-through; }
+/* アイコンのボタン（0.1.6）。絵は icons.mjs（Lucide）。線の色は currentColor なので、ボタンの文字の色（明るい表示・暗い表示・押された色）と同じになる。
+   ボタンの display を変えるので、hidden のボタン（今日のノート、狭い画面の「右に分ける」など）は、ここで隠し直す。 */
+#bar button[data-icon],
+#toolbar button[data-icon] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  line-height: 1;
+}
+#bar button[data-icon][hidden],
+#toolbar button[data-icon][hidden] { display: none; }
+#bar button[data-icon] { padding: 4px 6px; }
+#toolbar button[data-icon] { padding: 4px 5px; }
+button > svg.icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  display: block;
+}
+/* 「見出し」と「囲み」の、メニューが開く印。 */
+.tool-caret { font-size: 10px; color: var(--muted); }
+button[aria-pressed='true'] > .tool-caret { color: inherit; }
+
+/* マウスを乗せたときの名前の札（tip.mjs）。 */
+/* 幅は中身に合わせ（max-content）、画面の幅（右の枠の幅）から両端の4pxずつを引いた幅を超えない。長いパスは途中で折り返す。 */
+#tip {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  width: max-content;
+  max-width: min(280px, calc(100vw - 8px));
+  overflow-wrap: anywhere;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  font-size: 12px;
+  line-height: 1.45;
+}
+#tip[hidden] { display: none; }
+#tip .tip-hint { color: var(--muted); }
 
 #banner,
 #port-moved-notice,
@@ -421,6 +484,42 @@ body.split-open .tool-group { flex-wrap: wrap; }
 
 #paste-hint[hidden] {
   display: none;
+}
+
+/* 一時的な案内（「コピーしました」など。0.1.6、本人の決定 A-004 log-013。toast.mjs）。
+   左の枠の本文の上の端の真ん中に出す。右の枠（#split-right）は #editor の外なので重ならない。右の列にも重ならない。
+   上の端にするのは、下の端の真ん中に「コピーしたパスをここに貼り付けると…」の案内（#paste-hint）が出るため。
+   チャットの欄を上の端に置いて開いているときは、チャットの欄と重ならないよう下の端へ移し、貼り付けの案内が出ていればその上に出す。
+   色は文字の色と背景の色を入れ替えて、明るい表示でも暗い表示でも本文と見分けられるようにする。
+   出ていないときは中身を空にし、マウスも通す。フォーカスは取らない（tabindex を付けない）。
+   検索の欄（.cm-panels-top）が開いているときは、その下に出す（main.mjs の toastTop が --toast-top を決める）。 */
+#toast {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: var(--toast-top, 12px);
+  /* 検索の欄（.cm-panels-top、z-index 300）より上、メニュー（.note-menu）と名前の札（#tip）の 1000 より下。 */
+  z-index: 400;
+  width: fit-content;
+  max-width: calc(100% - 32px);
+  margin: 0 auto;
+  padding: 7px 14px;
+  border-radius: 8px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 13px;
+  line-height: 1.45;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease-out;
+}
+#toast.show { opacity: 1; pointer-events: auto; }
+#toast:empty { padding: 0; box-shadow: none; }
+body:has(#chat-panel[data-dock^='top']:not([hidden])) #toast { top: auto; bottom: 18px; }
+body.paste-ready:has(#chat-panel[data-dock^='top']:not([hidden])) #toast { bottom: 64px; }
+@media (prefers-reduced-motion: reduce) {
+  #toast { transition: none; }
 }
 
 #paste-hint kbd {
@@ -911,13 +1010,13 @@ body[data-mode='source'] .cm-editor {
 
 /* 見出しの大きさ・太さ・行間・色はObsidianの --h1-size〜--h6-size、--h1-weight〜、--h1-line-height〜、--h1-color〜（inherit）と同じ。
    ただし h1・h2 の行間はObsidianの1.2だと、日本語の見出しが折り返したときに上下の字がくっついて見えたので1.3にした。
-   上の余白は16px（Obsidianの --p-spacing 1rem）、下は0。ただし段落・箇条書き・コードなどのあとの見出しだけ40px（Obsidianの --heading-spacing 2.5rem）。
-   前は閲覧の表示だけで広げていたが、閲覧の表示をなくしたので、編集の表示で広げる。ソースの表示は見出しの見た目を変えない（cm-heading が付かない）。
+   上の余白は、どの見出しも16px（Obsidianの --p-spacing 1rem）、下は0。ソースの表示は見出しの見た目を変えない（cm-heading が付かない）。
+   0.1.5 までは段落・箇条書き・コードなどのあとの見出しだけ40px（Obsidianの --heading-spacing 2.5rem）にしていたが、
+   ノートに書いた空の行と重なって大きく空きすぎたので、0.1.6 で16pxにそろえた。
    ノートの先頭の見出しは0（Obsidianの閲覧の表示で先頭の要素に余白がないのと同じ）。 */
 .cm-heading { color: inherit; font-weight: 600; }
 /* 上下の余白は、CodeMirrorの基本の .cm-line（padding: 0 2px 0 6px）より強い指定にする（.cm-heading だけだと負けて0pxになっていた）。 */
 .cm-content .cm-line.cm-heading { padding-top: 1rem; padding-bottom: 0; }
-.cm-content .cm-line.cm-heading.cm-heading-after-block { padding-top: 2.5rem; }
 .cm-content .cm-line.cm-heading.cm-heading-first { padding-top: 0; }
 /* 字間はObsidianと同じく h1〜h3 だけ -0.015em。 */
 .cm-h1 { font-size: 1.802em; line-height: 1.3; font-weight: 700; letter-spacing: -0.015em; }

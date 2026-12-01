@@ -98,7 +98,22 @@ test('third-party はいちばん上に、何の一覧か（部品の数と Deno
   assert.match(top, /NoteDock/)
   assert.match(top, /2 個/)
   assert.match(top, /Deno/)
+  assert.match(top, /Lucide/)
   assert.ok(!/license の欄がない/.test(top), '欄のない部品がなければ、その行は出さない')
+})
+
+test('third-party は画面のアイコンの Lucide のライセンスを、ISC と Feather の MIT の全文で、Deno の前に載せる', () => {
+  const f = fixture({ alpha: { license: 'MIT', files: { LICENSE: 'A' } } }, ['node_modules/alpha/i.js'])
+  const r = run(f)
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.text, /Lucide 1\.84\.0 {2}\(ISC。Feather 由来のアイコンは MIT\)/)
+  assert.match(r.text, /ISC License\n\nCopyright \(c\) 2026 Lucide Icons and Contributors/)
+  assert.match(r.text, /Copyright \(c\) 2013-present Cole Bemis/)
+  assert.ok(!r.text.includes('で始まるこの4行'), '# で始まるコメント行は入れない')
+  assert.ok(r.text.indexOf('Lucide 1.84.0') < r.text.indexOf('Deno  (MIT)'))
+  const missing = spawnSync(process.execPath, [script, '--root', f.root, '--meta', path.join(f.root, 'dist', 'meta.json'), '--deno', f.deno, '--lucide', path.join(f.root, 'nai.txt'), '--out', f.out], { encoding: 'utf8' })
+  assert.equal(missing.status, 2, missing.stderr)
+  assert.match(missing.stderr, /Lucide/)
 })
 
 test('third-party は license の欄がない部品を UNKNOWN で通さず、いちばん上と見出しに目立つ形で出し、知らせる', () => {

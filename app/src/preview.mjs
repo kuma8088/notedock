@@ -656,22 +656,11 @@ export function atNoteStart(state, pos) {
   return true
 }
 
-// 見出しの上の余白を決めるための印。ノートの先頭なら cm-heading-first（余白なし）。
-// 前のかたまりが段落・コード・表・箇条書きなら cm-heading-after-block（広く空ける。Obsidianの --heading-spacing）。
-// Obsidianの :is(p,pre,table,ul,ol) + 見出し と同じで、見出し・引用・コールアウト・区切り線のあとには付けない。
-const AFTER_BLOCK = new Set(['Paragraph', 'FencedCode', 'CodeBlock', 'Table', 'BulletList', 'OrderedList'])
-
+// 見出しの上の余白を決めるための印。ノートの先頭なら cm-heading-first（余白なし）。ほかの見出しには印を付けない（上の余白はどれも16px）。
+// 0.1.5 までは、段落・箇条書き・コード・表のあとの見出しに cm-heading-after-block を付けて40px空けていたが、
+// ノートに書いた空の行と重なって空きすぎたので、0.1.6 でやめた（style.css の見出しのコメント）。
 export function headingPlace(state, pos) {
-  if (atNoteStart(state, pos)) return ' cm-heading-first'
-  let line = state.doc.lineAt(pos)
-  while (line.number > 1) {
-    line = state.doc.line(line.number - 1)
-    if (line.text.trim() !== '') break
-  }
-  // 前の行を含む、いちばん外側のかたまり（Document の子）の種類で決める。
-  let block = syntaxTree(state).resolveInner(line.from, 1)
-  while (block.parent && block.parent.name !== 'Document') block = block.parent
-  return AFTER_BLOCK.has(block.name) ? ' cm-heading-after-block' : ''
+  return atNoteStart(state, pos) ? ' cm-heading-first' : ''
 }
 
 // 箇条書き・番号付きの入れ子の深さ（いちばん外が1）。番号付きの下の箇条書きも1段深く数える（HTML の ol の中の ul と同じ）。
