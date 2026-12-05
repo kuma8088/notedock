@@ -32,9 +32,10 @@ function toolKind(tool: string): string {
 
 function commandLine(text: string): string {
   const name = /<command-name>([^<]*)<\/command-name>/.exec(text)?.[1]?.trim()
-  if (!name) return text
+  // 打った形（/ で始まる名前）だけを行にする。ほかは今までどおり隠す。
+  if (!name?.startsWith('/')) return text
   const args = /<command-args>([\s\S]*?)<\/command-args>/.exec(text)?.[1]?.trim() ?? ''
-  const line = `${name.startsWith('/') ? name : `/${name}`}${args ? ` ${args}` : ''}`
+  const line = `${name}${args ? ` ${args}` : ''}`
   return [line, text.replace(COMMAND_BLOCK, '').trim()].filter(Boolean).join('\n')
 }
 

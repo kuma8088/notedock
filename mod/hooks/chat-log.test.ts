@@ -29,10 +29,12 @@ test('スラッシュコマンドの発言は「/名前 引数」の1行にし�
     { role: 'user', text: '<command-message>backlog</command-message>\n<command-name>/backlog</command-name>\n<command-args>表の幅</command-args>' },
     { role: 'user', text: '<command-name>/memo</command-name>\n<command-message>memo</command-message>\n<command-args></command-args>' },
     { role: 'assistant', text: '<command-name>/x</command-name>そのまま' },
+    { role: 'user', text: '<command-name>y</command-name>/ の無い名前は隠す' },
   ])
   expect(items).toEqual([
     { kind: 'user', text: '/backlog 表の幅' },
     { kind: 'user', text: '/memo' },
     { kind: 'assistant', text: 'そのまま' },
+    { kind: 'user', text: '/ の無い名前は隠す' },
   ])
 })
