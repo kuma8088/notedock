@@ -61,6 +61,22 @@ test('時刻の書き方の揺れ：区切りの記号、空白のあるなし�
   }
 })
 
+test('終わりの時刻のあとに空白がない行、波線の区切り、区切りだけで終わりの時刻がない行も読む', () => {
+  for (const text of ['9:00-10:00作業', '9:00〜10:00 作業', '9:00~10:00 作業', '9:00 〜 10:00作業']) {
+    assert.deepEqual(parseTimeRange(text), { start: 540, end: 600, open: false, rest: '作業' }, text)
+  }
+  // 区切りだけのときは始まりだけの予定。題名に区切りを残さない。
+  for (const text of ['9:00 - 作業', '9:00〜 作業', '9:00 ~ 作業']) {
+    assert.deepEqual(parseTimeRange(text), { start: 540, end: 1440, open: true, rest: '作業' }, text)
+  }
+  // 区切りのすぐあとに文字が続くものは区切りではない（題名のまま）。時刻のすぐあとに文字が続く始まりだけの行は読まない。
+  assert.equal(parseTimeRange('9:00 -5kg').rest, '-5kg')
+  assert.equal(parseTimeRange('9:00作業'), null)
+  assert.equal(parseTimeRange('9:00-10:00:30'), null)
+  const { entries } = parseTimeline('#### Today\n- [ ] 9:00-10:00作業\n- [ ] 11:00 - 昼の準備')
+  assert.deepEqual(entries.map((e) => [e.start, e.end, e.title]), [[540, 600, '作業'], [660, 1440, '昼の準備']])
+})
+
 test('時刻としておかしいもの・時刻で始まらないものは予定にしない', () => {
   for (const text of ['25:00 - 26:00 a', '9:60 a', '24:00 a', '9:00 - 24:30 a', '会議 9:00', '9:00am 会議', '9時 会議']) {
     assert.equal(parseTimeRange(text), null, text)

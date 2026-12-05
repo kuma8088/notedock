@@ -6,6 +6,11 @@ import { DAY_MINUTES, clockOf, formatMinute, formatSpan, parseTimeline, startedB
 export const HOUR_PX = 48
 // 時計を見る間（ミリ秒）。分が変わってすぐに表示と知らせが追いつくよう、30秒ごと。
 export const TICK_MS = 30_000
+// 本人が手でスクロールしたあと、今の時刻の所へ送り直さない長さ（ミリ秒）。午後の予定などを見ている間に戻されないように。
+export const FOLLOW_PAUSE_MS = 5 * 60_000
+// スクロールの前の操作（ホイール、指、キー、スクロールバーを押す）から、この間に起きたスクロールを手でしたものとみなす（ミリ秒）。
+// 自分で scrollTop を変えたときや、欄の高さが変わって位置が詰まったときのスクロールは、手でしたものにしない。
+const INTENT_MS = 1000
 
 const el = (doc, tag, className, text) => {
   const node = doc.createElement(tag)
@@ -16,7 +21,12 @@ const el = (doc, tag, className, text) => {
 
 // box：欄の要素。load(day)：その日のノートを読む。{ state: 'ok', path, text } か { state: 'missing' | 'disabled' | 'error' }。
 // notify(text)：予定が始まったときの知らせ。notifying()：知らせを出すか（欄を出す設定のときだけ）。
-export function createTimelineSide({ box, load, notify, notifying = () => true, now = () => new Date(), schedule = (fn, ms) => setTimeout(fn, ms), cancel = (id) => clearTimeout(id), hourPx = HOUR_PX }) {
+// observeSize(element, fn)：要素の高さが変わったら fn を呼ぶ（ふだんは ResizeObserver。試験で差し替える）。
+const observeWithResizeObserver = (element, fn) => {
+  const Observer = element.ownerDocument?.defaultView?.ResizeObserver
+  if (Observer) new Observer(() => fn()).observe(element)
+}
+export function createTimelineSide({ box, load, notify, notifying = () => true, now = () => new Date(), schedule = (fn, ms) => setTimeout(fn, ms), cancel = (id) => clearTimeout(id), observeSize = observeWithResizeObserver, hourPx = HOUR_PX }) {
   const doc = box.ownerDocument
   let day = null
   let path = null
@@ -27,6 +37,11 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
   let timer = 0
   let asked = 0
   let wantScroll = true
+  // 今の時刻の線の位置（px。今日のノートでなければ null）。描くたびに決め直す。
+  let lineY = null
+  // 手でスクロールした時刻と、その前の操作の時刻（now() のミリ秒）。
+  let manualAt = -Infinity
+  let intentAt = -Infinity
   // 描くたびに作り直さず、スクロールの位置を保つ。
   const head = el(doc, 'div', 'tl-head')
   const title = el(doc, 'span', 'tl-title', '時間割')
@@ -39,6 +54,13 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
   scroller.append(dayBox)
   const note = el(doc, 'p', 'tl-note')
   box.replaceChildren(head, summary, note, scroller)
+  for (const type of ['wheel', 'touchmove', 'keydown', 'pointerdown']) scroller.addEventListener(type, () => { intentAt = now().getTime() }, { passive: true })
+  scroller.addEventListener('scroll', () => {
+    const t = now().getTime()
+    if (t - intentAt <= INTENT_MS) manualAt = t
+  }, { passive: true })
+  // ほかの欄を出す・閉じる、窓の大きさを変える、下の欄があとから描かれる：欄の高さが変わったら、線が見えているかを確かめ直す。
+  observeSize(scroller, () => follow())
 
   // 今の予定の見分け方。行の番号は使わない（上に行を足すたびに変わり、帯が今の時刻へ戻ってしまうため）。
   const keyOf = (list) => list.map(({ entry }) => `${entry.start}-${entry.end}-${entry.title}`).join('\n')
@@ -135,6 +157,7 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
       block.title = [`${span} ${entry.title}`, ...entry.items.map((item) => `・${item.title}`)].join('\n')
       parts.push(block)
     })
+    lineY = shownMinute === null ? null : px(shownMinute)
     if (shownMinute !== null) {
       const line = el(doc, 'div', 'tl-now-line')
       line.style.top = `${px(shownMinute)}px`
@@ -146,28 +169,43 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
       currentKey = key
       wantScroll = true
     }
-    if (wantScroll && shownMinute !== null && scroller.clientHeight > 0) {
+    follow()
+  }
+
+  // 今の時刻の線が欄の中に見えるように送る。送るのは、送ると決めたとき（欄を出した、日付や今の予定が変わった）と、
+  // 線が欄の上下の端の近くまで来たとき。手でスクロールしたあと FOLLOW_PAUSE_MS の間は送らない。
+  function follow() {
+    const height = scroller.clientHeight
+    if (box.hidden || lineY === null || !(height > 0)) return
+    if (now().getTime() - manualAt < FOLLOW_PAUSE_MS) return
+    const top = scroller.scrollTop
+    const margin = Math.min(height / 6, hourPx / 2)
+    if (wantScroll || lineY < top + margin || lineY > top + height - margin) {
       wantScroll = false
-      scroller.scrollTop = Math.max(0, px(shownMinute) - scroller.clientHeight / 3)
+      scroller.scrollTop = Math.max(0, lineY - height / 3)
     }
   }
 
   // 時計：分が進んだら描き直し、その間に始まった予定を知らせる。日付が変わったら読み直す。
+  // 日付が変わった回は、新しい日のノートを読み終えてから知らせる（0:00 に始まる予定を落とさないため）。
   function tick() {
     const date = now()
     const { day: today, minute } = clockOf(date)
     const ms = date.getTime()
-    if (lastMs !== null && state === 'ok' && today === day && notifying()) {
-      const from = minute - (ms - lastMs) / 60000
+    // 前に時計を見た時刻を、今日の0時からの分で（日付が変わった直後は負になる）。
+    const from = lastMs === null ? null : minute - (ms - lastMs) / 60000
+    lastMs = ms
+    const announce = () => {
+      if (from === null || state !== 'ok' || today !== day || !notifying()) return
       const started = startedBetween(entries, from, minute)
       if (started.length) notify(startedText(started))
     }
-    lastMs = ms
     if (today !== day) {
-      if (!box.hidden || notifying()) refresh()
-    } else {
-      draw()
+      if (!box.hidden || notifying()) return refresh().then(announce)
+      return
     }
+    announce()
+    draw()
   }
 
   function start() {
@@ -185,9 +223,10 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
     timer = 0
   }
 
-  // 欄を出したとき：今の時刻の所まで送る。
+  // 欄を出したとき：今の時刻の所まで送る（手でスクロールしたあとでも）。
   function shown() {
     wantScroll = true
+    manualAt = -Infinity
     draw()
   }
 
