@@ -24,17 +24,30 @@ test('画面の注釈の説明は隠し、貼り付けた画像は「（画像�
   expect(items).toEqual([{ kind: 'user', text: 'ここを直して\n（画像）' }])
 })
 
-test('スラッシュコマンドの発言は「/名前 引数」の1行にして出す', async () => {
+test('NoteDock のチャット欄から送ったコマンドの発言だけを「/名前 引数」の1行にして出す', async () => {
   const items = summarizeTranscript([
     { role: 'user', text: '<command-message>backlog</command-message>\n<command-name>/backlog</command-name>\n<command-args>表の幅</command-args>' },
     { role: 'user', text: '<command-name>/memo</command-name>\n<command-message>memo</command-message>\n<command-args></command-args>' },
+    { role: 'user', text: '<command-name>/notedock:tasks</command-name>\n<command-args>完了にして</command-args>' },
     { role: 'assistant', text: '<command-name>/x</command-name>そのまま' },
     { role: 'user', text: '<command-name>y</command-name>/ の無い名前は隠す' },
-  ])
+  ], undefined, ['backlog', 'memo', 'notedock:tasks'])
   expect(items).toEqual([
     { kind: 'user', text: '/backlog 表の幅' },
     { kind: 'user', text: '/memo' },
+    { kind: 'user', text: '/notedock:tasks 完了にして' },
     { kind: 'assistant', text: 'そのまま' },
     { kind: 'user', text: '/ の無い名前は隠す' },
   ])
+})
+
+test('Claude アプリの入力欄で打ったコマンド（送っていない名前、送った数より前の同じ名前）は、0.1.6 までと同じく隠す', async () => {
+  const model = { role: 'user' as const, text: '<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>opus</command-args>' }
+  const backlog = (args: string) => ({ role: 'user' as const, text: `<command-name>/backlog</command-name>\n<command-args>${args}</command-args>` })
+  expect(summarizeTranscript([model, backlog('アプリで打った'), { role: 'assistant', text: '入れました。' }, backlog('チャット欄から')], undefined, ['backlog'])).toEqual([
+    { kind: 'assistant', text: '入れました。' },
+    { kind: 'user', text: '/backlog チャット欄から' },
+  ])
+  // 送ったものがなければ、どのコマンドの発言も隠す
+  expect(summarizeTranscript([model, backlog('x')])).toEqual([])
 })

@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { chatCommands, commandOfTurn, findCommand, parseSlash, sameCommand } from './commands'
+import { builtinNames, chatCommands, commandOfTurn, findCommand, parseSlash, sameCommand } from './commands'
 
 test('/名前 引数 を読む。/ で始まらない文・場所・名前に使えない文字は null', () => {
   expect(parseSlash('/backlog 表の 幅')).toEqual({ name: 'backlog', args: '表の 幅' })
@@ -18,6 +18,17 @@ test('名前だけで打ったプラグインのスキルは、当たるもの�
   expect(findCommand(list, 'tasks')).toBe('a:tasks')
   expect(findCommand(list, 'dup')).toBe(null)
   expect(findCommand(list, 'clear')).toBe(null)
+})
+
+test('最初から入っているコマンドの名前で打ったら、名前の後ろが合うもの（foo:clear）を選ばない', () => {
+  const raw = [{ name: 'clear', source: 'builtin' }, { name: 'foo:clear', source: 'plugin' }, { name: 'memo', source: 'user' }, null]
+  const builtins = builtinNames(raw)
+  expect([...builtins]).toEqual(['clear'])
+  const list = chatCommands(raw)
+  expect(findCommand(list, 'clear', builtins)).toBe(null)
+  expect(findCommand(list, 'foo:clear', builtins)).toBe('foo:clear')
+  expect(findCommand(list, 'memo', builtins)).toBe('memo')
+  expect(builtinNames(undefined).size).toBe(0)
 })
 
 test('一覧は user と plugin だけ。説明は1行にして長いものは切る。同じ名前は1回', () => {

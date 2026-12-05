@@ -1115,6 +1115,43 @@ test('最初から入っているコマンド・MCP・/note・無い名前・場
   expect(x.sends.length).toBe(0)
 })
 
+test('最初から入っているコマンドの名前で打ったら、名前の後ろが合うほかのプラグインのコマンド（foo:clear）も動かさない', async () => {
+  const x = await opened({ commands: [...COMMANDS, { name: 'foo:clear', description: '別のプラグイン', source: 'plugin', plugin: 'foo' }] })
+  const at = x.now()
+  x.editor({ sendChat: { text: '/clear', at } })
+  await x.advance(1500)
+  expect(x.runs.length).toBe(0)
+  expect(x.json('reply.json').for).toBe(at)
+  expect(x.json('reply.json').failed).toBe(true)
+  // 名前をそのまま打てば動く
+  x.editor({ sendChat: { text: '/foo:clear', at: x.now() } })
+  await x.advance(1500)
+  expect(x.runs.map(r => r.command)).toEqual(['foo:clear'])
+})
+
+test('会話の記録では、チャット欄から送ったコマンドの発言だけを「/名前 引数」で出す。Claude アプリで打ったコマンドは隠す', async () => {
+  const x = await opened({ commands: COMMANDS })
+  const sent = '<command-message>backlog</command-message>\n<command-name>/backlog</command-name>\n<command-args>表の幅を直す</command-args>'
+  x.w.messages = [
+    { role: 'user', text: '<command-message>model</command-message>\n<command-name>/model</command-name>\n<command-args>opus</command-args>' },
+    { role: 'user', text: '<command-name>/backlog</command-name>\n<command-args>アプリで打った</command-args>' },
+    { role: 'assistant', text: '記録しました。' },
+  ]
+  await x.nd.turnStart({ text: 'x', turnId: 'k0' })
+  await x.advance(3000)
+  expect(x.json('log.json').items).toEqual([{ kind: 'assistant', text: '記録しました。' }])
+  x.editor({ sendChat: { text: '/backlog 表の幅を直す', at: x.now() } })
+  await x.advance(1500)
+  x.runs[0]?.resolve({})
+  x.w.messages = [...x.w.messages, { role: 'user', text: sent }]
+  await x.nd.turnStart({ text: sent, turnId: 'k1' })
+  await x.advance(3000)
+  expect(x.json('log.json').items).toEqual([
+    { kind: 'assistant', text: '記録しました。' },
+    { kind: 'user', text: '/backlog 表の幅を直す' },
+  ])
+})
+
 test('文で答えるコマンドは、番を待たずにその文を返事にする。動かせなければ理由を返す', async () => {
   const x = await opened({ commands: COMMANDS })
   const at = x.now()

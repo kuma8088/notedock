@@ -6,7 +6,7 @@ import type { Register } from 'claude-code'
 import type { Band } from '../types'
 import { chatFile, coversSelection, describeNote, hexOf, hideKeys, isSentText, lineMention, linkDir, MAX_TEXT, newLinkText, noteForSend, quoteForPrompt, readMentions, shareIsOn, titleFrom, TYPED_ORIGINS, withNote, type EditorState } from './chat'
 import { summarizeTranscript } from './chat-log'
-import { chatCommands, commandOfTurn, findCommand, parseSlash, sameCommand, type ChatCommand } from './commands'
+import { builtinNames, chatCommands, commandOfTurn, findCommand, parseSlash, sameCommand, type ChatCommand } from './commands'
 import { compareVersions, ensureBinary, installedBinary, onlyNewerInstalled, removeOldVersions } from './install'
 import { editorUrl, openPrompt, retryPrompt } from './open'
 import { markOpened, readOpened, saveRefresh, type OpenedEntry, type RefreshEntry } from './opened'
@@ -39,6 +39,7 @@ const CHAT_RECENT_MS = 30 * 60_000 // 送った文の番を待つ上限
 const SEND_STALE_MS = 2 * 60_000 // エディターが書いてから、これより時間がたった送る文は送らない（AIの判断）
 const PLUGIN_NAME = 'notedock' // plugin.json の name。Modが動かしたコマンドの prompt.submit では、origin の name になる
 const COMMANDS_MS = 60_000 // チャット欄に出すスラッシュコマンドの一覧を読み直す間（AIの判断）
+const MAX_SENT_COMMANDS = 50 // 会話の記録で「/名前 引数」と出すために覚える、チャット欄から送ったコマンドの数（AIの判断）
 const TOOLS_RETRY_MS = 30_000 // ツールを登録できなかったとき、登録し直す間隔
 const CLEAN_RETRY_MS = 10_000 // 古いバージョンのフォルダーを消せなかったとき、消し直す間隔
 const CLEAN_RETRY_LIMIT_MS = 2 * 60_000 // 消し直しを10秒おきに続ける長さ
@@ -315,6 +316,8 @@ export function createNotedock(opts: { version?: string } = {}) {
   // 送ったが、まだ番が始まっていない文。command はスラッシュコマンドとして動かした名前、context はその番に添える案内。
   let pending: { text: string; at: number; command?: string; context?: string | null } | null = null
   let commands: ChatCommand[] = [] // チャット欄に出すスラッシュコマンド（log.json に入れてエディターへ渡す）
+  let builtins: Set<string> = new Set() // Claude Code に最初からあるコマンドの名前（送られても動かさない）
+  let sentCommands: string[] = [] // チャット欄から動かしたコマンドの名前（送った順）
   let commandsAt = -Infinity // 一覧を最後に読んだ時刻
   let chatTurn: { turnId: string; at: number } | null = null // 送った文で始まった番
   let working: { since: number } | null = null // Claudeの作業中
@@ -1005,7 +1008,9 @@ export function createNotedock(opts: { version?: string } = {}) {
     if (!force && t - commandsAt < COMMANDS_MS) return commands
     commandsAt = t
     try {
-      const next = chatCommands(await io.commandList())
+      const list = await io.commandList()
+      const next = chatCommands(list)
+      builtins = builtinNames(list)
       if (JSON.stringify(next) !== JSON.stringify(commands)) {
         commands = next
         logDirty = true
@@ -1039,7 +1044,7 @@ export function createNotedock(opts: { version?: string } = {}) {
       logWritten = t
       try {
         // Claudeへの「開いて」の頼みには鍵付きのURLが入るので、書く前に鍵と番号を消す（誰の発言でも）。
-        const items = summarizeTranscript(await io.messages()).map(item => ({ ...item, text: hideKeys(item.text) }))
+        const items = summarizeTranscript(await io.messages(), undefined, sentCommands).map(item => ({ ...item, text: hideKeys(item.text) }))
         const project = baseName(base.root)
         if (!titleFixed) {
           title = titleFrom(items, project)
@@ -1109,7 +1114,7 @@ export function createNotedock(opts: { version?: string } = {}) {
   async function runSlash(dir: string, typed: string, at: number, state: EditorState, t: number): Promise<void> {
     if (base?.kind !== 'ok') return
     const slash = parseSlash(typed)
-    const name = slash ? findCommand(await readCommands(t, true), slash.name) : null
+    const name = slash ? findCommand(await readCommands(t, true), slash.name, builtins) : null
     if (!slash || !name) {
       lastReplied = at
       const why = slash
@@ -1120,6 +1125,8 @@ export function createNotedock(opts: { version?: string } = {}) {
     const mentions = await readMentions(slash.args, state, base.root, base.host.os, io.read, io.realPath).catch(() => ({ text: null, attached: [] }))
     const note = (await io.shareIsOn(dir, base.host.os)) ? noteForSend(state, t, base.root, base.host.os, !coversSelection(mentions.attached, state)) : null
     pending = { text: typed, at, command: name, context: [mentions.text, note].filter(Boolean).join('\n\n') || null }
+    // 会話の記録で、この発言だけを「/名前 引数」で出すために覚える（Modを読み込み直すと消え、その発言は隠れる）。
+    sentCommands = [...sentCommands, name].slice(-MAX_SENT_COMMANDS)
     let p: Promise<any>
     try {
       p = Promise.resolve(io.runCommand(name, slash.args))

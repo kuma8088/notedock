@@ -34,9 +34,18 @@ export function parseSlash(text: string): { name: string; args: string } | null 
   return { name, args: (m?.[2] ?? '').trim() }
 }
 
+// $.command.list() の答えのうち、Claude Code に最初からあるコマンドの名前（clear、compact など）。
+export function builtinNames(list: unknown): Set<string> {
+  const out = new Set<string>()
+  for (const c of Array.isArray(list) ? list : []) if (c && c.source === 'builtin' && typeof c.name === 'string') out.add(c.name)
+  return out
+}
+
 // 一覧の中で、打った名前に当たるコマンドの名前。プラグインのスキルは「プラグイン:名前」なので、
 // 「名前」だけで打ったときは、当たるものが1つのときだけ選ぶ。無ければ null（動かさない）。
-export function findCommand(list: readonly ChatCommand[], name: string): string | null {
+// 打った名前が最初からあるコマンドと同じ（/clear など）なら、名前の後ろが合うほかのもの（foo:clear）も選ばない。
+export function findCommand(list: readonly ChatCommand[], name: string, builtins: ReadonlySet<string> = new Set()): string | null {
+  if (builtins.has(name)) return null
   if (list.some(c => c.name === name)) return name
   const tail = list.filter(c => c.name.endsWith(`:${name}`))
   return tail.length === 1 ? (tail[0]?.name ?? null) : null
