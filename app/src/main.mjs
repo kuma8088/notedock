@@ -23,6 +23,7 @@ import { bindChatCode, CHAT_PARTNER_TEXT, chatImageUrl, chatLinkFromHash, fileUr
 import { appearanceVars } from './appearance.mjs'
 import { findHeading, hashKeys, hashMarkField, hashTooltipClass, headingsOf, linkCompletion, tagCompletion, wikiLinkCompletion } from './complete.mjs'
 import { calendarModel, shiftMonth } from './calendar.mjs'
+import { createTimelineSide } from './timeline-side.mjs'
 import { periodInfo, todayButtonHidden } from './periodic.mjs'
 import { PRODUCT } from './product.mjs'
 import { askChoice, askConfirm, askNewNote, askNewTask, askPlace, askText, showCopyable, showMessage } from './dialogs.mjs'
@@ -1050,6 +1051,7 @@ function onUpdate(update) {
     if (!fromOutside) saver?.changed()
     scheduleOutline()
     if (PANE === 'right' && paneActive) schedulePaneOutline()
+    scheduleTimelineText()
   }
   if (update.docChanged || update.selectionSet) {
     scheduleState()
@@ -2013,6 +2015,7 @@ function renderOutline() {
 // 開く前の状態に戻すためなので、次回の表示の設定は変えない。
 let filesUnderOutline = false
 let calendarUnderOutline = false
+let timelineUnderOutline = false
 let tasksUnderOutline = false
 let tagsUnderOutline = false
 function closeOutline() {
@@ -2022,6 +2025,10 @@ function closeOutline() {
   if (calendarUnderOutline) {
     $('calendar').hidden = false
     drawCalendar()
+  }
+  if (timelineUnderOutline) {
+    $('timeline').hidden = false
+    timelineSide.shown()
   }
   if (tasksUnderOutline) {
     $('tasks-side').hidden = false
@@ -2036,6 +2043,7 @@ function closeOutline() {
     drawFiles()
   }
   calendarUnderOutline = false
+  timelineUnderOutline = false
   tasksUnderOutline = false
   tagsUnderOutline = false
   filesUnderOutline = false
@@ -2046,10 +2054,12 @@ function toggleOutline() {
   if (box.hidden) {
     filesUnderOutline = !$('files').hidden
     calendarUnderOutline = !$('calendar').hidden
+    timelineUnderOutline = !$('timeline').hidden
     tasksUnderOutline = !$('tasks-side').hidden
     tagsUnderOutline = !$('tags-side').hidden
     $('files').hidden = true
     $('calendar').hidden = true
+    $('timeline').hidden = true
     $('tasks-side').hidden = true
     $('tags-side').hidden = true
     box.hidden = false
@@ -2111,6 +2121,7 @@ function setupSideResize() {
 function closeSideIfNarrow() {
   if (!isNarrow()) return
   $('calendar').hidden = true
+  $('timeline').hidden = true
   $('tasks-side').hidden = true
   $('tags-side').hidden = true
   $('files').hidden = true
@@ -2118,7 +2129,7 @@ function closeSideIfNarrow() {
 
 // 一覧もカレンダーもタスクもタグも隠れたら、右の列ごと隠す。欄を出し隠ししたら、欄の境目と高さの割合も合わせ直す。
 function syncSide() {
-  $('side').hidden = $('calendar').hidden && $('tasks-side').hidden && $('tags-side').hidden && $('files').hidden
+  $('side').hidden = $('calendar').hidden && $('timeline').hidden && $('tasks-side').hidden && $('tags-side').hidden && $('files').hidden
   applyPanelSplit()
 }
 
@@ -2331,6 +2342,7 @@ function setupPanelSplit() {
   window.addEventListener('resize', scheduleSplitValues)
 }
 new MutationObserver(syncSide).observe($('calendar'), { attributes: true, attributeFilter: ['hidden'] })
+new MutationObserver(syncSide).observe($('timeline'), { attributes: true, attributeFilter: ['hidden'] })
 new MutationObserver(syncSide).observe($('tasks-side'), { attributes: true, attributeFilter: ['hidden'] })
 // タグの欄を隠したら（どの道で隠しても）、loading の間の読み直しの予約も消す。
 new MutationObserver(() => {
@@ -4398,6 +4410,7 @@ function noteSaved() {
   noteSavedTimer = setTimeout(() => {
     refreshTaskSide()
     refreshTagSide()
+    if (timelineOn()) timelineSide.refresh()
     if (split?.isOpen()) split.post({ type: MSG.NOTE_SAVED })
   }, 500)
 }
@@ -4592,6 +4605,53 @@ function renderCalendar() {
     }
   }
   box.replaceChildren(head, grid)
+}
+
+// ---- 時間割（0.1.7、BL-043） ----
+// 今日のデイリーノートの「Today」の下の時刻の行を、右の列に縦の帯で出す。描くのは timeline-side.mjs、計算は timeline.mjs。
+// 出す・隠すの設定はブラウザーが覚える（timeline-shown。覚えた値がなければ、カレンダーと同じく広い窓だけ出す）。
+// 予定が始まったときの知らせは、この設定が「出す」のときに出す。狭い窓でノートを開いて欄が閉じたときや、目次を出している間も出す。
+let timelineDefault = true
+const timelineOn = () => storage.get('timeline-shown', timelineDefault) === true
+
+// 今日のノートを読む。置き場は POST /api/periodic/open の dryRun で調べるだけで、ノートは作らない。
+// 左の枠で開いていれば、保存の前の打ちかけの文字を使う。
+async function loadTimeline(day) {
+  const probe = await request('/api/periodic/open', { method: 'POST', body: JSON.stringify({ period: 'daily', date: day, now: nowText(), dryRun: true }) })
+  if (!probe.ok) return { state: probe.status === 409 ? 'disabled' : 'error' }
+  if (!probe.data?.exists) return { state: 'missing' }
+  const path = probe.data.path
+  if (view && currentPath === path) return { state: 'ok', path, text: view.state.doc.toString() }
+  const note = await api.read(path)
+  return { state: 'ok', path, text: note.text }
+}
+
+const timelineSide = createTimelineSide({
+  box: $('timeline'),
+  load: loadTimeline,
+  notify: (text) => toast?.show(text),
+  notifying: timelineOn,
+})
+
+// 今日のノートを左の枠で打っている間は、少し待ってから打ちかけの文字で描き直す。
+let timelineTextTimer = 0
+function scheduleTimelineText() {
+  if (PANE === 'right' || !currentPath || currentPath !== timelineSide.path()) return
+  clearTimeout(timelineTextTimer)
+  timelineTextTimer = setTimeout(() => {
+    if (view && currentPath === timelineSide.path()) timelineSide.setText(view.state.doc.toString())
+  }, 400)
+}
+
+function showTimeline(show, { remember = true } = {}) {
+  $('timeline').hidden = !show
+  if (remember) storage.set('timeline-shown', show)
+  if (show) {
+    closeOutline()
+    $('timeline').hidden = false
+    timelineSide.shown()
+    timelineSide.refresh()
+  }
 }
 
 function showCalendar(show, { remember = true } = {}) {
@@ -4978,6 +5038,7 @@ function bindLeftChrome() {
   })
   $('toggle-outline').addEventListener('click', toggleOutline)
   $('toggle-calendar').addEventListener('click', () => showCalendar($('calendar').hidden))
+  $('toggle-timeline').addEventListener('click', () => showTimeline($('timeline').hidden))
   $('toggle-tasks').addEventListener('click', () => showTasksSide($('tasks-side').hidden))
   $('toggle-tags').addEventListener('click', () => showTagsSide($('tags-side').hidden))
   $('today-note').addEventListener('click', () => openPeriodicNote('daily', todayText(), { ask: false }))
@@ -5073,6 +5134,7 @@ function receiveFromRight(data) {
   } else if (data.type === MSG.NOTE_SAVED) {
     refreshTaskSide()
     refreshTagSide()
+    if (timelineOn()) timelineSide.refresh()
   } else if (data.type === MSG.TRASHED) {
     trashedElsewhere(data)
   } else if (data.type === MSG.SAVE_LEFT) {
@@ -5392,6 +5454,9 @@ async function start() {
   await refreshNotes()
   const narrow = isNarrow()
   showCalendar(storage.get('calendar-shown', !narrow), { remember: false })
+  timelineDefault = !narrow
+  showTimeline(timelineOn(), { remember: false })
+  timelineSide.start()
   const tasksShown = storage.get('tasks-shown', !narrow)
   const tasksLoad = showTasksSide(tasksShown, { remember: false })
   // サイドバーを隠していても、タスクへのリンクのチェックボックスの表のために一覧を読む（K3）。
@@ -5421,6 +5486,7 @@ async function start() {
   setInterval(() => {
     refreshNotes()
     drawCalendar().catch(() => {})
+    if (timelineOn()) timelineSide.refresh()
     refreshTaskSide()
     refreshTagSide()
   }, 60_000)
@@ -5440,6 +5506,7 @@ function watchTaskSideVisibility() {
 async function startRight() {
   // カレンダーとファイルの一覧は出さないので、描く処理が動かないよう隠しておく。
   $('calendar').hidden = true
+  $('timeline').hidden = true
   $('tasks-side').hidden = true
   $('tags-side').hidden = true
   $('files').hidden = true
