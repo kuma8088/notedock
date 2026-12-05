@@ -203,6 +203,20 @@ test('題名から太字と [[…]] の記号を外す', () => {
   assert.equal(taskLabel({ title: '', path: 'Tasks/sub/2026-11-24-名前.md' }), '2026-11-24-名前')
 })
 
+test('題名の Markdown のリンクは、リンクの文字だけにする（BL-040）', () => {
+  assert.equal(plainTitle('[How Smart People Use AI in 2027](https://youtu.be/bkPkPmwCaU0)'), 'How Smart People Use AI in 2027')
+  assert.equal(plainTitle('動画 [前編](https://a.example/1) と [後編](https://a.example/2) を見る'), '動画 前編 と 後編 を見る')
+  // URL の中のかっこ、"説明" の付いた形、リンクの文字の中の太字
+  assert.equal(plainTitle('[記事](https://en.wikipedia.org/wiki/Foo_(bar)) を読む'), '記事 を読む')
+  assert.equal(plainTitle('[資料](https://a.example "説明")'), '資料')
+  assert.equal(plainTitle('[**太字**の動画](https://a.example)'), '太字の動画')
+  // 画像はそのまま。[[…]] は今までどおり
+  assert.equal(plainTitle('![図](a.png) の説明'), '![図](a.png) の説明')
+  assert.equal(plainTitle('[[Tasks/a|表示名]] と [記事](https://a.example)'), '表示名 と 記事')
+  // リンクの文字が空なら、ファイル名を出す
+  assert.equal(taskLabel({ title: '[](https://a.example)', path: 'Tasks/2026-12-05-名前.md' }), '2026-12-05-名前')
+})
+
 test('期日の見せ方', () => {
   assert.equal(dueView({ due: '2026-11-05' }, '2026-11-01').text, '11/5')
   assert.equal(dueView({ start: '2026-11-01', due: '2026-12-20' }, '2026-11-01').text, '11/1〜12/20')

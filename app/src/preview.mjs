@@ -4,6 +4,7 @@ import { Decoration, EditorView } from '@codemirror/view'
 
 import { alphaItemsIn } from './alpha-list.mjs'
 import { encodePathPart, isExternal, normalizeKey, parseWikiLink, resolveHref, wikiLinkOf } from './links.mjs'
+import { plainTitle } from './task-buckets.mjs'
 import { sameTaskTable, taskOfLink } from './task-check.mjs'
 import { sameRelated } from './task-related.mjs'
 import { sameTagColors, tagColorOf } from './tag-colors.mjs'
@@ -581,7 +582,7 @@ function askTaskCheck(view, path, done) {
 // どちらも、カーソルが行にあっても出したまま。ファイルの文字は変えない。
 function decorateTaskChecks(state, { taskLinks, taskMarkers, touches, add, checksLocked, taskLocked }) {
   const doc = state.doc
-  const widget = (task, inline) => new TaskAliasWidget({ path: task.path, title: task.title, done: task.done, locked: taskLocked, inline, onCheck: askTaskCheck })
+  const widget = (task, inline) => new TaskAliasWidget({ path: task.path, title: plainTitle(task.title), done: task.done, locked: taskLocked, inline, onCheck: askTaskCheck })
   const byLine = new Map()
   for (const link of taskLinks) {
     if (!byLine.has(link.lineFrom)) byLine.set(link.lineFrom, [])

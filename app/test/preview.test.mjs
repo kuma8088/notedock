@@ -633,6 +633,16 @@ test('編集できないノート・押したときの処理がないときは�
   assert.deepEqual(taskDecos(source).alias, [])
 })
 
+test('タスクのチェックボックスの名前は、題名の Markdown のリンクを文字だけにして出す（BL-040）', () => {
+  const table = buildTaskTable([{ path: 'Tasks/a.md', title: '[How Smart People Use AI in 2027](https://youtu.be/bkPkPmwCaU0)', status: '未着手' }])
+  const state = makeTasks('- 目標 [[Tasks/a|→タスク]]\n\n次', { table })
+  const titles = []
+  state.field(previewField).deco.between(0, state.doc.length, (from, to, deco) => {
+    if (deco.spec.widget instanceof TaskAliasWidget) titles.push(deco.spec.widget.title)
+  })
+  assert.deepEqual(titles, ['How Smart People Use AI in 2027'])
+})
+
 test('照合の表を入れ替えると描き直す。見た目が同じ表なら、前の飾りのまま', () => {
   const text = '- 目標 [[Tasks/a|→タスク]]\n\n次'
   let state = makeTasks(text, { table: null })
