@@ -40,7 +40,8 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
   const note = el(doc, 'p', 'tl-note')
   box.replaceChildren(head, summary, note, scroller)
 
-  const keyOf = (list) => list.map(({ entry }) => `${entry.line}:${entry.start}`).join(',')
+  // 今の予定の見分け方。行の番号は使わない（上に行を足すたびに変わり、帯が今の時刻へ戻ってしまうため）。
+  const keyOf = (list) => list.map(({ entry }) => `${entry.start}-${entry.end}-${entry.title}`).join('\n')
 
   function setText(text) {
     entries = parseTimeline(text).entries
@@ -96,6 +97,7 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
     note.textContent = message
     note.hidden = !message
     summary.hidden = entries.length === 0
+    scroller.hidden = entries.length === 0
     const shownMinute = today === day ? minute : null
     const info = timelineNow(entries, shownMinute ?? -1)
     if (entries.length) drawSummary(info)

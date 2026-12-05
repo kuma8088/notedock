@@ -1794,7 +1794,8 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
 }
 
 #timeline .tl-summary[hidden],
-#timeline .tl-note[hidden] {
+#timeline .tl-note[hidden],
+#timeline .tl-scroll[hidden] {
   display: none;
 }
 
