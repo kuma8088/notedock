@@ -23,3 +23,16 @@ test('画面の注釈の説明は隠し、貼り付けた画像は「（画像�
   ])
   expect(items).toEqual([{ kind: 'user', text: 'ここを直して\n（画像）' }])
 })
+
+test('スラッシュコマンドの発言は「/名前 引数」の1行にして出す', async () => {
+  const items = summarizeTranscript([
+    { role: 'user', text: '<command-message>backlog</command-message>\n<command-name>/backlog</command-name>\n<command-args>表の幅</command-args>' },
+    { role: 'user', text: '<command-name>/memo</command-name>\n<command-message>memo</command-message>\n<command-args></command-args>' },
+    { role: 'assistant', text: '<command-name>/x</command-name>そのまま' },
+  ])
+  expect(items).toEqual([
+    { kind: 'user', text: '/backlog 表の幅' },
+    { kind: 'user', text: '/memo' },
+    { kind: 'assistant', text: 'そのまま' },
+  ])
+})

@@ -6,6 +6,7 @@ import type { Register } from 'claude-code'
 import type { Band } from '../types'
 import { chatFile, coversSelection, describeNote, hexOf, hideKeys, isSentText, lineMention, linkDir, MAX_TEXT, newLinkText, noteForSend, quoteForPrompt, readMentions, shareIsOn, titleFrom, TYPED_ORIGINS, withNote, type EditorState } from './chat'
 import { summarizeTranscript } from './chat-log'
+import { chatCommands, commandOfTurn, findCommand, parseSlash, sameCommand, type ChatCommand } from './commands'
 import { compareVersions, ensureBinary, installedBinary, onlyNewerInstalled, removeOldVersions } from './install'
 import { editorUrl, openPrompt, retryPrompt } from './open'
 import { markOpened, readOpened, saveRefresh, type OpenedEntry, type RefreshEntry } from './opened'
@@ -36,6 +37,8 @@ const LOG_MIN_MS = 2000 // 会話の記録の書き出しは、2秒に1回まで
 const LOG_BEAT_MS = 5000 // Claudeの作業中は、5秒ごとに書き直して、まだ動いていると分かるようにする
 const CHAT_RECENT_MS = 30 * 60_000 // 送った文の番を待つ上限
 const SEND_STALE_MS = 2 * 60_000 // エディターが書いてから、これより時間がたった送る文は送らない（AIの判断）
+const PLUGIN_NAME = 'notedock' // plugin.json の name。Modが動かしたコマンドの prompt.submit では、origin の name になる
+const COMMANDS_MS = 60_000 // チャット欄に出すスラッシュコマンドの一覧を読み直す間（AIの判断）
 const TOOLS_RETRY_MS = 30_000 // ツールを登録できなかったとき、登録し直す間隔
 const CLEAN_RETRY_MS = 10_000 // 古いバージョンのフォルダーを消せなかったとき、消し直す間隔
 const CLEAN_RETRY_LIMIT_MS = 2 * 60_000 // 消し直しを10秒おきに続ける長さ
@@ -101,6 +104,8 @@ export type Io = {
   messages: () => Promise<readonly any[]>
   fill: (text: string) => Promise<unknown> // 入力欄の今のカーソルの位置に入れる
   sendAsUser: (text: string) => Promise<any> // 本人の発言として送る（エディターのチャット欄から）
+  commandList: () => Promise<unknown> // このチャットで使えるスラッシュコマンドの一覧
+  runCommand: (command: string, args: string) => Promise<any> // スラッシュコマンドを、本人が打ったのと同じように動かす
   move: (host: HostInfo, from: string, to: string) => Promise<number> // 差し替える（終了コード）
   fetch: (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ status: number; ok: boolean; text: string }>
   debug: (text: string) => void // Modのデバッグのログに1行（画面にもClaudeにも出さない）
@@ -165,6 +170,8 @@ export function ioFor($: Host, over: Partial<Io> = {}): Io {
     messages: () => $.session.messages(),
     fill: text => $.prompt.fill({ text, mode: 'insert' }),
     sendAsUser: text => $.prompt.submit({ text, asUser: true }),
+    commandList: () => $.command.list(),
+    runCommand: (command, args) => $.command.run({ command, args }),
     move: async (host, from, to) => (await runCmd($, moveCmd(host, from, to))).exitCode,
     fetch: (url, init) => $.http.fetch(url, init),
     debug: text => $.ui.log(text, { to: 'debug' }),
@@ -305,7 +312,10 @@ export function createNotedock(opts: { version?: string } = {}) {
   let lastAsk = 0 // 最後に見た引用の頼み（askChat）の時刻
   let lastSend = 0 // 最後に見た送る文（sendChat）の時刻
   let lastReplied = 0 // 返事（または送れなかったこと）を書き終えた送る文の時刻
-  let pending: { text: string; at: number } | null = null // 送ったが、まだ番が始まっていない文
+  // 送ったが、まだ番が始まっていない文。command はスラッシュコマンドとして動かした名前、context はその番に添える案内。
+  let pending: { text: string; at: number; command?: string; context?: string | null } | null = null
+  let commands: ChatCommand[] = [] // チャット欄に出すスラッシュコマンド（log.json に入れてエディターへ渡す）
+  let commandsAt = -Infinity // 一覧を最後に読んだ時刻
   let chatTurn: { turnId: string; at: number } | null = null // 送った文で始まった番
   let working: { since: number } | null = null // Claudeの作業中
   let logDirty = true
@@ -989,6 +999,23 @@ export function createNotedock(opts: { version?: string } = {}) {
     }
   }
 
+  // チャット欄に出すスラッシュコマンドの一覧。変わったら log.json を書き直す。
+  // 一覧を返さないエンジン（古い版）では空のまま（エディターは一覧を出さない）。
+  async function readCommands(t: number, force = false): Promise<ChatCommand[]> {
+    if (!force && t - commandsAt < COMMANDS_MS) return commands
+    commandsAt = t
+    try {
+      const next = chatCommands(await io.commandList())
+      if (JSON.stringify(next) !== JSON.stringify(commands)) {
+        commands = next
+        logDirty = true
+      }
+    } catch {
+      // 読めなければ、前の一覧のまま。次の間にもう一度読む。
+    }
+    return commands
+  }
+
   // チャット欄の見回りの1回分。このチャットの番号に結び付いたエディターとだけやり取りする。
   async function chatStep(t: number): Promise<void> {
     const dir = await chatReady()
@@ -1006,6 +1033,7 @@ export function createNotedock(opts: { version?: string } = {}) {
     }
     if (working && t - logWritten > LOG_BEAT_MS) logDirty = true
     await beat()
+    await readCommands(t)
     if (logDirty && t - logWritten >= LOG_MIN_MS) {
       logDirty = false
       logWritten = t
@@ -1017,7 +1045,7 @@ export function createNotedock(opts: { version?: string } = {}) {
           title = titleFrom(items, project)
           titleFixed = title !== project
         }
-        await io.write(cf(dir, 'log.json'), JSON.stringify({ working: working?.since ?? 0, items, project, title, at: t }))
+        await io.write(cf(dir, 'log.json'), JSON.stringify({ working: working?.since ?? 0, items, project, title, at: t, commands }))
       } catch {
         // 書けなくても、次に会話が動いたときにもう一度書く。
       }
@@ -1041,6 +1069,8 @@ export function createNotedock(opts: { version?: string } = {}) {
       }
       const typed = String(state.sendChat.text ?? '').slice(0, MAX_TEXT)
       const at = state.sendChat.at
+      // / で始まる文は、$.prompt.submit では送れない（エンジンが断る）。スキルと自分で作ったコマンドだけ、コマンドとして動かす。
+      if (typed.startsWith('/')) return runSlash(dir, typed, at, state, t)
       // Modが送る文には、Mod自身の prompt.submit フックが呼ばれない（呼んだプラグインのフックは通らず、context も渡せない）。
       // そこで、切り替えがオンなら、開いているノートの短い案内を文の末尾に足す（打った文と選んだ文字の上限はそれぞれ守る）。
       // 打った文の「@場所#L12-18」は、エンジンが読まない（Modが送る文のため）ので、Modが保存したファイルから読んで添える。
@@ -1073,6 +1103,56 @@ export function createNotedock(opts: { version?: string } = {}) {
     }
   }
 
+  // チャット欄から送られた「/名前 引数」を、スラッシュコマンドとして動かす。一覧に無い名前（Claude Code に最初からあるもの、
+  // MCP のもの、無い名前）と、「/Users/…」のような場所で始まる文は動かさず、送れなかった理由を返す。
+  // 開いているノートの案内と @ の行は、引数に混ぜず、この番の prompt.submit で context として添える（promptSubmit を見る）。
+  async function runSlash(dir: string, typed: string, at: number, state: EditorState, t: number): Promise<void> {
+    if (base?.kind !== 'ok') return
+    const slash = parseSlash(typed)
+    const name = slash ? findCommand(await readCommands(t, true), slash.name) : null
+    if (!slash || !name) {
+      lastReplied = at
+      const why = slash
+        ? `/${slash.name} は NoteDock のチャット欄からは使えません。使えるのはスキルと自分で作ったコマンドです`
+        : '/ で始まる文はコマンドとして扱われるので送れません。コマンドでなければ、先頭に別の文字を足してください'
+      return failReply(dir, at, why)
+    }
+    const mentions = await readMentions(slash.args, state, base.root, base.host.os, io.read, io.realPath).catch(() => ({ text: null, attached: [] }))
+    const note = (await io.shareIsOn(dir, base.host.os)) ? noteForSend(state, t, base.root, base.host.os, !coversSelection(mentions.attached, state)) : null
+    pending = { text: typed, at, command: name, context: [mentions.text, note].filter(Boolean).join('\n\n') || null }
+    let p: Promise<any>
+    try {
+      p = Promise.resolve(io.runCommand(name, slash.args))
+    } catch (e) {
+      p = Promise.reject(e)
+    }
+    p.then(
+      async result => {
+        // 文で答えるコマンド（ほかのModのコマンドや、別の流れで動くスキル）は、番を待たずにその文を返事にする。
+        // スキルや自分で作ったコマンドの多くは何も返さず、そのあと始まる番の返事を chatTurnComplete が渡す。
+        const text = result && typeof result === 'object' && typeof result.text === 'string' ? result.text : ''
+        if (!text.trim()) return
+        if (pending?.at === at) pending = null
+        lastReplied = at
+        try {
+          await io.write(cf(dir, 'reply.json'), JSON.stringify({ for: at, text: hideKeys(text), reason: 'command', at: await now() }))
+        } catch {
+          // 書けなければ、エディターは待つのをやめるボタンで抜けられる。
+        }
+      },
+      async error => {
+        if (pending?.at === at) pending = null
+        lastReplied = at
+        await failReply(dir, at, errorText(error))
+      },
+    ).catch(() => {})
+  }
+
+  // 送った文で始まった番か。コマンドの番は、始まりの文が <command-name>/名前</command-name> の形になる。
+  function startsSent(turnText: string, sent: NonNullable<typeof pending>): boolean {
+    return sent.command ? sameCommand(commandOfTurn(turnText), sent.command) : isSentText(turnText, sent.text)
+  }
+
   // 番が始まった。送った文で始まった番を覚える（中身で見分ける）。
   async function chatTurnStart(e: { text: string; turnId: string }): Promise<void> {
     working = { since: await now() }
@@ -1082,10 +1162,13 @@ export function createNotedock(opts: { version?: string } = {}) {
     // 送った文の目印は、Modを読み込み直すと消える。そのときはエディターが書いた送る文と照らし合わせる。
     if (!pending) {
       const asked = ((await readJson(cf(dir, 'state.json'))) as EditorState | null)?.sendChat
-      if (asked && asked.at > lastReplied) pending = { text: String(asked.text ?? '').slice(0, MAX_TEXT), at: asked.at }
+      if (asked && asked.at > lastReplied) {
+        const text = String(asked.text ?? '').slice(0, MAX_TEXT)
+        pending = { text, at: asked.at, command: parseSlash(text)?.name }
+      }
     }
     if (!pending) return
-    if (isSentText(String(e.text ?? ''), pending.text)) {
+    if (startsSent(String(e.text ?? ''), pending)) {
       chatTurn = { turnId: e.turnId, at: pending.at }
       pending = null
     } else if ((await now()) - pending.at > CHAT_RECENT_MS) {
@@ -1241,7 +1324,11 @@ export function createNotedock(opts: { version?: string } = {}) {
 
     // 本人が打った発言にだけ、このチャットに結び付いたエディターの切り替えがオンなら、開いているノートを添える文を返す。
     // 別のセッションからのメッセージやタスクの知らせ（打った発言ではないもの）には添えない。発言しても、送り先は変わらない。
-    async promptSubmit(e: { text?: string; origin?: { kind?: string } }): Promise<string | null> {
+    async promptSubmit(e: { text?: string; origin?: { kind?: string; name?: string }; command?: { name?: string } }): Promise<string | null> {
+      // チャット欄から動かしたスラッシュコマンドの番には、送るときに作った案内（開いているノートと @ の行）を添える。
+      if (io && e.command && e.origin?.kind === 'plugin' && e.origin.name === PLUGIN_NAME) {
+        return pending?.command && sameCommand(e.command.name, pending.command) ? (pending.context ?? null) : null
+      }
       if (!io || !TYPED_ORIGINS.has(e.origin?.kind ?? '')) return null
       const dir = await chatReady()
       if (!dir || base?.kind !== 'ok') return null
