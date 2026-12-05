@@ -1039,8 +1039,9 @@ function extensionsFor(path, canEdit) {
 
 // リンクの解決などに使う、開いているノートの情報。作り直すとき（タスクを作ったあと）も同じ中身にする。
 // onTaskCheck：タスクへのリンクのチェックボックスを押したとき（K3）。小窓の noteContext には入れない（押せないまま）。
+// onCodeCopy：コードのかたまりのコピーのボタンを押したとき（0.1.7）。小窓には入れない（ボタンを出さない）。
 function noteContextFor(path, canEdit) {
-  return noteContext.of({ path, known, newNoteDir: defaultNoteDir(path, noteFolders(notes)), api, editable: canEdit, onTaskCheck: checkTask })
+  return noteContext.of({ path, known, newNoteDir: defaultNoteDir(path, noteFolders(notes)), api, editable: canEdit, onTaskCheck: checkTask, onCodeCopy: copyCode })
 }
 
 function onUpdate(update) {
@@ -5221,6 +5222,13 @@ function execCopy(text) {
   } finally {
     area.remove()
   }
+}
+
+// コードのかたまりの右上のボタンで、中身をコピーする（0.1.7、BL-030。中身を決めるのは preview.mjs の codeBlockText）。
+// 編集できないノートでも使える。押したボタンにフォーカスは移らない（ボタンの mousedown で止めている）。
+async function copyCode(text) {
+  if (await copyText(text, { clipboard: navigator.clipboard, execCopy })) hint('コピーしました')
+  else showMessage(keyLabel('コピーできませんでした。コードの中身を選んで、Cmd+C でコピーしてください。'))
 }
 
 // 今開いているノートの絶対パスをコピーする。編集できないノートでも使える。

@@ -1154,6 +1154,30 @@ a.cm-link-missing {
 .cm-codeblock-first { border-radius: 6px 6px 0 0; }
 .cm-codeblock-last { border-radius: 0 0 6px 6px; }
 
+/* コードのかたまりの右上のコピーのボタン（0.1.7、BL-030）。いつも出す。最初の行（``` の行）の右上に重ねるので、行の高さは変えない。
+   高さはその行に収める（はみ出すと、中身の1行目が長いときに、その末尾の文字に重なる）。 */
+.cm-content .cm-line.cm-code-copy-line { position: relative; }
+.cm-code-copy {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  right: 4px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--code-bg);
+  color: var(--muted);
+  cursor: pointer;
+}
+.cm-code-copy:hover { color: var(--text); }
+.cm-code-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cm-code-copy .icon { width: 13px; height: 13px; max-height: 100%; }
+
 .cm-comment,
 .cm-comment-line,
 .cm-html-block { color: var(--muted); font-family: var(--mono); font-size: 0.9em; }

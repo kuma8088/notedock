@@ -16,6 +16,7 @@ import {
   BulletWidget,
   CalloutTitleWidget,
   CheckboxWidget,
+  CodeCopyWidget,
   FrontmatterWidget,
   HiddenBlockWidget,
   ImageWidget,
@@ -215,8 +216,8 @@ function eachLine(state, from, to, fn) {
 }
 
 export function buildDecorations(state, { mode = 'live', propsOpen = false, busy = false, quiet = false } = {}) {
-  if (mode === 'source') return Decoration.none
   const ctx = state.facet(noteContext)
+  if (mode === 'source') return sourceDecorations(state, ctx)
   const { touches, lineTouched } = selectionToucher(state, mode, quiet)
   const reading = mode === 'reading'
   const locked = reading || state.readOnly
@@ -491,6 +492,7 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
               hideRange(add, line.from, line.to)
             }
           })
+          if (codeCopyOn(ctx)) addCodeCopy(span.from, add, addLine)
           return false
         }
         case 'CodeBlock':
@@ -572,6 +574,70 @@ const LINE_HEAD = /^((?:[\t ]*>[\t ]?)*)([\t ]*)((?:[-*+]|\d{1,9}[.)])[\t ]+)?/
 function askTaskCheck(view, path, done) {
   const handler = view.state.facet(noteContext).onTaskCheck
   if (typeof handler === 'function') handler(path, done)
+}
+
+// コードのかたまり（``` か ~~~ で囲んだもの）の右上のコピーのボタン（0.1.7、BL-030）。
+// 編集の表示とソースの表示の両方に、いつも出す（本人の決定、A-004 log-019）。押すと noteContext の onCodeCopy(中身) を呼ぶ（つなぐのは main.mjs）。
+// onCodeCopy のない状態（リンクに乗せたときの小窓、チャット欄、テスト）では出さない。編集の表示で図にした mermaid と、字下げのコードには出さない。
+const CODE_COPY = Decoration.widget({ widget: new CodeCopyWidget(askCodeCopy), side: -1 })
+const codeCopyOn = (ctx) => typeof ctx.onCodeCopy === 'function'
+
+// ボタンは、かたまりの最初の行（``` の行）の頭に置き、CSS でその行の右上に出す。
+function addCodeCopy(lineFrom, add, addLine) {
+  addLine(lineFrom, 'cm-code-copy-line')
+  add(lineFrom, lineFrom, CODE_COPY)
+}
+
+// ソースの表示の飾りは、コピーのボタンだけ。
+function sourceDecorations(state, ctx) {
+  if (!codeCopyOn(ctx)) return Decoration.none
+  const ranges = []
+  const add = (from, to, deco) => ranges.push(deco.range(from, to))
+  const addLine = (pos, cls) => ranges.push(Decoration.line({ class: cls }).range(state.doc.lineAt(pos).from))
+  const tree = ensureSyntaxTree(state, state.doc.length, 500) ?? syntaxTree(state)
+  tree.iterate({
+    enter(node) {
+      if (node.name === 'FencedCode') {
+        addCodeCopy(state.doc.lineAt(node.from).from, add, addLine)
+        return false
+      }
+      return node.name === 'Paragraph' || node.name === 'Frontmatter' ? false : undefined
+    },
+  })
+  return Decoration.set(ranges, true)
+}
+
+// pos の行で始まるコードのかたまりの中身。囲みの ``` の行は入れない。引用の > や箇条書きの字下げは外す（Markdown の読み取りが外した中身をつなぐ）。
+// 一番外のかたまりの ``` の前に空白があれば、中の各行の頭から、その数までの空白を外す（CommonMark と同じ）。見つからなければ null。
+export function codeBlockText(state, pos) {
+  const doc = state.doc
+  const line = doc.lineAt(pos)
+  const tree = ensureSyntaxTree(state, doc.length, 500) ?? syntaxTree(state)
+  let block = null
+  tree.iterate({
+    from: line.from,
+    to: line.to,
+    enter(node) {
+      if (block) return false
+      if (node.name !== 'FencedCode') return undefined
+      if (node.from >= line.from) block = node.node
+      return undefined
+    },
+  })
+  if (!block) return null
+  const text = block.getChildren('CodeText').map((part) => doc.sliceString(part.from, part.to)).join('')
+  const indent = block.parent?.name === 'Document' ? block.from - line.from : 0
+  if (indent <= 0) return text
+  const strip = new RegExp(`^ {0,${indent}}`)
+  return text.split('\n').map((row) => row.replace(strip, '')).join('\n')
+}
+
+// コピーのボタンを押したとき。そのときのノートの onCodeCopy に、ボタンのある行のかたまりの中身を渡す。
+export function askCodeCopy(view, pos) {
+  const handler = view.state.facet(noteContext).onCodeCopy
+  if (typeof handler !== 'function') return
+  const text = codeBlockText(view.state, pos)
+  if (text !== null) handler(text)
 }
 
 // チェックの連動（エイリアス型、K2・L）。行き先がタスクのリンクを、タスクの状態どおりのチェックボックスとして出す。出し方は2つ（設計13）。
