@@ -1745,6 +1745,241 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   font-size: var(--list-size);
 }
 
+/* ---- 右の列の「時間割」（0.1.7、BL-043）。カレンダーのすぐ下。中の帯だけがスクロールする ----
+   高さは 18em を基本にし、低い窓では下の欄（#side-panels）に場所を譲って、見出しと2時間ほど（10em）まで縮む。 */
+#timeline {
+  flex: 0 1 18em;
+  min-height: 10em;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--ui);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+#timeline[hidden] {
+  display: none;
+}
+
+/* 下の欄（タスク・タグ・ファイルの一覧）をどれも出していないときは、残りの高さを全部使う。 */
+#side:has(#tasks-side[hidden]):has(#tags-side[hidden]):has(#files[hidden]) > #timeline {
+  flex-grow: 1;
+}
+
+#timeline .tl-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: var(--list-size);
+}
+
+#timeline .tl-title {
+  flex: 1;
+  font-weight: 700;
+}
+
+#timeline .tl-clock {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+#timeline .tl-summary {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+
+#timeline .tl-summary[hidden],
+#timeline .tl-note[hidden] {
+  display: none;
+}
+
+#timeline .tl-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+#timeline .tl-label {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--hover);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+#timeline .tl-row:first-child .tl-label {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+#timeline .tl-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#timeline .tl-left {
+  flex: none;
+  color: var(--accent);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+#timeline .tl-note {
+  margin: 0 0 6px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+#timeline .tl-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  margin: 0 -10px;
+  padding: 0 10px;
+  border-top: 1px solid var(--line);
+}
+
+#timeline .tl-day {
+  position: relative;
+  margin: 8px 0;
+}
+
+/* 1時間ごとの線と、左の時刻。予定は時刻の右（--gutter から）に置く。 */
+#timeline .tl-day {
+  --gutter: 38px;
+}
+
+#timeline .tl-hour {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+
+#timeline .tl-hour.tl-midnight {
+  border-top: 1px dashed var(--muted);
+}
+
+#timeline .tl-hour-label {
+  position: absolute;
+  top: -0.7em;
+  left: 0;
+  width: calc(var(--gutter) - 6px);
+  padding-right: 4px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 10.5px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 予定の帯。重なる予定は列（--lane）に分けて横に並べる。今の時刻の線（.tl-now-line）より上に重ね、題名に線がかからないようにする。 */
+#timeline .tl-entry {
+  z-index: 1;
+  --col: calc((100% - var(--gutter)) / var(--lanes, 1));
+  position: absolute;
+  left: calc(var(--gutter) + var(--col) * var(--lane, 0));
+  width: calc(var(--col) - 2px);
+  box-sizing: border-box;
+  margin-top: 1px;
+  padding: 1px 5px;
+  overflow: hidden;
+  border-radius: 4px;
+  border-left: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+  color: var(--text);
+}
+
+#timeline .tl-entry.tl-current {
+  border-left-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, var(--bg));
+}
+
+#timeline .tl-entry.tl-done {
+  opacity: 0.55;
+}
+
+#timeline .tl-entry-head {
+  display: flex;
+  gap: 5px;
+  align-items: baseline;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+#timeline .tl-entry-time {
+  flex: none;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+#timeline .tl-entry-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+#timeline .tl-entry.tl-done .tl-entry-title,
+#timeline .tl-item.tl-done {
+  text-decoration: line-through;
+}
+
+/* 予定の下に字下げした行。帯の中に小さく並べ、入らない分は帯の下で切れる（マウスを乗せると全部出る）。 */
+#timeline .tl-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+#timeline .tl-item {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+#timeline .tl-item::before {
+  content: '・';
+}
+
+/* 今の時刻の線。帯のない所と、左の時刻の列で見える。 */
+#timeline .tl-now-line {
+  position: absolute;
+  left: calc(var(--gutter) - 6px);
+  right: 0;
+  height: 0;
+  border-top: 2px solid var(--accent);
+  pointer-events: none;
+}
+
+#timeline .tl-now-line::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: -5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
 #calendar-notice {
   margin: 0;
   color: var(--muted);

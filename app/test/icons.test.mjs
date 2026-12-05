@@ -17,7 +17,7 @@ const buttonsOf = (part) => [...part.matchAll(/<button [^>]*>[\s\S]*?<\/button>/
 
 test('上の2段のボタンは、パンくずと右の枠の × を除いて、どれもアイコンと名前（aria-label）を持ち、文字と title を持たない', () => {
   const buttons = [...buttonsOf(bar), ...buttonsOf(toolbar)].filter((b) => !b.includes('id="pane-close"'))
-  assert.equal(buttons.length, 32)
+  assert.equal(buttons.length, 33)
   for (const button of buttons) {
     const icon = button.match(/data-icon="([^"]+)"/)
     assert.ok(icon && ICONS[icon[1]], button)
