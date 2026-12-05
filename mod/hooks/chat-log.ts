@@ -8,6 +8,8 @@ type Said = { role: 'user' | 'assistant'; text: string; toolUses?: readonly { to
 
 // 本人に見せない差し込み（システムからの注意書きなど）は、会話の表示から外す。
 const HIDDEN_BLOCK = /<(system-reminder|command-name|command-message|command-args|local-command-stdout|local-command-stderr|task-notification|pasted_content|preview-annotation-context|ide_selection|ide_opened_file|user-prompt-submit-hook)\b[^>]*>[\s\S]*?<\/\1>/g
+// スラッシュコマンドの発言（<command-name>/名前</command-name> と <command-args>）は、打った形の「/名前 引数」にして出す。
+const COMMAND_BLOCK = /<(command-name|command-message|command-args)\b[^>]*>[\s\S]*?<\/\1>/g
 // 貼り付けた画像は、ファイルの場所ではなく「（画像）」と出す。
 const IMAGE_NOTE = /\[Image: source: [^\]]*\]/g
 
@@ -28,6 +30,15 @@ function toolKind(tool: string): string {
   return 'ツール'
 }
 
+function commandLine(text: string): string {
+  const name = /<command-name>([^<]*)<\/command-name>/.exec(text)?.[1]?.trim()
+  // 打った形（/ で始まる名前）だけを行にする。ほかは今までどおり隠す。
+  if (!name?.startsWith('/')) return text
+  const args = /<command-args>([\s\S]*?)<\/command-args>/.exec(text)?.[1]?.trim() ?? ''
+  const line = `${name}${args ? ` ${args}` : ''}`
+  return [line, text.replace(COMMAND_BLOCK, '').trim()].filter(Boolean).join('\n')
+}
+
 function countText(counts: Map<string, number>): string {
   return [...counts].map(([kind, n]) => (n > 1 ? `${kind} ${n}回` : kind)).join('・')
 }
@@ -41,7 +52,8 @@ export function summarizeTranscript(messages: readonly Said[], limit = LOG_ITEMS
     tools = null
   }
   for (const message of messages) {
-    const text = (message.text ?? '').replace(HIDDEN_BLOCK, '').replace(IMAGE_NOTE, '（画像）').trim()
+    const said = message.role === 'user' ? commandLine(message.text ?? '') : (message.text ?? '')
+    const text = said.replace(HIDDEN_BLOCK, '').replace(IMAGE_NOTE, '（画像）').trim()
     if (text) {
       flush()
       items.push({ kind: message.role, text: text.length > LOG_TEXT ? `${text.slice(0, LOG_TEXT)}…` : text })

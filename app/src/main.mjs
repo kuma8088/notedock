@@ -46,6 +46,7 @@ import { calloutSpec, codeBlockSpec, currentFormat, headingSpec, horizontalRuleS
 import { createConnectionWatch, createVersionWatch } from './connection.mjs'
 import { linesFrom, selectedLines } from './lines.mjs'
 import { applyMention, headingTarget, mentionCandidates, mentionQuery, sectionsOf, unwritableCount } from './mention.mjs'
+import { slashCandidates, slashQuery } from './slash.mjs'
 import { beginTableCell, historyStep, showMenu } from './widgets.mjs'
 import { TASK_FOLDER, frontmatterBlock, isTaskItems, isTaskNote } from './tasks.mjs'
 import { nextRelatedLinks, relatedView } from './task-related.mjs'
@@ -1210,7 +1211,8 @@ function noteIsDirty(path) {
   if (path === rightState.path && rightState.dirty) return true
   return path === currentPath && Boolean(view) && !CLEAN_STATES.has($('status').dataset.state)
 }
-function setupMentions(input) {
+// commandsOf は、Mod が渡したスラッシュコマンドの一覧を返す（文の先頭で / を打ったときの候補）。
+function setupMentions(input, commandsOf) {
   const list = $('chat-mentions')
   const saved = new Map() // 場所 → { at, sections }。見出しの行は保存した中身から数える。
   let items = []
@@ -1251,7 +1253,7 @@ function setupMentions(input) {
   const choose = (index) => {
     const item = items[index]
     // 打ち進めたあとでも合うよう、語の場所はその場で取り直す。
-    const here = mentionQuery(input.value, input.selectionStart ?? 0) ?? at
+    const here = slashQuery(input.value, input.selectionStart ?? 0) ?? mentionQuery(input.value, input.selectionStart ?? 0) ?? at
     if (!item || !here) return
     const next = applyMention(input.value, here, item.insert)
     input.focus()
@@ -1331,6 +1333,18 @@ function setupMentions(input) {
   }
   const refresh = async () => {
     const mine = ++seq
+    const slash = slashQuery(input.value, input.selectionStart ?? 0)
+    if (slash && input.selectionStart === input.selectionEnd) {
+      // 打った文字が変わったら、いちばん合うもの（先頭）を選ぶ。変わらなければ（一覧の読み直し）選んでいたものを残す。
+      const before = at?.query === slash.query ? items[active]?.insert : null
+      at = slash
+      items = slashCandidates(slash.query, commandsOf())
+      hidden = 0
+      const keep = items.findIndex((item) => item.insert === before)
+      active = keep >= 0 ? keep : 0
+      render()
+      return
+    }
     const found = mentionQuery(input.value, input.selectionStart ?? 0)
     if (!found || input.selectionStart !== input.selectionEnd) {
       close()
@@ -1442,7 +1456,8 @@ function setupChatBox() {
     inputWidth = input.clientWidth
     sizeInput()
   }).observe(input)
-  const mentions = setupMentions(input)
+  let commands = [] // Mod が log.json に入れたスラッシュコマンドの一覧（古い Mod なら空）
+  const mentions = setupMentions(input, () => commands)
   let waiting = 0
   let timer = 0
   let lastFor = 0
@@ -1693,6 +1708,7 @@ function setupChatBox() {
       const { data } = await request('/api/chat-log')
       // 遅れて届いた古い応答で、新しい表示を上書きしない。
       if (!data || seq !== logSeq) return
+      commands = Array.isArray(data.commands) ? data.commands : []
       working = data.working && Date.now() - (data.at ?? 0) < CHAT_STALE_MS ? data.working : 0
       showWorking()
       // つながっているチャットの名前を出す（Modが分かる範囲で書いたもの）。まだ読めていなければ、プロジェクトの名前を出す。

@@ -1718,6 +1718,8 @@ body[data-locked] #chat-open {
 .chat-mention[aria-selected='true'] { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .chat-mention-label { color: var(--text); }
 .chat-mention-selection .chat-mention-label { font-weight: 600; }
+/* / の候補：長い説明は2行で切る（全部は Claude Code の説明の文）。 */
+.chat-mention-command .chat-mention-detail { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .chat-mention-detail { color: var(--muted); font-size: 11.5px; }
 .chat-mention-warn { color: var(--warning); }
 .chat-mention-hidden { margin: 4px 8px 2px; color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
