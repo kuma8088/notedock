@@ -327,6 +327,37 @@ export async function removeOldVersions($: Host, host: HostInfo, release: Releas
   return all
 }
 
+// 同じ名前のModの、自分より新しい版が届いていれば、その中で一番新しい版の名前を返す。無い・読めないときは null。
+// 届いたModは、自分のフォルダー（$.plugin.root）の隣に別のフォルダーとして置かれる（デスクトップアプリの synced でも、
+// CLI の cache でも同じ）。隣のフォルダーの .claude-plugin/plugin.json の name と version を読んで比べる。
+export async function newerMod($: Host, version: string = VERSION): Promise<string | null> {
+  try {
+    const root = String($.plugin.root).replace(/[\\/]+$/, '')
+    const cut = Math.max(root.lastIndexOf('/'), root.lastIndexOf('\\'))
+    if (cut <= 0) return null
+    const parent = root.slice(0, cut)
+    const self = root.slice(cut + 1)
+    const sep = root[cut]
+    const name = JSON.parse(await $.fs.read(root + sep + '.claude-plugin' + sep + 'plugin.json'))?.name
+    if (typeof name !== 'string') return null
+    let best: string | null = null
+    for (const e of await $.fs.list(parent)) {
+      if (e.kind !== 'dir' || e.name === self) continue
+      try {
+        const j = JSON.parse(await $.fs.read(parent + sep + e.name + sep + '.claude-plugin' + sep + 'plugin.json'))
+        const v = j?.version
+        if (j?.name !== name || typeof v !== 'string' || !VERSION_RE.test(v) || compareVersions(v, version) <= 0) continue
+        if (best === null || compareVersions(v, best) > 0) best = v
+      } catch {
+        // 読めないフォルダー（ほかのものや、置いている途中のもの）は飛ばす。
+      }
+    }
+    return best
+  } catch {
+    return null
+  }
+}
+
 // 自分のバージョンのファイルが置き場に無く、自分より新しいバージョンのフォルダーがあれば true。
 // 新しいバージョンのModが入れ替えて、古いバージョン（自分）のフォルダーを片づけたあと、と考える。
 // 確かめられないときは false（いつもどおりの動きにする）。

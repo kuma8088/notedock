@@ -64,6 +64,8 @@ function world(o: Opt = {}) {
     rootDelayMs: 0,
     links: 0,
     chatLink: null as string | null,
+    newer: null as string | null, // 隣に届いた新しい版のMod
+    newerThrows: false,
   }
   const writeServer = () =>
     files.set(`${VDIR}/server.json`, JSON.stringify({ port: srv.port, pid: srv.pid, root: ROOT, token: TOKEN, ticket: srv.ticket }))
@@ -192,6 +194,10 @@ function world(o: Opt = {}) {
       return true
     },
     superseded: async () => w.superseded,
+    newerMod: async () => {
+      if (w.newerThrows) throw new Error('読めません')
+      return w.newer
+    },
     requestShutdown: async (_host, _id, version) => {
       log.push(`requestShutdown ${version}`)
       const r = o.shutdown ?? 'stopping'
@@ -1526,4 +1532,98 @@ test('差し替えたら、古いフォルダーで調べた Vault の ID を捨
   claim(x)
   await x.nd.note('Home.md')
   expect(x.vaultRoots[x.vaultRoots.length - 1]).toBe(ROOT)
+})
+
+
+// 新しい版のModが届いた知らせ（update.json）。
+const UPDATE = `${VDIR}/update.json`
+const updateWrites = (x: ReturnType<typeof world>) => x.log.filter(l => l === `write ${UPDATE}`).length
+
+test('見張りを始めたら update.json を書き、届いた新しい版は60秒ごとの見回りで書く。同じ版では書き直さない', async () => {
+  const x = world({ opened: true, installed: true })
+  x.dirs.add(VDIR)
+  await x.start()
+  await x.advance(0)
+  // 見つからず、消すものも無ければ、ファイルを作らない。
+  expect(x.files.has(UPDATE)).toBe(false)
+  x.w.newer = NEWER
+  await x.advance(59_000)
+  expect(x.files.has(UPDATE)).toBe(false)
+  await x.advance(1_500)
+  expect(x.json(UPDATE)).toEqual({ version: NEWER, at: expect.any(Number) })
+  expect(updateWrites(x)).toBe(1)
+  await x.advance(5 * MIN)
+  expect(updateWrites(x)).toBe(1)
+  x.w.newer = '0.4.0'
+  await x.advance(61_000)
+  expect(x.json(UPDATE).version).toBe('0.4.0')
+  expect(updateWrites(x)).toBe(2)
+  // 新しい版のフォルダーが無くなれば、知らせを消す。
+  x.w.newer = null
+  await x.advance(61_000)
+  expect(x.json(UPDATE).version).toBe(null)
+  expect(updateWrites(x)).toBe(3)
+})
+
+test('押していないあいだは、新しい版が届いていても update.json を書かない', async () => {
+  const x = world({ installed: true })
+  x.w.newer = NEWER
+  await x.start()
+  await x.advance(5 * MIN)
+  expect(x.files.has(UPDATE)).toBe(false)
+})
+
+test('チャットが始まったあとに届いた版は、そのあと押したときに書く。Vault別フォルダーが無いあいだは書かない', async () => {
+  const x = world()
+  await x.start()
+  await x.advance(10_000)
+  x.w.newer = NEWER
+  await pressAndSend(x)
+  // まだサーバーが Vault別フォルダーを作っていない（この代役では作らない）。
+  expect(x.files.has(UPDATE)).toBe(false)
+  x.dirs.add(VDIR)
+  await x.advance(61_000)
+  expect(x.json(UPDATE).version).toBe(NEWER)
+})
+
+test('チャットが始まったときからあった新しい版（古い版に戻した）は知らせず、それより新しい版だけを知らせる', async () => {
+  const x = world({ opened: true, installed: true })
+  x.dirs.add(VDIR)
+  x.files.set(UPDATE, JSON.stringify({ version: NEWER, at: 1 })) // 戻す前のチャットが書いたもの
+  x.w.newer = NEWER
+  await x.start()
+  await x.advance(0)
+  expect(x.json(UPDATE).version).toBe(null)
+  await x.advance(3 * MIN)
+  expect(x.json(UPDATE).version).toBe(null)
+  x.w.newer = '0.4.0'
+  await x.advance(61_000)
+  expect(x.json(UPDATE).version).toBe('0.4.0')
+})
+
+test('update.json に書けなければ、次の見回りで書き直す。読めないときは届いていない扱いにする', async () => {
+  const x = world({ opened: true, installed: true })
+  x.dirs.add(VDIR)
+  x.files.set(UPDATE, JSON.stringify({ version: NEWER, at: 1 }))
+  x.w.newerThrows = true
+  const write = x.$.fs.write
+  let refuse = true
+  x.$.fs.write = async (p: string, s: string) => {
+    if (refuse && p === UPDATE) throw new Error('書けません')
+    return write(p, s)
+  }
+  await x.start()
+  await x.advance(0)
+  expect(x.json(UPDATE).version).toBe(NEWER)
+  refuse = false
+  await x.advance(61_000)
+  expect(x.json(UPDATE).version).toBe(null)
+  x.w.newerThrows = false
+  x.w.newer = NEWER
+  refuse = true
+  await x.advance(61_000)
+  expect(x.json(UPDATE).version).toBe(null)
+  refuse = false
+  await x.advance(61_000)
+  expect(x.json(UPDATE).version).toBe(NEWER)
 })
