@@ -1,8 +1,387 @@
 # NoteDock
 
+日本語は[こちら](#日本語)。
+
+NoteDock is a plugin that lets you write notes inside the Claude desktop app.
+
+When you open a notes folder in the Code tab, an "Open note" button appears in the banner. The banner is the thin notice bar just above the chat's message box. Press the button and the editor opens in the browser panel on the right side of the app (the panel where the desktop app shows web pages), where you can start writing notes right away.
+
+## Before you start
+
+- **This is a preview release.** It is still in development and may behave unexpectedly.
+- **Try it on a copy of your notes first.** Don't start with the notes folder you use every day. If that folder is managed with Git, though, you can undo any changes, so it's fine to use it as is.
+- It works only in the desktop app's **Code tab**, on Mac and Windows.
+
+## Requirements
+
+- The Claude desktop app (Mac or Windows)
+- Nothing else to install, such as Node.js
+
+The editor relies on a server that runs on your computer. This README calls it "the editor server". The server is distributed as a single executable file, called "the server executable" here. There are four builds: Mac (Apple silicon and Intel) and Windows (x64 and ARM64). How far each one has been tested is described in "Tested environments" below.
+
+NoteDock doesn't work in these environments:
+
+- Linux, and Linux running inside Windows (WSL)
+- Claude Code in the terminal only, because there is no browser panel
+
+It also doesn't work in the following folders. Open the folder that contains your notes instead.
+
+- Your home folder itself, `/`, and `/Users`
+- The top of a drive, such as `C:\`, and `C:\Users`
+- Network shares on Windows whose paths start with `\\`
+
+## Installation
+
+### Standard installation (from claude.ai)
+
+NoteDock's code is published in the GitHub repository `kuma8088/notedock` (a repository is where the code is published). You add this repository on claude.ai and install NoteDock from it.
+
+1. Open claude.ai in your browser and sign in
+2. Go to "Customize" → "Plugins" → "Add" → "Add marketplace" → "Add from a repository"
+3. Click the "URL" field and a search box appears. Type `notedock` and choose `kuma8088/notedock` from the results. If it doesn't show up, paste `https://github.com/kuma8088/notedock`
+4. Leave "Sync automatically" on and press "Sync"
+5. After about 10 seconds, "Notedock" appears in the list (this screen shows NoteDock as "Notedock"). Press "Add" on the right
+6. When the confirmation "The Notedock plugin includes components that run code" appears, press "Continue". You see this confirmation because NoteDock runs programs on your computer without asking each time. What it runs is described in "Security" below
+7. When "Notedock is installed and ready to use." appears, the installation is done
+8. In the desktop app, open "Customize" → "Plugins" and check that Notedock is in the list. If it isn't there yet, wait a while and open the list again
+9. Then open a new chat
+
+Plugins installed on claude.ai also reach the desktop app signed in to the same account. This can take a little while, and NoteDock may not work in chats started before it arrives. Confirm in step 8 that it has arrived, then open a new chat.
+
+If you can't choose `kuma8088/notedock` in the steps above, use the zip steps in "If that doesn't work" below. How the search box in step 3 behaves for accounts that haven't connected claude.ai to GitHub hasn't been checked yet.
+
+On Team and Enterprise plans, depending on your admin's settings, "Add" may not include an option for adding plugins. If so, ask your admin.
+
+### If that doesn't work (when you can't add it on claude.ai)
+
+You can also install the plugin's zip file directly.
+
+1. Open this repository's page on GitHub and download `notedock-mod-<version>.zip` from "Releases"
+2. In the desktop app, go to "Customize" → "Plugins" → "Add" → "Upload plugin"
+3. Choose the zip you downloaded and press "Upload"
+4. Open a new chat
+
+After installation, the plugin's screen shows "Can run code without asking". That's because NoteDock runs programs without asking you each time. What it runs is described in "Security" below.
+
+### Checking that it's installed
+
+- If Notedock is in the list under "Customize" → "Plugins", it's installed
+- When you open a notes folder in the Code tab and start a chat, "Open note" appears in the banner
+
+If you search for "note" under "+" → "Plugins" in the message box, NoteDock's skill "tasks" shows up labeled "Notedock". To check whether NoteDock is installed, though, the list under "Customize" → "Plugins" above is the reliable way.
+
+### Using it in a folder for the first time
+
+The first time you open a chat in a new folder, you may be asked whether to trust the folder ("Trust workspace"). NoteDock may not load in that chat. After trusting the folder, open another new chat.
+
+## The first time you press "Open note"
+
+The first time only, NoteDock downloads the server executable from GitHub. It is about 80 MB; the exact size varies a little by OS and CPU type. Until the download finishes, the banner shows "Preparing…".
+
+- It downloads only files from this repository's Releases
+- After downloading, it checks the file with a hash value (SHA-256). A hash value is calculated from a file's contents. If even one character is different, the value is completely different
+- The correct values are built into NoteDock. If a value doesn't match, NoteDock deletes the file without using it
+- The hash value is also checked the first time the server starts after the app loads NoteDock, not only when downloading. If it doesn't match, NoteDock deletes the file and doesn't start the server
+- When downloading, GitHub sees your IP address. Nothing reaches the author. All the author can see is the total download count that GitHub reports
+
+Installing NoteDock doesn't download anything by itself. The download happens the first time you press "Open note".
+
+In a folder where you have pressed "Open note" once, the editor server starts automatically from then on whenever you start a chat. In folders where you haven't pressed it, NoteDock only shows the button and doesn't start anything.
+
+## Pointing to lines and notes with @ in the chat
+
+Type `@` in the editor's chat box and a list of things you can point to appears. Pick one with the up and down arrow keys and insert it with Enter or Tab. Esc closes the list.
+
+- **Selected lines**: points to the lines selected in the editor. It is inserted in a form like `@Notes.md#L12-18`
+- **Notes**: points to a whole note. Type a name after `@` to narrow down the list
+- **Headings**: type up to `#`, as in `@Notes#`, and that note's headings appear. Choosing one points to the lines in that heading's section
+
+The line numbers in the list are the line numbers in the file. Headings and blank lines count as lines too, so the numbers may not match what you count by eye in the editing view.
+
+When you send a message that points to lines, NoteDock reads those lines from the saved file and sends them to Claude along with the message.
+
+- Unsaved changes aren't included. When there are unsaved changes, the list tells you so
+- You can point to up to 5 places in one message. Long ranges are cut off partway
+- Notes whose path contains a space, `#`, `@`, `:`, or `\`, and notes inside folders whose names start with `.`, don't appear in the list
+
+In Claude Code in the terminal, typing `@` in Claude's message box also shows your selected lines in the list, as "Selected line" or "Selected lines". This works only in chats where the editor is open. It doesn't appear in the desktop app's message box. In the desktop app, use `@` in the editor's chat box.
+
+## Display language
+
+NoteDock's screens are in English by default. To change the language, press the keyboard button in the top row of the editor to open the settings screen. The button is named "Settings". Under "Language" on the settings screen, you can choose one of three options:
+
+- "Auto (follow Claude Code)": shows Japanese only when Claude Code's `language` setting is Japanese, and English otherwise. If you haven't chosen anything, NoteDock behaves the same as this option
+- "English": shows English
+- "日本語": shows Japanese
+
+Whichever language you choose, the values NoteDock writes into your notes are in English. Task statuses are written as Not started, In progress, Done, and On hold, and the link to a task that NoteDock adds to a line is labeled →Task. Japanese values written by version 0.1.7 and earlier (未着手, 進行中, 完了, 保留, and →タスク) are read as the same values. Opening a note doesn't rewrite them.
+
+## Updating
+
+If you installed NoteDock from claude.ai, update it as follows.
+
+1. Open claude.ai in your browser and go to "Customize" → "Plugins" → "Add" → "Manage marketplaces"
+2. In the "Manage marketplaces" list, press "…" to the right of `notedock` and choose "Check for updates"
+3. When "Updated to …" appears at the bottom right of the screen, the update on claude.ai is done
+4. Wait a while for the update to reach the desktop app. When the author tried it, this took 7 to 26 minutes
+5. Open a new chat in the desktop app and press "Open note"
+6. If it doesn't switch to the new version, press "Open note" again
+
+After step 3, opening Notedock under "Customize" → "Plugins" on claude.ai shows the new version number (for example, 0.1.0).
+
+When you press "Open note" in step 5, the server of the old version stops and the server of the new version takes over. The new version's executable is downloaded when you press this button. So opening a new chat alone doesn't switch versions; the switch happens when you press "Open note".
+
+Before updating, make sure everything you wrote in the editor has been saved. What happens to unsaved work when the server switches hasn't been tested yet.
+
+Even with "Sync automatically" on, new versions don't necessarily install themselves in the desktop app. When a new version comes out, don't wait for it to arrive on its own. Update with the steps above.
+
+The rest of this section records what the author saw when trying this out. The update on claude.ai was done only once, after which the author checked on the Mac and Windows desktop apps whether each one switched over.
+
+- After choosing "Check for updates", the `notedock` row in the "Manage marketplaces" list showed "1 notice". Opening it showed a warning that began "Executable files or settings may differ …". The author ignored the warning and carried on, and the switch worked
+- After choosing "Check for updates", the update took about 7 minutes to reach the desktop app on Windows and about 26 minutes on Mac
+- On Windows, Notedock had been left open under "Customize" → "Plugins" in the desktop app, and it still showed the old version number after the update had arrived. Whether reopening it changes the number hasn't been checked. There is also no known way yet to tell in the desktop app whether an update has arrived
+- On Mac, the first press of "Open note" didn't switch versions, but a second press a few minutes later did. The first press was in a chat that the AI the author works with had opened from outside the app; the author opened that chat in the desktop app and pressed the button right away. The cause is unknown. On Windows, pressing it in a chat opened with "New" in the desktop app switched versions on the first press
+- "Sync automatically", which is in the "…" menu from step 2, was left on as in the installation steps. Even so, the new version still hadn't been installed in the desktop app after about eight and a half hours. Whether it behaves differently when turned off hasn't been tested
+- On Mac, in the author's environment, an editor from the old version had been left open. Without reloading the page, it connected to the new version's server as is. However, this editor hadn't been opened with "Open note". The AI the author works with had reopened it with a link carrying a one-time key
+- On Windows, a chat started on the old version was left open and watched for about 3 minutes. The server neither started twice nor stopped and restarted. However, the editor tab was no longer in that chat's browser panel. When this started, and whether the update caused it, is unknown
+- The old version's executable was gone within 2 minutes of the switch
+
+How to update when you installed from a zip file hasn't been checked yet.
+
+Changes are listed in [CHANGELOG.md](CHANGELOG.md) (the change history).
+
+## Uninstalling
+
+1. Open "Customize" → "Plugins"
+2. Press "…" next to NoteDock, then press "Remove"
+
+Chats started after removal no longer load NoteDock.
+
+## What stays after uninstalling
+
+Even after you remove NoteDock, the contents of its data folder stay on your computer. The data folder is where NoteDock keeps its own files: settings, note backups, the server executable, conversation history from the editor's chat box, and so on. The chat box is where you write messages to Claude from the editor. The data folder is here:
+
+- Mac: `~/Library/Application Support/NoteDock`
+- Windows: `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\NoteDock`
+
+The Windows desktop app is installed the same way as Microsoft Store apps. Because of this, Windows redirects what NoteDock writes to `%LOCALAPPDATA%\NoteDock` and stores it in the location above. When looking for it in File Explorer, look in the location above.
+
+| What stays | Location in the data folder | How long it stays |
+|---|---|---|
+| Note backups | `backups` | 1 to 30 days depending on the kind (described below) |
+| Conversation history from the editor's chat box (the latest 20) | Inside `chats` in each folder under `vaults`. There is one folder for each chat in which the editor was opened | 7 days after that chat is closed |
+| Images pasted into the editor's chat box | `chat-images` in each folder under `vaults` | 7 days |
+| Settings (appearance, per-folder settings, the list of folders opened before, the record of re-checking which folder to open) | `appearance.json`, `opened.json`, `refresh.json`, and each folder under `vaults` | Until you delete them |
+| The server executable (about 80 MB) | `bin` | The old version's file is deleted when a new version starts |
+
+Inside `vaults` there is one folder for each notes folder.
+
+How long a backup stays depends on its kind.
+
+- The content from before a save overwrites it stays for 1 day
+- When saving, if 5 minutes or more have passed since the last backup of this kind, the content from before the overwrite is also kept separately. This stays for 7 days
+- Backups of content that an overwrite would lose, such as when a change conflicts with a change from another app, stay for 7 days
+- The content from before the first change of the day stays for 30 days
+
+Also keep the following in mind.
+
+- Backups and conversation history aren't encrypted. They can be read as ordinary files
+- Old files are deleted on the schedule in the table only while NoteDock is running. After you remove NoteDock, they aren't deleted no matter how old they get
+- Drafts also remain in the browser panel until you quit the app. They disappear when you quit
+
+To delete the data folder:
+
+1. Quit the desktop app (this stops the editor server)
+2. Move the whole data folder to the Trash
+   - Mac: from Finder's menu, choose "Go" → "Go to Folder…", paste `~/Library/Application Support` into the field that appears, open it, and move the NoteDock folder inside to the Trash
+   - Windows: paste `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local` into File Explorer's address bar, open it, and delete the NoteDock folder
+
+Deleting the data folder doesn't delete your notes. Your notes are in your own notes folder.
+
+## Where deleted notes go and how to restore them
+
+When you delete a note in the editor, it isn't erased right away. It moves to one of these places.
+
+- **Mac**: it goes to the Mac Trash. To restore it, open the Trash in Finder, select the note, and press "Put Back". This feature uses `/usr/bin/trash`, a command that comes with macOS. The command was added in macOS 15, so on older versions of macOS notes can't be deleted (the note stays where it is)
+- **Windows**: it moves to a folder named `.trash` directly under your notes folder. The folder structure inside matches the original folders. To restore a note, move it back to its original place in File Explorer. The contents of `.trash` aren't deleted automatically, so delete them yourself when you no longer need them
+
+NoteDock doesn't use the Windows Recycle Bin because it can sometimes delete files permanently without asking, for example when a file is large.
+
+## Troubleshooting
+
+### "Open note" doesn't appear
+
+- Did you open a new chat after installing NoteDock? It doesn't appear in chats that were already open before you installed it
+- Check whether NoteDock is installed in the list under "Customize" → "Plugins". If Notedock is in the list, it's installed. If you search for "note" under "+" → "Plugins" in the message box, NoteDock's skill "tasks" shows up labeled "Notedock"
+- It may not appear in a chat where you were asked whether to trust a new folder ("Trust workspace"). Open a new chat
+- If `disableAllHooks` is set to `true` in Claude's settings, all plugin hooks (processes that run automatically) stop, and NoteDock doesn't work either. Check your settings file (such as `~/.claude/settings.json`)
+- It can't be used in places such as your home folder itself or the top of a drive. Open the folder that contains your notes
+- On accounts managed by a company or another organization, an admin's settings may block plugins
+
+### "This computer can't compute file checksums"
+
+The "checksums" in this message are the hash values explained above. To calculate hash values, NoteDock uses `/usr/bin/shasum` on Mac and `certutil.exe` on Windows. Both commands come with the OS. This message appears when antivirus software or company settings block these commands. Ask the administrator of your computer.
+
+### "Couldn't check the vault with the server file"
+
+This can appear when you press "Open note" in a new chat. Press "Open note" again. If it still appears, open a chat you have already been using in that folder and press "Open note" there.
+
+### You can't send from the editor's chat
+
+The chat box can send only to the chat that opened that editor. Once that chat is closed, or after the app is reopened, the chat box shows "The connected chat can't be found" and you can no longer send. You may also be unable to send after `/clear`. Open the chat you want to send to in the Claude app and press "Open note" again.
+
+### "Couldn't start the NoteDock server"
+
+The reason appears in parentheses after this message.
+
+- First, end all chats in that folder, then open a new chat and press "Open note" again. The most reliable fix is to quit the desktop app and open it again (quitting also ends chats in other folders)
+- If you see "The vault folder can't be used", check that the open folder isn't a place NoteDock can't be used in, such as your home folder itself. A vault is your notes folder
+- Antivirus software may be blocking the downloaded server executable
+- If none of this helps, quit the desktop app, delete `bin` in the data folder, and press "Open note" again. NoteDock downloads the server executable again
+
+### When the server stops
+
+The editor shows "Can't reach the server". What you have written stays in the browser panel as a draft. This draft disappears when you quit the app, though, so don't quit the app while the server is unreachable. If even one chat for that folder is open, the server starts right away, and the editor saves once it reconnects. While no chat for that folder is open, or while the desktop app is closed, the editor can't be used. Open a chat in that folder.
+
+## Security
+
+### The plugin runs with your permissions
+
+Claude plugins run with the same permissions as you, the person using the computer. There is no way to restrict what they can do. Installing one means trusting this repository's code and its author. If you have concerns, read the code before installing.
+
+NoteDock uses these plugin features:
+
+| Feature | What it's used for |
+|---|---|
+| Banner and buttons | Showing buttons such as "Open note" and the current status |
+| The `/note` command | Showing a link that opens the editor |
+| Sending messages to Claude | Asking Claude to open the editor in the browser panel. Sending messages written in the editor's chat box |
+| Reading the chat's conversation | Showing recent conversation in the editor's chat box |
+| Reading and running the slash command list | Listing skills and your own commands when you type `/` in the editor's chat box, and running the one you choose and send just as if you had typed it in the message box. Commands built into Claude Code (such as `/clear`) and MCP commands aren't run |
+| Adding message box suggestions | Showing the lines selected in the editor as a suggestion when you type `@` in the terminal version's message box |
+| Adding tools | Letting Claude change the editor's appearance and per-folder settings for you. Used only when you ask |
+| Skills | Reading the rules Claude follows when it creates or completes tasks in a chat (notedock:tasks) |
+| Reading and writing files | Writing settings and state in the data folder. Reading the note lines you point to with `@` in the chat box from your notes folder |
+| Reading environment variables (settings values held by the OS) | Finding the data folder's location and the OS and CPU type |
+| Running programs | Starting the editor server. Also running commands that come with the OS |
+| Network access | The plugin's network feature connects only to the editor server on your computer (`127.0.0.1`) |
+
+The commands that come with the OS are used for:
+
+- Downloading the server executable (`curl`)
+- Calculating hash values (`shasum` on Mac, `certutil` on Windows)
+- Making the downloaded file executable
+
+NoteDock connects to the internet only to download the server executable from GitHub. This download uses `curl`, mentioned above. Nothing reaches the author.
+
+### About the editor server
+
+- The server executable isn't signed with a developer identity registered with Apple or Microsoft. Its contents are verified with the hash value described above
+- It accepts connections only from this computer. Other computers can't connect
+- It refuses reads and writes from other websites you have open, after checking where each request comes from
+- Using the server requires a token (a secret string that grants access to the server). The token is stored in `server.json`; there is one such file for each notes folder, inside `vaults` in the data folder. On Mac, the file is readable only by you. On Windows, it is protected by being stored inside your user folder
+- The link that opens the editor carries a one-time token. This token expires after 10 minutes. The link stays in the chat history, but a token that has already been used can't open the editor
+- The link also carries a signal that ties the editor's chat box to that chat. The signal can also be used only once, and it expires after 15 minutes. The editor exchanges the signal for a key used only in that tab, and uses it to decide where the chat box sends messages
+- Images from the internet in a note aren't loaded right away. A button starting with "Show external image:" appears in place of the image, and the image loads only when you press it. For diagrams, the button is "Load external content: diagram". Loading an image lets the server that hosts it see your IP address
+
+### Telling Claude which note is open
+
+The editor has a setting called "Tell Claude which note is open". It is off by default. When it's on, messages sent from the editor to Claude include information about the open note. That information is sent to Anthropic just like the messages you write in the chat.
+
+Even with this setting on, if you point with `@` to lines that include all of the selected lines, the selected text isn't attached a second time. This keeps the same lines from arriving twice. This works the same way in the editor's chat box and in Claude's message box in the terminal version. The note's path is still attached. When there are unsaved changes, the lines you pointed to (the contents of the saved file) may differ from the selected text, so the selected text is attached as well.
+
+Lines you point to with `@` are attached to the message even when this setting is off, because you chose them yourself.
+
+Notes you get from other people may contain hidden instructions for Claude. When you open such notes, leave this setting off. The same goes for pointing to lines in those notes with `@`.
+
+### Using it on a shared computer
+
+- Backups, conversation history, and settings are stored unencrypted in the data folder
+- They are protected from other users on the same computer by tokens and folder permissions
+- They can't be protected from programs running as your user (other plugins, or programs you run). Those programs can already read your notes directly anyway
+
+If you find a security problem (a vulnerability), see [SECURITY.md](SECURITY.md).
+
+## Tested environments
+
+NoteDock has been tested in these environments:
+
+- An Apple silicon Mac, used for real through the desktop app
+- Windows 11 (ARM64), used for real through the desktop app. This is Windows running in Parallels Desktop on an Apple silicon Mac
+- The x64 server executable was tested on this ARM64 Windows using emulation (a mechanism that imitates x64)
+
+For each release, GitHub Actions tests each of the four server executables, one at a time, in a matching environment.
+
+For 0.1.0, the following was also checked in Parallels Desktop virtual machines (macOS and the Windows 11 above):
+
+- On Mac, no Gatekeeper warning appeared when the server executable was downloaded and started. The file NoteDock downloaded didn't carry the mark that shows it came from the internet (`com.apple.quarantine`). What happens when the file does carry this mark hasn't been checked
+- On Windows 11 (ARM64), no SmartScreen warning appeared and Windows Defender didn't block anything. While Defender kept scanning, the note was saved 10 times, and all 10 saves succeeded. This test used an administrator user, with Smart App Control off
+- Force-quitting the app also stopped the editor server. The last saved note wasn't damaged. Unsaved input was lost
+- With the editor open in four folders at once, notes, backups, and chat box conversations didn't get mixed up. Folders with the same name are treated as separate folders if they're in different locations. However, the chat box title shows only the folder name, so folders with the same name are hard to tell apart by title. From 0.1.1, the title also shows the chat's first message
+- When the same note was written to in NoteDock and Obsidian one after the other, neither side's content was lost. NoteDock noticed the change made in Obsidian and picked it up
+
+These environments and uses haven't been tested on real machines yet:
+
+- An x64 Windows PC (checked only by GitHub Actions at release time)
+- An Intel Mac (checked only by GitHub Actions at release time)
+- Windows with Smart App Control on, and use by a non-administrator user
+- Computers running antivirus software or OneDrive
+- Using the claude.ai installation steps with an account that hasn't connected claude.ai to GitHub, or on the Free and Pro plans. The author installed NoteDock from claude.ai on the web, using an Ultra plan account connected to GitHub. The installed plugin reached the Windows and Mac desktop apps and worked in both
+- Changing the same part of the same note in NoteDock and Obsidian at the same time
+
+### Do repeated builds produce the same file?
+
+At release time, the server executable is built twice, and the two results are compared to see whether they're the same file (whether their hash values match). The result is posted in the description of each release in Releases. This comparison is between two builds made in the same environment with the same cache (the place where previously downloaded files are kept). Whether a rebuild on a different computer gives the same result hasn't been verified.
+
+## For developers
+
+| Folder | Contents |
+|---|---|
+| `app/` | The editor (server and screens). `app/public` holds the built screen files |
+| `mod/` | The plugin itself |
+| `.claude-plugin/marketplace.json` | The marketplace listing |
+| `.github/workflows/` | Automated tests and releases |
+
+```sh
+cd app
+npm ci
+npm test
+npm run test:tz   # run the date tests in a different time zone
+npm run build   # rebuild app/public; the result should match the committed app/public
+```
+
+- The automated tests (`ci.yml`) run on both push and pull request, so the same change may run them twice
+- `ci.yml` runs the tests on Mac. The Windows server executables are tested on Windows in GitHub Actions only at release time (`release-server.yml`)
+- The server executable is built with Deno (2.9.8). The build is done by `release-server.yml`
+
+### Release order
+
+Don't merge `release.ts` into `main` before the server's Releases are published. If you do, downloads fail for users who update.
+
+1. Merge the server fixes into `main`
+2. Tag the server and run `release-server.yml`
+3. Publish the server's Releases
+4. Merge `release.ts` and `plugin.json` into `main` and tag the Mod. Merge any `mod/hooks` fixes at this point too
+
+When changing `mod/`, merge it into `main` only after `ci.yml` passes on a separate branch. `ci.yml` checks that the versions in `release.ts` and `plugin.json` match, that `BASE_URL` ends with `server-v<VERSION>/`, and that the hashes in the server Releases' `SHA256SUMS` match those in `release.ts`.
+
+## License
+
+NoteDock is released under the MIT License ([LICENSE](LICENSE)).
+
+The licenses of the third-party libraries it includes are collected in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES). Deno's license text, which is included in the server executable, is also at the end of that file and in [app/scripts/licenses/deno.txt](app/scripts/licenses/deno.txt). The button icons on the screen are SVGs copied from Lucide (ISC License; the icons that come from Feather are under the MIT License), and that license text is also in that file and in [app/scripts/licenses/lucide.txt](app/scripts/licenses/lucide.txt).
+
+However, the licenses of the third-party libraries inside Deno (such as V8) aren't included in THIRD_PARTY_LICENSES. Check them at Deno's source ([denoland/deno](https://github.com/denoland/deno)).
+
+---
+
+# 日本語
+
 NoteDock は、Claude のデスクトップアプリの中でノートを書けるようにするプラグインです。
 
-Code タブでノートのフォルダーを開くと、帯に「ノートを開く」というボタンが出ます。帯は、チャットの入力欄のすぐ上に出る、細長いお知らせの欄です。ボタンを押すと、アプリの右側のブラウザパネル（デスクトップアプリの中で Web ページを表示する画面）にエディターが開き、そのままノートを書けます。
+Code タブでノートのフォルダーを開くと、帯に「Open note」（日本語の表示では「ノートを開く」）というボタンが出ます。帯は、チャットの入力欄のすぐ上に出る、細長いお知らせの欄です。ボタンを押すと、アプリの右側のブラウザパネル（デスクトップアプリの中で Web ページを表示する画面）にエディターが開き、そのままノートを書けます。
+
+NoteDock の画面は、英語で出るのが基本です。日本語にも切り替えられます。切り替え方は、下の「表示の言語」に書いています。この README では、ボタンや知らせの文を英語の表示のとおりに書きます。上の「Open note」のように、初めて出るところでは、日本語の表示の文をかっこに入れて添えます。
 
 ## はじめに
 
@@ -64,7 +443,7 @@ Team や Enterprise のプランでは、管理者の設定によって、「Add
 ### 入ったかどうかの確認
 
 - 「Customize」→「Plugins」の一覧に Notedock があれば、入っています
-- Code タブでノートのフォルダーを開いてチャットを始めると、帯に「ノートを開く」が出ます
+- Code タブでノートのフォルダーを開いてチャットを始めると、帯に「Open note」が出ます
 
 入力欄の「＋」→「Plugins」で「note」と探すと、NoteDock のスキル「tasks」が、「Notedock」と付いて出ます。ただ、入っているかを確かめるなら、上の「Customize」→「Plugins」の一覧を見るのが確実です。
 
@@ -72,9 +451,9 @@ Team や Enterprise のプランでは、管理者の設定によって、「Add
 
 新しいフォルダーで初めてチャットを開くと、「このフォルダーを信頼しますか（Trust workspace）」と聞かれる場合があります。そのチャットには、NoteDock が読み込まれないことがあります。信頼したあと、もう一度新しいチャットを開いてください。
 
-## 初めて「ノートを開く」を押したとき
+## 初めて「Open note」を押したとき
 
-初めて押したときだけ、サーバーの実行ファイルを GitHub からダウンロードします。サイズは約80MB で、OS や CPU の種類によって少し違います。ダウンロードが終わるまで、帯に「準備しています…」と出ます。
+初めて押したときだけ、サーバーの実行ファイルを GitHub からダウンロードします。サイズは約80MB で、OS や CPU の種類によって少し違います。ダウンロードが終わるまで、帯に「Preparing…」（日本語の表示では「準備しています…」）と出ます。
 
 - ダウンロードするのは、このリポジトリの Releases に置いたファイルだけです
 - ダウンロードしたあと、ファイルの中身が正しいかをハッシュ値（SHA-256）で確認します。ハッシュ値は、ファイルの中身から計算する値で、中身が1文字でも違えば、まったく別の値になります
@@ -82,17 +461,17 @@ Team や Enterprise のプランでは、管理者の設定によって、「Add
 - ハッシュ値は、ダウンロードしたときのほかに、アプリが NoteDock を読み込んでから初めてサーバーを起動するときにも確かめます。合わなければ、そのファイルを削除し、起動しません
 - ダウンロードのとき、GitHub には、あなたの IP アドレスが伝わります。作者には届きません。作者に見えるのは、GitHub が出すダウンロード数の合計だけです
 
-入れただけでは、何もダウンロードしません。「ノートを開く」を押したときに初めてダウンロードします。
+入れただけでは、何もダウンロードしません。「Open note」を押したときに初めてダウンロードします。
 
-一度「ノートを開く」を押したフォルダーでは、次からチャットを始めたときに、エディターのサーバーが自動で起動します。押していないフォルダーでは、ボタンを出すだけで、何も起動しません。
+一度「Open note」を押したフォルダーでは、次からチャットを始めたときに、エディターのサーバーが自動で起動します。押していないフォルダーでは、ボタンを出すだけで、何も起動しません。
 
 ## チャット欄で @ を使って、行やノートを指す
 
 エディターのチャット欄で `@` を打つと、指せるものの候補が出ます。上下の矢印キーで選び、Enter か Tab で入れます。Esc で閉じます。
 
-- **選んでいる行**：エディターで選んでいる行を指します。`@メモ.md#L12-18` のような形で入ります
+- **Selected lines**（日本語の表示では「選んでいる行」）：エディターで選んでいる行を指します。`@メモ.md#L12-18` のような形で入ります
 - **ノート**：ノート全体を指します。`@` のあとに名前を打つと、候補がしぼれます
-- **見出し**：`@メモ#` のように `#` まで打つと、そのノートの見出しが出ます。選ぶと、その見出しの節の行を指します
+- **見出し**：`@メモ#` のように `#` まで打つと、そのノートの見出しが出ます。選ぶと、その見出しのセクションの行を指します
 
 候補に出る行の番号は、ファイルの行番号です。見出しや空の行も1行と数えるので、編集の表示で目で数えた行とは違って見えることがあります。
 
@@ -102,7 +481,17 @@ Team や Enterprise のプランでは、管理者の設定によって、「Add
 - 1つのメッセージで指せる行は5か所までです。長い範囲は途中で切ります
 - 場所に空白や `#` `@` `:` `\` があるノートと、`.` で始まるフォルダーの中のノートは、候補に出ません
 
-ターミナル版の Claude Code では、Claude の入力欄で `@` を打ったときにも、候補に「選んでいる行」が出ます。エディターを開いたチャットだけです。デスクトップアプリの入力欄には出ません。デスクトップアプリでは、エディターのチャット欄の `@` を使ってください。
+ターミナル版の Claude Code では、Claude の入力欄で `@` を打ったときにも、候補に「Selected line」か「Selected lines」（日本語の表示では、どちらも「選んでいる行」）が出ます。エディターを開いたチャットだけです。デスクトップアプリの入力欄には出ません。デスクトップアプリでは、エディターのチャット欄の `@` を使ってください。
+
+## 表示の言語
+
+NoteDock の画面は、英語で出るのが基本です。言語を変えるときは、エディターの上の段にあるキーボードの形のボタンを押して、設定の画面を開きます。このボタンの名前は「Settings」（日本語の表示では「設定」）です。設定の画面の「Language」（日本語の表示では「表示の言語」）で、次の3つから選べます。
+
+- 「Auto (follow Claude Code)」（日本語の表示では「自動（Claude Code に合わせる）」）：Claude Code の設定の `language` が日本語のときだけ日本語で出し、それ以外は英語で出します。何も選んでいないときは、これと同じ動きです
+- 「English」：英語で出します
+- 「日本語」：日本語で出します
+
+どの言語を選んでも、NoteDock がノートに書く値は英語です。タスクの状態は Not started、In progress、Done、On hold と書き、行に付けるタスクへのリンクの表示名は →Task と書きます。0.1.7 までに書いた日本語の値（未着手、進行中、完了、保留と →タスク）も同じ値として読みます。ノートを開いただけでは、書き換えません。
 
 ## 更新のしかた
 
@@ -112,12 +501,12 @@ claude.ai から入れた場合は、次の手順で更新します。
 2. 「Manage marketplaces」の一覧に出る `notedock` の右の「…」を押し、「Check for updates」を選びます
 3. 画面の右下に「Updated to …」と出れば、claude.ai 側の更新は済んでいます
 4. 更新がデスクトップアプリに反映されるまで、しばらく待ちます。作者が試したときは、7分から26分かかりました
-5. デスクトップアプリで新しいチャットを開き、「ノートを開く」を押します
-6. 新しいバージョンに切り替わらないときは、もう一度「ノートを開く」を押してください
+5. デスクトップアプリで新しいチャットを開き、「Open note」を押します
+6. 新しいバージョンに切り替わらないときは、もう一度「Open note」を押してください
 
 手順3のあと、claude.ai の「Customize」→「Plugins」で Notedock を開くと、新しいバージョン番号（たとえば 0.1.0）が出ます。
 
-手順5で「ノートを開く」を押すと、古いバージョンのサーバーが止まり、新しいバージョンのサーバーに切り替わります。新しいバージョンの実行ファイルは、このボタンを押したときにダウンロードされます。そのため、新しいチャットを開いただけでは切り替わらず、「ノートを開く」を押したときに切り替わります。
+手順5で「Open note」を押すと、古いバージョンのサーバーが止まり、新しいバージョンのサーバーに切り替わります。新しいバージョンの実行ファイルは、このボタンを押したときにダウンロードされます。そのため、新しいチャットを開いただけでは切り替わらず、「Open note」を押したときに切り替わります。
 
 更新の前に、エディターで書いた内容が保存されているか、確かめてください。保存していない書きかけがサーバーの切り替わりでどうなるかは、まだ試していません。
 
@@ -128,9 +517,9 @@ claude.ai から入れた場合は、次の手順で更新します。
 - 「Check for updates」を選んだあと、「Manage marketplaces」の一覧の `notedock` の行に「1 notice」と表示されました。開くと「Executable files or settings may differ …」という注意が書いてありました。その注意は気にせず手順を続けたところ、切り替わりました
 - 「Check for updates」を選んでから、更新がデスクトップアプリに反映されるまで、Windows で約7分、Mac で約26分かかりました
 - Windows では、デスクトップアプリの「Customize」→「Plugins」で Notedock を開いたままにしていたところ、更新が反映されたあとも、古いバージョン番号が出ていました。開き直せば番号が変わるのかは、確かめていません。デスクトップアプリで更新が反映されたかを見分ける方法も、まだ分かっていません
-- Mac では、1回目に「ノートを開く」を押したときは切り替わらず、数分後に押し直した2回目で切り替わりました。1回目に押したのは、作者が作業に使っている AI がアプリの外から開いたチャットです。そのチャットをデスクトップアプリで開いて、すぐに押していました。原因は分かっていません。Windows では、デスクトップアプリの「New」から開いたチャットで押したところ、1回で切り替わりました
+- Mac では、1回目に「Open note」を押したときは切り替わらず、数分後に押し直した2回目で切り替わりました。1回目に押したのは、作者が作業に使っている AI がアプリの外から開いたチャットです。そのチャットをデスクトップアプリで開いて、すぐに押していました。原因は分かっていません。Windows では、デスクトップアプリの「New」から開いたチャットで押したところ、1回で切り替わりました
 - 手順2の「…」の中にある「Sync automatically」という設定は、入れるときの手順どおり、オンのままにしていました。ただ、約8時間半たっても、デスクトップアプリに新しいバージョンは入りませんでした。オフのときと違いがあるかは試していません
-- Mac では、作者の環境で、古いバージョンのエディターを開いたままにしていました。ページを再読み込みしなくても、そのまま新しいバージョンのサーバーにつながっていました。ただ、このエディターは「ノートを開く」から開いたものではなく、作者が作業に使っている AI が、一度だけ使える鍵の付いたリンクで開き直したものです
+- Mac では、作者の環境で、古いバージョンのエディターを開いたままにしていました。ページを再読み込みしなくても、そのまま新しいバージョンのサーバーにつながっていました。ただ、このエディターは「Open note」から開いたものではなく、作者が作業に使っている AI が、一度だけ使える鍵の付いたリンクで開き直したものです
 - Windows では、古いバージョンで始めたチャットを開いたまま、3分ほど様子を見ました。サーバーが二重に起動することも、止まって再起動することもありませんでした。ただ、そのチャットのブラウザパネルには、エディターのタブが残っていませんでした。いつからそうだったのか、更新が原因かどうかは分かっていません
 - 古いバージョンの実行ファイルは、切り替わってから2分以内になくなっていました
 
@@ -197,7 +586,7 @@ Windows のごみ箱を使わないのは、ファイルが大きいときなど
 
 ## 困ったとき
 
-### 「ノートを開く」が出ない
+### 「Open note」が出ない
 
 - NoteDock を入れたあと、新しいチャットを開きましたか。入れる前から開いていたチャットには出ません
 - NoteDock が入っているかは、「Customize」→「Plugins」の一覧で確認してください。一覧に Notedock があれば入っています。入力欄の「＋」→「Plugins」で「note」と探したときは、NoteDock のスキル「tasks」が、「Notedock」と付いて出ます
@@ -206,30 +595,30 @@ Windows のごみ箱を使わないのは、ファイルが大きいときなど
 - ホームフォルダーそのものやドライブのいちばん上などでは使えません。ノートを入れたフォルダーを開いてください
 - 会社などで管理されているアカウントでは、管理者の設定でプラグインが止められている場合があります
 
-### 「このパソコンでファイルの指紋を調べられません」と出る
+### 「This computer can't compute file checksums」（日本語の表示では「このパソコンでファイルの指紋を調べられません」）と出る
 
-この表示の「指紋」は、上で説明したハッシュ値のことです。ハッシュ値の計算には、Mac では `/usr/bin/shasum`、Windows では `certutil.exe` を使います。どちらも OS に標準で入っているコマンドです。この表示が出るのは、ウイルス対策ソフトや会社の設定で、これらのコマンドが止められているときです。パソコンの管理者に聞いてください。
+この知らせの「checksums」と、日本語の表示の「指紋」は、上で説明したハッシュ値のことです。ハッシュ値の計算には、Mac では `/usr/bin/shasum`、Windows では `certutil.exe` を使います。どちらも OS に標準で入っているコマンドです。この表示が出るのは、ウイルス対策ソフトや会社の設定で、これらのコマンドが止められているときです。パソコンの管理者に聞いてください。
 
-### 「サーバーのファイルからVaultを調べられませんでした」と出る
+### 「Couldn't check the vault with the server file」（日本語の表示では「サーバーのファイルからVaultを調べられませんでした」）と出る
 
-新しいチャットで「ノートを開く」を押したときに出ることがあります。もう一度「ノートを開く」を押してください。それでも出るときは、そのフォルダーで前から使っているチャットを開いて、「ノートを開く」を押してください。
+新しいチャットで「Open note」を押したときに出ることがあります。もう一度「Open note」を押してください。それでも出るときは、そのフォルダーで前から使っているチャットを開いて、「Open note」を押してください。
 
 ### エディターのチャット欄から送れない
 
-チャット欄から送れるのは、そのエディターを開いたチャットだけです。そのチャットを閉じたときや、アプリを開き直したあとは、チャット欄に「つながっていたチャットが見つかりません」と出て、送れなくなります。`/clear` のあとも、送れなくなることがあります。Claude のアプリで送りたいチャットを開き、「ノートを開く」を押し直してください。
+チャット欄から送れるのは、そのエディターを開いたチャットだけです。そのチャットを閉じたときや、アプリを開き直したあとは、チャット欄に「The connected chat can't be found」（日本語の表示では「つながっていたチャットが見つかりません」）と出て、送れなくなります。`/clear` のあとも、送れなくなることがあります。Claude のアプリで送りたいチャットを開き、「Open note」を押し直してください。
 
-### 「NoteDockのサーバーを起動できませんでした」と出る
+### 「Couldn't start the NoteDock server」（日本語の表示では「NoteDockのサーバーを起動できませんでした」）と出る
 
 このメッセージのあとに、かっこで理由が出ます。
 
-- まず、そのフォルダーのチャットをすべて終わらせてから、新しいチャットを開き、「ノートを開く」を押し直してください。いちばん確実なのは、デスクトップアプリを終了して、もう一度開くことです（終了すると、ほかのフォルダーのチャットも終わります）
-- 「Vaultの場所が使えません」と出たときは、開いているフォルダーが NoteDock の使えない場所（ホームフォルダーそのものなど）になっていないかを確認してください。Vault はノートのフォルダーのことです
+- まず、そのフォルダーのチャットをすべて終わらせてから、新しいチャットを開き、「Open note」を押し直してください。いちばん確実なのは、デスクトップアプリを終了して、もう一度開くことです（終了すると、ほかのフォルダーのチャットも終わります）
+- 「The vault folder can't be used」（日本語の表示では「Vaultの場所が使えません」）と出たときは、開いているフォルダーが NoteDock の使えない場所（ホームフォルダーそのものなど）になっていないかを確認してください。Vault はノートのフォルダーのことです
 - ウイルス対策ソフトが、ダウンロードしたサーバーの実行ファイルを止めていることもあります
-- 直らないときは、デスクトップアプリを終了し、データフォルダーの中の `bin` を削除してから、もう一度「ノートを開く」を押してください。サーバーの実行ファイルをダウンロードし直します
+- 直らないときは、デスクトップアプリを終了し、データフォルダーの中の `bin` を削除してから、もう一度「Open note」を押してください。サーバーの実行ファイルをダウンロードし直します
 
 ### サーバーが止まったとき
 
-エディターの画面に「サーバーにつながっていません」と出ます。書いた内容は、下書きとしてブラウザパネルに残っています。ただし、この下書きはアプリを終了すると消えます。サーバーにつながっていないあいだは、アプリを終了しないでください。そのフォルダーのチャットが1つでも開いていれば、サーバーはすぐに起動し、エディターが再接続したところで保存します。そのフォルダーのチャットが1つも開いていないあいだ、またはデスクトップアプリを終了しているあいだは、エディターは使えません。そのフォルダーでチャットを開いてください。
+エディターの画面に「Can't reach the server」（日本語の表示では「サーバーにつながっていません」）と出ます。書いた内容は、下書きとしてブラウザパネルに残っています。ただし、この下書きはアプリを終了すると消えます。サーバーにつながっていないあいだは、アプリを終了しないでください。そのフォルダーのチャットが1つでも開いていれば、サーバーはすぐに起動し、エディターが再接続したところで保存します。そのフォルダーのチャットが1つも開いていないあいだ、またはデスクトップアプリを終了しているあいだは、エディターは使えません。そのフォルダーでチャットを開いてください。
 
 ## 安全について
 
@@ -241,7 +630,7 @@ NoteDock が使っているプラグインの機能は、次のとおりです�
 
 | 機能 | 何に使うか |
 |---|---|
-| 帯とボタン | 「ノートを開く」などのボタンと、今の状態を出す |
+| 帯とボタン | 「Open note」などのボタンと、今の状態を出す |
 | コマンド `/note` | エディターを開くリンクを出す |
 | Claude にメッセージを送る | 「ブラウザパネルでエディターを開いて」と頼む。エディターのチャット欄に書いたメッセージを送る |
 | チャットの会話を読む | エディターのチャット欄に、最近の会話を並べる |
@@ -270,11 +659,11 @@ OS に標準で入っているコマンドは、次のことに使います。
 - サーバーを使うには、トークン（サーバーを使うための秘密の文字列）が要ります。トークンは `server.json` に書いてあり、このファイルはデータフォルダーの `vaults` の中に、ノートのフォルダーごとに1つずつあります。Mac では、あなただけが読めるようにしてあります。Windows では、あなたのユーザーフォルダーの中に置くことで守っています
 - エディターを開くリンクには、使い捨てのトークン（ワンタイムトークン）が付きます。このトークンは10分で使えなくなります。リンクはチャットの記録に残りますが、一度使ったトークンでは開けません
 - 開くリンクには、エディターのチャット欄をそのチャットに結び付けるための合図も付きます。合図も一度しか使えず、15分で使えなくなります。エディターは、合図をそのタブだけで使う鍵と引き換えて、チャット欄の送り先を決めます
-- ノートに貼ったネット上の画像は、すぐには読み込みません。画像の場所に「外部の画像を表示：」で始まるボタンが出て、それを押したときだけ読み込みます。図の場合は「外部の画像などを読み込む：図」というボタンです。読み込むと、画像を置いているサーバーに、あなたの IP アドレスが伝わります
+- ノートに貼ったネット上の画像は、すぐには読み込みません。画像の場所に「Show external image:」（日本語の表示では「外部の画像を表示：」）で始まるボタンが出て、それを押したときだけ読み込みます。図の場合は「Load external content: diagram」（日本語の表示では「外部の画像などを読み込む：図」）というボタンです。読み込むと、画像を置いているサーバーに、あなたの IP アドレスが伝わります
 
 ### 開いているノートを Claude に伝える機能
 
-エディターには「開いているノートをClaudeに伝える」という設定があります。最初はオフです。オンにすると、エディターから Claude に送るメッセージに、開いているノートの情報が付きます。その内容は、チャットに書いたメッセージと同じように Anthropic に送られます。
+エディターには「Tell Claude which note is open」（日本語の表示では「開いているノートをClaudeに伝える」）という設定があります。最初はオフです。オンにすると、エディターから Claude に送るメッセージに、開いているノートの情報が付きます。その内容は、チャットに書いたメッセージと同じように Anthropic に送られます。
 
 この設定がオンでも、`@` で選んでいる行をすべて含む行を指して送ったときは、選んでいる文字を重ねて付けません。同じ行が2回届かないようにするためです。エディターのチャット欄でも、ターミナル版の Claude の入力欄でも同じです。ノートの場所は付けます。保存していない変更があるときは、指した行（保存したファイルの中身）と選んでいる文字が違うことがあるので、選んでいる文字も付けます。
 
