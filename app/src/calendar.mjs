@@ -1,4 +1,5 @@
 // カレンダーに何を出すかを決める。DOMにもNodeにも頼らない。
+import { formatMonth } from './i18n/index.mjs'
 import { monthGrid } from './periodic.mjs'
 
 export function calendarModel(month, today, openDate, existing) {
@@ -10,7 +11,7 @@ export function calendarModel(month, today, openDate, existing) {
   const m = Number(month.slice(5))
   return {
     // 見出しの「2026年11月」を押すと、その月のノートを開く。
-    title: `${year}年${m}月`,
+    title: formatMonth(year, m),
     monthDate: `${month}-01`,
     hasMonth: Boolean(ex.month),
     weeks: weeks.map((w, i) => ({

@@ -3,6 +3,7 @@
 // 時刻の行の下に字下げした行（時刻のないもの）は、その予定の中の小さな項目として持つ。
 // 終わりの時刻がない予定は、その日の24時まで（本人の決定）。終わりが始まりより前なら、次の日の終わりの時刻まで（本人「b」）。
 // 0時を過ぎて続く予定（「23:00 - 1:00」）があるうちは、前の日のノートの帯の24時より下に今日のノートの予定を続けて、1本の帯で出す（本人「基本的に23時から1時に作業したいと思ってる人は、ノートが分かれることを望んでないと思うよ。」「a」、A-004 log-018）。
+import { t } from './i18n/index.mjs'
 import { tagColorOf } from './tag-colors.mjs'
 import { tagsIn } from './tags.mjs'
 import { plainTitle } from './task-buckets.mjs'
@@ -214,14 +215,17 @@ export function formatMinute(minute) {
 // 残りの分を「45分」「1時間30分」「2時間」の形に。
 export function formatSpan(minutes) {
   const m = Math.max(0, Math.round(minutes))
-  if (m < 60) return `${m}分`
+  if (m < 60) return t('timeline.minutes', { m })
   const h = Math.floor(m / 60)
-  return m % 60 ? `${h}時間${m % 60}分` : `${h}時間`
+  return m % 60 ? t('timeline.hoursMinutes', { h, m: m % 60 }) : t('timeline.hours', { h })
 }
+
+// 題名のない予定の見せ方。
+export const untitledEntry = () => t('timeline.untitled')
 
 // 予定が始まったときの知らせの文。
 export function startedText(entries) {
   if (entries.length === 0) return ''
-  const names = entries.map((e) => e.title || '（名前のない予定）').join('、')
-  return `${formatMinute(entries[0].start)} ${names} の時間です`
+  const names = entries.map((e) => e.title || untitledEntry()).join(t('timeline.separator'))
+  return t('timeline.started', { time: formatMinute(entries[0].start), names })
 }

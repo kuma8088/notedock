@@ -5,7 +5,8 @@
 // （初めは名前と件数だけを読み、ノートの一覧は開いたタグの分だけ読む。答えに loading が付いている間は retryMs ごとに読み直し、
 // 読み込みの途中で問い合わせが失敗したら、読み終わった一覧が届くまで stalledRetryMs ごとに読み直す）。
 // 問い合わせとタイマーは外から渡すので、DOM のまねで確かめられる。
-import { TAG_COLORS, TAG_COLOR_LABELS, sameTagColors, tagColorOf } from './tag-colors.mjs'
+import { t } from './i18n/index.mjs'
+import { TAG_COLORS, sameTagColors, tagColorLabel, tagColorOf } from './tag-colors.mjs'
 import { tagKey } from './tags.mjs'
 
 const el = (tag, className, text) => {
@@ -26,9 +27,9 @@ const button = (className, text, title) => {
 const plain = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 
 export const TAG_RETRY_MS = 400
-export const TAGS_TRUNCATED_TEXT = 'ノートが多いため、一部のノートのタグだけを出しています（2万件、フォルダーは32階層まで）'
-export const TAGS_LOADING_TEXT = '読み込んでいます。読めたノートの分だけを出しています'
-export const TAGS_STALLED_TEXT = '読み込みが途中で止まりました。読めたノートの分だけを出しています。少しあとで読み直します'
+export const tagsTruncatedText = () => t('tag-side.truncated')
+export const tagsLoadingText = () => t('tag-side.loading')
+export const tagsStalledText = () => t('tag-side.stalled')
 // 読み込みの途中で問い合わせが失敗したときに、次に読み直すまでの間（loading の間の retryMs より長くあける）。
 export const TAG_STALLED_RETRY_MS = 3000
 
@@ -62,7 +63,7 @@ export function tagNoteRows(paths) {
   return list.map((path) => {
     const name = baseName(path)
     const twin = seen.get(name.toLowerCase()) > 1
-    return { path, name, folder: twin ? folderOf(path) || '一番上' : '' }
+    return { path, name, folder: twin ? folderOf(path) || t('tag-side.top') : '' }
   })
 }
 
@@ -160,9 +161,9 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
     const current = tagColorOf(colors, name)
     const mark = (on, label) => (on ? '✓ ' : '　') + label
     const items = [
-      ...TAG_COLORS.map((color) => ({ label: mark(current === color, TAG_COLOR_LABELS[color]), color, run: () => onColor(name, color) })),
+      ...TAG_COLORS.map((color) => ({ label: mark(current === color, tagColorLabel(color)), color, run: () => onColor(name, color) })),
       '-',
-      { label: mark(current === null, '色なし'), color: null, run: () => onColor(name, null) },
+      { label: mark(current === null, t('tag-side.noColor')), color: null, run: () => onColor(name, null) },
     ]
     const token = {}
     menuToken = token
@@ -234,7 +235,7 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
     if (!open) return li
     if (notes && notes.key === key) {
       const rows = tagNoteRows(notes.paths)
-      if (rows.length === 0) li.append(el('p', 'task-empty', 'ノートはありません'))
+      if (rows.length === 0) li.append(el('p', 'task-empty', t('tag-side.noNotes')))
       else {
         const ul = el('ul', 'task-list tag-notes')
         for (const row of rows) {
@@ -248,7 +249,7 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
         }
         li.append(ul)
       }
-    } else li.append(el('p', 'task-empty', notesFailed === key ? 'ノートの一覧を読めませんでした' : '読み込んでいます'))
+    } else li.append(el('p', 'task-empty', notesFailed === key ? t('tag-side.notesFailed') : t('tag-side.loadingShort')))
     return li
   }
 
@@ -271,18 +272,18 @@ export function createTagSide({ box, store, keyOf, loadTags, loadNotes, onOpen, 
     const activeKey = active && active !== box && box.contains?.(active) ? (active.dataset?.key ?? null) : null
     const scroll = box.scrollTop
     const head = el('div', 'task-side-head')
-    head.append(el('span', 'task-side-title', 'タグ'))
+    head.append(el('span', 'task-side-title', t('tag-side.title')))
     const parts = [head]
-    if (!tags) parts.push(el('p', 'task-empty', failed ? 'タグの一覧を読めませんでした' : '読み込んでいます'))
+    if (!tags) parts.push(el('p', 'task-empty', failed ? t('tag-side.tagsFailed') : t('tag-side.loadingShort')))
     else {
-      if (truncated) parts.push(el('p', 'task-panel-note', TAGS_TRUNCATED_TEXT))
+      if (truncated) parts.push(el('p', 'task-panel-note', tagsTruncatedText()))
       // 読み込みの途中でも、読めた分の一覧は消さない（大きい Vault では、60秒ごとの読み直しでも loading が付くことがある）。
-      if (loading) parts.push(el('p', 'task-empty tag-loading', TAGS_LOADING_TEXT))
+      if (loading) parts.push(el('p', 'task-empty tag-loading', tagsLoadingText()))
       // 途中までの一覧を、全部そろったように見せない（レビューの指摘D）。
-      else if (stalled) parts.push(el('p', 'task-panel-note tag-stalled', TAGS_STALLED_TEXT))
+      else if (stalled) parts.push(el('p', 'task-panel-note tag-stalled', tagsStalledText()))
       if (tags.length === 0) {
         // 読み込みの途中・途中で止まったときは、まだ読めていないだけのことがあるので「ありません」と言わない。
-        if (!loading && !stalled) parts.push(el('p', 'task-empty', 'タグはありません'))
+        if (!loading && !stalled) parts.push(el('p', 'task-empty', t('tag-side.noTags')))
       } else {
         const openKey = open === null ? null : tagKey(open)
         const ul = el('ul', 'task-list tag-list')

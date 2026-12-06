@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EditorState, Text } from '@codemirror/state'
 
-import { MENU_HINT, createLostText, hasTaskLink, historyLinkChange, leftoverText, goneFromList, trashedWith, notLinkedText, planAfterCreate, undoneText } from '../src/task-convert.mjs'
+import { MENU_HINT, createLostText, menuHint, hasTaskLink, historyLinkChange, leftoverText, goneFromList, trashedWith, notLinkedText, planAfterCreate, undoneText } from '../src/task-convert.mjs'
 import { canUndoDirectly, createFailedText, createdText, linkChange, linkRemoval, lineStillThere, menuForLine, reasonText, selectedAt, taskForDocLine, taskLinkText, taskRequestBody } from '../src/task-convert.mjs'
 import { expectedTaskPath, moveChanges, moveUndoChange, movedBody, checkboxRemoval, periodicRootOf, checkboxLeftOut, sameLineAfterWait, taskLinkCount, undoFailedText } from '../src/task-convert.mjs'
 import { EditorSelection, Transaction } from '@codemirror/state'
@@ -175,8 +175,8 @@ test('リンクの文字は、元のノートからタスクのノートへの�
   assert.equal(taskLinkText('tasks/2026-11-24-動画-2.md', 'Notes/a.md'), '[→Task](../tasks/2026-11-24-動画-2.md)')
   assert.equal(taskLinkText('Tasks/a.MD', 'Notes/a.md'), '[→Task](../Tasks/a.MD)')
   // 元のノートを渡し忘れたときは、分かるエラーを投げる
-  for (const missing of [undefined, '', null, 3]) assert.throws(() => taskLinkText('Tasks/a.md', missing), /notePath がありません/)
-  assert.throws(() => linkRemoval('- a', 'Tasks/a.md'), /notePath がありません/)
+  for (const missing of [undefined, '', null, 3]) assert.throws(() => taskLinkText('Tasks/a.md', missing), /notePath is missing/)
+  assert.throws(() => linkRemoval('- a', 'Tasks/a.md'), /notePath is missing/)
 })
 
 test('行末の空白の前にリンクを入れる', () => {
@@ -261,7 +261,8 @@ test('リンクを足さなかったときの知らせは、理由とゴミ箱�
   // 作れたかわからない（応答が届かなかった）とき。下の行を入れていなければ今までと同じ文
   assert.equal(createLostText(), 'タスクのノートを作れませんでした。')
   assert.equal(createLostText({ moved: true }), 'タスクのノートを作れたかどうか、確かめられませんでした。作れていた場合は、Tasks フォルダーにできたタスクのノートに、下の行と同じ行が入っています。元のノートは変えていません。')
-  assert.equal(MENU_HINT, 'Shift+右クリックで、いつものメニューを出せます')
+  assert.equal(menuHint(), 'Shift+右クリックで、いつものメニューを出せます')
+  assert.equal(String(MENU_HINT), menuHint(), 'main.mjs は文字にして使う')
 })
 
 
@@ -403,7 +404,7 @@ test('Cmd+Z・Cmd+Shift+Z で足したリンクが消えたか・戻ったか：
   assert.equal(historyLinkChange(path, NOTE_AT, { undo: true, before: old, after: plain }), null)
   assert.equal(historyLinkChange(path, 'メモ.md', { undo: true, before: linked, after: plain }), null)
   // 元のノートを渡し忘れたときは、分かるエラーを投げる
-  assert.throws(() => historyLinkChange(path, undefined, { undo: true, before: linked, after: plain }), /notePath がありません/)
+  assert.throws(() => historyLinkChange(path, undefined, { undo: true, before: linked, after: plain }), /notePath is missing/)
   assert.equal(historyLinkChange(path, NOTE_AT, { undo: true, before: linked, after: plain }), 'removed')
   // リンクに関係のない undo（あとで打った文字を戻しただけ）
   assert.equal(historyLinkChange(path, NOTE_AT, { undo: true, before: linked + 'x', after: linked }), null)

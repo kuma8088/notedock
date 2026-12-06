@@ -1,5 +1,6 @@
 // サイドバーの「タスク」で使う、区分けと見せ方。DOM にもサーバーにも頼らない。
 // 日付は 'YYYY-MM-DD' の文字だけで扱う（同じ形なら文字の大小がそのまま日付の前後になる）。
+import { t } from './i18n/index.mjs'
 import { isValidDate, periodInfo } from './periodic.mjs'
 import { TASK_STATUSES, isTaskDone, statusKind, statusLabel } from './tasks.mjs'
 
@@ -20,7 +21,7 @@ export function soonDaysOf(value) {
 export const TASK_HOLD_STATUS = TASK_STATUSES[3]
 // サイドバーの区分の並び。later は期日が来月以降の未完了、done は完了したもの（どちらも始めはたたんで件数だけ）。
 export const TASK_SECTIONS = Object.freeze(['soon', 'week', 'month', 'later', 'none', 'done'])
-export const TASK_SECTION_LABELS = Object.freeze({ soon: '直近', week: '今週', month: '今月', later: '来月以降', none: '期日なし', done: '完了' })
+export const taskSectionLabel = (key) => t(`task-buckets.section.${key}`)
 // 始めの開閉。直近・今週・今月・期日なしは開き、来月以降と完了はたたむ（リンクが外れたタスクも、0.1.4 のサイドバーと同じくたたむ）。
 export const TASK_SECTION_DEFAULT_OPEN = Object.freeze({ soon: true, week: true, month: true, later: false, none: true, done: false })
 // 区分のほかに、サイドバーの下に出す「リンクが外れたタスク」（サーバーの unlinked）。開閉の記憶は区分と一緒に持つ。
@@ -69,7 +70,7 @@ const overlaps = (span, range) => span.start <= range.end && span.end >= range.s
 // （サイドバーでチェックを入れたタスクを、そこで外せるように。期日なしの完了や、去年の完了も入る）。
 // 返すのは区分ごとのタスクの配列。並びは期日の早い順、同じなら題名順。
 export function bucketTasks(tasks, baseDate, { soonDays = TASK_SOON_DAYS } = {}) {
-  if (!isValidDate(baseDate)) throw new Error(`日付の形が正しくありません：${baseDate}`)
+  if (!isValidDate(baseDate)) throw new Error(`Invalid date: ${baseDate}`)
   const out = { soon: [], week: [], month: [], later: [], none: [], done: [] }
   const soonEnd = addDays(baseDate, soonDaysOf(soonDays))
   const week = weekRange(baseDate)
@@ -243,7 +244,7 @@ export function dueView(task, baseDate) {
   const span = taskSpan(task)
   if (!span) return { text: '', overdue: false }
   const short = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`
-  const text = span.start === span.end ? short(span.end) : `${short(span.start)}〜${short(span.end)}`
+  const text = span.start === span.end ? short(span.end) : t('task-buckets.range', { start: short(span.start), end: short(span.end) })
   return { text, overdue: span.end < baseDate && !isTaskDone(String(task?.status ?? '').trim()) }
 }
 

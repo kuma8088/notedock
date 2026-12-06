@@ -1,6 +1,7 @@
 // 左（親のページ）で、ノートを表示している部分を左右に分ける。右の枠は同じページを /?pane=right で開いた iframe。
 // main.mjs を読み込まない（main.mjs のほうから createSplit で作る）。
 
+import { t } from './i18n/index.mjs'
 import { MSG, createReplyWaiters, isPaneMessage } from './pane.mjs'
 
 export const SPLIT_LEFT_MIN = 320
@@ -131,11 +132,11 @@ export function createSplit({ layout, editor, onMessage, onActiveChange }) {
     divider.id = 'split-divider'
     divider.setAttribute('role', 'separator')
     divider.setAttribute('aria-orientation', 'vertical')
-    divider.setAttribute('aria-label', '左右の枠の境目')
-    divider.title = 'ドラッグで左右の幅を変える'
+    divider.setAttribute('aria-label', t('split.divider'))
+    divider.title = t('split.dividerHint')
     frame = document.createElement('iframe')
     frame.id = 'split-right'
-    frame.title = '右の枠'
+    frame.title = t('split.rightPane')
     frame.src = '/?pane=right'
     layout.style.setProperty('--split', '0.5')
     editor.after(divider, frame)

@@ -1,6 +1,7 @@
 // ノートやフォルダーを動かしたときに、ほかのノートのリンクをどう書き換えるかを計算する。
 // ファイルには触らない。サーバーが結果を見て書き込む。
 
+import { t, tn } from './i18n/index.mjs'
 import { isExternal, relativeHref, resolveHref, resolveWikiTarget, splitHref } from './links.mjs'
 import { pathKey, propTarget } from './task-delete.mjs'
 import { frontmatterBlock, isTaskItems } from './tasks.mjs'
@@ -305,17 +306,20 @@ export function planRelinkDetail(notes, move, known) {
 // keptLocked は、kept か keptProps に当たるノートのうち、このエディターでは書き換えられないノート（BOM つき・改行が混ざった・UTF-8 でない）。
 // 書き換えられないノート（blocked）の文と同じく、何が残るかと、どのノートか（3件まで）を書く。名前を変えるときと動かすときの両方で使う。
 export function keptLinesText(kept = [], keptProps = [], keptLocked = []) {
-  const names = (list) => `${list.slice(0, 3).map((item) => item.path).join('、')}${list.length > 3 ? ' など' : ''}`
+  const names = (list) => {
+    const shown = list.slice(0, 3).map((item) => item.path).join(t('relink.names.separator'))
+    return list.length > 3 ? t('relink.names.more', { names: shown }) : shown
+  }
   const lines = []
   if (kept.length) {
     const links = kept.reduce((sum, item) => sum + item.count, 0)
-    lines.push(`${kept.length}件のノートにある、${links}か所の [[ ]] のリンクは、書き換えられないので、そのまま残します（${names(kept)}）。残したリンクは別のノートを指すか切れるので、手で直してください。`)
+    lines.push(t('relink.kept', { notes: tn('relink.notes', kept.length), links: tn('relink.links', links), names: names(kept) }))
   }
   if (keptProps.length) {
-    lines.push(`${keptProps.length}件のタスクのノートの goal・parent は書き直せないので、今の値のまま残します（${names(keptProps)}）。残した値は、そのタスクのノートのプロパティ欄で直してください。`)
+    lines.push(tn('relink.keptProps', keptProps.length, { names: names(keptProps) }))
   }
   if (keptLocked.length) {
-    lines.push(`${keptLocked.length}件のノートの [[ ]] のリンクや goal・parent は、そのまま残すと別のノートを指すか切れます（${names(keptLocked)}）。このエディターでは書き換えられないノートなので、ほかのアプリで直してください。`)
+    lines.push(tn('relink.keptLocked', keptLocked.length, { names: names(keptLocked) }))
   }
   return lines
 }
