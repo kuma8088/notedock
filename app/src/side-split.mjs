@@ -1,9 +1,10 @@
-// 右の列の欄（タスク・タグ・ファイルの一覧）の境目をドラッグして、高さを変えるための計算（0.1.5 M3）。画面には触らない。
+// 右の列の欄（タスク・タグ・ファイルの一覧。0.1.7 から時間割も）の境目をドラッグして、高さを変えるための計算（0.1.5 M3）。画面には触らない。
 // 覚えるのは欄どうしの割合（share）。欄の高さのうち、上下の余白と線を除いた分の割合で、flex-grow にそのまま使う。
 // 割合がない（一度もドラッグしていない・ダブルクリックで戻した・保存の値が壊れている）ときは null を返し、
 // 画面は今までどおりの決め方（style.css の #side-panels）で欄の高さを決める。
 
-export const SPLIT_PANELS = ['tasks', 'tags', 'files']
+// 上から並ぶ順。時間割（0.1.7、A-004 log-018）はカレンダーのすぐ下なので先頭。
+export const SPLIT_PANELS = ['timeline', 'tasks', 'tags', 'files']
 
 const LIMIT = 1e6
 
@@ -25,12 +26,16 @@ export function parseSplit(raw) {
 // 出ている欄が1つ以下、覚えた割合がない、出ている欄のどれにも割合がないときは null（今までどおり）。
 // 割合をまだ持たない欄（ドラッグしたときに隠していた欄）には、出ているほかの欄の割合の平均を当てる。
 // 覚えた値は変えないので、隠すと前の割合に戻る。
+// ただし時間割は、割合を覚えるまでは割合に入れず、今までどおりの高さ（style.css の #timeline）のままにする。
+// 0.1.6 までに覚えた割合（時間割の値がない）を持っている人が、更新しただけで時間割の高さが変わらないようにするため。
 export function sharesFor(saved, visible) {
-  if (!saved || visible.length < 2) return null
-  const known = visible.filter((key) => saved[key] > 0)
+  if (!saved) return null
+  const keys = visible.filter((key) => key !== 'timeline' || saved[key] > 0)
+  if (keys.length < 2) return null
+  const known = keys.filter((key) => saved[key] > 0)
   if (known.length === 0) return null
   const mean = known.reduce((sum, key) => sum + saved[key], 0) / known.length
-  const raw = Object.fromEntries(visible.map((key) => [key, saved[key] > 0 ? saved[key] : mean]))
+  const raw = Object.fromEntries(keys.map((key) => [key, saved[key] > 0 ? saved[key] : mean]))
   return normalize(raw)
 }
 
@@ -49,6 +54,42 @@ export function dragPair(sizes, mins, upper, lower, delta) {
   if (!(hi >= lo) || !Number.isFinite(delta)) return { ...sizes }
   const next = Math.min(hi, Math.max(lo, sizes[upper] + delta))
   return { ...sizes, [upper]: next, [lower]: total - next }
+}
+
+// 時間割の下の境目を動かしたとき（0.1.7）。下に動かして時間割を広げるときは、下の欄を近い順に、いちばん小さい高さ（mins）まで押し縮める。
+// 上に動かして狭めるときは、時間割の最小まで縮め、空いた分をすぐ下の欄に回す。
+// sizes は動かし始めの高さ、order は出ている欄の上から順。合計は変えない。
+export function dragCascade(sizes, mins, order, upper, delta) {
+  const next = { ...sizes }
+  const below = order.slice(order.indexOf(upper) + 1)
+  if (below.length === 0 || !Number.isFinite(delta)) return next
+  if (delta < 0) {
+    const give = Math.min(-delta, Math.max(0, sizes[upper] - (mins[upper] ?? 0)))
+    next[upper] -= give
+    next[below[0]] += give
+    return next
+  }
+  let want = delta
+  for (const key of below) {
+    const take = Math.min(want, Math.max(0, sizes[key] - (mins[key] ?? 0)))
+    next[key] -= take
+    next[upper] += take
+    want -= take
+  }
+  return next
+}
+
+// 境目の読み上げの値（aria-valuenow・valuemin・valuemax。%）。sizes と mins は出ている欄の今の高さといちばん小さい高さ、order は上から順。
+// ふつうの境目は、上下2つの欄の合計に対する上の欄の割合。時間割の下の境目（cascade）は下の欄を順に押し縮めるので、
+// 時間割と下の欄全部の合計に対する割合にし、最大は下の欄を全部いちばん小さくしたときの高さ。合計が0なら null。
+export function splitRange(sizes, mins, order, upper, lower, cascade = upper === 'timeline') {
+  const below = cascade ? order.slice(order.indexOf(upper) + 1) : [lower]
+  const a = sizes[upper]
+  const total = below.reduce((sum, key) => sum + sizes[key], a)
+  if (!(total > 0)) return null
+  const pct = (value) => Math.max(0, Math.min(100, Math.round((value / total) * 100)))
+  const floor = below.reduce((sum, key) => sum + (mins[key] ?? 0), 0)
+  return { now: pct(a), min: pct(Math.min(a, mins[upper] ?? 0)), max: pct(Math.max(a, total - floor)) }
 }
 
 // 測った高さ（枠の外側）から割合を作る。fixed は欄ごとの上下の余白と線の高さ（flex-basis: 0 でも残る分）。

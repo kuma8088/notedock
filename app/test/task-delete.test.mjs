@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, linkRows, planUnlinkInNote, propLinkTarget, relocateLink, sameOpenNote, sourceLinkNote, sourceNoteOf, taskLinksIn, trashFailedNotice, trashFailedText, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from '../src/task-delete.mjs'
+import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, linkRows, planUnlinkInNote, propLinkTarget, relocateLink, sameOpenNote, sourceLinkNote, sourceNoteOf, taskLinksIn, trashFailedNotice, taskTitleOf, trashFailedText, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from '../src/task-delete.mjs'
 import { linkRefsIn } from '../src/task-unlinked.mjs'
 
 const T = (path, parentPath = null, title = '') => ({ path, parentPath, title })
@@ -628,4 +628,10 @@ test('N1：propLinkTarget は濁点の持ち方と大文字小文字の違いを
   assert.notEqual(nfd, nfc)
   assert.deepEqual(propLinkTarget({ notePath: 'Tasks/x.md', key: 'parent', value: nfd, known }), { path: nfc, exists: true, label: 'がっこう'.normalize('NFD') })
   assert.equal(propLinkTarget({ notePath: 'Tasks/x.md', key: 'goal', value: 'notes/plan.md', known }).path, 'Notes/Plan.md')
+})
+
+test('確かめの文の題名：Markdown のリンクは文字だけ、太字の記号も外す。題名がなければファイル名（BL-040）', () => {
+  assert.equal(taskTitleOf({ title: '[How Smart People Use AI in 2027](https://youtu.be/bkPkPmwCaU0)', path: 'Tasks/a.md' }), 'How Smart People Use AI in 2027')
+  assert.equal(taskTitleOf({ title: '**6/4** 動画公開', path: 'Tasks/a.md' }), '6/4 動画公開')
+  assert.equal(taskTitleOf({ title: '', path: 'Tasks/2026-12-05-名前.md' }), '2026-12-05-名前')
 })

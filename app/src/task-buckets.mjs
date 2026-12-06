@@ -209,10 +209,12 @@ export function compareTasks(a, b) {
 }
 
 // 題名の見せ方：**太字**・__太字__ の記号と、[[…]] の角かっこを外して文字だけにする。[[a|b]] は b を出す。
+// Markdown のリンク [文字](URL) は文字だけにする（0.1.7、BL-040）。URL の中の1段のかっこと "説明" の付いた形も外す。画像 ![…](…) はそのまま。
 export function plainTitle(text) {
   return String(text ?? '')
     .replace(/\[\[([^\[\]|]*)\|([^\[\]]*)\]\]/g, '$2')
     .replace(/\[\[([^\[\]]*)\]\]/g, (all, target) => target.split('#')[0].split('/').at(-1) || target)
+    .replace(/(?<!!)\[([^\[\]]*)\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+"[^"]*")?\)/g, '$1')
     .replace(/\*\*(.+?)\*\*/g, '$1')
     .replace(/__(.+?)__/g, '$1')
     .replace(/\s+/g, ' ')

@@ -6,7 +6,7 @@ import { ensureSyntaxTree } from '@codemirror/language'
 
 import { noteMarkdown } from '../src/markdown-ext.mjs'
 import { nextCell } from '../src/table-model.mjs'
-import { calloutSpec, codeBlockSpec, currentFormat, headingSpec, horizontalRuleSpec, inlineSpec, lineKindSpec, linkSpec, tableSpec } from '../src/toolbar.mjs'
+import { calloutSpec, checklistSpec, codeBlockSpec, currentFormat, headingSpec, horizontalRuleSpec, inlineSpec, lineKindSpec, linkSpec, tableSpec } from '../src/toolbar.mjs'
 
 function make(doc, from = doc.length, to = from) {
   const state = EditorState.create({ doc, selection: EditorSelection.single(from, to), extensions: [noteMarkdown()] })
@@ -30,7 +30,7 @@ test('箇条書きは付けて、もう一度で外す', () => {
 
 test('空の行に付けるとカーソルは記号のあとへ行く', () => {
   const state = make('')
-  const next = apply(state, lineKindSpec(state, 'task'))
+  const next = apply(state, checklistSpec(state).spec)
   assert.equal(text(next), '- [ ] ')
   assert.equal(next.selection.main.head, 6)
 })
@@ -51,7 +51,7 @@ test('行の全体を選んだときは、次の行に付けない', () => {
 test('種類を変えると記号を置き換え、字下げは保つ', () => {
   const state = make('  - 項目')
   assert.equal(text(apply(state, lineKindSpec(state, 'number'))), '  1. 項目')
-  assert.equal(text(apply(state, lineKindSpec(state, 'task'))), '  - [ ] 項目')
+  assert.equal(text(apply(state, checklistSpec(state).spec)), '  - [ ] 項目')
   const checked = make('- [x] 項目')
   assert.equal(text(apply(checked, lineKindSpec(checked, 'bullet'))), '- 項目')
 })

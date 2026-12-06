@@ -26,6 +26,8 @@ export const ICONS = {
   'message-square-share': [['path', { d: 'M12 3H4a2 2 0 0 0-2 2v16.286a.71.71 0 0 0 1.212.502l2.202-2.202A2 2 0 0 1 6.828 19H20a2 2 0 0 0 2-2v-4' }], ['path', { d: 'M16 3h6v6' }], ['path', { d: 'm16 9 6-6' }]],
   // カレンダー
   'calendar-days': [['path', { d: 'M8 2v3' }], ['path', { d: 'M16 2v3' }], ['rect', { x: '3', y: '3', width: '18', height: '18', rx: '2' }], ['path', { d: 'M3 9h18' }], ['path', { d: 'M8 13h.01' }], ['path', { d: 'M12 13h.01' }], ['path', { d: 'M16 13h.01' }], ['path', { d: 'M8 17h.01' }], ['path', { d: 'M12 17h.01' }], ['path', { d: 'M16 17h.01' }]],
+  // 時間割（0.1.7）
+  'calendar-clock': [['path', { d: 'M16 2v3' }], ['path', { d: 'M17 15.5v1.7l1 .625' }], ['path', { d: 'M21 8.936V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2h3.935' }], ['path', { d: 'M3 9h9.873' }], ['path', { d: 'M8 2v3' }], ['circle', { cx: '17', cy: '17', r: '5' }]],
   // タスク
   'clipboard-list': [['rect', { width: '8', height: '4', x: '8', y: '2', rx: '1', ry: '1' }], ['path', { d: 'M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2' }], ['path', { d: 'M12 11h4' }], ['path', { d: 'M12 16h4' }], ['path', { d: 'M8 11h.01' }], ['path', { d: 'M8 16h.01' }]],
   // タグ

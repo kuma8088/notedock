@@ -9,13 +9,13 @@ import { headingsOf, linkCompletion } from '../src/complete.mjs'
 import { relativeHref, resolveHref, slugify } from '../src/links.mjs'
 import { noteMarkdown } from '../src/markdown-ext.mjs'
 import { editableExtensions } from '../src/modes.mjs'
-import { atNoteStart, findCallouts, headingPlace, hiddenRanges, noteContext, noteMode, previewField, propLinksOf, setComposing, setMode, setNoteBusy, setTaskRelated, setTaskTable, taskRelatedField, taskTableField, togglePropsPanel } from '../src/preview.mjs'
+import { askCodeCopy, atNoteStart, codeBlockText, findCallouts, headingPlace, hiddenRanges, noteContext, noteMode, previewField, propLinksOf, setComposing, setMode, setNoteBusy, setTaskRelated, setTaskTable, taskRelatedField, taskTableField, togglePropsPanel } from '../src/preview.mjs'
 import { relatedView } from '../src/task-related.mjs'
 import { setTagColors, tagColorsField } from '../src/preview.mjs'
 import { tagColorTable } from '../src/tag-colors.mjs'
 import { buildTaskTable, withTaskStatus } from '../src/task-check.mjs'
 import { addColumn, addRow, deleteRow, parseTable, replaceCell, setAlign, sortRows, splitRow } from '../src/table-model.mjs'
-import { CheckboxWidget, FrontmatterWidget, TaskAliasWidget, TaskRelatedWidget, TableWidget, cleanCss, hasExternalRef, imagePlan, isExternalHref, keepHref, samePropLinks } from '../src/widgets.mjs'
+import { CheckboxWidget, CodeCopyWidget, FrontmatterWidget, TaskAliasWidget, TaskRelatedWidget, TableWidget, cleanCss, hasExternalRef, imagePlan, isExternalHref, keepHref, samePropLinks } from '../src/widgets.mjs'
 import { deleteProperty, inferType, parseFrontmatter, renameProperty, setProperty } from '../src/yaml-lite.mjs'
 
 function make(doc, cursor = doc.length) {
@@ -633,6 +633,16 @@ test('編集できないノート・押したときの処理がないときは�
   assert.deepEqual(taskDecos(source).alias, [])
 })
 
+test('タスクのチェックボックスの名前は、題名の Markdown のリンクを文字だけにして出す（BL-040）', () => {
+  const table = buildTaskTable([{ path: 'Tasks/a.md', title: '[How Smart People Use AI in 2027](https://youtu.be/bkPkPmwCaU0)', status: '未着手' }])
+  const state = makeTasks('- 目標 [[Tasks/a|→タスク]]\n\n次', { table })
+  const titles = []
+  state.field(previewField).deco.between(0, state.doc.length, (from, to, deco) => {
+    if (deco.spec.widget instanceof TaskAliasWidget) titles.push(deco.spec.widget.title)
+  })
+  assert.deepEqual(titles, ['How Smart People Use AI in 2027'])
+})
+
 test('照合の表を入れ替えると描き直す。見た目が同じ表なら、前の飾りのまま', () => {
   const text = '- 目標 [[Tasks/a|→タスク]]\n\n次'
   let state = makeTasks(text, { table: null })
@@ -895,4 +905,76 @@ test('タグの色：表を入れ替えると描き直す。中身が同じ表�
   // null を入れたら色を外す。
   state = state.update({ effects: setTagColors.of(null) }).state
   assert.equal(tagClasses(state)[0][1], 'cm-tag')
+})
+
+// ---- コードのかたまりのコピーのボタン（0.1.7、BL-030） ----
+
+function makeCode(doc, { cursor = doc.length, mode = 'live', onCodeCopy = () => {} } = {}) {
+  const ctx = { path: 'a/b.md', known: new Set() }
+  if (onCodeCopy) ctx.onCodeCopy = onCodeCopy
+  let state = EditorState.create({ doc, selection: EditorSelection.cursor(cursor), extensions: [noteMarkdown(), noteContext.of(ctx), previewField] })
+  if (mode !== 'live') state = state.update({ effects: setMode.of(mode) }).state
+  return state
+}
+
+// ボタンの位置（行の番号）と、行に付いた印の行の番号。
+function copyButtons(state) {
+  const out = { buttons: [], lines: [] }
+  state.field(previewField).deco.between(0, state.doc.length, (from, to, deco) => {
+    if (deco.spec.widget instanceof CodeCopyWidget) out.buttons.push(state.doc.lineAt(from).number)
+    else if (/\bcm-code-copy-line\b/.test(deco.spec.class ?? '')) out.lines.push(state.doc.lineAt(from).number)
+  })
+  return out
+}
+
+const CODE_NOTE = '# 見出し\n\n```js\nconst a = 1\n```\n\n本文\n\n~~~\nb\n~~~\n\n- 項目\n  ```\n  c\n  ```\n\n> ```\n> d\n> ```\n\n    字下げのコード\n\n終わり'
+
+test('コピーのボタンは、編集の表示とソースの表示の両方で、囲んだコードのかたまりの最初の行に出す。カーソルがかたまりの中でも出したまま', () => {
+  const expected = { buttons: [3, 9, 14, 18], lines: [3, 9, 14, 18] }
+  for (const mode of ['live', 'source']) {
+    for (const cursor of [0, CODE_NOTE.indexOf('const'), CODE_NOTE.indexOf('> d') + 2, CODE_NOTE.length]) {
+      assert.deepEqual(copyButtons(makeCode(CODE_NOTE, { mode, cursor })), expected, mode + ' ' + cursor)
+    }
+  }
+})
+
+test('コピーのボタンは、押したときの処理（onCodeCopy）がないときと、字下げのコードには出さない', () => {
+  for (const mode of ['live', 'source', 'reading']) {
+    assert.deepEqual(copyButtons(makeCode(CODE_NOTE, { mode, onCodeCopy: null })), { buttons: [], lines: [] }, mode)
+  }
+  // 図にした mermaid（カーソルが外にあるとき）は、図の部品が document を使うので、ここでは試せない。画面で確かめる。
+  // カーソルを中に入れて文字で見せているときと、ソースの表示では、ふつうのコードとして出す
+  const mermaid = '```mermaid\ngraph TD\n```\n\n本文'
+  assert.deepEqual(copyButtons(makeCode(mermaid, { cursor: 5 })).buttons, [1])
+  assert.deepEqual(copyButtons(makeCode(mermaid, { mode: 'source', cursor: 5 })).buttons, [1])
+  assert.deepEqual(copyButtons(makeCode('本文\n\n    字下げのコード\n\n終わり')).buttons, [])
+})
+
+test('コピーする中身：囲みの行を除いた中身だけ。引用の > と箇条書きの字下げは外し、中の空の行は残す', () => {
+  const at = (doc, line = 1) => codeBlockText(makeCode(doc), makeCode(doc).doc.line(line).from)
+  assert.equal(at('```js\nconst a = 1\n\n  let b\n```\n'), 'const a = 1\n\n  let b')
+  assert.equal(at('~~~\nt\n~~~'), 't')
+  assert.equal(at('> ```\n> a\n>\n>   b\n> ```\n'), 'a\n\n  b')
+  assert.equal(at('- x\n  ```\n  code\n\n    more\n  ```\n', 2), 'code\n\n  more')
+  // 一番外のかたまりの ``` の前の空白は、その数まで中の行から外す
+  assert.equal(at('  ```\n  a\n    b\n c\n  ```'), 'a\n  b\nc')
+  // 閉じていないかたまりは末尾まで。空のかたまりは空の文字
+  assert.equal(at('```\nunclosed\nx'), 'unclosed\nx')
+  assert.equal(at('```\n```'), '')
+  // かたまりの最初の行でなければ null
+  assert.equal(at('本文\n\n```\na\n```'), null)
+  assert.equal(at('```\na\n```', 2), null)
+})
+
+test('コピーのボタンを押すと、そのときのノートの onCodeCopy に、ボタンの行のかたまりの中身を渡す', () => {
+  const calls = []
+  const state = makeCode('本文\n\n```sh\nnpm test\n```\n\n```\nsecond\n```', { onCodeCopy: (text) => calls.push(text) })
+  askCodeCopy({ state }, state.doc.line(3).from)
+  askCodeCopy({ state }, state.doc.line(7).from)
+  askCodeCopy({ state }, state.doc.line(1).from)
+  assert.deepEqual(calls, ['npm test', 'second'])
+  // 部品は1つを使い回す。押してもエディターに渡さない
+  const widget = new CodeCopyWidget(() => {})
+  assert.equal(widget.eq(new CodeCopyWidget(() => {})), true)
+  assert.equal(widget.ignoreEvent(), true)
 })
