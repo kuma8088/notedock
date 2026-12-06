@@ -28,7 +28,9 @@ import { periodInfo, todayButtonHidden } from './periodic.mjs'
 import { PRODUCT } from './product.mjs'
 import { askChoice, askConfirm, askNewNote, askNewTask, askPlace, askText, showCopyable, showMessage } from './dialogs.mjs'
 import { copyText } from './copy.mjs'
-import { isBodyKey, keyLabel, localizeKeyHints } from './keys.mjs'
+import { IS_MAC, isBodyKey, keyLabel, localizeKeyHints } from './keys.mjs'
+import { HOTKEY_COMMANDS, applyHotkeyHints, builtinKeys, hotkeyProblem, resolveHotkeys, sameHotkeys, saveHotkey } from './hotkeys.mjs'
+import { openHotkeySettings } from './hotkey-settings.mjs'
 import { isExternal, normalizeKey, relativeHref, resolveHref, wikiLinkOf } from './links.mjs'
 import { absolutePath, ancestorsOf, buildTree, checkNewNote, childFolders, defaultNoteDir, newNotePath, noteFolders, planFailure, rememberPlace, resolvePasted, searchFolders } from './files.mjs'
 import { alphaChildEnter, alphaListEnter } from './alpha-list.mjs'
@@ -101,6 +103,8 @@ const external = Annotation.define()
 const taskCheckEdit = Annotation.define()
 const contextSlot = new Compartment()
 const editableSlot = new Compartment()
+// キーの割り当て（0.1.8 BL-044）。settings.json の hotkeys を読んだら、開いているエディターのキーをここで差し替える（読み込み直さない）。
+const keysSlot = new Compartment()
 
 const REASONS = {
   'mixed-eol': '改行のしかたが2種類混ざっているので、編集できない状態で開いています。',
@@ -770,45 +774,59 @@ function saveNow() {
   return true
 }
 
-const editorKeys = keymap.of([
-  // # の候補だけ、最初は何も選ばない（M2）。印がないときは何もせず、次の completionKeymap に渡す。
-  ...hashKeys(),
-  ...completionKeymap,
-  // 「a. 」「b. 」の英字の項目は先に見る（alpha-list.mjs）。次に英字の項目の下の子。そうでなければ Markdown の標準の続け方。
-  { key: 'Enter', run: alphaListEnter },
-  { key: 'Enter', run: alphaChildEnter },
-  { key: 'Enter', run: insertNewlineContinueMarkup },
-  { key: 'Backspace', run: deleteMarkupBackward },
-  { key: 'Shift-Enter', run: softBreak },
-  { key: 'Mod-b', run: runSpec((state) => inlineSpec(state, 'bold')), preventDefault: true },
-  { key: 'Mod-i', run: runSpec((state) => inlineSpec(state, 'italic')), preventDefault: true },
-  { key: 'Mod-k', run: (target) => { insertLink(target); return true }, preventDefault: true },
-  { key: 'Mod-s', run: saveNow, preventDefault: true },
-  { key: 'Mod-Alt-f', run: openSearchPanel, preventDefault: true },
-  { key: 'Mod-;', run: addProperty, preventDefault: true },
-  { key: 'Mod-Shift-t', run: insertTable, preventDefault: true },
-  { key: 'Mod-Alt-[', run: (target) => foldAll(target), preventDefault: true },
-  { key: 'Mod-Alt-]', run: (target) => unfoldAll(target), preventDefault: true },
-  { key: 'Mod-Alt-t', run: () => makeTaskAtCursor(), preventDefault: true },
-  // Obsidian と同じキー（0.1.7）。CodeMirror の最初からの Mod-d（次の同じ語も選ぶ）と Mod-/（HTML のコメント）より先に置く。
-  { key: 'Mod-l', run: toggleChecklist, preventDefault: true },
-  { key: 'Mod-/', run: runSpec(commentSpec), preventDefault: true },
-  { key: 'Mod-d', run: deleteLine, preventDefault: true },
-  { key: 'Alt-Enter', run: followLinkAtCursor, preventDefault: true },
-  // 上の Mod-d と Mod-/ で使えなくなった CodeMirror の最初からの2つを、別のキーに移す（0.1.7、本人の決定 A-004 log-020）。
-  // Mod-/ のほうは、コードのかたまりの中身の行でだけ、今も Mod-/ で届く（toolbar.mjs の commentSpec が null を返し、下の defaultKeymap に渡る）。
-  // 次の同じ語も選ぶ：Cmd+Option+D は macOS の Dock を出す・隠すキーでページまで届かないので、Cmd+Option+X にする
-  // （O は下の「ノートを探す」の見張りが Windows の Ctrl+Alt+O でも動き、E は Mac の Option+E がアクセントの入力に使われるので避けた）。
-  // HTML のコメント（<!-- -->）：Cmd+Option+/。
-  { key: 'Mod-Alt-x', run: selectNextOccurrence, preventDefault: true },
-  { key: 'Mod-Alt-/', run: toggleComment, preventDefault: true },
-  ...closeBracketsKeymap,
-  ...searchKeymap,
-  ...foldKeymap,
-  ...historyKeymap,
-  ...defaultKeymap,
-  indentWithTab,
-])
+// 変えられるコマンド（hotkeys.mjs の HOTKEY_COMMANDS）が押されたときの動き。キーは settings.json の hotkeys で変えられる（0.1.8 BL-044）。
+// 既定のキーは hotkeys.mjs にある。Obsidian と同じキー（0.1.7）の Mod-d・Mod-/ は、CodeMirror の最初からの Mod-d（次の同じ語も選ぶ）と
+// Mod-/（HTML のコメント）より先に置くので、下の editorKeysFor で CodeMirror のキーの表より前に入れる。
+// 使えなくなった CodeMirror の2つは、別のキーに移した（0.1.7、本人の決定 A-004 log-020）。
+// Mod-/ のほうは、コードのかたまりの中身の行でだけ、今も Mod-/ で届く（toolbar.mjs の commentSpec が null を返し、下の defaultKeymap に渡る）。
+// 次の同じ語も選ぶ：Cmd+Option+D は macOS の Dock を出す・隠すキーでページまで届かないので、Cmd+Option+X にした
+// （O は「ノートを探す」の見張りが Windows の Ctrl+Alt+O でも動き、E は Mac の Option+E がアクセントの入力に使われるので避けた）。
+const HOTKEY_RUNS = {
+  bold: runSpec((state) => inlineSpec(state, 'bold')),
+  italic: runSpec((state) => inlineSpec(state, 'italic')),
+  link: (target) => { insertLink(target); return true },
+  checklist: toggleChecklist,
+  comment: runSpec(commentSpec),
+  deleteLine,
+  followLink: followLinkAtCursor,
+  selectNext: selectNextOccurrence,
+  htmlComment: toggleComment,
+  table: insertTable,
+  makeTask: () => makeTaskAtCursor(),
+  addProperty,
+  foldAll: (target) => foldAll(target),
+  unfoldAll: (target) => unfoldAll(target),
+}
+
+// keys はコマンド → キーの Map（hotkeys.mjs の resolveHotkeys の keys）。
+function editorKeysFor(keys) {
+  return keymap.of([
+    // # の候補だけ、最初は何も選ばない（M2）。印がないときは何もせず、次の completionKeymap に渡す。
+    ...hashKeys(),
+    ...completionKeymap,
+    // 「a. 」「b. 」の英字の項目は先に見る（alpha-list.mjs）。次に英字の項目の下の子。そうでなければ Markdown の標準の続け方。
+    { key: 'Enter', run: alphaListEnter },
+    { key: 'Enter', run: alphaChildEnter },
+    { key: 'Enter', run: insertNewlineContinueMarkup },
+    { key: 'Backspace', run: deleteMarkupBackward },
+    { key: 'Shift-Enter', run: softBreak },
+    { key: 'Mod-s', run: saveNow, preventDefault: true },
+    { key: 'Mod-Alt-f', run: openSearchPanel, preventDefault: true },
+    ...HOTKEY_COMMANDS.map(({ id }) => ({ key: keys.get(id), run: HOTKEY_RUNS[id], preventDefault: true })),
+    ...closeBracketsKeymap,
+    ...searchKeymap,
+    ...foldKeymap,
+    ...historyKeymap,
+    ...defaultKeymap,
+    indentWithTab,
+  ])
+}
+
+// 変えたキーが、CodeMirror の最初からのキーとぶつかるかを見るための一覧（この OS で働くもの）。
+const BUILTIN_KEYS = builtinKeys([completionKeymap, closeBracketsKeymap, searchKeymap, foldKeymap, historyKeymap, defaultKeymap, [indentWithTab]], IS_MAC)
+
+// 今のキーの割り当て（resolveHotkeys の返り値。errors は settings.json の hotkeys で使えなかった項目の理由）。読むまでは既定。
+let hotkeys = resolveHotkeys(undefined)
 
 const JA = {
   Find: '検索',
@@ -1100,7 +1118,7 @@ function extensionsFor(path, canEdit) {
     frontmatterGuard,
     hangingIndent,
     editableSlot.of(editableExtensions(canEdit)),
-    editorKeys,
+    keysSlot.of(editorKeysFor(hotkeys.keys)),
     editorEvents,
     quietEnders,
     hoverPreview,
@@ -4449,6 +4467,8 @@ async function loadTagColors() {
   // あとから送った GET がある・この GET のあとに PUT を送った（または送っている途中）なら、この答えは使わない。
   if (asked !== tagColorAsked || epoch !== tagColorEpoch || tagColorWrites > 0) return
   applyTagColors(tagColorTableOf(result.data?.settings))
+  // キーの割り当ても同じ答えから読む（0.1.8 BL-044）。settings.json を読めないときは、既定のキーに戻して理由を出す。
+  applyHotkeys(result.data?.settings?.hotkeys, result.data?.broken ? result.data.errors : [])
 }
 
 // タグの欄のメニューで選んだ色を保存する。name はタグの名前、color は色の名前か null（色なし）。
@@ -4475,6 +4495,80 @@ async function changeTagColor(name, color) {
   }
   applyTagColors(table)
   if (split?.isOpen()) split.post({ type: MSG.TAG_COLORS })
+}
+
+// ---- キーの割り当て（0.1.8 BL-044。本人の決定 A-004 log-022） ----
+// キーは Vault の settings.json の hotkeys にある。タグの色と同じ GET /api/settings で、同じきっかけに左右の枠のどちらでも読む（loadTagColors）。
+// 変えたら反対の枠へ MSG.HOTKEYS で知らせ、反対の枠はすぐ読み直す。GET の古い答えを捨てる守りは、タグの色の数（tagColorEpoch・tagColorWrites）を一緒に使う。
+
+// 最後に出した、キーを既定に戻した理由（60秒ごとの読み直しで、同じ知らせを出し直さないため）。
+let hotkeyNotice = ''
+// 開いているキーの設定画面（hotkey-settings.mjs。左の枠の上の段の #open-hotkeys で開く）。閉じていれば null。
+let hotkeySettings = null
+
+// settings.json の hotkeys（value）を読んで、開いているエディターのキーと、ボタンの札のキーを差し替える。fileErrors は settings.json を読めなかった理由。
+function applyHotkeys(value, fileErrors = []) {
+  const next = resolveHotkeys(value, { mac: IS_MAC, builtins: BUILTIN_KEYS })
+  const errors = [...fileErrors.filter((e) => typeof e === 'string' && e), ...next.errors]
+  showHotkeyErrors(errors)
+  if (sameHotkeys(hotkeys.keys, next.keys)) {
+    hotkeys = { keys: hotkeys.keys, errors }
+    return
+  }
+  hotkeys = { keys: next.keys, errors }
+  view?.dispatch({ effects: keysSlot.reconfigure(editorKeysFor(hotkeys.keys)) })
+  applyHotkeyHints(document, hotkeys.keys, IS_MAC)
+  hotkeySettings?.refresh()
+}
+
+function openHotkeys() {
+  if (hotkeySettings) return
+  hotkeySettings = openHotkeySettings({ current: currentHotkeys, check: checkHotkey, change: changeHotkey, mac: IS_MAC, onClose: () => { hotkeySettings = null } })
+}
+
+// 使えなかったキーの理由を、閉じるボタン付きのお知らせで出す。文が前と同じなら出し直さない。右の枠では出さない（左が同じ設定を読んで出す）。
+// 直って理由がなくなったら、出していたこの知らせを閉じる（ほかの知らせは閉じない）。
+const HOTKEY_NOTICE_HEAD = 'キーの設定（settings.json の hotkeys）に使えないものがあったので、そのコマンドは既定のキーにしています。'
+function showHotkeyErrors(errors) {
+  const text = errors.join('\n')
+  if (text === hotkeyNotice) return
+  hotkeyNotice = text
+  if (PANE === 'right') return
+  if (text) showNotice(`${HOTKEY_NOTICE_HEAD}\n${text}`)
+  else if ($('port-moved-notice').textContent.startsWith(HOTKEY_NOTICE_HEAD)) $('port-moved-notice').hidden = true
+}
+
+// 設定画面（hotkey-settings.mjs）が呼ぶもの。
+// 今のキー：コマンド → キーの Map と、使えなかった理由。
+function currentHotkeys() {
+  return { keys: new Map(hotkeys.keys), errors: [...hotkeys.errors] }
+}
+
+// 1つのコマンドに key を選んだときに選べるか（null、invalid、conflict、unreachable。hotkeys.mjs の hotkeyProblem）。
+function checkHotkey(id, key) {
+  return hotkeyProblem(hotkeys.keys, id, key, { mac: IS_MAC, builtins: BUILTIN_KEYS })
+}
+
+// 1つのコマンドのキーを保存して、すぐ効かせる。key が null なら既定に戻す。id が null なら全部を既定に戻す。
+// 使えないキー・ぶつかるキーは送らない。既定に戻すときも、既定のキーをほかのコマンドに移していればぶつかるので送らない。
+// 返り値：{ ok: true, warning }（warning は届かないキーの知らせ、なければ null）か { ok: false, why }。
+async function changeHotkey(id, key) {
+  const problem = id !== null ? checkHotkey(id, key) : null
+  if (problem && problem.kind !== 'unreachable') return { ok: false, why: problem.text }
+  tagColorEpoch += 1
+  tagColorWrites += 1
+  let saved
+  try {
+    saved = await saveHotkey(request, id, key)
+  } finally {
+    tagColorWrites -= 1
+    tagColorEpoch += 1
+  }
+  if (!saved.ok) return saved
+  applyHotkeys(saved.hotkeys)
+  if (PANE === 'right') toLeft({ type: MSG.HOTKEYS })
+  else if (split?.isOpen()) split.post({ type: MSG.HOTKEYS })
+  return { ok: true, warning: problem?.text ?? null }
 }
 
 // タグの欄のノートを開く。読み直すまでの間に消えたノートは、「新しく作りますか」と聞かずに知らせ、欄を読み直す
@@ -5118,6 +5212,8 @@ function bindLeftChrome() {
   bindFilesPanel()
   // 右の枠が操作中なら、履歴は右の枠の中に出してもらう（前の版に戻すのは、そのノートを開いている枠でしかできない）。
   $('open-history').addEventListener('click', () => (rightActive() ? split.post({ type: MSG.HISTORY }) : openHistory()))
+  // キーの設定は Vault で1つなので、右の枠が操作中でも左に出す（左右の枠の札は changeHotkey が両方とも書き換える）。
+  $('open-hotkeys').addEventListener('click', openHotkeys)
   bindSplit()
   $('switcher-input').addEventListener('input', (event) => renderSwitcher(event.target.value))
   $('switcher-input').addEventListener('keydown', (event) => {
@@ -5230,6 +5326,9 @@ function receiveFromRight(data) {
     if (typeof data.path === 'string') openIn('left', data.path, { anchor: typeof data.anchor === 'string' ? data.anchor : '' })
   } else if (data.type === MSG.TASKS) {
     refreshAfterTasks()
+  } else if (data.type === MSG.HOTKEYS) {
+    // 右の枠でキーの割り当てを変えた（0.1.8）。
+    loadTagColors().catch(() => {})
   } else if (data.type === MSG.NOTE_SAVED) {
     refreshTaskSide()
     refreshTagSide()
@@ -5334,8 +5433,8 @@ async function receiveFromLeft(data) {
     view.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: 'start', yMargin: 20 }) })
   } else if (data.type === MSG.TASKS) {
     refreshAfterTasks()
-  } else if (data.type === MSG.TAG_COLORS) {
-    // 左のタグの欄で色を変えた（M4）。色を読み直して、右のエディターの色付けを作り直す。
+  } else if (data.type === MSG.TAG_COLORS || data.type === MSG.HOTKEYS) {
+    // 左のタグの欄で色を変えた（M4）、または左でキーの割り当てを変えた（0.1.8）。読み直して、右のエディターを作り直す。
     loadTagColors().catch(() => {})
   } else if (data.type === MSG.NOTE_SAVED) {
     // 左でノートを保存した（N2b）。一覧と「関連」の欄を読み直すだけで、左へは送り返さない（noteSaved は呼ばない）。
@@ -5518,6 +5617,7 @@ async function syncAppearance() {
 
 async function start() {
   localizeKeyHints(document) // WindowsではCmdの案内をCtrlにする（鍵の確認を待たずに）
+  applyHotkeyHints(document, hotkeys.keys, IS_MAC) // ボタンの札のキーを、変えられるキーの書き方にそろえる（settings.json を読んだら書き直す）
   // 上の2段のボタンにアイコンを入れ、マウスを乗せたときの名前の札を出せるようにする（0.1.6）。
   fillIcons(document)
   // ノートの名前（パンくずの最後）にも、場所の全体を札で出す。メニュー（見出し ▾、囲み ▾ など）を開いている間は札を出さない。

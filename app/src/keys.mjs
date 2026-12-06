@@ -1,4 +1,4 @@
-const IS_MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '')
+export const IS_MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '')
 
 // MacならCmd、それ以外ならCtrlを押しているか。MacのCtrl+Eなどはカーソルの移動なので、含めない。
 export function isCommandKey(event, mac = IS_MAC) {

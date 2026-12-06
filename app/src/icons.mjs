@@ -38,6 +38,8 @@ export const ICONS = {
   'table-of-contents': [['path', { d: 'M16 5H3' }], ['path', { d: 'M16 12H3' }], ['path', { d: 'M16 19H3' }], ['path', { d: 'M21 5h.01' }], ['path', { d: 'M21 12h.01' }], ['path', { d: 'M21 19h.01' }]],
   // 履歴
   'rotate-ccw-clock': [['path', { d: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8' }], ['path', { d: 'M3 3v5h5' }], ['path', { d: 'M12 7v5l4 2' }]],
+  // キーの設定（0.1.8）
+  'keyboard': [['path', { d: 'M10 8h.01' }], ['path', { d: 'M12 12h.01' }], ['path', { d: 'M14 8h.01' }], ['path', { d: 'M16 12h.01' }], ['path', { d: 'M18 8h.01' }], ['path', { d: 'M6 8h.01' }], ['path', { d: 'M7 16h10' }], ['path', { d: 'M8 12h.01' }], ['rect', { width: '20', height: '16', x: '2', y: '4', rx: '2' }]],
   // 右に分ける
   'columns-2': [['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }], ['path', { d: 'M12 3v18' }]],
   // 分割を閉じる

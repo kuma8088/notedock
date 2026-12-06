@@ -159,3 +159,10 @@ test('style.css：右の枠で saved を隠す指定は、案内の印（data-hi
   assert.equal(css.includes(':not([data-hint])'), false)
   assert.match(css, /body\[data-pane='right'\] #status\[data-state='saved'\],\nbody\[data-pane='right'\] #status\[data-state='updated'\] \{ display: none; \}/)
 })
+
+test('style.css：出していない上の知らせ（#banner、#port-moved-notice、#task-notice）は隠れる', () => {
+  for (const id of ['banner', 'port-moved-notice', 'task-notice']) {
+    const rule = css.match(new RegExp(`(?:^|\\})([^{}]*#${id}\\[hidden\\][^{}]*)\\{([^}]*)\\}`))
+    assert.ok(rule && /display: none/.test(rule[2]), id)
+  }
+})

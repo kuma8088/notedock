@@ -7,6 +7,7 @@ import { ensureSyntaxTree } from '@codemirror/language'
 import { searchKeymap, selectNextOccurrence } from '@codemirror/search'
 import { EditorSelection, EditorState } from '@codemirror/state'
 
+import { HOTKEY_COMMANDS } from '../src/hotkeys.mjs'
 import { keyLabel } from '../src/keys.mjs'
 import { noteMarkdown } from '../src/markdown-ext.mjs'
 import { hrefAt, madeTaskLine, noteContext, taskTableField } from '../src/preview.mjs'
@@ -341,20 +342,23 @@ const main = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8'
 const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')
 
 test('4つのキーと移した2つのキーは、CodeMirror の最初からのキー（Mod-d、Mod-/）より先に割り当てる', () => {
-  const keys = main.slice(main.indexOf('const editorKeys = keymap.of(['), main.indexOf('])', main.indexOf('const editorKeys = keymap.of([')))
-  const first = Math.min(keys.indexOf('...searchKeymap'), keys.indexOf('...defaultKeymap'))
+  // 0.1.8 からキーは settings.json の hotkeys で変えられる（hotkeys.mjs）。既定のキーと、押したときの動き、並びを見る。
+  const body = main.slice(main.indexOf('function editorKeysFor('), main.indexOf('\n}\n', main.indexOf('function editorKeysFor(')))
+  const ours = body.indexOf('...HOTKEY_COMMANDS.map(')
+  assert.ok(ours >= 0, '変えられるコマンドのキーを入れる')
+  assert.ok(ours < body.indexOf('...searchKeymap') && ours < body.indexOf('...defaultKeymap'), '最初からのキーより先')
+  const runs = main.slice(main.indexOf('const HOTKEY_RUNS = {'), main.indexOf('\n}\n', main.indexOf('const HOTKEY_RUNS = {')))
   const pairs = [
-    ['Mod-l', 'toggleChecklist'],
-    ['Mod-/', 'runSpec(commentSpec)'],
-    ['Mod-d', 'deleteLine'],
-    ['Alt-Enter', 'followLinkAtCursor'],
-    ['Mod-Alt-x', 'selectNextOccurrence'],
-    ['Mod-Alt-/', 'toggleComment'],
+    ['checklist', 'Mod-l', 'checklist: toggleChecklist,'],
+    ['comment', 'Mod-/', 'comment: runSpec(commentSpec),'],
+    ['deleteLine', 'Mod-d', '  deleteLine,'],
+    ['followLink', 'Alt-Enter', 'followLink: followLinkAtCursor,'],
+    ['selectNext', 'Mod-Alt-x', 'selectNext: selectNextOccurrence,'],
+    ['htmlComment', 'Mod-Alt-/', 'htmlComment: toggleComment,'],
   ]
-  for (const [key, run] of pairs) {
-    const at = keys.indexOf(`{ key: '${key}', run: ${run}, preventDefault: true }`)
-    assert.ok(at >= 0, `${key} がある`)
-    assert.ok(at < first, `${key} が最初からのキーより先`)
+  for (const [id, key, run] of pairs) {
+    assert.equal(HOTKEY_COMMANDS.find((command) => command.id === id)?.key, key, `${id} の既定は ${key}`)
+    assert.ok(runs.includes(run), `${id} の動き`)
   }
 })
 

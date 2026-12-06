@@ -30,6 +30,7 @@
   <button id="toggle-files" type="button" data-icon="folder-tree" aria-label="ファイル" data-hint="フォルダーからノートを開く"></button>
   <button id="toggle-outline" type="button" data-icon="table-of-contents" aria-label="目次"></button>
   <button id="open-history" type="button" data-icon="rotate-ccw-clock" aria-label="履歴" data-hint="バックアップから戻す"></button>
+  <button id="open-hotkeys" type="button" data-icon="keyboard" aria-label="キー" data-hint="ショートカットのキーを変える"></button>
   <button id="toggle-split" type="button" data-icon="columns-2" aria-label="右に分ける" data-hint="ノートを左右に並べる"></button>
   <div id="modes" role="group" aria-label="表示のしかた">
     <button type="button" data-mode="live" data-icon="pencil" aria-label="編集" data-hint="編集の表示（書式を整えて見せる）。Cmd+E で本文へ移って書き始められます"></button>
@@ -44,27 +45,27 @@
     <button type="button" data-action="heading" data-icon="letter-h" aria-label="見出し" data-hint="見出しの大きさ" aria-haspopup="menu"><span class="tool-caret" aria-hidden="true">▾</span></button>
   </div>
   <div class="tool-group">
-    <button type="button" data-action="bold" data-icon="letter-b" aria-label="太字" data-hint="太字（Cmd+B）"></button>
-    <button type="button" data-action="italic" data-icon="italic" aria-label="斜体" data-hint="斜体（Cmd+I）"></button>
+    <button type="button" data-action="bold" data-hotkey="bold" data-icon="letter-b" aria-label="太字" data-hint="太字（Cmd+B）"></button>
+    <button type="button" data-action="italic" data-hotkey="italic" data-icon="italic" aria-label="斜体" data-hint="斜体（Cmd+I）"></button>
     <button type="button" data-action="strike" data-icon="strikethrough" aria-label="取り消し線"></button>
     <button type="button" data-action="code" data-icon="code" aria-label="コード" data-hint="文中のコード"></button>
   </div>
   <div class="tool-group">
     <button type="button" data-action="bullet" data-icon="list" aria-label="箇条書き"></button>
     <button type="button" data-action="number" data-icon="list-ordered" aria-label="番号" data-hint="番号付きの箇条書き"></button>
-    <button type="button" data-action="task" data-icon="list-todo" aria-label="チェック" data-hint="チェック項目（Cmd+L）"></button>
+    <button type="button" data-action="task" data-hotkey="checklist" data-icon="list-todo" aria-label="チェック" data-hint="チェック項目（Cmd+L）"></button>
     <button type="button" data-action="quote" data-icon="text-quote" aria-label="引用"></button>
   </div>
   <div class="tool-group">
-    <button type="button" data-action="link" data-icon="link" aria-label="リンク" data-hint="リンク（Cmd+K）"></button>
+    <button type="button" data-action="link" data-hotkey="link" data-icon="link" aria-label="リンク" data-hint="リンク（Cmd+K）"></button>
     <button type="button" data-action="image" data-icon="image" aria-label="画像" data-hint="画像を選んで入れる"></button>
-    <button type="button" data-action="table" data-icon="table" aria-label="表" data-hint="表を入れる（Cmd+Shift+T）"></button>
+    <button type="button" data-action="table" data-hotkey="table" data-icon="table" aria-label="表" data-hint="表を入れる（Cmd+Shift+T）"></button>
     <button type="button" data-action="rule" data-icon="separator-horizontal" aria-label="区切り線"></button>
     <button type="button" data-action="codeblock" data-icon="square-code" aria-label="コード枠" data-hint="コードのまとまり"></button>
     <button type="button" data-action="callout" data-icon="panel-top" aria-label="囲み" data-hint="色付きの囲み" aria-haspopup="menu"><span class="tool-caret" aria-hidden="true">▾</span></button>
   </div>
   <div class="tool-group">
-    <button type="button" data-action="maketask" data-icon="clipboard-plus" aria-label="タスクにする" data-hint="カーソルの行をタスクにする（Cmd+Alt+T）"></button>
+    <button type="button" data-action="maketask" data-hotkey="makeTask" data-icon="clipboard-plus" aria-label="タスクにする" data-hint="カーソルの行をタスクにする（Cmd+Alt+T）"></button>
   </div>
   <input id="toolbar-image" type="file" accept="image/*" hidden>
 </div>
