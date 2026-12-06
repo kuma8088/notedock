@@ -4,7 +4,7 @@
 // 言語を変えても、開いている画面の文字はそのまま。読み込み直すと切り替わる（自動は、次に Claude から開いたとき）。
 
 import { HOTKEY_COMMANDS, hotkeyLabel, keyFromEvent } from './hotkeys.mjs'
-import { rememberLanguage, t } from './i18n/index.mjs'
+import { language as shownLanguage, rememberLanguage, t } from './i18n/index.mjs'
 
 // 言語の選択肢。値は settings.json の language（auto は書かない）。English と日本語は、どちらの言語の画面でもその言語の名前で出す。
 const LANGUAGE_CHOICES = [
@@ -40,9 +40,19 @@ function languageSection(language) {
   const note = document.createElement('p')
   note.className = 'hotkey-message settings-language-note'
   note.setAttribute('role', 'status')
-  const reload = button(t('hotkey-settings.reloadNow'), () => location.reload())
+  // 読み込み直す前に、保存した選択をこのタブに覚える（ほかのタブで変えたときは、このタブの sessionStorage が古いままなので）。
+  const reload = button(t('hotkey-settings.reloadNow'), () => {
+    rememberLanguage(language.current())
+    location.reload()
+  })
   reload.hidden = true
   box.append(label, note, reload)
+  // 保存した選択（English か日本語）が、このタブの今の表示と違うとき（ほかのタブで変えた、選んだあと読み込み直していない）は、開いたときから案内を出す。
+  // 自動のときは、何に決まるかを画面から知れないので出さない。
+  if (language.current() !== 'auto' && language.current() !== shownLanguage()) {
+    note.textContent = t('hotkey-settings.language.reload')
+    reload.hidden = false
+  }
   let saving = Promise.resolve()
   select.addEventListener('change', () => {
     const value = select.value

@@ -1405,6 +1405,8 @@ dialog::backdrop { background: rgb(0 0 0 / 30%); }
 .note-ask.hotkey-settings { width: min(600px, calc(100vw - 32px)); max-height: calc(100vh - 32px); display: flex; flex-direction: column; }
 .note-ask.hotkey-settings:not([open]) { display: none; }
 .hotkey-settings .hotkey-message { min-height: 1.5em; white-space: pre-line; }
+/* 知らせがないときは場所を取らない（見出しの下に空いた行を作らない。0.1.8 のレビューの J） */
+.hotkey-settings .hotkey-message:empty { display: none; }
 .hotkey-settings .hotkey-message[data-kind='error'] { color: var(--caution); }
 .hotkey-settings .hotkey-message[data-kind='warn'] { background: var(--warn-bg); color: var(--warn-text); border-radius: 6px; padding: 4px 8px; }
 .hotkey-settings .hotkey-list { overflow: auto; min-height: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }

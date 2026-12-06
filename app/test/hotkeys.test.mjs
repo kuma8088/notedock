@@ -67,10 +67,11 @@ test('CodeMirror の最初からのキーは、NoteDock がわざと上書きし
 })
 
 test('settings.json の hotkeys：変えたキーを使い、書いていないコマンドは既定のまま', () => {
-  const { keys, errors } = resolveHotkeys({ checklist: 'Mod-Shift-j', selectNext: 'Alt-x' }, MAC)
+  // Mac の Option と文字だけ（Alt-x）は文字の入力になるので使わない（0.1.8 のレビューの F）。Option だけなら文字でないキーにする。
+  const { keys, errors } = resolveHotkeys({ checklist: 'Mod-Shift-j', selectNext: 'Alt-F9' }, MAC)
   assert.deepEqual(errors, [])
   assert.equal(keys.get('checklist'), 'Mod-Shift-j')
-  assert.equal(keys.get('selectNext'), 'Alt-x')
+  assert.equal(keys.get('selectNext'), 'Alt-F9')
   assert.equal(keys.get('bold'), 'Mod-b')
   assert.equal(keys.size, HOTKEY_COMMANDS.length)
   assert.equal(resolveHotkeys({ bold: 'Shift-mod-B' }, MAC).keys.get('bold'), 'Mod-Shift-b', '書き方をそろえて使う')
@@ -162,6 +163,54 @@ test('画面で選んだキーを調べる：使えない、ぶつかる（保�
   assert.equal(hotkeyProblem(keys, 'bold', 'Mod-Alt-d', MAC)?.kind, 'unreachable')
   assert.equal(hotkeyProblem(keys, 'bold', 'Mod-Alt-d', WIN), null)
   assert.equal(hotkeyProblem(keys, 'bold', 'Mod-Alt-Shift-x', MAC), null, '届かないキーに Shift を足したものは別のキー')
+})
+
+test('ブラウザーや Claude アプリが先に使うキー（タブや窓を閉じる・開く、読み込み直す）は、選べるが知らせる。Cmd+Q は Mac だけ', () => {
+  const keys = defaults()
+  for (const key of ['Mod-w', 'Mod-t', 'Mod-n', 'Mod-r', 'Mod-Shift-w', 'Mod-Shift-n']) {
+    for (const os of [MAC, WIN]) {
+      const p = hotkeyProblem(keys, 'bold', key, os)
+      assert.equal(p?.kind, 'unreachable', key)
+      assert.match(p.text, /ブラウザーや Claude アプリが先に使う/, key)
+    }
+  }
+  assert.equal(hotkeyProblem(keys, 'bold', 'Mod-q', MAC)?.kind, 'unreachable')
+  assert.equal(hotkeyProblem(keys, 'bold', 'Mod-q', WIN), null, 'Windows の Ctrl+Q はブラウザーが使わない')
+  // 表の既定のキー（Cmd+Shift+T）も届かないことがあるので、既定に戻すときも知らせる。ほかのコマンドが選ぶときは、ぶつかるほうを先に知らせる。
+  assert.equal(hotkeyProblem(keys, 'table', null, MAC)?.kind, 'unreachable')
+  assert.equal(hotkeyProblem(keys, 'table', null, WIN)?.kind, 'unreachable')
+  assert.equal(hotkeyProblem(keys, 'bold', 'Mod-Shift-t', MAC)?.kind, 'conflict')
+  // 境目：Option（Alt）を足したものは別のキー
+  assert.equal(hotkeyProblem(keys, 'bold', 'Mod-Alt-w', MAC), null)
+  assert.equal(hotkeyProblem(keys, 'bold', 'Mod-Alt-n', WIN), null)
+})
+
+test('settings.json に手で書いても、画面の読み取りが断る組み合わせは使わない（Mac の Option と文字だけ、Windows の Ctrl+Alt+Shift と文字）', () => {
+  let r = resolveHotkeys({ bold: 'Alt-j', italic: 'Alt-Shift-j' }, MAC)
+  assert.equal(r.keys.get('bold'), 'Mod-b')
+  assert.equal(r.keys.get('italic'), 'Mod-i')
+  assert.equal(r.errors.length, 2)
+  assert.match(r.errors[0], /^hotkeysのbold（太字）のキー（Option\+J）は、Mac では Option と文字のキー/)
+  assert.match(r.errors[0], /既定のキー（Cmd\+B）にしました$/)
+  r = resolveHotkeys({ bold: 'Mod-Alt-Shift-j' }, WIN)
+  assert.equal(r.keys.get('bold'), 'Mod-b')
+  assert.equal(r.errors.length, 1)
+  assert.match(r.errors[0], /^hotkeysのbold（太字）のキー（Ctrl\+Alt\+Shift\+J）は、Windows では/)
+  // 境目：反対の OS では使える。Cmd・Ctrl のある組み合わせ、Shift のない Ctrl+Alt、文字でないキー（F キー）も使える。
+  for (const [value, os] of [
+    [{ bold: 'Alt-j' }, WIN],
+    [{ bold: 'Mod-Alt-Shift-j' }, MAC],
+    [{ bold: 'Mod-Alt-j' }, MAC],
+    [{ bold: 'Mod-Alt-j' }, WIN],
+    [{ bold: 'Alt-F9' }, MAC],
+    [{ bold: 'Mod-Alt-Shift-F9' }, WIN],
+  ]) {
+    r = resolveHotkeys(value, os)
+    assert.deepEqual(r.errors, [], JSON.stringify(value))
+    assert.equal(r.keys.get('bold'), normalizeHotkey(value.bold), JSON.stringify(value))
+  }
+  // 既定の Alt-Enter（リンクを開く）は Mac でもそのまま
+  assert.equal(resolveHotkeys({}, MAC).keys.get('followLink'), 'Alt-Enter')
 })
 
 test('既定に戻す（null）ときも調べる：既定のキーをほかのコマンドに移していればぶつかる', () => {

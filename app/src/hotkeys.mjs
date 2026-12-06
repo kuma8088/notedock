@@ -55,12 +55,22 @@ export const FIXED_KEYS = [
 
 // 押しても NoteDock まで届かないと分かっているキー。選べるが、選ぶと知らせる。
 // mac: true は Mac だけ。Claude アプリの3つは、0.1.7 を本人の Mac で確かめて届かなかったもの（2026-12-06）。
+// browser は、Chrome や Claude アプリがタブや窓を閉じる・開く、読み込み直すのに使い、ページから止められないことがあるキー（0.1.8 のレビューの D）。
+// Windows の Ctrl+Q は Chrome が使わないので、Cmd+Q だけにする。
 // reason は表の hotkeys.unreachable.<reason>（{key} にキーの名前を入れた1つの文）。
 export const UNREACHABLE_KEYS = [
   { key: 'Mod-l', reason: 'urlBar' },
   { key: 'Mod-Alt-x', reason: 'panel' },
   { key: 'Mod-Alt-/', reason: 'panel' },
   { key: 'Mod-Alt-d', reason: 'dock', mac: true },
+  { key: 'Mod-w', reason: 'browser' },
+  { key: 'Mod-t', reason: 'browser' },
+  { key: 'Mod-n', reason: 'browser' },
+  { key: 'Mod-r', reason: 'browser' },
+  { key: 'Mod-Shift-w', reason: 'browser' },
+  { key: 'Mod-Shift-t', reason: 'browser' },
+  { key: 'Mod-Shift-n', reason: 'browser' },
+  { key: 'Mod-q', reason: 'browser', mac: true },
 ]
 
 const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
@@ -158,8 +168,18 @@ function clashOf(id, key, keys, builtins) {
   return null
 }
 
+// 画面の読み取り（keyFromEvent）が断る組み合わせ。Mac の Option と文字のキーだけ（文字の入力になる）は 'option'、
+// Windows の Ctrl+Alt+Shift と文字のキー（AltGr とみなされて届かない）は 'altgr'、ほかは null。key は normalizeHotkey の書き方。
+function platformTrouble(key, mac) {
+  const parts = key.split(/-(?!$)/)
+  if (parts.pop().length !== 1) return null
+  if (mac && parts.includes('Alt') && !parts.includes('Mod')) return 'option'
+  if (!mac && parts.includes('Mod') && parts.includes('Alt') && parts.includes('Shift')) return 'altgr'
+  return null
+}
+
 // settings.json の hotkeys から、使うキーを決める。返り値は { keys: コマンド → キーの Map（全部のコマンド）, errors }。
-// 使えない項目（知らないコマンド、読めないキー、ほかとぶつかるキー）は使わずに、そのコマンドは既定のキーにし、errors に理由を足す。
+// 使えない項目（知らないコマンド、読めないキー、この OS で動かない組み合わせ、ほかとぶつかるキー）は使わずに、そのコマンドは既定のキーにし、errors に理由を足す。
 // ぶつかったときは、settings.json で後ろに書いたほうを既定に戻す（戻したことで新しくぶつかれば、それも戻す）。
 // builtins は builtinKeys の返り値（なければ、変えられないキーとほかのコマンドとだけ比べる）。
 export function resolveHotkeys(value, { mac = true, builtins = null } = {}) {
@@ -176,7 +196,10 @@ export function resolveHotkeys(value, { mac = true, builtins = null } = {}) {
     const key = command ? normalizeHotkey(raw) : null
     if (!command) errors.push(t('hotkeys.error.unknownCommand', { id }))
     else if (!key) errors.push(t('hotkeys.error.unreadable', { id, label: command.label, raw: String(raw) }))
-    else {
+    else if (platformTrouble(key, mac)) {
+      const name = platformTrouble(key, mac) === 'option' ? 'hotkeys.error.optionOnly' : 'hotkeys.error.ctrlAltShift'
+      errors.push(t(name, { id, label: command.label, key: hotkeyLabel(key, mac), base: hotkeyLabel(command.key, mac) }))
+    } else {
       keys.set(id, key)
       changed.push(id)
     }
