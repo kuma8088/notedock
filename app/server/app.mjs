@@ -123,6 +123,15 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
   // scanLimits はテスト用に件数と深さを小さくするため。一覧に出さないフォルダー（unlisted）は、問い合わせのたびに settings.json から読む。
   const baseScanOptions = { isHidden: (p) => isHiddenFile(p), ...scanLimits }
   const settings = () => readVaultSettings(vaultDir, root)
+  // 新しい版のModが届いた知らせ（Modが update.json に書く）。このサーバーより新しい版のときだけ、その版を返す。
+  const newerVersion = () => {
+    try {
+      const v = JSON.parse(fs.readFileSync(path.join(vaultDir, 'update.json'), 'utf8'))?.version
+      return typeof v === 'string' && VERSION_RE.test(v) && compareVersions(v, SERVER_VERSION) > 0 ? v : null
+    } catch {
+      return null
+    }
+  }
   const scanOptionsOf = (loaded) => ({ ...baseScanOptions, unlisted: loaded.unlisted })
   // タスクのノートの一覧。求められたときに、変わったファイルだけ読み直す。
   const taskIndex = createTaskIndex(root, { isHidden: (p) => isHiddenFile(p), notes: () => notes() })
@@ -470,7 +479,8 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         return shutdown(req, res)
       case 'POST /api/chat-bind':
         return chatBind(req, res)
-      case 'GET /api/health':
+      case 'GET /api/health': {
+        const newer = newerVersion()
         return send(res, 200, {
           ok: true,
           root: path.basename(root),
@@ -480,7 +490,9 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
           portMoved: preferredPort !== undefined && actualPort !== preferredPort,
           settingsErrors: settings().errors,
           ...(fileKey ? { fileKey } : {}),
+          ...(newer ? { newer } : {}),
         })
+      }
       // 開いているノートを伝えるかどうかは、結び付いたチャットごとに覚える。
       case 'GET /api/share': {
         const chat = chatOf(req)
