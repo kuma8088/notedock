@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
+import { t } from '../src/i18n/index.mjs'
 import { PERIODS, buildNote, isValidDate, monthGrid, notePath } from '../src/periodic.mjs'
 import { createNote } from './notes.mjs'
 import { resolveFolderPath, resolveNotePath } from './paths.mjs'
@@ -26,16 +27,16 @@ function exists(vaultRoot, rel) {
 
 export function checkNow(now) {
   if (typeof now !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(now) || !isValidDate(now.slice(0, 10))) {
-    throw new BadRequest('nowの形が正しくありません')
+    throw new BadRequest(t('server.periodic.badNow'))
   }
   const hour = Number(now.slice(11, 13))
   const minute = Number(now.slice(14, 16))
-  if (hour > 23 || minute > 59) throw new BadRequest('nowの形が正しくありません')
+  if (hour > 23 || minute > 59) throw new BadRequest(t('server.periodic.badNow'))
 }
 
 export function checkRequestShape({ period, date, now }) {
-  if (!PERIODS.includes(period)) throw new BadRequest('periodが正しくありません')
-  if (typeof date !== 'string' || !isValidDate(date)) throw new BadRequest('dateが正しくありません')
+  if (!PERIODS.includes(period)) throw new BadRequest(t('server.periodic.badPeriod'))
+  if (typeof date !== 'string' || !isValidDate(date)) throw new BadRequest(t('server.periodic.badDate'))
   checkNow(now)
 }
 
@@ -60,7 +61,7 @@ export function openPeriodic(vaultRoot, request, settings) {
     try {
       template = fs.readFileSync(resolveNotePath(vaultRoot, templates[period]), 'utf8')
     } catch {
-      const body = bad(`ひな形を読めません：${templates[period]}`)
+      const body = bad(t('server.periodic.templateUnreadable', { path: templates[period] }))
       throw Object.assign(new Error(body.message), { status: 409, body })
     }
   }
@@ -79,7 +80,7 @@ export function periodicMonth(vaultRoot, month, settings) {
   try {
     grid = monthGrid(month)
   } catch {
-    throw new BadRequest('monthの形が正しくありません')
+    throw new BadRequest(t('server.periodic.badMonth'))
   }
   const periodicRoot = settings.root
   const has = (period, date) => exists(vaultRoot, notePath(periodicRoot, period, date))

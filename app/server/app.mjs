@@ -17,6 +17,7 @@ import { TAG_NAME_MAX, createTagIndex } from './tags.mjs'
 import { TASK_FOLDER } from '../src/tasks.mjs'
 import { TAG_COLORS, isTagColor, tagColorName, withTagColor } from '../src/tag-colors.mjs'
 import { HOTKEY_COMMANDS, normalizeHotkey, withHotkey } from '../src/hotkeys.mjs'
+import { t } from '../src/i18n/index.mjs'
 import { openPeriodic, periodicMonth } from './periodic.mjs'
 import { replaceFile } from './durable.mjs'
 import { checkVaultSettings, readVaultSettings } from './vault-settings.mjs'
@@ -345,16 +346,16 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       text = fs.readFileSync(path.join(vaultDir, 'settings.json'), 'utf8')
     } catch (error) {
       if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return { ok: true, json: {} }
-      return { ok: false, errors: [`settings.jsonを読めません：${error.message}`] }
+      return { ok: false, errors: [t('server.settings.unreadable', { message: error.message })] }
     }
     let json
     try {
       json = JSON.parse(text)
     } catch {
-      return { ok: false, errors: ['settings.jsonのJSONが壊れています'] }
+      return { ok: false, errors: [t('server.settings.brokenJson')] }
     }
     if (!json || typeof json !== 'object' || Array.isArray(json)) {
-      return { ok: false, errors: ['settings.jsonの中身がオブジェクトではありません'] }
+      return { ok: false, errors: [t('server.settings.notObject')] }
     }
     return { ok: true, json }
   }
@@ -363,9 +364,9 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
     let body
     try { body = JSON.parse(await readBody(req, MAX_JSON)) } catch (error) {
       if (error.status) throw error
-      return send(res, 400, { errors: ['送る中身がJSONとして読めません'] })
+      return send(res, 400, { errors: [t('server.request.notJson')] })
     }
-    if (!body || typeof body !== 'object' || Array.isArray(body)) return send(res, 400, { errors: ['送る中身がオブジェクトではありません'] })
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return send(res, 400, { errors: [t('server.request.notObject')] })
     // 読む→混ぜる→書くを途中で待たずに行う（同時に2件来ても、片方の変更が消えないように）。
     const current = loadSettingsFile()
     if (!current.ok) return send(res, 409, { errors: current.errors })
@@ -375,7 +376,7 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
     if (body.attachmentDir !== undefined) {
       if (body.attachmentDir === null) delete merged.attachmentDir
       else if (isText(body.attachmentDir)) merged.attachmentDir = body.attachmentDir
-      else typeErrors.push('attachmentDirが文字ではありません')
+      else typeErrors.push(t('server.attachmentDir.notText'))
     }
     if (body.unlisted !== undefined) {
       if (body.unlisted === null) delete merged.unlisted
@@ -386,7 +387,7 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       else if (isText(body.periodicRoot)) {
         const old = merged.periodic && typeof merged.periodic === 'object' && !Array.isArray(merged.periodic) ? merged.periodic : {}
         merged.periodic = { ...old, root: body.periodicRoot }
-      } else typeErrors.push('periodicRootが文字ではありません')
+      } else typeErrors.push(t('server.periodicRoot.notText'))
     }
     // サイドバーのタスクの「直近」の日数。settings.json では tasks.soonDays。tasks のほかの項目は残す。
     if (body.taskSoonDays !== undefined) {
@@ -396,15 +397,15 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         if (Object.keys(rest).length) merged.tasks = rest
         else delete merged.tasks
       } else if (Number.isInteger(body.taskSoonDays)) merged.tasks = { ...old, soonDays: body.taskSoonDays }
-      else typeErrors.push('taskSoonDaysが整数ではありません')
+      else typeErrors.push(t('server.tasks.taskSoonDaysNotInteger'))
     }
     // タグの色（0.1.5 M4）。1つのタグの色だけを送る（{ name, color }。color が null なら消す）。settings.json では tags.colors。
     // 色の表を丸ごと送らないのは、左右の枠で同時に変えたときに片方が消えないようにするため。tags のほかの項目と、ほかのタグの色は残す。
     if (body.tagColor !== undefined) {
       const ask = body.tagColor
       const name = ask && typeof ask === 'object' && !Array.isArray(ask) ? tagColorName(ask.name) : null
-      if (!name) typeErrors.push('tagColorのnameが使えません')
-      else if (ask.color !== null && !isTagColor(ask.color)) typeErrors.push(`tagColorのcolorは${TAG_COLORS.join('・')}のどれかかnullにしてください：${String(ask.color)}`)
+      if (!name) typeErrors.push(t('server.tagColor.badName'))
+      else if (ask.color !== null && !isTagColor(ask.color)) typeErrors.push(t('server.tagColor.badColor', { colors: TAG_COLORS.join(', '), value: String(ask.color) }))
       else {
         const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
         const old = isObject(merged.tags) ? merged.tags : null
@@ -425,16 +426,16 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
     // hotkeys が手で壊されている（オブジェクトでない）ときは、1つずつの変更では書き換えず、下の checkVaultSettings で理由を返す。
     if (body.hotkeys !== undefined) {
       if (body.hotkeys === null) delete merged.hotkeys
-      else typeErrors.push('hotkeysはnullだけを送れます（全部を既定に戻すとき）')
+      else typeErrors.push(t('server.hotkeys.onlyNull'))
     }
     if (body.hotkey !== undefined) {
       const ask = body.hotkey
       const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
       const command = isObject(ask) && typeof ask.command === 'string' && ask.command && ask.command.length <= 100 ? ask.command : null
       const key = isObject(ask) && ask.key !== null ? normalizeHotkey(ask.key) : null
-      if (!command) typeErrors.push('hotkeyのcommandが使えません')
-      else if (ask.key !== null && !HOTKEY_COMMANDS.some((item) => item.id === command)) typeErrors.push(`hotkeyのcommandを知りません：${command}`)
-      else if (ask.key !== null && !key) typeErrors.push(`hotkeyのkeyが読めません：${String(ask.key)}`)
+      if (!command) typeErrors.push(t('server.hotkey.badCommand'))
+      else if (ask.key !== null && !HOTKEY_COMMANDS.some((item) => item.id === command)) typeErrors.push(t('server.hotkey.unknownCommand', { command }))
+      else if (ask.key !== null && !key) typeErrors.push(t('server.hotkey.badKey', { key: String(ask.key) }))
       else if (merged.hotkeys === undefined || isObject(merged.hotkeys)) {
         const hotkeys = withHotkey(merged.hotkeys, command, key)
         if (Object.keys(hotkeys).length) merged.hotkeys = hotkeys
@@ -483,7 +484,7 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       try {
         await onShutdown?.({ to: from })
       } catch (error) {
-        console.error(`止める処理に失敗しました: ${error.message}`)
+        console.error(t('server.cli.shutdownFailed', { message: error.message }))
         process.exit(1)
       }
     }
