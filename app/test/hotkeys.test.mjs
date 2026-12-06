@@ -269,7 +269,14 @@ test('押したキーの読み取り：Mac は Cmd を Mod、Option を Alt に�
 test('押したキーの読み取り：Windows は Ctrl を Mod にし、Option だけの組み合わせも使える', () => {
   assert.deepEqual(keyFromEvent(press(74, 'j', { ctrlKey: true }), false), { key: 'Mod-j' })
   assert.deepEqual(keyFromEvent(press(74, 'j', { altKey: true }), false), { key: 'Alt-j' })
-  assert.deepEqual(keyFromEvent(press(74, 'J', { ctrlKey: true, altKey: true, shiftKey: true }), false), { key: 'Mod-Alt-Shift-j' })
+  assert.deepEqual(keyFromEvent(press(74, 'j', { ctrlKey: true, altKey: true }), false), { key: 'Mod-Alt-j' })
+  assert.deepEqual(keyFromEvent(press(49, '!', { ctrlKey: true, shiftKey: true }), false), { key: 'Mod-Shift-1' })
+  // Ctrl と Alt と Shift に文字のキーは、CodeMirror が AltGr とみなしてもとのキーで引き直さず、event.key（J、! など）とも合わないので動かない。Enter と F キーは動く。
+  assert.deepEqual(keyFromEvent(press(74, 'J', { ctrlKey: true, altKey: true, shiftKey: true }), false), { error: 'altgr' })
+  assert.deepEqual(keyFromEvent(press(49, '!', { ctrlKey: true, altKey: true, shiftKey: true }), false), { error: 'altgr' })
+  assert.deepEqual(keyFromEvent(press(116, 'F5', { ctrlKey: true, altKey: true, shiftKey: true }), false), { key: 'Mod-Alt-Shift-F5' })
+  // Mac では同じ組み合わせ（Cmd+Option+Shift+J）が動く。
+  assert.deepEqual(keyFromEvent(press(74, 'Ô', { metaKey: true, altKey: true, shiftKey: true }), true), { key: 'Mod-Alt-Shift-j' })
   // Windows キー（metaKey）は選べない。
   assert.deepEqual(keyFromEvent(press(74, 'j', { metaKey: true }), false), { error: 'key' })
 })

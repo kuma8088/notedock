@@ -20,6 +20,7 @@ const TEXT = {
   cancelled: 'キーを変えるのをやめました。',
   badKey: 'このキーは選べません。Cmd（Windows は Ctrl）か Option（Windows は Alt）に、英字・数字・記号・Enter・F1〜F12 のどれかを組み合わせてください。',
   optionOnly: 'Mac では、Option と文字のキーだけの組み合わせは文字の入力になるので選べません。Cmd も一緒に押してください。',
+  ctrlAltShift: 'Windows では、Ctrl と Alt と Shift を一緒に押して文字のキーを押す組み合わせは動かないので選べません。Shift を外すか、ほかの組み合わせにしてください。',
   footnote: '選んだキーが動かないときは、Claude アプリが先にそのキーを使っていることがあります。別のキーを選んでください。',
 }
 
@@ -165,7 +166,7 @@ export function openHotkeySettings({ current, check, change, mac, onClose }) {
       capturing = null
       draw()
       focusChange(id)
-      return say(got.error === 'option' ? TEXT.optionOnly : TEXT.badKey, 'error')
+      return say({ option: TEXT.optionOnly, altgr: TEXT.ctrlAltShift }[got.error] ?? TEXT.badKey, 'error')
     }
     run(id, got.key)
   }

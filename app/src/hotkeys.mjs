@@ -207,7 +207,8 @@ export function hotkeyProblem(keys, id, raw, { mac = true, builtins = null } = {
 // event.key は Option や Shift で別の文字（∆、! など）になるので、同じ keyCode の表から名前を作る。
 // 返り値：null（修飾キーだけ、変換中。続きを待つ）、{ cancel: true }（Esc だけ）、{ key }（修飾キーが足りないときもそのまま返し、hotkeyProblem が断る）、
 // { error: 'key' }（選べないキー。Mac の Ctrl、Windows の Windows キーも）、
-// { error: 'option' }（Mac で Option と文字のキーだけ。文字の入力になり、CodeMirror はもとのキーで引き直さないので、保存しても動かない）。
+// { error: 'option' }（Mac で Option と文字のキーだけ。文字の入力になり、CodeMirror はもとのキーで引き直さないので、保存しても動かない）、
+// { error: 'altgr' }（Windows で Ctrl と Alt と Shift に文字のキー。CodeMirror は Ctrl+Alt を AltGr とみなして引き直さず、event.key は J や ! なので合わない）。
 const KEY_CODES = new Map([
   ...Array.from({ length: 26 }, (_, i) => [65 + i, String.fromCharCode(97 + i)]),
   ...Array.from({ length: 10 }, (_, i) => [48 + i, String(i)]),
@@ -224,6 +225,7 @@ export function keyFromEvent(event, mac = true) {
   const name = KEY_CODES.get(event.keyCode)
   if (!name || other) return { error: 'key' }
   if (mac && event.altKey && !mod && name.length === 1) return { error: 'option' }
+  if (!mac && event.altKey && mod && event.shiftKey && name.length === 1) return { error: 'altgr' }
   return { key: [mod && 'Mod', event.altKey && 'Alt', event.shiftKey && 'Shift', name].filter(Boolean).join('-') }
 }
 
