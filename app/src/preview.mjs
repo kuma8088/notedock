@@ -232,19 +232,10 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
   const taskLinks = []
   const taskMarkers = []
   const taskLocked = reading || checksLocked || typeof ctx.onTaskCheck !== 'function'
-  const noteTaskLink = (node, ref, label) => {
-    if (!taskTable || !ref) return
-    // 埋め込み（![[…]]）と、表のマスの中（引用や箇条書きの中の表は、文字のまま見せるので木をたどる）には出さない。
-    if (node.name === 'WikiLink' && doc.sliceString(node.from - 1, node.from) === '!') return
-    let heading = false
-    for (let up = node.node.parent; up; up = up.parent) {
-      if (up.name === 'Table') return
-      if (/^(?:ATX|Setext)Heading/.test(up.name)) heading = true
-    }
-    const task = taskOfLink(taskTable, ctx.path, ref, ctx.known ?? null)
-    const alias = String(label ?? '').trim() === TASK_LINK_LABEL
-    if (!task && !alias) return
-    taskLinks.push({ from: node.from, to: node.to, lineFrom: doc.lineAt(node.from).from, task, alias, heading })
+  const noteTaskLink = (node) => {
+    if (!taskTable) return
+    const link = taskLinkOf(doc, node, taskTable, ctx)
+    if (link) taskLinks.push(link)
   }
   const ranges = []
   const add = (from, to, deco) => ranges.push(deco.range(from, to))
@@ -368,7 +359,7 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
           const href = doc.sliceString(url.from, url.to)
           const textFrom = marks[0].to
           const textTo = marks[1].from
-          if (!isExternal(href)) noteTaskLink(node, { href }, doc.sliceString(textFrom, textTo))
+          noteTaskLink(node)
           if (touches(from, to)) {
             add(url.from, url.to, Decoration.mark({ class: 'cm-url' }))
             return undefined
@@ -381,8 +372,7 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
           return undefined
         }
         case 'WikiLink': {
-          const parsed = parseWikiLink(doc.sliceString(from + 2, to - 2))
-          if (parsed) noteTaskLink(node, { wiki: parsed.file }, parsed.alias)
+          noteTaskLink(node)
           if (touches(from, to)) {
             add(from, to, Decoration.mark({ class: 'cm-url' }))
             return false
@@ -669,6 +659,68 @@ export function askCodeCopy(view, pos) {
   if (text !== null) handler(text)
 }
 
+// Link か WikiLink の node が、チェックの連動で見るリンク（行き先が表のタスクか、表示名が →タスク）なら、その中身。そうでなければ null。
+// 外への URL、読めない [[ ]]、埋め込み（![[…]]）、表のマスの中（引用や箇条書きの中の表は、文字のまま見せるので木をたどる）は見ない。
+function taskLinkOf(doc, node, taskTable, ctx) {
+  let ref = null
+  let label = ''
+  if (node.name === 'Link') {
+    const marks = node.node.getChildren('LinkMark')
+    const url = node.node.getChild('URL')
+    if (!url || marks.length < 2) return null
+    const href = doc.sliceString(url.from, url.to)
+    if (isExternal(href)) return null
+    ref = { href }
+    label = doc.sliceString(marks[0].to, marks[1].from)
+  } else if (node.name === 'WikiLink') {
+    if (doc.sliceString(node.from - 1, node.from) === '!') return null
+    const parsed = parseWikiLink(doc.sliceString(node.from + 2, node.to - 2))
+    if (!parsed) return null
+    ref = { wiki: parsed.file }
+    label = parsed.alias
+  } else {
+    return null
+  }
+  let heading = false
+  for (let up = node.node.parent; up; up = up.parent) {
+    if (up.name === 'Table') return null
+    if (/^(?:ATX|Setext)Heading/.test(up.name)) heading = true
+  }
+  const task = taskOfLink(taskTable, ctx.path, ref, ctx.known ?? null)
+  const alias = String(label ?? '').trim() === TASK_LINK_LABEL
+  if (!task && !alias) return null
+  return { from: node.from, to: node.to, lineFrom: doc.lineAt(node.from).from, task, alias, heading }
+}
+
+// 作った形の行の決め方（下の decorateTaskChecks）。行のリンクのうち、表示名が →タスク のものがちょうど1つで、見出しでなく、行き先が表のタスク。
+function lineTaskLink(links, tableLoaded = true) {
+  const aliases = links.filter((link) => link.alias)
+  if (aliases.length !== 1 || aliases[0].heading) return null
+  return aliases[0].task || !tableLoaded ? aliases[0] : null
+}
+
+// line（state.doc.line の行）が「タスクにする」で作った形の行か。編集の表示で、行の頭にタスクの箱を出す行（decorateTaskChecks と同じ決め方）。
+// Cmd+L とチェックのボタンは、この行を書き換えない。タスクの完了は、行の頭の箱を押して変える（0.1.7、本人の決定 A-004 log-020）。
+// 照合の表をまだ読めていないときは、行き先がタスクかを確かめられないので、→タスク のリンクが1つある行を作った形の行とみなす（書き換えないほうに倒す）。
+export function madeTaskLine(state, line) {
+  const doc = state.doc
+  const taskTable = state.field(taskTableField, false) ?? null
+  const ctx = state.facet(noteContext)
+  const tree = ensureSyntaxTree(state, line.to, 200) ?? syntaxTree(state)
+  const links = []
+  tree.iterate({
+    from: line.from,
+    to: line.to,
+    enter(node) {
+      if (node.name !== 'Link' && node.name !== 'WikiLink') return undefined
+      const link = taskLinkOf(doc, node, taskTable, ctx)
+      if (link) links.push(link)
+      return false
+    },
+  })
+  return lineTaskLink(links, taskTable !== null) !== null
+}
+
 // チェックの連動（エイリアス型、K2・L）。行き先がタスクのリンクを、タスクの状態どおりのチェックボックスとして出す。出し方は2つ（設計13）。
 // - 作った形の行（表示名が →タスク のリンクがちょうど1つあり、その行き先が表のタスク。見出しは除く）：行の頭に出し、完了なら行に取り消し線。
 //   行の本物のチェックボックス（0.1.4 の行）は隠し、その [x] による取り消し線も付けない。カーソルが本物の [ ] に触れているときは、
@@ -685,8 +737,8 @@ function decorateTaskChecks(state, { taskLinks, taskMarkers, touches, add, check
   }
   const lineLink = new Map()
   for (const [lineFrom, links] of byLine) {
-    const aliases = links.filter((link) => link.alias)
-    if (aliases.length === 1 && aliases[0].task && !aliases[0].heading) lineLink.set(lineFrom, aliases[0])
+    const link = lineTaskLink(links)
+    if (link) lineLink.set(lineFrom, link)
   }
   const marked = new Map()
   for (const marker of taskMarkers) {

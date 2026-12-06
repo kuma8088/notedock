@@ -2,15 +2,20 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { test } from 'node:test'
 
+import { defaultKeymap, toggleComment } from '@codemirror/commands'
 import { ensureSyntaxTree } from '@codemirror/language'
+import { searchKeymap, selectNextOccurrence } from '@codemirror/search'
 import { EditorSelection, EditorState } from '@codemirror/state'
 
 import { keyLabel } from '../src/keys.mjs'
 import { noteMarkdown } from '../src/markdown-ext.mjs'
-import { hrefAt, noteContext } from '../src/preview.mjs'
-import { checklistSpec, commentSpec, lineKindSpec } from '../src/toolbar.mjs'
+import { hrefAt, madeTaskLine, noteContext, taskTableField } from '../src/preview.mjs'
+import { buildTaskTable } from '../src/task-check.mjs'
+import { checklistSpec, commentSpec } from '../src/toolbar.mjs'
 
 // 0.1.7：Obsidian 1.15.1 の最初からのキー4つ（Cmd+L、Cmd+/、Cmd+D、Option+Enter）。本人の決定 A-004 log-020。
+// 作ったあとの本人の答え（「1A 2B 3B」）：「タスクにする」で作った行では Cmd+L を効かせない、チェックのボタンも Cmd+L と同じ動き、
+// 使えなくなった2つ（次の同じ語も選ぶ、HTML のコメント）は別のキー（Cmd+Option+X、Cmd+Option+/）に移す。
 
 function make(doc, from = doc.length, to = from) {
   const state = EditorState.create({
@@ -30,12 +35,12 @@ const text = (state) => state.doc.toString()
 // 行の全部を選んで Cmd+L を押したあとの文字。
 const checklist = (doc) => {
   const state = make(doc, 0, doc.length)
-  return text(apply(state, checklistSpec(state)))
+  return text(apply(state, checklistSpec(state).spec))
 }
 
 // ---- Cmd+L（editor:toggle-checklist-status） ----
 
-test('Cmd+L は Obsidian と同じく、文字→空の箱→[x]→空の箱と回り、箱は外さない', () => {
+test('Cmd+L とチェックのボタンは Obsidian と同じく、文字→空の箱→[x]→空の箱と回り、箱は外さない', () => {
   assert.equal(checklist('a'), '- [ ] a')
   assert.equal(checklist('- a'), '- [ ] a')
   assert.equal(checklist('- [ ] a'), '- [x] a')
@@ -69,26 +74,71 @@ test('Cmd+L で複数の行を選んだときは、Obsidian と同じく行の�
 test('Cmd+L はカーソルの行だけを変え、行の全体を選んだときは次の行に付けない', () => {
   const doc = 'あ\nい'
   const state = make(doc, 0, 2)
-  assert.equal(text(apply(state, checklistSpec(state))), '- [ ] あ\nい')
+  assert.equal(text(apply(state, checklistSpec(state).spec)), '- [ ] あ\nい')
   const empty = make('')
-  const next = apply(empty, checklistSpec(empty))
+  const next = apply(empty, checklistSpec(empty).spec)
   assert.equal(next.selection.main.head, 6, 'カーソルは箱のあとへ行く')
 })
 
-test('Cmd+L は「タスクにする」で作った行でも文字だけを変える（タスクのノートの status はボタンと同じく変えない）', () => {
-  const line = '- [[Tasks/2026-12-06 買い物|→タスク]] 買い物'
-  assert.equal(checklist(line), '- [ ] [[Tasks/2026-12-06 買い物|→タスク]] 買い物')
-  const state = make(line, 0, line.length)
-  const spec = checklistSpec(state)
-  assert.deepEqual(Object.keys(spec).sort(), ['changes', 'scrollIntoView', 'selection'], '文書の変更だけで、ほかの効果は出さない')
+// 「タスクにする」で作った行。行き先が表のタスクで、表示名が →タスク のリンクがちょうど1つある行（編集の表示で、行の頭にタスクの箱を出す行）。
+const NOTE = 'Daily/2026-12-06.md'
+const TASKS = buildTaskTable([{ path: 'Tasks/x.md', title: '買い物', status: '未着手' }, { path: 'Tasks/y.md', title: '洗濯', status: '完了' }])
+function makeTask(doc, { table = TASKS, from = 0, to = doc.length } = {}) {
+  const state = EditorState.create({
+    doc,
+    selection: EditorSelection.single(from, to),
+    extensions: [noteMarkdown(), noteContext.of({ path: NOTE, known: new Set(['tasks/x.md', 'tasks/y.md']) }), taskTableField.init(() => table)],
+  })
+  ensureSyntaxTree(state, state.doc.length, 5000)
+  return state
+}
+const madeLines = (state) => Array.from({ length: state.doc.lines }, (_, i) => madeTaskLine(state, state.doc.line(i + 1)))
+
+test('作った形の行は、[[ ]] と Markdown のリンクのどちらの書き方でも見分ける', () => {
+  assert.deepEqual(madeLines(makeTask('- [[Tasks/x|→タスク]] 買い物')), [true])
+  assert.deepEqual(madeLines(makeTask('- [→タスク](../Tasks/x.md) 買い物')), [true], '「タスクにする」が書く形')
+  assert.deepEqual(madeLines(makeTask('> - [ ] [→タスク](../Tasks/y.md) 洗濯')), [true], '引用の中、0.1.4 の箱つきの行')
+  assert.deepEqual(madeLines(makeTask('買い物 [→タスク](../Tasks/x.md)\n- 次の行')), [true, false])
 })
 
-test('チェックのボタンの動き（2回目で箱を外す）は変えない', () => {
-  let state = make('a')
-  state = apply(state, lineKindSpec(state, 'task'))
-  assert.equal(text(state), '- [ ] a')
-  state = apply(state, lineKindSpec(state, 'task'))
-  assert.equal(text(state), 'a')
+test('作った形でない行は見分けない（タスクの表と同じ決め方）', () => {
+  assert.deepEqual(madeLines(makeTask('- [[Tasks/x]] 買い物')), [false], '表示名が →タスク でないリンクは、行の箱が本物のまま')
+  assert.deepEqual(madeLines(makeTask('- [→タスク](../Tasks/なくなった.md) 買い物')), [false], '行き先が表のタスクでない')
+  assert.deepEqual(madeLines(makeTask('- [→タスク](../Tasks/x.md) と [→タスク](../Tasks/y.md)')), [false], '→タスク が2つ')
+  assert.deepEqual(madeLines(makeTask('## [→タスク](../Tasks/x.md) 見出し')), [false], '見出し')
+  assert.deepEqual(madeLines(makeTask('![[Tasks/x|→タスク]]')), [false], '埋め込み')
+  assert.deepEqual(madeLines(makeTask('| a |\n| - |\n| [→タスク](../Tasks/x.md) |')), [false, false, false], '表のマス')
+  assert.deepEqual(madeLines(makeTask('- [→タスク](https://example.com/Tasks/x.md) 外')), [false], '外への URL')
+})
+
+test('タスクの表をまだ読めていないときは、→タスク のリンクが1つある行を作った形の行とみなす（書き換えないほうに倒す）', () => {
+  assert.deepEqual(madeLines(makeTask('- [→タスク](../Tasks/なくなった.md) 買い物\n- ふつうの行', { table: null })), [true, false])
+  assert.deepEqual(madeLines(makeTask('- [[Tasks/x]] 買い物', { table: null })), [false])
+  assert.deepEqual(madeLines(makeTask('- [→タスク](https://example.com/x.md) 外', { table: null })), [false], '外への URL は数えない')
+  assert.deepEqual(madeLines(makeTask('## [→タスク](../Tasks/x.md)', { table: null })), [false], '見出し')
+})
+
+test('Cmd+L とチェックのボタンは、作った形の行を変えず、ほかの行だけで Obsidian の決まりを当てる', () => {
+  const isTask = (state) => (line) => madeTaskLine(state, line)
+  const only = makeTask('- [→タスク](../Tasks/x.md) 買い物')
+  assert.deepEqual(checklistSpec(only, isTask(only)), { spec: null, skipped: 1 }, 'ファイルを書き換えない')
+  // 作った形の行（箱がない）を数えると、箱のない行があることになり、ほかの行の箱が外れてしまう。
+  const doc = '- [ ] a\n- [→タスク](../Tasks/x.md) 買い物\n- [x] b'
+  const mixed = makeTask(doc)
+  const { spec, skipped } = checklistSpec(mixed, isTask(mixed))
+  assert.equal(skipped, 1)
+  assert.equal(text(apply(mixed, spec)), '- [x] a\n- [→タスク](../Tasks/x.md) 買い物\n- [x] b')
+  const plain = makeTask('- [ ] a')
+  assert.deepEqual(checklistSpec(plain, isTask(plain)).skipped, 0)
+})
+
+test('Cmd+L とチェックのボタンは同じ処理を通り、作った形の行では知らせを出す', () => {
+  const body = main.slice(main.indexOf('function toggleChecklist('), main.indexOf('\n}\n', main.indexOf('function toggleChecklist(')))
+  assert.match(body, /checklistSpec\(target\.state, \(line\) => madeTaskLine\(target\.state, line\)\)/)
+  assert.match(body, /if \(spec\) target\.dispatch\(spec/)
+  assert.match(body, /if \(skipped > 0\) hint\(TASK_LINE_HINT\)/)
+  assert.match(main, /const TASK_LINE_HINT = 'タスクの行は、箱を押して完了にします'/)
+  assert.match(main, /\n  task: \(\) => toggleChecklist\(view\),\n/, 'チェックのボタン')
 })
 
 // ---- Cmd+/（editor:toggle-comments） ----
@@ -174,15 +224,55 @@ test('Option+Enter はリンクでない所・開けないファイル・画像�
   assert.equal(at('前 ![絵](x.png) 後', 'png'), null, '画像の URL の上でも開かない')
 })
 
+// ---- 移した2つ（Cmd+Option+X、Cmd+Option+/） ----
+
+// 0.1.6 までの Cmd+D（searchKeymap の Mod-d）と Cmd+/（defaultKeymap の Mod-/）の動きと同じものか。
+test('Cmd+Option+/ は、今まで Cmd+/ でできた HTML のコメント（<!-- -->）で行を囲み、もう一度で外す', () => {
+  assert.equal(defaultKeymap.find((binding) => binding.key === 'Mod-/')?.run, toggleComment, '0.1.6 までの Cmd+/ と同じ処理')
+  let state = make('a\nb\nc', 0, 3)
+  const run = (s) => {
+    let next = null
+    assert.equal(toggleComment({ state: s, dispatch: (tr) => { next = tr.state } }), true)
+    return next
+  }
+  state = run(state)
+  assert.equal(text(state), '<!-- a\nb -->\nc')
+  state = run(state)
+  assert.equal(text(state), 'a\nb\nc')
+})
+
+test('Cmd+Option+X は、今まで Cmd+D でできた「カーソルの語と同じ語を次々に選ぶ」', () => {
+  assert.equal(searchKeymap.find((binding) => binding.key === 'Mod-d')?.run, selectNextOccurrence, '0.1.6 までの Cmd+D と同じ処理')
+  let state = make('foo bar foo foo', 1)
+  const run = (s) => {
+    let next = null
+    selectNextOccurrence({ state: s, dispatch: (tr) => { next = tr.state } })
+    return next
+  }
+  state = run(state)
+  assert.deepEqual(state.selection.ranges.map((r) => [r.from, r.to]), [[0, 3]], '1回目はカーソルの語')
+  state = run(state)
+  state = run(state)
+  assert.deepEqual(state.selection.ranges.map((r) => [r.from, r.to]), [[0, 3], [8, 11], [12, 15]])
+})
+
 // ---- キーの割り当てと案内 ----
 
 const main = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8')
 const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')
 
-test('4つのキーは、CodeMirror の最初からのキー（Mod-d、Mod-/）より先に割り当てる', () => {
+test('4つのキーと移した2つのキーは、CodeMirror の最初からのキー（Mod-d、Mod-/）より先に割り当てる', () => {
   const keys = main.slice(main.indexOf('const editorKeys = keymap.of(['), main.indexOf('])', main.indexOf('const editorKeys = keymap.of([')))
   const first = Math.min(keys.indexOf('...searchKeymap'), keys.indexOf('...defaultKeymap'))
-  for (const [key, run] of [['Mod-l', 'runSpec(checklistSpec)'], ['Mod-/', 'runSpec(commentSpec)'], ['Mod-d', 'deleteLine'], ['Alt-Enter', 'followLinkAtCursor']]) {
+  const pairs = [
+    ['Mod-l', 'toggleChecklist'],
+    ['Mod-/', 'runSpec(commentSpec)'],
+    ['Mod-d', 'deleteLine'],
+    ['Alt-Enter', 'followLinkAtCursor'],
+    ['Mod-Alt-x', 'selectNextOccurrence'],
+    ['Mod-Alt-/', 'toggleComment'],
+  ]
+  for (const [key, run] of pairs) {
     const at = keys.indexOf(`{ key: '${key}', run: ${run}, preventDefault: true }`)
     assert.ok(at >= 0, `${key} がある`)
     assert.ok(at < first, `${key} が最初からのキーより先`)

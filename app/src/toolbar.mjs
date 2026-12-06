@@ -71,7 +71,6 @@ export function lineKindSpec(state, kind) {
       let mark = ''
       if (!remove) {
         if (kind === 'bullet') mark = '- '
-        if (kind === 'task') mark = '- [ ] '
         if (kind === 'number') {
           mark = `${number}. `
           number += 1
@@ -102,20 +101,25 @@ function inlineNodeAt(state, kind, from, to) {
   return null
 }
 
-// Cmd+L（Obsidian の editor:toggle-checklist-status、1.15.1 の toggleCheckList と同じ決まり）。チェックのボタン（lineKindSpec の 'task'）とは別。
+// Cmd+L と書式の段のチェックのボタン（Obsidian の editor:toggle-checklist-status、1.15.1 の toggleCheckList と同じ決まり。0.1.7 でボタンもそろえた）。
 // 選んだ行に箱のない行が1つでもあれば：箱のない行に「[ ] 」を足す。箱のある行は箱を外す（Obsidian のコードのまま）。
 // 全部に箱があり、空の箱が1つでもあれば：全部を [x] にする。全部が埋まった箱（x のほか / や - も）なら：全部を空の箱にする。
-// 箇条書きでない行は「- 」を足し、番号（1. ）と引用の > と字下げはそのまま残す。2回押しても箱は外れない（ボタンは2回目で外す）。
+// 箇条書きでない行は「- 」を足し、番号（1. ）と引用の > と字下げはそのまま残す。何回押しても箱は外れない（外すのは箇条書きのボタン）。
+// isTaskLine(line) が true の行（「タスクにする」で作った行。preview.mjs の madeTaskLine）は変えず、上の決まりを決めるときにも数えない。
+// 返り値：{ spec, skipped }。spec は変更（変える行がなければ null）、skipped は変えなかったタスクの行の数。
 const CHECKLIST_HEAD = /^([>\s]*)(([*+-] |(\d+)([.)] ))(?:\[(.)\] )?)?/
-export function checklistSpec(state) {
-  const lines = targetLines(state)
+export function checklistSpec(state, isTaskLine = () => false) {
+  const targets = targetLines(state)
+  const lines = targets.filter((line) => !isTaskLine(line))
+  const skipped = targets.length - lines.length
+  if (lines.length === 0) return { spec: null, skipped }
   const found = lines.map((line) => line.text.match(CHECKLIST_HEAD))
   let step = 3
   for (const match of found) {
     if (step > 2 && match[6] === ' ') step = 2
     if (step > 1 && !match[6]) step = 1
   }
-  return withChanges(
+  const spec = withChanges(
     state,
     lines.map((line, i) => {
       const match = found[i]
@@ -126,6 +130,7 @@ export function checklistSpec(state) {
       return { from: line.from, to: line.from + match[0].length, insert }
     }),
   )
+  return { spec, skipped }
 }
 
 // Cmd+/（Obsidian の editor:toggle-comments、1.15.1 の toggleComment と同じ決まり）。%%…%% のコメントにする・外す。

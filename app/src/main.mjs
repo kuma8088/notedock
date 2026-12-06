@@ -1,5 +1,5 @@
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, startCompletion } from '@codemirror/autocomplete'
-import { defaultKeymap, deleteLine, history, historyKeymap, indentWithTab, insertNewline, isolateHistory, undoDepth } from '@codemirror/commands'
+import { defaultKeymap, deleteLine, history, historyKeymap, indentWithTab, insertNewline, isolateHistory, toggleComment, undoDepth } from '@codemirror/commands'
 import { deleteMarkupBackward, insertNewlineContinueMarkup } from '@codemirror/lang-markdown'
 import {
   HighlightStyle,
@@ -14,7 +14,7 @@ import {
   unfoldAll,
 } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
-import { openSearchPanel, search, searchKeymap } from '@codemirror/search'
+import { openSearchPanel, search, searchKeymap, selectNextOccurrence } from '@codemirror/search'
 import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state'
 import { EditorView, placeholder, crosshairCursor, drawSelection, dropCursor, hoverTooltip, keymap, rectangularSelection } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
@@ -38,7 +38,7 @@ import { noteMarkdown } from './markdown-ext.mjs'
 import { MSG, createReplyWaiters, draftKey, isPaneMessage, pickDraft, targetPane } from './pane.mjs'
 import { minimalChange } from './merge.mjs'
 import { editableExtensions, endQuietAfterClick, focusEndsQuiet, frontmatterEnd, frontmatterGuard, frontmatterRepair, partCursor, partKind, pasteOpensNote, pastePlace, pressedPart, propsBlankAt, refocusesBody } from './modes.mjs'
-import { cursorQuiet, keyEndsQuiet, hrefAt, noteContext, noteMode, previewField, setComposing, setCursorQuiet, setMode, setNoteBusy, setTagColors, setTaskRelated, setTaskTable, tagColorsField, taskRelatedField, taskTableField, togglePropsPanel, typingStart } from './preview.mjs'
+import { cursorQuiet, keyEndsQuiet, hrefAt, madeTaskLine, noteContext, noteMode, previewField, setComposing, setCursorQuiet, setMode, setNoteBusy, setTagColors, setTaskRelated, setTaskTable, tagColorsField, taskRelatedField, taskTableField, togglePropsPanel, typingStart } from './preview.mjs'
 import { sameTagColors, tagColorOf, tagColorTableOf } from './tag-colors.mjs'
 import { createSaver } from './save.mjs'
 import { createSplit } from './split.mjs'
@@ -631,7 +631,7 @@ const TOOLBAR_ACTIONS = {
   code: () => runSpec((state) => inlineSpec(state, 'code'))(view),
   bullet: () => runSpec((state) => lineKindSpec(state, 'bullet'))(view),
   number: () => runSpec((state) => lineKindSpec(state, 'number'))(view),
-  task: () => runSpec((state) => lineKindSpec(state, 'task'))(view),
+  task: () => toggleChecklist(view),
   quote: () => runSpec((state) => lineKindSpec(state, 'quote'))(view),
   link: () => insertLink(view),
   image: () => $('toolbar-image').click(),
@@ -707,6 +707,19 @@ function applyNewProperty(target, name) {
   target.dispatch({ effects: togglePropsPanel.of(true) })
 }
 
+// Cmd+L と書式の段のチェックのボタン（0.1.7、本人の決定 A-004 log-020）。Obsidian の Cmd+L と同じく、押すたびに空の箱と [x] を入れ替える（toolbar.mjs の checklistSpec）。
+// 「タスクにする」で作った行は書き換えない（タスクの完了は行の頭の箱を押して変える）。変えなかったときは、知らせで理由を出す。
+const TASK_LINE_HINT = 'タスクの行は、箱を押して完了にします'
+function toggleChecklist(target) {
+  if (target.state.readOnly) return false
+  const { spec, skipped } = checklistSpec(target.state, (line) => madeTaskLine(target.state, line))
+  // ボタン1回を、Cmd+Zの1回にする（runSpec と同じ）。
+  if (spec) target.dispatch(spec, { annotations: isolateHistory.of('full') })
+  if (skipped > 0) hint(TASK_LINE_HINT)
+  target.focus()
+  return true
+}
+
 // Option+Enter（WindowsはAlt+Enter）。カーソルのあるリンクを、押したときと同じ開き方で開く。リンクがなければ何もしない（改行も入れない）。
 function followLinkAtCursor(target) {
   const href = hrefAt(target.state, target.state.selection.main.head)
@@ -740,10 +753,16 @@ const editorKeys = keymap.of([
   { key: 'Mod-Alt-]', run: (target) => unfoldAll(target), preventDefault: true },
   { key: 'Mod-Alt-t', run: () => makeTaskAtCursor(), preventDefault: true },
   // Obsidian と同じキー（0.1.7）。CodeMirror の最初からの Mod-d（次の同じ語も選ぶ）と Mod-/（HTML のコメント）より先に置く。
-  { key: 'Mod-l', run: runSpec(checklistSpec), preventDefault: true },
+  { key: 'Mod-l', run: toggleChecklist, preventDefault: true },
   { key: 'Mod-/', run: runSpec(commentSpec), preventDefault: true },
   { key: 'Mod-d', run: deleteLine, preventDefault: true },
   { key: 'Alt-Enter', run: followLinkAtCursor, preventDefault: true },
+  // 上の Mod-d と Mod-/ で使えなくなった CodeMirror の最初からの2つを、別のキーに移す（0.1.7、本人の決定 A-004 log-020）。
+  // 次の同じ語も選ぶ：Cmd+Option+D は macOS の Dock を出す・隠すキーでページまで届かないので、Cmd+Option+X にする
+  // （O は下の「ノートを探す」の見張りが Windows の Ctrl+Alt+O でも動き、E は Mac の Option+E がアクセントの入力に使われるので避けた）。
+  // HTML のコメント（<!-- -->）：Cmd+Option+/。
+  { key: 'Mod-Alt-x', run: selectNextOccurrence, preventDefault: true },
+  { key: 'Mod-Alt-/', run: toggleComment, preventDefault: true },
   ...closeBracketsKeymap,
   ...searchKeymap,
   ...foldKeymap,
