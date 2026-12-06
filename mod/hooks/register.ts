@@ -419,7 +419,8 @@ export function createNotedock(opts: { version?: string } = {}) {
     const s = band ? JSON.stringify([band, lang]) : 'null'
     if (s === shown) return
     shown = s
-    await io.setBand(band)
+    // 前と同じオブジェクト（baseBand など）を渡すと、同じ値の書き込みを飛ばすエンジンでは、言語だけ変わったときに描き直されない。毎回写して渡す。
+    await io.setBand(band && { ...band })
   }
 
   function getBase(): Promise<Base> {

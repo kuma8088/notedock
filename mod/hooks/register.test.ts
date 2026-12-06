@@ -826,6 +826,23 @@ test('表示の言語：settings.json の language を変えると、10秒以内
   expect(x.nd.lang()).toBe('ja')
 })
 
+test('表示の言語：見張りを始める前の帯（baseBand）も、言語だけ変わったときは新しいオブジェクトで書く（同じ値の書き込みを飛ばすエンジンでも描き直すため）', async () => {
+  const o: Opt = { claudeLanguage: 'japanese' }
+  const x = world(o)
+  await x.start()
+  await x.advance(2000)
+  expect(x.nd.lang()).toBe('ja')
+  const before = x.band()
+  expect(before).toEqual({ kind: 'button', today: false })
+  const drawn = x.bands.length
+  o.claudeLanguage = 'english'
+  await x.advance(11_000)
+  expect(x.nd.lang()).toBe('en')
+  expect(x.bands.length).toBeGreaterThan(drawn)
+  expect(x.band()).toEqual(before)
+  expect(x.band()).not.toBe(before)
+})
+
 // レビューの指摘（Task 7 review）で足したテスト
 
 test('submit がすぐ返っても、turn.start が3分後なら、その時刻から数えて1回だけ頼み直す', async () => {
