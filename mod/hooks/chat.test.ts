@@ -19,6 +19,7 @@ type Opt = {
   session?: string
   state?: Map<string, unknown> // $.state（Modを読み込み直しても残る）。同じチャットの読み込み直しを作るときに渡す
   serverVersion?: string // 動いているサーバーのバージョン（既定はこのModと同じ）
+  commands?: unknown[] // $.command.list() の答え。無ければ list が無いエンジン（古い版）
 }
 
 function world(o: Opt = {}) {
@@ -40,6 +41,7 @@ function world(o: Opt = {}) {
   if (o.serverRan !== false) dirs.add(VDIR)
   const sends: { text: string; rest: Record<string, unknown>; resolve: (r: any) => void; reject: (e: any) => void }[] = []
   const fills: { text: string; mode?: string }[] = []
+  const runs: { command: string; args?: string; resolve: (r: any) => void; reject: (e: any) => void }[] = []
   const timers: { at: number; ms: number; fn: () => void; repeat: boolean; dead: boolean }[] = []
   const w = { surfaces: o.surfaces ?? ['desktop'], messages: [] as any[], onMessages: null as null | (() => void), afterRead: null as null | ((p: string) => void), onWrite: null as null | ((p: string) => Promise<void>) }
   const openedFile = [STATE, 'opened.json'].join(sep)
@@ -127,7 +129,15 @@ function world(o: Opt = {}) {
       every: (ms: number, fn: () => void) => add(ms, fn, true),
       sleep: async () => {},
     },
-    command: { register: async (spec: { name: string }) => ({ command: spec.name }) },
+    command: {
+      register: async (spec: { name: string }) => ({ command: spec.name }),
+      ...(o.commands
+        ? {
+            list: async () => o.commands,
+            run: ({ command, args }: { command: string; args?: string }) => new Promise((resolve, reject) => runs.push({ command, args, resolve, reject })),
+          }
+        : {}),
+    },
     prompt: {
       submit: ({ text, ...rest }: { text: string }) =>
         new Promise((resolve, reject) => sends.push({ text, rest, resolve, reject })),
@@ -169,7 +179,7 @@ function world(o: Opt = {}) {
   }
 
   return {
-    $, nd, io, files, dirs, sends, fills, w, advance, f, json, VDIR, ROOT, state, sep, debugLines,
+    $, nd, io, files, dirs, sends, fills, runs, w, advance, f, json, VDIR, ROOT, state, sep, debugLines,
     now: () => t,
     // 始めて、見張りとチャット欄の見回りが動くところまで進める。
     start: async () => {
@@ -1019,4 +1029,155 @@ test('添える塊の中身は名前や囲みも含めて上限の中に収め�
   for (let i = 0; i < 5; i += 1) expect(block).toContain(`@${where}#L${1 + i}-400`)
   const failed = mentionBlock([...read.slice(0, 2), { ref: { path: 'b.md', from: 1, to: 1 }, where: 'b.md', text: null }])!
   expect(failed).toContain('@b.md#L1: 読めませんでした')
+})
+
+
+// ---- 窓のチャット欄のスラッシュコマンド（スキルと自分で作ったコマンドだけ） ----
+
+const COMMANDS = [
+  { name: 'backlog', description: '改善のバックログを記録する', source: 'user' },
+  { name: 'memo', description: 'メモをためる', source: 'user' },
+  { name: 'notedock:tasks', description: 'タスクの決まり', source: 'plugin', plugin: 'notedock' },
+  { name: 'note', description: 'ノートを開くリンク', source: 'plugin', plugin: 'notedock' },
+  { name: 'clear', description: '会話を消す', source: 'builtin' },
+  { name: 'simplify', description: '最初から入っているスキル', source: 'builtin' },
+  { name: 'srv:prompt (MCP)', description: 'MCP', source: 'mcp' },
+]
+
+test('スラッシュコマンドの一覧を log.json に入れる。最初から入っているもの・MCP・このModの /note は入れない', async () => {
+  const x = await opened({ commands: COMMANDS })
+  await x.advance(3000)
+  expect(x.json('log.json').commands).toEqual([
+    { name: 'backlog', description: '改善のバックログを記録する' },
+    { name: 'memo', description: 'メモをためる' },
+    { name: 'notedock:tasks', description: 'タスクの決まり' },
+  ])
+})
+
+test('一覧を返さないエンジンでは、一覧は空。/ で始まる文は動かさず、送れなかったことを返す', async () => {
+  const x = await opened()
+  await x.advance(3000)
+  expect(x.json('log.json').commands).toEqual([])
+  const at = x.now()
+  x.editor({ sendChat: { text: '/backlog 直す', at } })
+  await x.advance(1500)
+  expect(x.sends.length).toBe(0)
+  expect(x.json('reply.json').failed).toBe(true)
+  expect(x.json('reply.json').for).toBe(at)
+})
+
+test('/名前 引数 はコマンドとして動かし、その番の返事を reply.json に書く。案内は引数に混ぜず、その番の context に添える', async () => {
+  const x = await opened({ commands: COMMANDS })
+  x.share(true)
+  const at = x.now()
+  x.editor({ path: 'Home.md', updatedAt: x.now(), sendChat: { text: '/backlog 表の幅を直す', at } })
+  await x.advance(1500)
+  expect(x.sends.length).toBe(0)
+  expect(x.runs.map(r => [r.command, r.args])).toEqual([['backlog', '表の幅を直す']])
+  x.runs[0]?.resolve({})
+  await x.advance(0)
+  expect(await x.nd.promptSubmit({ text: '/backlog 表の幅を直す', command: { name: 'backlog' }, origin: { kind: 'plugin', name: 'notedock' } })).toBe('（エディターで開いているノート: Home.md）')
+  // ほかのプラグインが動かしたコマンドには添えない。
+  expect(await x.nd.promptSubmit({ text: '/backlog x', command: { name: 'backlog' }, origin: { kind: 'plugin', name: 'other' } })).toBe(null)
+  await x.nd.turnStart({ text: '<command-message>backlog</command-message>\n<command-name>/backlog</command-name>\n<command-args>表の幅を直す</command-args>', turnId: 'k1' })
+  await x.nd.turnComplete({ turnId: 'k1', answer: 'BL-050 に記録しました。', reason: 'answer' })
+  expect(x.json('reply.json')).toEqual({ for: at, text: 'BL-050 に記録しました。', reason: 'answer', at: x.now() })
+})
+
+test('プラグインのスキルは名前だけでも動かす（プラグイン:名前 で動かす）。番の名前で見分ける', async () => {
+  const x = await opened({ commands: COMMANDS })
+  const at = x.now()
+  x.editor({ sendChat: { text: '/tasks', at } })
+  await x.advance(1500)
+  expect(x.runs.map(r => [r.command, r.args])).toEqual([['notedock:tasks', '']])
+  x.runs[0]?.resolve({})
+  await x.nd.turnStart({ text: '<command-name>/memo</command-name>', turnId: 'other' })
+  await x.nd.turnComplete({ turnId: 'other', answer: '別の番', reason: 'answer' })
+  expect(x.json('reply.json')).toBe(null)
+  await x.nd.turnStart({ text: '<command-message>notedock:tasks</command-message>\n<command-name>/notedock:tasks</command-name>\n<command-args></command-args>', turnId: 'k2' })
+  await x.nd.turnComplete({ turnId: 'k2', answer: 'タスクの決まりです。', reason: 'answer' })
+  expect(x.json('reply.json').text).toBe('タスクの決まりです。')
+  expect(x.json('reply.json').for).toBe(at)
+})
+
+test('最初から入っているコマンド・MCP・/note・無い名前・場所で始まる文は動かさず、理由を返す', async () => {
+  const x = await opened({ commands: COMMANDS })
+  for (const text of ['/clear', '/simplify', '/note Home.md', '/nothing', '/Users/u/a.md を見て']) {
+    const at = x.now()
+    x.editor({ sendChat: { text, at } })
+    await x.advance(1500)
+    const reply = x.json('reply.json')
+    expect(reply.for).toBe(at)
+    expect(reply.failed).toBe(true)
+    expect(reply.text).toMatch(text.startsWith('/Users') ? /先頭に別の文字/ : /使えるのはスキルと自分で作ったコマンド/)
+  }
+  expect(x.runs.length).toBe(0)
+  expect(x.sends.length).toBe(0)
+})
+
+test('最初から入っているコマンドの名前で打ったら、名前の後ろが合うほかのプラグインのコマンド（foo:clear）も動かさない', async () => {
+  const x = await opened({ commands: [...COMMANDS, { name: 'foo:clear', description: '別のプラグイン', source: 'plugin', plugin: 'foo' }] })
+  const at = x.now()
+  x.editor({ sendChat: { text: '/clear', at } })
+  await x.advance(1500)
+  expect(x.runs.length).toBe(0)
+  expect(x.json('reply.json').for).toBe(at)
+  expect(x.json('reply.json').failed).toBe(true)
+  // 名前をそのまま打てば動く
+  x.editor({ sendChat: { text: '/foo:clear', at: x.now() } })
+  await x.advance(1500)
+  expect(x.runs.map(r => r.command)).toEqual(['foo:clear'])
+})
+
+test('会話の記録では、チャット欄から送ったコマンドの発言だけを「/名前 引数」で出す。Claude アプリで打ったコマンドは隠す', async () => {
+  const x = await opened({ commands: COMMANDS })
+  const sent = '<command-message>backlog</command-message>\n<command-name>/backlog</command-name>\n<command-args>表の幅を直す</command-args>'
+  x.w.messages = [
+    { role: 'user', text: '<command-message>model</command-message>\n<command-name>/model</command-name>\n<command-args>opus</command-args>' },
+    { role: 'user', text: '<command-name>/backlog</command-name>\n<command-args>アプリで打った</command-args>' },
+    { role: 'assistant', text: '記録しました。' },
+  ]
+  await x.nd.turnStart({ text: 'x', turnId: 'k0' })
+  await x.advance(3000)
+  expect(x.json('log.json').items).toEqual([{ kind: 'assistant', text: '記録しました。' }])
+  x.editor({ sendChat: { text: '/backlog 表の幅を直す', at: x.now() } })
+  await x.advance(1500)
+  x.runs[0]?.resolve({})
+  x.w.messages = [...x.w.messages, { role: 'user', text: sent }]
+  await x.nd.turnStart({ text: sent, turnId: 'k1' })
+  await x.advance(3000)
+  expect(x.json('log.json').items).toEqual([
+    { kind: 'assistant', text: '記録しました。' },
+    { kind: 'user', text: '/backlog 表の幅を直す' },
+  ])
+})
+
+test('文で答えるコマンドは、番を待たずにその文を返事にする。動かせなければ理由を返す', async () => {
+  const x = await opened({ commands: COMMANDS })
+  const at = x.now()
+  x.editor({ sendChat: { text: '/memo', at } })
+  await x.advance(1500)
+  x.runs[0]?.resolve({ text: 'メモをためました' })
+  await x.advance(0)
+  expect(x.json('reply.json')).toEqual({ for: at, text: 'メモをためました', reason: 'command', at: x.now() })
+  const at2 = x.now()
+  x.editor({ sendChat: { text: '/memo もう一つ', at: at2 } })
+  await x.advance(1500)
+  x.runs[1]?.reject(new Error('止められました'))
+  await x.advance(0)
+  expect(x.json('reply.json')).toEqual({ for: at2, text: 'チャットへ送れませんでした。（止められました）', failed: true, at: x.now() })
+})
+
+test('Modを読み込み直しても、送ったコマンドの番を見分けて返事を渡す', async () => {
+  const x = await opened({ commands: COMMANDS })
+  const at = x.now()
+  x.editor({ sendChat: { text: '/tasks', at } })
+  await x.advance(1500)
+  x.runs[0]?.resolve({})
+  const y = world({ files: x.files, state: x.state, commands: COMMANDS })
+  await y.start()
+  expect(y.runs.length).toBe(0) // 送り済みのコマンドは動かし直さない
+  await y.nd.turnStart({ text: '<command-name>/notedock:tasks</command-name>', turnId: 'k3' })
+  await y.nd.turnComplete({ turnId: 'k3', answer: 'できました', reason: 'answer' })
+  expect(x.json('reply.json').for).toBe(at)
 })
