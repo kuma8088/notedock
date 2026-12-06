@@ -5,7 +5,7 @@ export default {
     'icons.theme.dark': 'Switch to dark mode',
     'icons.split.close': 'Close split',
     'icons.split.open': 'Split right',
-    'icons.split.closeHint': 'Close the right pane',
+    'icons.split.closeHint': 'Close right pane',
     'icons.split.openHint': 'Show notes side by side',
     'icons.heading.level': 'Heading (now Heading {level})',
     'icons.heading.none': 'Heading',

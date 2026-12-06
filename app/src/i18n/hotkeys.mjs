@@ -16,7 +16,7 @@ export default {
     'hotkeys.command.foldAll': 'Fold all',
     'hotkeys.command.unfoldAll': 'Unfold all',
     'hotkeys.fixed.save': 'Save',
-    'hotkeys.fixed.search': 'Search',
+    'hotkeys.fixed.search': 'Find',
     'hotkeys.fixed.findNote': 'Find note',
     'hotkeys.fixed.focusBody': 'Go to note body',
     'hotkeys.fixed.undo': 'Undo',

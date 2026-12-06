@@ -1,7 +1,7 @@
 // app/src/access.mjs の文字。キーは「access.」で始める（test/i18n.test.mjs が確かめる）。
 export default {
   en: {
-    'access.partner.none': "This editor isn't connected to a Claude chat. To send, open the chat in the Claude app, then press “Open note” or reopen NoteDock from a /note link.",
+    'access.partner.none': 'This editor isn’t connected to a Claude chat. To send, open the chat you want in the Claude app, then press “Open note” or reopen NoteDock from a /note link.',
     'access.partner.gone': "The connected chat can't be found (it may have been closed, or the app was restarted or /clear was used). Open the chat in the Claude app and press “Open note” again.",
     'access.sendFailed': "Couldn't send. Reload the editor and try again.",
   },

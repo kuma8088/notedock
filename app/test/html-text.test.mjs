@@ -103,7 +103,7 @@ test('キーの札：書き直したあとの文から、変えたキーの札�
     setLanguage('ja')
   }
   assert.equal(hintOf(en, 'bold'), 'Bold (Cmd+Shift+B)')
-  assert.equal(hintOf(en, 'maketask'), 'Turn the current line into a task (Cmd+Option+T)')
+  assert.equal(hintOf(en, 'maketask'), 'Turn line into task (Cmd+Option+T)')
   const ja = filled('ja')
   applyHotkeyHints(ja, keys, false)
   assert.equal(hintOf(ja, 'bold'), '太字（Ctrl+Shift+B）')

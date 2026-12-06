@@ -15,7 +15,7 @@
 </div>
 <header id="bar">
   <button id="go-back" type="button" data-icon="arrow-left" data-i18n="go-back" aria-label="Back" data-hint="Go back to the previous note" disabled></button>
-  <button id="open-note" type="button" data-icon="search" data-i18n="open-note" aria-label="Find" data-hint="Find a note (Cmd+O)"></button>
+  <button id="open-note" type="button" data-icon="search" data-i18n="open-note" aria-label="Find" data-hint="Find note (Cmd+O)"></button>
   <button id="new-note" type="button" data-icon="file-plus" data-i18n="new-note" aria-label="New note" data-hint="Create a new note"></button>
   <button id="today-note" type="button" hidden data-icon="calendar-check" data-i18n="today-note" aria-label="Today’s note" data-hint="Open today’s daily note (creates it if needed)"></button>
   <div id="path-row"><div id="note-path"></div>
@@ -29,20 +29,20 @@
   <button id="toggle-tags" type="button" data-icon="tag" data-i18n="toggle-tags" aria-label="Tags" data-hint="Show or hide the tag list"></button>
   <button id="toggle-files" type="button" data-icon="folder-tree" data-i18n="toggle-files" aria-label="Files" data-hint="Open a note from its folder"></button>
   <button id="toggle-outline" type="button" data-icon="table-of-contents" data-i18n="toggle-outline" aria-label="Outline"></button>
-  <button id="open-history" type="button" data-icon="rotate-ccw-clock" data-i18n="open-history" aria-label="History" data-hint="Restore from a backup"></button>
+  <button id="open-history" type="button" data-icon="rotate-ccw-clock" data-i18n="open-history" aria-label="History" data-hint="Restore from backup"></button>
   <button id="open-hotkeys" type="button" data-icon="keyboard" aria-label="Settings" data-hint="Change the display language and keyboard shortcuts"></button>
-  <button id="toggle-split" type="button" data-icon="columns-2" data-i18n="toggle-split" aria-label="Split right" data-hint="Show two notes side by side"></button>
+  <button id="toggle-split" type="button" data-icon="columns-2" data-i18n="toggle-split" aria-label="Split right" data-hint="Show notes side by side"></button>
   <div id="modes" role="group" data-i18n="modes" aria-label="View">
     <button type="button" data-mode="live" data-icon="pencil" data-i18n="mode-live" aria-label="Edit" data-hint="Edit view, with formatting. Cmd+E takes you into the note to start writing"></button>
     <button type="button" data-mode="source" data-icon="file-code" data-i18n="mode-source" aria-label="Source" data-hint="Source view, as plain Markdown"></button>
   </div>
   <button id="pane-close" type="button" data-i18n="pane-close" aria-label="Close right pane" hidden>×</button>
-  <button id="toggle-theme" type="button" data-icon="moon" data-i18n="toggle-theme" aria-label="Use dark theme"></button>
+  <button id="toggle-theme" type="button" data-icon="moon" data-i18n="toggle-theme" aria-label="Switch to dark mode"></button>
 </header>
 <div id="update-notice" role="status" hidden></div>
 <div id="toolbar" role="toolbar" data-i18n="toolbar" aria-label="Formatting" hidden>
   <div class="tool-group">
-    <button type="button" data-action="heading" data-icon="letter-h" data-i18n="tool-heading" aria-label="Heading" data-hint="Heading size" aria-haspopup="menu"><span class="tool-caret" aria-hidden="true">▾</span></button>
+    <button type="button" data-action="heading" data-icon="letter-h" data-i18n="tool-heading" aria-label="Heading" data-hint="Heading level" aria-haspopup="menu"><span class="tool-caret" aria-hidden="true">▾</span></button>
   </div>
   <div class="tool-group">
     <button type="button" data-action="bold" data-hotkey="bold" data-icon="letter-b" data-i18n="tool-bold" aria-label="Bold" data-hint="Bold (Cmd+B)"></button>
@@ -65,7 +65,7 @@
     <button type="button" data-action="callout" data-icon="panel-top" data-i18n="tool-callout" aria-label="Callout" data-hint="Colored callout box" aria-haspopup="menu"><span class="tool-caret" aria-hidden="true">▾</span></button>
   </div>
   <div class="tool-group">
-    <button type="button" data-action="maketask" data-hotkey="makeTask" data-icon="clipboard-plus" data-i18n="tool-maketask" aria-label="Make task" data-hint="Turn the current line into a task (Cmd+Alt+T)"></button>
+    <button type="button" data-action="maketask" data-hotkey="makeTask" data-icon="clipboard-plus" data-i18n="tool-maketask" aria-label="Make task" data-hint="Turn line into task (Cmd+Alt+T)"></button>
   </div>
   <input id="toolbar-image" type="file" accept="image/*" hidden>
 </div>
@@ -110,7 +110,7 @@
     <button id="chat-notice" type="button" hidden></button>
     <button id="chat-cancel" type="button" hidden data-i18n="chat-cancel">Stop waiting</button>
   </div>
-  <p id="chat-owner" role="status" hidden data-i18n="chat-owner">This editor isn’t connected to a Claude chat. To send, open the chat you want in the Claude app, then press “Open note” or reopen from a /note link.</p>
+  <p id="chat-owner" role="status" hidden data-i18n="chat-owner">This editor isn’t connected to a Claude chat. To send, open the chat you want in the Claude app, then press “Open note” or reopen NoteDock from a /note link.</p>
   <label id="chat-share"><input id="chat-share-on" type="checkbox"> <span data-i18n="chat-share">Tell Claude which note is open</span></label>
   <div id="chat-files" hidden></div>
   <form id="chat-box">
