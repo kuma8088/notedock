@@ -363,6 +363,6 @@ test('4つのキーと移した2つのキーは、CodeMirror の最初からの�
 })
 
 test('チェックのボタンの名前にキーを書き、Windows では Ctrl+L と出す', () => {
-  assert.match(html, /aria-label="チェック" data-hint="チェック項目（Cmd\+L）"/)
+  assert.match(html, /aria-label="Checklist" data-hint="Checklist item \(Cmd\+L\)"/)
   assert.equal(keyLabel('チェック項目（Cmd+L）', false), 'チェック項目（Ctrl+L）')
 })

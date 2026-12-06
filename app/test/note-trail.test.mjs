@@ -416,7 +416,7 @@ test('main.mjs のつなぎ：「戻る」は順番を戻り先で切り、404 �
   assert.match(main, /openNote\(path, \{ push: false, trail: 'pop' \}\)/)
   assert.equal((main.match(/\$\('go-back'\)\.addEventListener\('click', \(\) => goBack\(\)\)/g) ?? []).length, 2)
   const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')
-  assert.match(html, /<header id="bar">\n\s*<button id="go-back" type="button" data-icon="arrow-left" aria-label="戻る"[^>]* disabled><\/button>\n\s*<button id="open-note"/)
+  assert.match(html, /<header id="bar">\n\s*<button id="go-back" type="button" data-icon="arrow-left" data-i18n="go-back" aria-label="Back"[^>]* disabled><\/button>\n\s*<button id="open-note"/)
   const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
   assert.match(css, /body\[data-pane='right'\] #bar > :not\(#go-back, /)
 })
