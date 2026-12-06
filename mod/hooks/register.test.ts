@@ -37,6 +37,7 @@ type Opt = {
   removeFails?: number // removeOldVersions が、はじめの何回、消せないか
   refreshFails?: boolean // refresh.json に書けない
   rootDelayMs?: number // $.session.root() が答えるまでの時間
+  claudeLanguage?: unknown // Claude Code の設定の language（$.settings.read の答え。既定は書いていない）
 }
 
 function world(o: Opt = {}) {
@@ -103,6 +104,7 @@ function world(o: Opt = {}) {
   const ok = { exitCode: 0, stdout: '', stderr: '' }
   const $: any = {
     env: { get: async (n: string) => { counts.env++; return n === 'HOME' ? HOME : undefined } },
+    settings: { read: async ({ key }: { key: string }) => (key === 'language' ? o.claudeLanguage : undefined) },
     session: {
       root: async () => {
         counts.root++
@@ -523,7 +525,7 @@ test('番が始まってから need-ticket が新しくなれば、鍵付きで1
   x.files.set(`${VDIR}/need-ticket.json`, JSON.stringify({ at: x.now() }))
   await x.advance(1500)
   expect(x.prompts.length).toBe(2)
-  expect(x.prompts[1].text).toBe(`NoteDockが開けなかったので、navigate で http://localhost:8801/#c=KEY9&s=${LINK3} へ移ってください。ほかの作業はしないでください。`)
+  expect(x.prompts[1].text).toBe(`NoteDockが開けなかったので、navigate で http://localhost:8801/?lang=en#c=KEY9&s=${LINK3} へ移ってください。ほかの作業はしないでください。`)
   expect(x.json(`${VDIR}/open-pending.json`)).toEqual({ until: 0 })
   // 同じ窓の中で何度 need-ticket が来ても、もう頼まない。帯も案内に変えない。
   for (let i = 0; i < 3; i++) {
@@ -532,6 +534,22 @@ test('番が始まってから need-ticket が新しくなれば、鍵付きで1
   }
   expect(x.prompts.length).toBe(2)
   expect(x.band()?.kind).not.toBe('problem')
+})
+
+test('頼み直しのリンクにも、そのときの表示の言語を付ける（頼んだあとに設定を変えていれば、変えたあとの言語）', async () => {
+  const x = world({ claudeLanguage: 'japanese' })
+  await x.start()
+  await pressAndSend(x)
+  expect(x.prompts[0].text).toContain('?lang=ja#c=')
+  x.prompts[0].resolve({ text: x.prompts[0].text })
+  await x.nd.turnStart({ text: x.prompts[0].text, turnId: 't1' })
+  await x.advance(5000)
+  x.files.set(`${VDIR}/settings.json`, JSON.stringify({ language: 'en' }))
+  x.setTicket('KEY9')
+  x.files.set(`${VDIR}/need-ticket.json`, JSON.stringify({ at: x.now() }))
+  await x.advance(1500)
+  expect(x.prompts.length).toBe(2)
+  expect(x.prompts[1].text).toContain('http://localhost:8801/?lang=en#c=KEY9&s=')
 })
 
 // 実機（Task 10 F1）：Claudeは preview_start で鍵の無い場所を読んでから、鍵付きの場所へ navigate する。
@@ -688,10 +706,46 @@ test('/note の場所は、Windowsの区切りでも Vault の中の場所に直
   await x.start()
   await x.advance(6000)
   const r = await x.nd.note('/V/notes/daily/a b.md')
-  expect(r.text).toContain(`http://localhost:8801/?note=${encodeURIComponent('daily/a b.md')}#c=KEY1&s=${LINK2}`)
+  expect(r.text).toContain(`http://localhost:8801/?note=${encodeURIComponent('daily/a b.md')}&lang=en#c=KEY1&s=${LINK2}`)
   expect(r.text).toContain('Chrome')
   expect(r.text).toContain('このチャットに届きます')
   expect(x.log).toContain(`write ${vaultDirOf({ os: 'darwin', home: HOME, stateDir: STATE, target: 'aarch64-apple-darwin', systemRoot: null }, VID)}/chats/hash-L1/link.json`)
+})
+
+test('表示の言語：開くリンクの lang は、settings.json の language（en・ja）が先。auto なら Claude Code の language が日本語のときだけ ja', async () => {
+  const x = world({ opened: true, installed: true, running: true, claudeLanguage: 'Japanese' })
+  x.dirs.add(VDIR)
+  await x.start()
+  await x.advance(6000)
+  expect((await x.nd.note('')).text).toContain('http://localhost:8801/?lang=ja#c=KEY1')
+  x.files.set(`${VDIR}/settings.json`, JSON.stringify({ language: 'en' }))
+  expect((await x.nd.note('')).text).toContain('http://localhost:8801/?lang=en#c=KEY1')
+  x.files.set(`${VDIR}/settings.json`, JSON.stringify({ language: 'auto' }))
+  expect((await x.nd.note('')).text).toContain('http://localhost:8801/?lang=ja#c=KEY1')
+  // 「ノートを開く」で Claude に頼む文のリンクにも付ける。
+  x.files.set(`${VDIR}/settings.json`, JSON.stringify({ language: 'ja', periodic: { root: 'P' } }))
+  await pressAndSend(x)
+  expect(x.prompts.at(-1)!.text).toContain('?lang=ja#c=')
+
+  const y = world({ opened: true, installed: true, running: true, claudeLanguage: 'javanese' })
+  await y.start()
+  await y.advance(6000)
+  expect((await y.nd.note('')).text).toContain('?lang=en#c=KEY1')
+  y.files.set(`${VDIR}/settings.json`, JSON.stringify({ language: 'ja' }))
+  expect((await y.nd.note('')).text).toContain('?lang=ja#c=KEY1')
+  y.files.set(`${VDIR}/settings.json`, '{壊れた')
+  // settings.json が読めなければ Claude Code の language だけで決める。
+  expect((await y.nd.note('')).text).toContain('?lang=en#c=KEY1')
+})
+
+test('表示の言語：Claude Code の設定を読めなくても en で開く', async () => {
+  const x = world({ opened: true, installed: true, running: true })
+  x.$.settings.read = async () => {
+    throw new Error('読めません')
+  }
+  await x.start()
+  await x.advance(6000)
+  expect((await x.nd.note('')).text).toContain('http://localhost:8801/?lang=en#c=KEY1')
 })
 
 test('/note はサーバーが止まっていればボタンを案内し、画面のないチャットでは話し相手にならない', async () => {
@@ -1083,7 +1137,7 @@ test('バージョンの見出しのないサーバーは止めず、帯に10分
   expect(x.band()).toEqual({ kind: 'problem', text: '古い開発用のサーバーが動いています。このフォルダーのチャットをすべて閉じると入れ替わります', button: true })
   expect(count(x, 'requestShutdown')).toBe(0)
   // そのまま使う（/note のリンクは、そのサーバーを指す）。
-  expect((await x.nd.note('')).text).toContain('http://localhost:8801/#c=KEY1')
+  expect((await x.nd.note('')).text).toContain('http://localhost:8801/?lang=en#c=KEY1')
   await x.advance(10 * MIN)
   expect(x.band()).toEqual({ kind: 'button', today: false })
   await x.advance(10 * MIN)
@@ -1133,7 +1187,7 @@ test('refused なら1回で、failed・20秒たっても止まらないときは
     expect(count(x, 'startServer')).toBe(0)
     expect(x.srv.version).toBe(OLD)
     // そのサーバーを使い続ける。
-    expect((await x.nd.note('')).text).toContain('http://localhost:8801/#c=KEY1')
+    expect((await x.nd.note('')).text).toContain('http://localhost:8801/?lang=en#c=KEY1')
     await pressAndSend(x)
     expect(x.prompts[0].text).toContain('http://localhost:8801')
     x.prompts[0].resolve({ text: x.prompts[0].text })

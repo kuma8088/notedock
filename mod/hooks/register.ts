@@ -8,6 +8,7 @@ import { chatFile, coversSelection, describeNote, hexOf, hideKeys, isSentText, l
 import { summarizeTranscript } from './chat-log'
 import { builtinNames, chatCommands, commandOfTurn, findCommand, parseSlash, sameCommand, type ChatCommand } from './commands'
 import { compareVersions, ensureBinary, installedBinary, newerMod, onlyNewerInstalled, removeOldVersions } from './install'
+import { resolveLang, type Lang } from './i18n'
 import { editorUrl, openPrompt, retryPrompt } from './open'
 import { markOpened, readOpened, saveRefresh, type OpenedEntry, type RefreshEntry } from './opened'
 import { baseName, canonicalRoot, hostInfo, joinPath, makeStateDirCmd, moveCmd, PRODUCT, refusedReason, rootKey, runCmd, type HostInfo, type Os } from './platform'
@@ -112,6 +113,7 @@ export type Io = {
   move: (host: HostInfo, from: string, to: string) => Promise<number> // 差し替える（終了コード）
   fetch: (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ status: number; ok: boolean; text: string }>
   debug: (text: string) => void // Modのデバッグのログに1行（画面にもClaudeにも出さない）
+  claudeLanguage: () => Promise<unknown> // Claude Code の設定の language（表示の言語を決める。i18n.ts の resolveLang）
 }
 
 const bandAtom = atom({ plugin: 'notedock', key: 'band' } as const, null)
@@ -179,6 +181,7 @@ export function ioFor($: Host, over: Partial<Io> = {}): Io {
     move: async (host, from, to) => (await runCmd($, moveCmd(host, from, to))).exitCode,
     fetch: (url, init) => $.http.fetch(url, init),
     debug: text => $.ui.log(text, { to: 'debug' }),
+    claudeLanguage: () => $.settings.read({ key: 'language' }),
   }
   return { ...io, ...over }
 }
@@ -348,6 +351,20 @@ export function createNotedock(opts: { version?: string } = {}) {
     } catch {
       return null
     }
+  }
+
+  // 表示の言語（0.1.8）。エディターを開くリンクを作るたびに、settings.json と Claude Code の language を読み直して決める。
+  // どちらも読めなければ en。
+  async function editorLang(): Promise<Lang> {
+    const dir = vaultDir()
+    const settings = dir && base?.kind === 'ok' ? await readJson(joinPath(base.host.os, dir, 'settings.json')) : null
+    let claude: unknown
+    try {
+      claude = await io.claudeLanguage()
+    } catch {
+      claude = undefined
+    }
+    return resolveLang(settings, claude)
   }
 
   // open-pending.json：画面が「開き直しています…」を出すかどうかに使う。秘密は書かない。
@@ -766,7 +783,7 @@ export function createNotedock(opts: { version?: string } = {}) {
     if (!info?.ticket) return fail(MSG_HINT, s.req)
     // 最初の合図は、ほかのタブが使ったかもしれないので、頼み直しでは新しい合図を付ける。
     const code = s.link ? await ensureLink() : null
-    submit(retryPrompt({ port: info.port, ticket: info.ticket, today: s.today, link: code }), s.req, () => {})
+    submit(retryPrompt({ port: info.port, ticket: info.ticket, today: s.today, link: code, lang: await editorLang() }), s.req, () => {})
     await writePending(0)
   }
 
@@ -877,8 +894,9 @@ export function createNotedock(opts: { version?: string } = {}) {
       const info = await io.readServerInfo(host, vaultId!)
       // アプリの画面があるチャットだけが、エディターのチャット欄の送り先になる。開くリンクに、このチャットの番号を付ける。
       const chat = (await hasApp()) && takesLink(st.running.version) ? await ensureLink() : null
+      const lang = await editorLang()
       if (r !== req) return
-      const text = openPrompt({ port: info?.port ?? st.running.port, ticket: info?.ticket ?? st.running.ticket ?? null, today: pressedToday, link: chat })
+      const text = openPrompt({ port: info?.port ?? st.running.port, ticket: info?.ticket ?? st.running.ticket ?? null, today: pressedToday, link: chat, lang })
       const at = await now()
       await writePending(at + OPEN_WAIT_MS) // 頼む直前に書く
       if (r !== req) return
@@ -1492,7 +1510,7 @@ export function createNotedock(opts: { version?: string } = {}) {
     const app = await hasApp()
     const chat = app && takesLink(running.version) ? await ensureLink() : null
     const path = notePathFrom(args, b.root, b.host.os)
-    const url = editorUrl({ port: running.port, today: false, note: path || undefined, ticket, link: chat })
+    const url = editorUrl({ port: running.port, today: false, note: path || undefined, ticket, link: chat, lang: await editorLang() })
     const where = chat
       ? 'このリンクで開いたエディターのチャット欄から送った文は、このチャットに届きます。'
       : !app

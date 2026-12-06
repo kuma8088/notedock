@@ -468,7 +468,7 @@ test('/note で結び付けのフォルダーを作り、リンクには一度�
   const x = world()
   await x.start()
   const r = await x.open()
-  expect(r.text).toContain(`http://localhost:8801/#c=KEY1&s=${r.raw}`)
+  expect(r.text).toContain(`http://localhost:8801/?lang=en#c=KEY1&s=${r.raw}`)
   expect(r.text).toContain('このチャットに届きます')
   const folder = x.state.get('chatLink') as string
   expect(folder).toMatch(/^[0-9a-f]{64}$/)
