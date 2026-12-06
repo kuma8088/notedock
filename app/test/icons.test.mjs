@@ -32,7 +32,7 @@ test('上の2段のボタンは、パンくずと右の枠の × を除いて、
     assert.match(toolbar, new RegExp(`data-action="${action}"[^>]*aria-haspopup="menu"><span class="tool-caret" aria-hidden="true">▾</span></button>`))
   }
   // ショートカットの案内は消さない。
-  for (const hint of ['ノートを探す（Cmd+O）', '太字（Cmd+B）', '斜体（Cmd+I）', 'リンク（Cmd+K）', '表を入れる（Cmd+Shift+T）', 'カーソルの行をタスクにする（Cmd+Alt+T）', 'Cmd+E で本文へ移って書き始められます']) {
+  for (const hint of ['Find a note (Cmd+O)', 'Bold (Cmd+B)', 'Italic (Cmd+I)', 'Link (Cmd+K)', 'Insert table (Cmd+Shift+T)', 'Turn the current line into a task (Cmd+Alt+T)', 'Cmd+E takes you into the note to start writing']) {
     assert.ok(html.includes(hint), hint)
   }
 })

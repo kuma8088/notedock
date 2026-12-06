@@ -11,6 +11,7 @@ import { noteMarkdown } from '../src/markdown-ext.mjs'
 import { breaksFrontmatter, editableExtensions, endQuietAfterClick, focusEndsQuiet, frontmatterDamage, frontmatterEnd, frontmatterGuard, frontmatterRepair, partCursor, partKind, pasteOpensNote, pastePlace, pressedPart, propsBlankAt, refocusesBody } from '../src/modes.mjs'
 import { cursorQuiet, hiddenRanges, keyEndsQuiet, noteContext, previewField, quietAfter, setComposing, setCursorQuiet, setMode, togglePropsPanel, typingStart } from '../src/preview.mjs'
 import { WikiLinkWidget } from '../src/widgets.mjs'
+import htmlText from '../src/i18n/html.mjs'
 
 // 閲覧の表示をなくした（2026-11-25）。画面に、閲覧へ切り替えるボタンやキーの案内が戻っていないことを確かめる。
 test('表示の切り替えのボタンは「編集」と「ソース」の2つだけ', () => {
@@ -19,12 +20,17 @@ test('表示の切り替えのボタンは「編集」と「ソース」の2つ�
   assert.ok(group, 'modes の欄がある')
   // 0.1.6 でボタンはアイコンになり、名前は aria-label（マウスを乗せたときの札と読み上げ）に持つ。
   const modes = [...group[0].matchAll(/<button [^>]*data-mode="([^"]+)"[^>]*aria-label="([^"]+)"/g)].map((m) => [m[1], m[2]])
-  assert.deepEqual(modes, [['live', '編集'], ['source', 'ソース']])
-  assert.equal(html.includes('閲覧'), false)
+  assert.deepEqual(modes, [['live', 'Edit'], ['source', 'Source']])
+  // 0.1.8 から index.html は英語で、日本語の文字は i18n/html.mjs の表にある。
+  assert.deepEqual([htmlText.ja['html.mode-live.label'], htmlText.ja['html.mode-source.label']], ['編集', 'ソース'])
+  assert.equal(html.includes('閲覧') || /Reading view|閲覧/.test(JSON.stringify(htmlText)), false)
   // Cmd+E は「本文へ移る」キーとしてだけ案内する（閲覧へ切り替えるキーではない）。
   const cmdE = [...html.matchAll(/Cmd\+E(?!nter)[^"<]*/g)].map((m) => m[0])
   assert.ok(cmdE.length > 0)
-  for (const hint of cmdE) assert.match(hint, /^Cmd\+E で本文へ移/)
+  for (const hint of cmdE) assert.match(hint, /^Cmd\+E takes you into the note/)
+  const cmdEja = Object.values(htmlText.ja).flatMap((text) => text.match(/Cmd\+E(?!nter).*/g) ?? [])
+  assert.ok(cmdEja.length > 0)
+  for (const hint of cmdEja) assert.match(hint, /^Cmd\+E で本文へ移/)
 })
 
 test('編集できるノートは画面も編集でき、編集できないノートは画面も読み取り専用になる', () => {

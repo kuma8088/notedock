@@ -8,6 +8,7 @@ import { ALREADY_RUNNING, acquireLock, isServingCheck, listenOnFreePort, preferr
 import { launcherPid, watchParent } from './platform.mjs'
 import { canonicalRoot, defaultStateDir, isRefusedRoot, vaultDirOf, vaultIdOf } from './config.mjs'
 import { HANDOVER_EXIT, HANDOVER_MS, SERVER_VERSION, VERSION_RE, compareVersions } from './version.mjs'
+import { t } from '../src/i18n/index.mjs'
 
 // 起動元は最初に覚える。ロック待ちなどの途中で起動元が終わると、あとからでは親が1に変わっていて分からないため。
 const parentPid = launcherPid()
@@ -42,13 +43,13 @@ try {
 if (values['watch-parent']) watchParent(() => process.exit(0), { parentPid })
 
 if (!values.root) {
-  console.error('--root を指定してください')
+  console.error(t('server.cli.noRoot'))
   process.exit(2)
 }
 
 // 番号は 0〜65535 の整数だけ。0 は空いている番号をOSに選ばせる（テスト用）。
 if (values.port !== undefined && !(/^\d{1,5}$/.test(values.port) && Number(values.port) <= 65535)) {
-  console.error(`--port は 0〜65535 の整数で指定してください: ${values.port}`)
+  console.error(t('server.cli.badPort', { port: values.port }))
   process.exit(2)
 }
 
@@ -58,11 +59,11 @@ try {
   if (!fs.statSync(root).isDirectory()) throw new Error('not a directory')
   fs.readdirSync(root)
 } catch {
-  console.error(`Vaultのフォルダーが見つからないか、読めません: ${values.root}`)
+  console.error(t('server.cli.badRoot', { root: values.root }))
   process.exit(2)
 }
 if (isRefusedRoot(root)) {
-  console.error(`この場所はVaultにできません: ${root}`)
+  console.error(t('server.cli.refusedRoot', { root }))
   process.exit(2)
 }
 const vaultId = vaultIdOf(root)
@@ -82,7 +83,7 @@ try {
   const handover = JSON.parse(fs.readFileSync(path.join(vaultDir, 'handover.json'), 'utf8'))
   const age = Date.now() - handover.at
   if (typeof handover.to === 'string' && VERSION_RE.test(handover.to) && Number.isFinite(age) && age >= 0 && age < HANDOVER_MS && compareVersions(handover.to, SERVER_VERSION) > 0) {
-    console.error(`新しいバージョン（${handover.to}）に譲ったので、起動しません`)
+    console.error(t('server.cli.handedOver', { version: handover.to }))
     process.exit(HANDOVER_EXIT)
   }
 } catch {
@@ -100,7 +101,7 @@ process.on('exit', () => {
 // 同じVaultでサーバーは1つだけ。ほかが動いていれば、決まった終了コードで終わる。
 lock = await acquireLock(vaultDir, { isServing: isServingCheck(vaultDir, vaultId) })
 if (!lock) {
-  console.error('このVaultのサーバーはもう動いています')
+  console.error(t('server.cli.alreadyRunning'))
   process.exit(ALREADY_RUNNING)
 }
 // 終了の合図を受け取れないOSもあるので、設定に失敗しても続ける。process.exit で上の片づけが動く。
@@ -117,7 +118,7 @@ replaceFile(path.join(vaultDir, 'root.txt'), `${root}\n`)
 try {
   removeStaleTemps(root)
 } catch (error) {
-  console.error(`古い一時ファイルの片づけに失敗しました: ${error.message}`)
+  console.error(t('server.cli.tempCleanupFailed', { message: error.message }))
 }
 
 const fixedPort = values.port === undefined ? undefined : Number(values.port)
@@ -148,8 +149,8 @@ try {
     server = await app.listen(fixedPort)
   }
 } catch (error) {
-  console.error(`接続を受け付けられませんでした: ${error.message}`)
+  console.error(t('server.cli.listenFailed', { message: error.message }))
   process.exit(1)
 }
 console.log(`NoteDock: http://127.0.0.1:${server.address().port}/ root=${root}`)
-if (!values['no-token']) console.log('Claudeのアプリで、入力欄の上の「ノートを開く」から開いてください')
+if (!values['no-token']) console.log(t('server.cli.openFromClaude'))

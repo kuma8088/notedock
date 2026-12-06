@@ -7,6 +7,7 @@ import path from 'node:path'
 import { TASK_DEFAULT_STATUS, TASK_FOLDER, TASK_STATUSES, buildTaskNote, canonicalStatus, readTaskProps } from '../src/tasks.mjs'
 import { taskFileName } from '../src/task-line.mjs'
 import { isValidDate } from '../src/periodic.mjs'
+import { t } from '../src/i18n/index.mjs'
 import { createNote, readNote } from './notes.mjs'
 import { isListable, resolveFolderPath, resolveNotePath } from './paths.mjs'
 import { fingerprint } from './watch.mjs'
@@ -335,5 +336,5 @@ export function createTaskNote(root, input, { folder = TASK_FOLDER, maxTries = 1
       if (error.code !== 'EEXIST') throw error
     }
   }
-  throw Object.assign(new Error('同じ名前のタスクが多すぎます'), { status: 409 })
+  throw Object.assign(new Error(t('server.tasks.tooManySameName')), { status: 409 })
 }
