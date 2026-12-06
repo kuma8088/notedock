@@ -203,7 +203,7 @@ export default {
     'main.backup.none': 'No backups for this note yet',
     'main.backup.item': '{time} ({kind})',
     'main.hint.pathNotFound': 'No note found for the copied path',
-    'main.hint.sentToChat': 'Sent to the chat input',
+    'main.hint.sentToChat': 'Sent to the message box',
     'main.hint.selectFirst': 'Select some text first',
     'main.hint.copied': 'Copied',
     'main.copyCodeFailed': 'Couldn’t copy. Select the code and press Cmd+C to copy it.',

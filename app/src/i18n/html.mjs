@@ -17,7 +17,7 @@ export default {
     'html.copy-path.label': 'Copy path',
     'html.copy-path.hint': 'Copy this note’s full path',
     'html.to-chat.label': 'To chat',
-    'html.to-chat.hint': 'Put the selected text in the chat box',
+    'html.to-chat.hint': 'Put the selected text in the message box',
     'html.toggle-calendar.label': 'Calendar',
     'html.toggle-calendar.hint': 'Show or hide the calendar',
     'html.toggle-timeline.label': 'Schedule',
