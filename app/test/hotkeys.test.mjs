@@ -143,9 +143,9 @@ test('画面で選んだキーを調べる：使えない、ぶつかる（保�
   assert.equal(hotkeyProblem(keys, 'bold', 'Mod-b', MAC), null, '今と同じキー')
   let p = hotkeyProblem(keys, 'bold', 'Mod-i', MAC)
   assert.deepEqual([p.kind, p.with], ['conflict', '斜体'])
-  assert.equal(p.text, 'Cmd+I は「斜体」で使っています')
+  assert.equal(p.text, 'Cmd+I は「斜体」で使っています。')
   p = hotkeyProblem(keys, 'bold', 'Mod-o', WIN)
-  assert.deepEqual([p.kind, p.with, p.text], ['conflict', 'ノートを探す', 'Ctrl+O は「ノートを探す」で使っています'])
+  assert.deepEqual([p.kind, p.with, p.text], ['conflict', 'ノートを探す', 'Ctrl+O は「ノートを探す」で使っています。'])
   assert.equal(hotkeyProblem(keys, 'bold', 'Mod-Shift-k', MAC).kind, 'conflict')
   // ほかのコマンドを変えていれば、そのコマンドの既定のキーは空いている。
   const moved = new Map(keys).set('italic', 'Mod-j')

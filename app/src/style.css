@@ -1420,6 +1420,12 @@ dialog::backdrop { background: rgb(0 0 0 / 30%); }
 .hotkey-settings .dialog-actions button:disabled { opacity: 0.4; cursor: default; }
 .hotkey-settings .hotkey-foot { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; }
 .hotkey-settings .dialog-actions { justify-content: space-between; }
+/* 設定の画面の上の、表示の言語の欄（0.1.8）。キーの一覧の上に置き、一覧の見出しで区切る。 */
+.hotkey-settings .settings-language { padding-bottom: 6px; }
+.hotkey-settings .settings-language label { margin-bottom: 6px; }
+.hotkey-settings .settings-language-note:empty { display: none; }
+.hotkey-settings .settings-language button { margin-bottom: 6px; }
+.hotkey-settings .settings-heading { font-weight: 600; margin: 6px 0 4px; }
 
 /* 置き場所を選ぶ部品 */
 .note-ask .place-label { margin: 0 0 4px; }

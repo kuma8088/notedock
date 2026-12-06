@@ -1,28 +1,17 @@
-// キーの割り当てを変える画面（0.1.8 BL-044。本人の決定 A-004 log-022）。左の枠の上の段のボタンから開く（開く場所は実装役が決めた）。
-// キーを読む・調べる・保存するのは main.mjs の currentHotkeys・checkHotkey・changeHotkey で、ここは並べて見せるだけ。
-// 画面の文字は下の TEXT にまとめる（英語にするとき表へ移しやすくするため。A-004 log-023）。hotkeys.mjs が返す理由の文は、そちらにある。
+// 設定の画面（0.1.8）。上に表示の言語（A-004 log-024）、下にキーの割り当て（BL-044。A-004 log-022）。左の枠の上の段のボタンから開く（開く場所は実装役が決めた）。
+// キーを読む・調べる・保存するのは main.mjs の currentHotkeys・checkHotkey・changeHotkey、言語を読む・保存するのは main.mjs の language で、ここは並べて見せるだけ。
+// 画面の文字は i18n/hotkey-settings.mjs の表にある。hotkeys.mjs が返す理由の文は、i18n/hotkeys.mjs の表にある。
+// 言語を変えても、開いている画面の文字はそのまま。読み込み直すと切り替わる（自動は、次に Claude から開いたとき）。
 
 import { HOTKEY_COMMANDS, hotkeyLabel, keyFromEvent } from './hotkeys.mjs'
+import { rememberLanguage, t } from './i18n/index.mjs'
 
-const TEXT = {
-  title: 'ショートカットのキー',
-  change: '変える',
-  reset: '既定に戻す',
-  resetAll: '全部を既定に戻す',
-  close: '閉じる',
-  waiting: 'キーを押す（Esc でやめる）',
-  defaultKey: (key) => `既定は ${key}`,
-  saved: (label, key) => `「${label}」を ${key} にしました。`,
-  resetDone: (label, key) => `「${label}」を既定の ${key} に戻しました。`,
-  resetAllDone: '全部のキーを既定に戻しました。',
-  warning: (text) => `ただし、${text}。`,
-  notSaved: (text) => `${text.replace(/。$/, '')}。保存していません。`,
-  cancelled: 'キーを変えるのをやめました。',
-  badKey: 'このキーは選べません。Cmd（Windows は Ctrl）か Option（Windows は Alt）に、英字・数字・記号・Enter・F1〜F12 のどれかを組み合わせてください。',
-  optionOnly: 'Mac では、Option と文字のキーだけの組み合わせは文字の入力になるので選べません。Cmd も一緒に押してください。',
-  ctrlAltShift: 'Windows では、Ctrl と Alt と Shift を一緒に押して文字のキーを押す組み合わせは動かないので選べません。Shift を外すか、ほかの組み合わせにしてください。',
-  footnote: '選んだキーが動かないときは、Claude アプリが先にそのキーを使っていることがあります。別のキーを選んでください。',
-}
+// 言語の選択肢。値は settings.json の language（auto は書かない）。English と日本語は、どちらの言語の画面でもその言語の名前で出す。
+const LANGUAGE_CHOICES = [
+  { value: 'auto', label: () => t('hotkey-settings.language.auto') },
+  { value: 'en', label: () => 'English' },
+  { value: 'ja', label: () => '日本語' },
+]
 
 function button(label, run, className = '') {
   const node = document.createElement('button')
@@ -33,15 +22,72 @@ function button(label, run, className = '') {
   return node
 }
 
+// 表示の言語の欄。language は { current() → 'auto' | 'en' | 'ja', save(value) → { ok: true } か { ok: false, why } }。
+function languageSection(language) {
+  const box = document.createElement('div')
+  box.className = 'settings-language'
+  const label = document.createElement('label')
+  label.textContent = t('hotkey-settings.language')
+  const select = document.createElement('select')
+  for (const choice of LANGUAGE_CHOICES) {
+    const option = document.createElement('option')
+    option.value = choice.value
+    option.textContent = choice.label()
+    select.append(option)
+  }
+  select.value = language.current()
+  label.append(select)
+  const note = document.createElement('p')
+  note.className = 'hotkey-message settings-language-note'
+  note.setAttribute('role', 'status')
+  const reload = button(t('hotkey-settings.reloadNow'), () => location.reload())
+  reload.hidden = true
+  box.append(label, note, reload)
+  let saving = Promise.resolve()
+  select.addEventListener('change', () => {
+    const value = select.value
+    saving = saving.then(async () => {
+      select.disabled = true
+      let result
+      try {
+        result = await language.save(value)
+      } finally {
+        select.disabled = false
+      }
+      if (!result.ok) {
+        select.value = language.current()
+        note.dataset.kind = 'error'
+        note.textContent = t('hotkey-settings.notSaved', { reason: result.why })
+        reload.hidden = true
+        return
+      }
+      note.dataset.kind = ''
+      if (value === 'auto') {
+        note.textContent = t('hotkey-settings.language.autoNote')
+        reload.hidden = true
+      } else {
+        rememberLanguage(value)
+        note.textContent = t('hotkey-settings.language.reload')
+        reload.hidden = false
+      }
+    })
+  })
+  return box
+}
+
 // 画面を開く。current() は { keys: コマンド → キーの Map }、check(id, key) と change(id, key) は main.mjs の checkHotkey と changeHotkey。
+// language は上の languageSection の形（main.mjs の language）。
 // 返り値の refresh() は、ほかから（右の枠、settings.json の読み直し）キーが変わったときに一覧を描き直す。onClose は閉じたときに呼ぶ。
-export function openHotkeySettings({ current, check, change, mac, onClose }) {
+export function openHotkeySettings({ current, check, change, mac, language, onClose }) {
   const dialog = document.createElement('dialog')
   dialog.className = 'note-ask hotkey-settings'
-  dialog.setAttribute('aria-label', TEXT.title)
+  dialog.setAttribute('aria-label', t('hotkey-settings.title'))
   const heading = document.createElement('p')
   heading.className = 'dialog-title'
-  heading.textContent = TEXT.title
+  heading.textContent = t('hotkey-settings.title')
+  const keysHeading = document.createElement('p')
+  keysHeading.className = 'settings-heading'
+  keysHeading.textContent = t('hotkey-settings.keys')
   const message = document.createElement('p')
   message.className = 'hotkey-message'
   message.setAttribute('role', 'status')
@@ -49,12 +95,12 @@ export function openHotkeySettings({ current, check, change, mac, onClose }) {
   list.className = 'hotkey-list'
   const foot = document.createElement('p')
   foot.className = 'hotkey-foot'
-  foot.textContent = TEXT.footnote
-  const resetAll = button(TEXT.resetAll, () => run(null, null))
+  foot.textContent = t('hotkey-settings.footnote')
+  const resetAll = button(t('hotkey-settings.resetAll'), () => run(null, null))
   const box = document.createElement('div')
   box.className = 'dialog-actions'
-  box.append(resetAll, button(TEXT.close, () => dialog.close(), 'primary'))
-  dialog.append(heading, message, list, foot, box)
+  box.append(resetAll, button(t('hotkey-settings.close'), () => dialog.close(), 'primary'))
+  dialog.append(heading, languageSection(language), keysHeading, message, list, foot, box)
 
   // 読み取り中のコマンドの名前（なければ null）。保存を待つ間は busy。
   let capturing = null
@@ -81,7 +127,7 @@ export function openHotkeySettings({ current, check, change, mac, onClose }) {
         const now = document.createElement('span')
         now.className = 'hotkey-key'
         if (capturing === command.id) {
-          now.textContent = TEXT.waiting
+          now.textContent = t('hotkey-settings.waiting')
           now.dataset.waiting = ''
         } else {
           const kbd = document.createElement('kbd')
@@ -89,14 +135,14 @@ export function openHotkeySettings({ current, check, change, mac, onClose }) {
           now.append(kbd)
           if (key !== command.key) {
             const base = document.createElement('small')
-            base.textContent = TEXT.defaultKey(hotkeyLabel(command.key, mac))
+            base.textContent = t('hotkey-settings.defaultKey', { key: hotkeyLabel(command.key, mac) })
             now.append(base)
           }
         }
-        const pick = button(TEXT.change, () => startCapture(command.id))
+        const pick = button(t('hotkey-settings.change'), () => startCapture(command.id))
         pick.dataset.role = 'change'
         if (capturing === command.id) pick.setAttribute('aria-pressed', 'true')
-        const reset = button(TEXT.reset, () => run(command.id, null))
+        const reset = button(t('hotkey-settings.reset'), () => run(command.id, null))
         reset.dataset.role = 'reset'
         reset.disabled = key === command.key
         row.append(name, now, pick, reset)
@@ -125,7 +171,7 @@ export function openHotkeySettings({ current, check, change, mac, onClose }) {
     if (problem && problem.kind !== 'unreachable') {
       draw()
       focusChange(id)
-      return say(problem.kind === 'conflict' ? TEXT.notSaved(problem.text) : problem.text.replace(/。?$/, '。'), 'error')
+      return say(problem.kind === 'conflict' ? t('hotkey-settings.notSaved', { reason: problem.text }) : problem.text, 'error')
     }
     busy = true
     let result
@@ -136,10 +182,15 @@ export function openHotkeySettings({ current, check, change, mac, onClose }) {
     }
     draw()
     if (id !== null) focusChange(id)
-    if (!result.ok) return say(TEXT.notSaved(result.why), 'error')
+    if (!result.ok) return say(t('hotkey-settings.notSaved', { reason: result.why }), 'error')
     const label = (k) => hotkeyLabel(k, mac)
-    const done = id === null ? TEXT.resetAllDone : key === null ? TEXT.resetDone(command.label, label(command.key)) : TEXT.saved(command.label, label(current().keys.get(id)))
-    if (result.warning) say(`${done}${TEXT.warning(result.warning)}`, 'warn')
+    const done =
+      id === null
+        ? t('hotkey-settings.resetAllDone')
+        : key === null
+          ? t('hotkey-settings.resetDone', { label: command.label, key: label(command.key) })
+          : t('hotkey-settings.saved', { label: command.label, key: label(current().keys.get(id)) })
+    if (result.warning) say(t('hotkey-settings.warning', { done, text: result.warning }), 'warn')
     else say(done, 'ok')
   }
 
@@ -160,13 +211,13 @@ export function openHotkeySettings({ current, check, change, mac, onClose }) {
       capturing = null
       draw()
       focusChange(id)
-      return say(TEXT.cancelled)
+      return say(t('hotkey-settings.cancelled'))
     }
     if (got.error) {
       capturing = null
       draw()
       focusChange(id)
-      return say({ option: TEXT.optionOnly, altgr: TEXT.ctrlAltShift }[got.error] ?? TEXT.badKey, 'error')
+      return say(t({ option: 'hotkey-settings.optionOnly', altgr: 'hotkey-settings.ctrlAltShift' }[got.error] ?? 'hotkey-settings.badKey'), 'error')
     }
     run(id, got.key)
   }
@@ -180,7 +231,7 @@ export function openHotkeySettings({ current, check, change, mac, onClose }) {
         capturing = null
         draw()
         focusChange(id)
-        say(TEXT.cancelled)
+        say(t('hotkey-settings.cancelled'))
       }
     }
   })

@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { checkHotkeys } from '../src/hotkeys.mjs'
+import { t } from '../src/i18n/index.mjs'
 import { PERIODS } from '../src/periodic.mjs'
 import { checkTagColors, tagColorTable } from '../src/tag-colors.mjs'
 import { TASK_SOON_DAYS, TASK_SOON_DAYS_MAX, TASK_SOON_DAYS_MIN, isSoonDays } from '../src/task-buckets.mjs'
@@ -124,5 +125,7 @@ export function checkVaultSettings(json, root) {
   }
   // キーの割り当て（hotkeys。0.1.8 BL-044）。サーバーが見るのは形とコマンドの名前だけ。ぶつかりは OS で変わるので画面が見る（hotkeys.mjs の resolveHotkeys）。
   checkHotkeys(json.hotkeys, result.errors)
+  // 表示の言語（language。0.1.8）。auto・en・ja のどれか。ないときは auto（Mod と画面が決める）。
+  if (json.language !== undefined && !['auto', 'en', 'ja'].includes(json.language)) result.errors.push(t('server.language.invalid', { value: String(json.language) }))
   return result
 }

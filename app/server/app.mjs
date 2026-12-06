@@ -441,14 +441,19 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         else delete merged.hotkeys
       }
     }
+    // 表示の言語（0.1.8）。null は消す（auto と同じ）。値は下の checkVaultSettings が確かめる。
+    if (body.language !== undefined) {
+      if (body.language === null) delete merged.language
+      else merged.language = body.language
+    }
     const errors = [...typeErrors, ...(typeErrors.length ? [] : checkVaultSettings(merged, root).errors)]
     if (errors.length) return send(res, 400, { errors })
     fs.mkdirSync(vaultDir, { recursive: true, mode: 0o700 })
     replaceFile(path.join(vaultDir, 'settings.json'), `${JSON.stringify(merged, null, 2)}\n`, { mode: 0o600 })
     // 一覧に出さないフォルダーが変わると、タグに入れるノートも変わる。タグの色だけの変更は、タグに入れるノートを変えないので読み直させない
     // （大きい Vault で、色を変えるたびにタグの欄が「読み込んでいます」に戻らないように）。
-    // キーの割り当て（hotkey・hotkeys）も同じく、タグに入れるノートを変えない。
-    if (Object.keys(body).some((key) => !['tagColor', 'hotkey', 'hotkeys'].includes(key))) tagIndex.invalidate()
+    // キーの割り当て（hotkey・hotkeys）と表示の言語（language）も同じく、タグに入れるノートを変えない。
+    if (Object.keys(body).some((key) => !['tagColor', 'hotkey', 'hotkeys', 'language'].includes(key))) tagIndex.invalidate()
     return send(res, 200, { settings: merged, errors: [] })
   }
 

@@ -31,6 +31,7 @@ import { copyText } from './copy.mjs'
 import { IS_MAC, isBodyKey, keyLabel, localizeKeyHints } from './keys.mjs'
 import { HOTKEY_COMMANDS, applyHotkeyHints, builtinKeys, hotkeyProblem, resolveHotkeys, sameHotkeys, saveHotkey } from './hotkeys.mjs'
 import { openHotkeySettings } from './hotkey-settings.mjs'
+import { languageSettingOf, saveLanguageSetting, t } from './i18n/index.mjs'
 import { isExternal, normalizeKey, relativeHref, resolveHref, wikiLinkOf } from './links.mjs'
 import { absolutePath, ancestorsOf, buildTree, checkNewNote, childFolders, defaultNoteDir, newNotePath, noteFolders, planFailure, rememberPlace, resolvePasted, searchFolders } from './files.mjs'
 import { alphaChildEnter, alphaListEnter } from './alpha-list.mjs'
@@ -4469,6 +4470,8 @@ async function loadTagColors() {
   applyTagColors(tagColorTableOf(result.data?.settings))
   // キーの割り当ても同じ答えから読む（0.1.8 BL-044）。settings.json を読めないときは、既定のキーに戻して理由を出す。
   applyHotkeys(result.data?.settings?.hotkeys, result.data?.broken ? result.data.errors : [])
+  // 表示の言語の設定も（0.1.8。設定画面が今の値として出す）。
+  languageSetting = languageSettingOf(result.data?.settings)
 }
 
 // タグの欄のメニューで選んだ色を保存する。name はタグの名前、color は色の名前か null（色なし）。
@@ -4505,6 +4508,16 @@ async function changeTagColor(name, color) {
 let hotkeyNotice = ''
 // 開いているキーの設定画面（hotkey-settings.mjs。左の枠の上の段の #open-hotkeys で開く）。閉じていれば null。
 let hotkeySettings = null
+// settings.json の表示の言語（auto・en・ja）。画面の言語は開いたリンクで決まり、これを変えても読み込み直すまで変わらない。
+let languageSetting = 'auto'
+const languageChoice = {
+  current: () => languageSetting,
+  save: async (value) => {
+    const saved = await saveLanguageSetting(request, value)
+    if (saved.ok) languageSetting = value
+    return saved
+  },
+}
 
 // settings.json の hotkeys（value）を読んで、開いているエディターのキーと、ボタンの札のキーを差し替える。fileErrors は settings.json を読めなかった理由。
 function applyHotkeys(value, fileErrors = []) {
@@ -4523,7 +4536,7 @@ function applyHotkeys(value, fileErrors = []) {
 
 function openHotkeys() {
   if (hotkeySettings) return
-  hotkeySettings = openHotkeySettings({ current: currentHotkeys, check: checkHotkey, change: changeHotkey, mac: IS_MAC, onClose: () => { hotkeySettings = null } })
+  hotkeySettings = openHotkeySettings({ current: currentHotkeys, check: checkHotkey, change: changeHotkey, mac: IS_MAC, language: languageChoice, onClose: () => { hotkeySettings = null } })
 }
 
 // 使えなかったキーの理由を、閉じるボタン付きのお知らせで出す。文が前と同じなら出し直さない。右の枠では出さない（左が同じ設定を読んで出す）。
@@ -5213,6 +5226,9 @@ function bindLeftChrome() {
   // 右の枠が操作中なら、履歴は右の枠の中に出してもらう（前の版に戻すのは、そのノートを開いている枠でしかできない）。
   $('open-history').addEventListener('click', () => (rightActive() ? split.post({ type: MSG.HISTORY }) : openHistory()))
   // キーの設定は Vault で1つなので、右の枠が操作中でも左に出す（左右の枠の札は changeHotkey が両方とも書き換える）。
+  // 0.1.8 で表示の言語も入れた「設定」の画面にしたので、札もそう書き換える。
+  $('open-hotkeys').setAttribute('aria-label', t('hotkey-settings.open'))
+  $('open-hotkeys').setAttribute('data-hint', t('hotkey-settings.openHint'))
   $('open-hotkeys').addEventListener('click', openHotkeys)
   bindSplit()
   $('switcher-input').addEventListener('input', (event) => renderSwitcher(event.target.value))

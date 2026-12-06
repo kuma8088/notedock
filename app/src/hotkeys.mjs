@@ -5,55 +5,62 @@
 // キーの書き方：修飾キーは Mod（Mac は Cmd、Windows は Ctrl）・Alt（Mac は Option）・Shift だけで、Mod か Alt のどちらかが要る
 // （どちらもないと、文字を打てなくなるため）。並びは Mod、Alt、Shift の順にそろえ、英字は小文字にする（Mod-T は Mod-Shift-t と同じ）。
 // 最後のキーは、英字・数字・US 配列の記号（CodeMirror が Shift や Option を押したときにも見る、もとのキー）・Enter・F1〜F12。
+// 画面の文字（コマンドの名前、理由の文）は i18n/hotkeys.mjs の表にある。言語が決まってから引くよう、label と text は getter にしている。
+import { t } from './i18n/index.mjs'
 
 // 変えられるコマンド。並びは画面の一覧の順。key は既定のキー（0.1.7 までの editorKeys と同じ）。
 // 保存（Mod-s）と検索（Mod-Alt-f）は、プロパティ欄の入力欄でも同じキーを直に見ている（widgets.mjs の isSaveKey・isSearchKey）ので、変えられるものに入れない。
+// label は表（hotkeys.command.<id>）から引く。
+const command = (id, key) => ({ id, key, get label() { return t(`hotkeys.command.${id}`) } })
 export const HOTKEY_COMMANDS = [
-  { id: 'bold', label: '太字', key: 'Mod-b' },
-  { id: 'italic', label: '斜体', key: 'Mod-i' },
-  { id: 'link', label: 'リンク', key: 'Mod-k' },
-  { id: 'checklist', label: 'チェック項目', key: 'Mod-l' },
-  { id: 'comment', label: 'コメント（%%）にする・外す', key: 'Mod-/' },
-  { id: 'deleteLine', label: '行を消す', key: 'Mod-d' },
-  { id: 'followLink', label: 'カーソルのリンクを開く', key: 'Alt-Enter' },
-  { id: 'selectNext', label: '同じ語を次々に選ぶ', key: 'Mod-Alt-x' },
-  { id: 'htmlComment', label: 'HTML のコメントにする・外す', key: 'Mod-Alt-/' },
-  { id: 'table', label: '表を入れる', key: 'Mod-Shift-t' },
-  { id: 'makeTask', label: 'カーソルの行をタスクにする', key: 'Mod-Alt-t' },
-  { id: 'addProperty', label: 'プロパティを足す', key: 'Mod-;' },
-  { id: 'foldAll', label: '全部たたむ', key: 'Mod-Alt-[' },
-  { id: 'unfoldAll', label: '全部ひらく', key: 'Mod-Alt-]' },
+  command('bold', 'Mod-b'),
+  command('italic', 'Mod-i'),
+  command('link', 'Mod-k'),
+  command('checklist', 'Mod-l'),
+  command('comment', 'Mod-/'),
+  command('deleteLine', 'Mod-d'),
+  command('followLink', 'Alt-Enter'),
+  command('selectNext', 'Mod-Alt-x'),
+  command('htmlComment', 'Mod-Alt-/'),
+  command('table', 'Mod-Shift-t'),
+  command('makeTask', 'Mod-Alt-t'),
+  command('addProperty', 'Mod-;'),
+  command('foldAll', 'Mod-Alt-['),
+  command('unfoldAll', 'Mod-Alt-]'),
 ]
 
 const COMMANDS = new Map(HOTKEY_COMMANDS.map((command) => [command.id, command]))
 
 // 変えられないキー（エディターのキーの表の外で受けているものと、保存・検索・取り消しなど）。どのコマンドにも選ばせない。
 // ノートを探す（main.mjs）は Cmd・Ctrl に O が付けば Alt や Shift があっても動くので、全部の組み合わせを並べる。
+// label は表（hotkeys.fixed.<action>）から引く。
+const fixed = (key, action) => ({ key, action, get label() { return t(`hotkeys.fixed.${action}`) } })
 export const FIXED_KEYS = [
-  { key: 'Mod-s', label: '保存' },
-  { key: 'Mod-f', label: '検索' },
-  { key: 'Mod-Alt-f', label: '検索' },
-  { key: 'Mod-o', label: 'ノートを探す' },
-  { key: 'Mod-Shift-o', label: 'ノートを探す' },
-  { key: 'Mod-Alt-o', label: 'ノートを探す' },
-  { key: 'Mod-Alt-Shift-o', label: 'ノートを探す' },
-  { key: 'Mod-e', label: '本文へ移る' },
-  { key: 'Mod-z', label: '元に戻す' },
-  { key: 'Mod-Shift-z', label: 'やり直す' },
-  { key: 'Mod-y', label: 'やり直す' },
-  { key: 'Mod-a', label: 'すべて選ぶ' },
-  { key: 'Mod-c', label: 'コピー' },
-  { key: 'Mod-x', label: '切り取り' },
-  { key: 'Mod-v', label: '貼り付け' },
+  fixed('Mod-s', 'save'),
+  fixed('Mod-f', 'search'),
+  fixed('Mod-Alt-f', 'search'),
+  fixed('Mod-o', 'findNote'),
+  fixed('Mod-Shift-o', 'findNote'),
+  fixed('Mod-Alt-o', 'findNote'),
+  fixed('Mod-Alt-Shift-o', 'findNote'),
+  fixed('Mod-e', 'focusBody'),
+  fixed('Mod-z', 'undo'),
+  fixed('Mod-Shift-z', 'redo'),
+  fixed('Mod-y', 'redo'),
+  fixed('Mod-a', 'selectAll'),
+  fixed('Mod-c', 'copy'),
+  fixed('Mod-x', 'cut'),
+  fixed('Mod-v', 'paste'),
 ]
 
 // 押しても NoteDock まで届かないと分かっているキー。選べるが、選ぶと知らせる。
 // mac: true は Mac だけ。Claude アプリの3つは、0.1.7 を本人の Mac で確かめて届かなかったもの（2026-12-06）。
+// reason は表の hotkeys.unreachable.<reason>（{key} にキーの名前を入れた1つの文）。
 export const UNREACHABLE_KEYS = [
-  { key: 'Mod-l', text: 'Claude アプリのパネルでは、URL の欄が選ばれて NoteDock まで届きません' },
-  { key: 'Mod-Alt-x', text: 'Claude アプリのパネルでは NoteDock まで届きません' },
-  { key: 'Mod-Alt-/', text: 'Claude アプリのパネルでは NoteDock まで届きません' },
-  { key: 'Mod-Alt-d', text: 'Mac では Dock を出す・隠すキーなので、NoteDock まで届きません', mac: true },
+  { key: 'Mod-l', reason: 'urlBar' },
+  { key: 'Mod-Alt-x', reason: 'panel' },
+  { key: 'Mod-Alt-/', reason: 'panel' },
+  { key: 'Mod-Alt-d', reason: 'dock', mac: true },
 ]
 
 const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
@@ -132,13 +139,13 @@ export function builtinKeys(keymaps, mac) {
 export function checkHotkeys(value, errors) {
   if (value === undefined) return
   if (!isPlainObject(value)) {
-    errors.push('hotkeysがオブジェクトではありません')
+    errors.push(t('hotkeys.error.notObject'))
     return
   }
   for (const [id, raw] of Object.entries(value)) {
     const command = COMMANDS.get(id)
-    if (!command) errors.push(`hotkeysに知らないコマンドがあります：${id}`)
-    else if (!normalizeHotkey(raw)) errors.push(`hotkeysの${id}（${command.label}）のキーが読めません：${String(raw)}`)
+    if (!command) errors.push(t('hotkeys.error.unknownCommand', { id }))
+    else if (!normalizeHotkey(raw)) errors.push(t('hotkeys.error.unreadable', { id, label: command.label, raw: String(raw) }))
   }
 }
 
@@ -147,7 +154,7 @@ function clashOf(id, key, keys, builtins) {
   const fixed = FIXED_KEYS.find((item) => item.key === key)
   if (fixed) return fixed.label
   for (const command of HOTKEY_COMMANDS) if (command.id !== id && keys.get(command.id) === key) return command.label
-  if (builtins?.has(key)) return 'エディターに最初からある操作'
+  if (builtins?.has(key)) return t('hotkeys.builtin')
   return null
 }
 
@@ -160,15 +167,15 @@ export function resolveHotkeys(value, { mac = true, builtins = null } = {}) {
   const keys = new Map(HOTKEY_COMMANDS.map((command) => [command.id, command.key]))
   if (value === undefined) return { keys, errors }
   if (!isPlainObject(value)) {
-    errors.push('hotkeysがオブジェクトではありません')
+    errors.push(t('hotkeys.error.notObject'))
     return { keys, errors }
   }
   const changed = []
   for (const [id, raw] of Object.entries(value)) {
     const command = COMMANDS.get(id)
     const key = command ? normalizeHotkey(raw) : null
-    if (!command) errors.push(`hotkeysに知らないコマンドがあります：${id}`)
-    else if (!key) errors.push(`hotkeysの${id}（${command.label}）のキーが読めません：${String(raw)}`)
+    if (!command) errors.push(t('hotkeys.error.unknownCommand', { id }))
+    else if (!key) errors.push(t('hotkeys.error.unreadable', { id, label: command.label, raw: String(raw) }))
     else {
       keys.set(id, key)
       changed.push(id)
@@ -180,7 +187,7 @@ export function resolveHotkeys(value, { mac = true, builtins = null } = {}) {
     const id = changed[at]
     const command = COMMANDS.get(id)
     const other = clashOf(id, keys.get(id), keys, builtins)
-    errors.push(`hotkeysの${id}（${command.label}）のキー（${hotkeyLabel(keys.get(id), mac)}）は「${other}」とぶつかるので、既定のキー（${hotkeyLabel(command.key, mac)}）にしました`)
+    errors.push(t('hotkeys.error.clash', { id, label: command.label, key: hotkeyLabel(keys.get(id), mac), other, base: hotkeyLabel(command.key, mac) }))
     keys.set(id, command.key)
     changed.splice(at, 1)
   }
@@ -189,16 +196,18 @@ export function resolveHotkeys(value, { mac = true, builtins = null } = {}) {
 
 // 画面から1つのコマンドに key を選んだときに、選べるかを調べる。keys は今のキー（resolveHotkeys の keys）。
 // raw が null なら、そのコマンドを既定のキーに戻すとき（既定のキーをほかのコマンドに移していれば、ぶつかる）。
-// 返り値：null（問題なし）、{ kind: 'invalid', text }（使えない）、{ kind: 'conflict', text, with }（ぶつかるので保存しない）、
-// { kind: 'unreachable', text }（保存はできるが、届かないと知らせる）。今と同じキーを選んだときも、届かなければ知らせる。
+// 返り値：null（問題なし）、{ kind: 'invalid', text }（使えない）、{ kind: 'conflict', text, with, key }（ぶつかるので保存しない）、
+// { kind: 'unreachable', text, key }（保存はできるが、届かないと知らせる）。今と同じキーを選んだときも、届かなければ知らせる。
+// text は今の言語の、句点まである1つの文。key は画面に出すキーの名前。画面はこれを部品にせず、文の前後に別の文を並べる。
 export function hotkeyProblem(keys, id, raw, { mac = true, builtins = null } = {}) {
-  if (!COMMANDS.has(id)) return { kind: 'invalid', text: `知らないコマンドです：${id}` }
+  if (!COMMANDS.has(id)) return { kind: 'invalid', text: t('hotkeys.problem.unknownCommand', { id }) }
   const key = raw === null ? COMMANDS.get(id).key : normalizeHotkey(raw)
-  if (!key) return { kind: 'invalid', text: 'このキーは使えません。Cmd（Windows は Ctrl）か Option（Windows は Alt）と一緒に押すキーにしてください' }
+  if (!key) return { kind: 'invalid', text: t('hotkeys.problem.badKey') }
+  const label = hotkeyLabel(key, mac)
   const other = clashOf(id, key, keys, builtins)
-  if (other) return { kind: 'conflict', with: other, text: `${hotkeyLabel(key, mac)} は「${other}」で使っています` }
+  if (other) return { kind: 'conflict', with: other, key: label, text: t('hotkeys.problem.conflict', { key: label, other }) }
   const far = UNREACHABLE_KEYS.find((item) => item.key === key && (mac || !item.mac))
-  if (far) return { kind: 'unreachable', text: `${hotkeyLabel(key, mac)} は、${far.text}` }
+  if (far) return { kind: 'unreachable', key: label, text: t(`hotkeys.unreachable.${far.reason}`, { key: label }) }
   return null
 }
 
@@ -270,17 +279,18 @@ export async function saveHotkey(request, id, key) {
   const done = settings && (id === null ? saved === undefined : (isPlainObject(saved) ? saved[id] : undefined) === want)
   if (done) return { ok: true, hotkeys: saved }
   const errors = Array.isArray(result?.data?.errors) ? result.data.errors.filter((e) => typeof e === 'string' && e) : []
-  const why = errors.length ? errors.join('\n') : result ? `サーバーが受け付けませんでした（${result.status}）。` : 'サーバーにつながりませんでした。'
+  const why = errors.length ? errors.join('\n') : result ? t('hotkeys.save.refused', { status: result.status }) : t('hotkeys.save.offline')
   return { ok: false, why }
 }
 
 // ボタン（data-hotkey にコマンドの名前を書いたもの）の data-hint のキーを、今のキーにする。
-// 「太字（Cmd+B）」の括弧の中だけを書き換える。括弧の前の文字は、初めて書き換えるときに data-hint-base に覚える。
+// 「太字（Cmd+B）」「Bold (Cmd+B)」の括弧の中だけを書き換える。括弧の前の文字は、初めて書き換えるときに data-hint-base に覚える。
+// 括弧の付け方は言語で違うので、表の hotkeys.hint で組む。
 export function applyHotkeyHints(root, keys, mac = true) {
   for (const el of root.querySelectorAll('[data-hotkey]')) {
     const key = keys.get(el.dataset.hotkey)
     if (!key) continue
-    if (el.dataset.hintBase === undefined) el.dataset.hintBase = (el.dataset.hint ?? '').replace(/（[^（）]*）$/, '')
-    el.dataset.hint = `${el.dataset.hintBase}（${hotkeyLabel(key, mac)}）`
+    if (el.dataset.hintBase === undefined) el.dataset.hintBase = (el.dataset.hint ?? '').replace(/(?:（[^（）]*）| \([^()]*\))$/, '')
+    el.dataset.hint = t('hotkeys.hint', { text: el.dataset.hintBase, key: hotkeyLabel(key, mac) })
   }
 }

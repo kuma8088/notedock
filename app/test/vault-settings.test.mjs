@@ -422,3 +422,33 @@ test('GET /api/settings：hotkeys をそのまま返し、誤りは errors に�
     assert.deepEqual(res.json, { settings: {}, errors: ['settings.jsonのJSONが壊れています'], broken: true })
   } finally { await t.close() }
 })
+
+// ---- 表示の言語（language。0.1.8） ----
+
+test('表示の言語：auto・en・ja だけを受け付ける。ないときはエラーなし', () => {
+  const dir = makeTempDir('vs-lang-')
+  for (const language of [undefined, 'auto', 'en', 'ja']) assert.deepEqual(checkVaultSettings({ language }, dir).errors, [], String(language))
+  for (const bad of ['fr', 'EN', 'japanese', '', null, 1, true, ['ja']]) {
+    const errors = checkVaultSettings({ language: bad }, dir).errors
+    assert.equal(errors.length, 1, JSON.stringify(bad))
+    assert.match(errors[0], /^languageはauto・en・jaのどれかにしてください/)
+  }
+})
+
+test('表示の言語の PUT：書く・null で消す・使えない値は400で書かない。ほかの項目は残す', async () => {
+  const start = { tasks: { soonDays: 5 }, hotkeys: { bold: 'Mod-i' }, other: 1 }
+  const t = await setup({ settings: start })
+  try {
+    const read = () => JSON.parse(fs.readFileSync(path.join(t.vaultDir, 'settings.json'), 'utf8'))
+    let res = await putJson(t, { language: 'ja' })
+    assert.equal(res.status, 200)
+    assert.deepEqual(res.json, { settings: { ...start, language: 'ja' }, errors: [] })
+    assert.deepEqual(read(), { ...start, language: 'ja' })
+    res = await putJson(t, { language: 'fr' })
+    assert.equal(res.status, 400)
+    assert.equal(read().language, 'ja', '断ったら書かない')
+    res = await putJson(t, { language: null })
+    assert.equal(res.status, 200)
+    assert.deepEqual(read(), start)
+  } finally { await t.close() }
+})
