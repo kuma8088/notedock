@@ -53,7 +53,7 @@ import { nextRelatedLinks, relatedView } from './task-related.mjs'
 import { checkNewTask, dailyDateOf } from './task-buckets.mjs'
 import { createTaskSide } from './task-side.mjs'
 import { createTagSide, tagsShownAtStart } from './tag-side.mjs'
-import { SPLIT_PANELS, dragCascade, dragPair, mergeSplit, parseSplit, sharesFor, sharesFromSizes } from './side-split.mjs'
+import { SPLIT_PANELS, dragCascade, dragPair, mergeSplit, parseSplit, sharesFor, sharesFromSizes, splitRange } from './side-split.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sameOpenNote, propLinkTarget, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
 import { keptLinesText } from './relink.mjs'
 import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, taskLinkCount, goneFromList, trashedWith, undoFailedText, undoneText } from './task-convert.mjs'
@@ -2188,7 +2188,7 @@ function syncSide() {
 
 // ---- 右の列の欄の境目（0.1.5 M3） ----
 // タスク・タグ・ファイルの一覧の間の境目をドラッグして、欄の高さを変える。カレンダーは変えない。
-// 0.1.7 から時間割の下の境目も動かせる。時間割を広げるときは、下の欄を近い順に見出しだけまで押し縮める（本人「時間割は広げるようにしたいです。縦に広げる。他のものを閉じてでも開きたい人はいるはず。」、A-004 log-018）。
+// 0.1.7 から時間割の下の境目も動かせる。時間割を広げるときは、下の欄を近い順にいちばん小さい高さ（タスクとタグの欄は見出しだけ、ファイルの一覧は1行）まで押し縮める（本人「時間割は広げるようにしたいです。縦に広げる。他のものを閉じてでも開きたい人はいるはず。」、A-004 log-018）。
 // 覚えるのは欄どうしの割合で、Vault ごとにブラウザーの保存領域に置く（side-split:<Vault>）。計算は side-split.mjs。
 // 覚えた割合がないときは何も足さず、欄の高さは今までどおり style.css の決め方で決まる。
 const PANEL_IDS = { timeline: 'timeline', tasks: 'tasks-side', tags: 'tags-side', files: 'files' }
@@ -2252,7 +2252,7 @@ function measurePanels(skip = null) {
 }
 
 // 読み上げの値（aria-valuenow・valuemin・valuemax）を、出ている全部の境目で今の高さに合わせる。単位は、上下2つの欄の合計に対する
-// 上の欄の割合（%）。min・max は、実際に動かせる範囲（どちらの欄も見出しだけの高さまで）。
+// 上の欄の割合（%。時間割の境目は、時間割と下の欄全部の合計に対する割合）。min・max は、実際に動かせる範囲（どちらの欄も見出しだけの高さまで）。
 function splitMins() {
   const box = $('side-panels')
   const sized = box.classList.contains('panels-sized')
@@ -2267,16 +2267,17 @@ function updateSplitValues() {
   const grips = [...document.querySelectorAll('#side-panels > .panel-split')].filter((grip) => !grip.hidden)
   if (grips.length === 0) return
   const mins = splitMins()
+  const order = SPLIT_PANELS.filter(panelShown)
+  const sizes = Object.fromEntries(order.map((key) => [key, $(PANEL_IDS[key]).getBoundingClientRect().height]))
   for (const grip of grips) {
     const pair = splitPair(grip)
     if (!pair) continue
-    const a = $(PANEL_IDS[pair.upper]).getBoundingClientRect().height
-    const b = $(PANEL_IDS[pair.lower]).getBoundingClientRect().height
-    if (!(a + b > 0)) continue
-    const pct = (value) => String(Math.max(0, Math.min(100, Math.round((value / (a + b)) * 100))))
-    grip.setAttribute('aria-valuenow', pct(a))
-    grip.setAttribute('aria-valuemin', pct(Math.min(a, mins[pair.upper] ?? 0)))
-    grip.setAttribute('aria-valuemax', pct(Math.max(a, a + b - (mins[pair.lower] ?? 0))))
+    // 時間割の境目は、時間割と下の欄全部の合計に対する割合（下の欄を順に押し縮めるため。splitRange）。
+    const range = splitRange(sizes, mins, order, pair.upper, pair.lower)
+    if (!range) continue
+    grip.setAttribute('aria-valuenow', String(range.now))
+    grip.setAttribute('aria-valuemin', String(range.min))
+    grip.setAttribute('aria-valuemax', String(range.max))
   }
 }
 
@@ -4696,13 +4697,14 @@ const timelineSide = createTimelineSide({
   notifying: timelineOn,
 })
 
-// 今日のノートを左の枠で打っている間は、少し待ってから打ちかけの文字で描き直す。
+// 時間割に出しているノート（今日のノート、0時を過ぎて前の日の帯に続けているあいだは前の日のノートも）を左の枠で打っている間は、
+// 少し待ってから打ちかけの文字で描き直す。
 let timelineTextTimer = 0
 function scheduleTimelineText() {
-  if (PANE === 'right' || !currentPath || currentPath !== timelineSide.path()) return
+  if (PANE === 'right' || !timelineSide.shows(currentPath)) return
   clearTimeout(timelineTextTimer)
   timelineTextTimer = setTimeout(() => {
-    if (view && currentPath === timelineSide.path()) timelineSide.setText(view.state.doc.toString())
+    if (view && timelineSide.shows(currentPath)) timelineSide.setText(view.state.doc.toString(), currentPath)
   }, 400)
 }
 

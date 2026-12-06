@@ -1825,6 +1825,21 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   font-weight: 700;
 }
 
+/* 0時を過ぎて前の日の帯に今日の予定を続けているときの印（「前日（12/5）から」）。 */
+#timeline .tl-prev {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--hover);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+#timeline .tl-prev[hidden] {
+  display: none;
+}
+
 #timeline .tl-clock {
   color: var(--muted);
   font-size: 12px;
@@ -1916,6 +1931,20 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
 
 #timeline .tl-hour.tl-midnight {
   border-top: 1px dashed var(--muted);
+}
+
+/* 前の日の帯に続けているときの、24時の線の「ここから 12/6 のノート」。線の下、予定の帯より上に重ねる。 */
+#timeline .tl-day-start {
+  position: absolute;
+  z-index: 2;
+  top: 1px;
+  right: 0;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
 }
 
 #timeline .tl-hour-label {

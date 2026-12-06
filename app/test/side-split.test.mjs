@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { dragCascade, dragPair, layoutHeights, mergeSplit, parseSplit, sharesFor, sharesFromSizes } from '../src/side-split.mjs'
+import { dragCascade, dragPair, layoutHeights, mergeSplit, parseSplit, sharesFor, sharesFromSizes, splitRange } from '../src/side-split.mjs'
 
 const near = (actual, expected, eps = 1e-6) => {
   for (const key of Object.keys(expected)) assert.ok(Math.abs(actual[key] - expected[key]) < eps, `${key}: ${actual[key]} ≠ ${expected[key]}`)
@@ -166,4 +166,21 @@ test('時間割を広げて覚えて読み直すと、同じ高さになる（�
   const room = Object.keys(moved).reduce((sum, key) => sum + moved[key] - fixed[key], 0)
   const content = layoutHeights(shares, room)
   for (const key of Object.keys(moved)) assert.ok(Math.abs(content[key] + fixed[key] - moved[key]) < 1e-6, key)
+})
+
+test('読み上げの値：ふつうの境目は上下2つの欄の合計に対する上の欄の割合。最小と最大は、どちらの欄もいちばん小さい高さまで', () => {
+  const sizes = { tasks: 200, tags: 100, files: 100 }
+  const mins = { tasks: 40, tags: 40, files: 40 }
+  assert.deepEqual(splitRange(sizes, mins, ['tasks', 'tags', 'files'], 'tasks', 'tags'), { now: 67, min: 13, max: 87 })
+})
+
+test('読み上げの値：時間割の境目は下の欄を順に押し縮めるので、時間割と下の欄全部の合計に対する割合。最大は下の欄を全部いちばん小さくしたとき', () => {
+  const sizes = { timeline: 200, tasks: 200, tags: 100, files: 100 }
+  const mins = { timeline: 150, tasks: 40, tags: 40, files: 40 }
+  const order = ['timeline', 'tasks', 'tags', 'files']
+  const range = splitRange(sizes, mins, order, 'timeline', 'tasks')
+  assert.deepEqual(range, { now: 33, min: 25, max: 80 })
+  // 押し縮めきった高さ（dragCascade で下へいっぱいに動かした高さ）が、読み上げの最大と同じ
+  const full = dragCascade(sizes, mins, order, 'timeline', 10_000)
+  assert.equal(Math.round((full.timeline / 600) * 100), range.max)
 })

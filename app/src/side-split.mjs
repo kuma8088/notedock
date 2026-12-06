@@ -79,6 +79,19 @@ export function dragCascade(sizes, mins, order, upper, delta) {
   return next
 }
 
+// 境目の読み上げの値（aria-valuenow・valuemin・valuemax。%）。sizes と mins は出ている欄の今の高さといちばん小さい高さ、order は上から順。
+// ふつうの境目は、上下2つの欄の合計に対する上の欄の割合。時間割の下の境目（cascade）は下の欄を順に押し縮めるので、
+// 時間割と下の欄全部の合計に対する割合にし、最大は下の欄を全部いちばん小さくしたときの高さ。合計が0なら null。
+export function splitRange(sizes, mins, order, upper, lower, cascade = upper === 'timeline') {
+  const below = cascade ? order.slice(order.indexOf(upper) + 1) : [lower]
+  const a = sizes[upper]
+  const total = below.reduce((sum, key) => sum + sizes[key], a)
+  if (!(total > 0)) return null
+  const pct = (value) => Math.max(0, Math.min(100, Math.round((value / total) * 100)))
+  const floor = below.reduce((sum, key) => sum + (mins[key] ?? 0), 0)
+  return { now: pct(a), min: pct(Math.min(a, mins[upper] ?? 0)), max: pct(Math.max(a, total - floor)) }
+}
+
 // 測った高さ（枠の外側）から割合を作る。fixed は欄ごとの上下の余白と線の高さ（flex-basis: 0 でも残る分）。
 export function sharesFromSizes(sizes, fixed = {}) {
   const content = {}
