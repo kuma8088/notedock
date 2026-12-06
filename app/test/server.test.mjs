@@ -338,7 +338,7 @@ test('画面は、どの読み込みにも参照元を付けない（Mermaidの<
 })
 
 
-test('起動したとき、7日より古い結び付けのフォルダーと、そこを指すタブの鍵の目録、前の版のチャット欄のファイルを片付ける', async () => {
+test('起動したとき、7日より古い結び付けのフォルダーと、そこを指すタブの鍵の目録、前の版のチャット欄のファイルを片付ける。残す結び付けのフォルダーからも 0.1.7 の share.json を消す', async () => {
   const vdir = fs.realpathSync(makeTempDir('prune-vault-'))
   const oldDir = path.join(vdir, 'chats', '1'.repeat(64))
   const newDir = path.join(vdir, 'chats', '2'.repeat(64))
@@ -348,6 +348,8 @@ test('起動したとき、7日より古い結び付けのフォルダーと、�
   }
   const past = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000)
   fs.utimesSync(path.join(oldDir, 'link.json'), past, past)
+  // 0.1.7 の Mod は、開いたままのチャットで share.json を読み続ける（0.1.8 の画面には切り替えがもう無い）。
+  fs.writeFileSync(path.join(newDir, 'share.json'), JSON.stringify({ on: true }))
   fs.mkdirSync(path.join(vdir, 'chat-tabs'), { recursive: true })
   fs.writeFileSync(path.join(vdir, 'chat-tabs', 'old.json'), JSON.stringify({ chat: '1'.repeat(64) }))
   fs.writeFileSync(path.join(vdir, 'chat-tabs', 'new.json'), JSON.stringify({ chat: '2'.repeat(64) }))
@@ -356,6 +358,7 @@ test('起動したとき、7日より古い結び付けのフォルダーと、�
   try {
     assert.equal(fs.existsSync(oldDir), false)
     assert.equal(fs.existsSync(newDir), true)
+    assert.deepEqual(fs.readdirSync(newDir), ['link.json'])
     assert.deepEqual(fs.readdirSync(path.join(vdir, 'chat-tabs')), ['new.json'])
     for (const name of ['chat-owner.json', 'current-note.json', 'chat-reply.json', 'chat-log.json', 'share-note.json']) assert.equal(fs.existsSync(path.join(vdir, name)), false, name)
   } finally {

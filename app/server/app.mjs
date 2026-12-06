@@ -224,6 +224,8 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
 
   // 使われなくなった結び付けのフォルダー（link.json が7日より古い）と、そこを指すタブの鍵の目録を片付ける。
   // 前の版の、Vaultに1つだけだったチャット欄のファイルも消す（もう使わない。前の版のModが読んでも、送らない側に倒れる）。
+  // 残す結び付けのフォルダーからも、0.1.7 までの「開いているノートを Claude に伝える」の切り替え（share.json）を消す。
+  // 開いたままのチャットの 0.1.7 の Mod はこれを読み続けるが、0.1.8 の画面には切り替えがもう無いので、消して添えない側に倒す。
   function pruneChats() {
     for (const old of ['chat-owner.json', 'current-note.json', 'chat-reply.json', 'chat-log.json', 'share-note.json']) {
       try { fs.rmSync(path.join(vaultDir, old), { force: true }) } catch {}
@@ -237,7 +239,10 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       const dir = path.join(top, name)
       try {
         if (Date.now() - fs.statSync(path.join(dir, 'link.json')).mtimeMs > CHAT_KEEP_MS) fs.rmSync(dir, { recursive: true, force: true })
-        else alive.add(name)
+        else {
+          alive.add(name)
+          fs.rmSync(path.join(dir, 'share.json'), { force: true })
+        }
       } catch {
         // link.json の無いフォルダーは、Modが書く途中かもしれないので残す。
         alive.add(name)
