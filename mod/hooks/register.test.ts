@@ -37,7 +37,7 @@ type Opt = {
   removeFails?: number // removeOldVersions が、はじめの何回、消せないか
   refreshFails?: boolean // refresh.json に書けない
   rootDelayMs?: number // $.session.root() が答えるまでの時間
-  claudeLanguage?: unknown // Claude Code の設定の language（$.settings.read の答え。既定は書いていない）
+  claudeLanguage?: unknown // Claude Code の設定の language（$.settings.read の答え。既定は 'japanese'。帯や知らせを日本語の表示で確かめるため）
 }
 
 function world(o: Opt = {}) {
@@ -48,6 +48,7 @@ function world(o: Opt = {}) {
   const vaultRoots: string[] = [] // vaultIdOf に渡されたフォルダー
   const bands: any[] = []
   const toolSpecs: any[] = []
+  const commandSpecs: { name: string; description?: string }[] = []
   const prompts: { text: string; rest: Record<string, unknown>; resolve: (r: any) => void; reject: (e: any) => void }[] = []
   const timers: { at: number; ms: number; fn: () => void; repeat: boolean; dead: boolean }[] = []
   const counts = { env: 0, sleep: 0, stat: 0, spawn: 0, root: 0 }
@@ -104,7 +105,7 @@ function world(o: Opt = {}) {
   const ok = { exitCode: 0, stdout: '', stderr: '' }
   const $: any = {
     env: { get: async (n: string) => { counts.env++; return n === 'HOME' ? HOME : undefined } },
-    settings: { read: async ({ key }: { key: string }) => (key === 'language' ? o.claudeLanguage : undefined) },
+    settings: { read: async ({ key }: { key: string }) => (key === 'language' ? ('claudeLanguage' in o ? o.claudeLanguage : 'japanese') : undefined) },
     session: {
       root: async () => {
         counts.root++
@@ -156,9 +157,10 @@ function world(o: Opt = {}) {
       sleep: async () => { counts.sleep++ },
     },
     command: {
-      register: async (spec: { name: string }) => {
+      register: async (spec: { name: string; description?: string }) => {
         if (o.registerFails?.includes(spec.name)) throw new Error('名前が重なっています')
         log.push(`command ${spec.name}`)
+        commandSpecs.push(spec)
         return { command: o.registerAs?.[spec.name] ?? spec.name }
       },
     },
@@ -251,7 +253,7 @@ function world(o: Opt = {}) {
   const nd = createNotedock({ version: mine })
 
   return {
-    $, nd, log, bands, toolSpecs, prompts, files, dirs, vaultRoots, counts, srv, w, advance,
+    $, nd, log, bands, toolSpecs, commandSpecs, prompts, files, dirs, vaultRoots, counts, srv, w, advance,
     band: () => (bands.length ? bands[bands.length - 1] : null),
     now: () => t,
     json: (p: string) => JSON.parse(files.get(p)!),
@@ -472,7 +474,7 @@ test('毎回鍵付きで頼む（2回目も）', async () => {
   await pressAndSend(x)
   expect(x.prompts.length).toBe(2)
   expect(x.prompts[1].text).toContain('#c=KEY2')
-  expect(x.prompts[1].text).toContain('preview_start に http://localhost:8801 を渡して')
+  expect(x.prompts[1].text).toContain('call preview_start with http://localhost:8801 and then navigate to ')
 })
 
 test('「ノートを開く」で頼むリンクに、一度だけの結び付けの合図（s=）を付ける。ターミナルだけのチャットでは付けない', async () => {
@@ -525,7 +527,7 @@ test('番が始まってから need-ticket が新しくなれば、鍵付きで1
   x.files.set(`${VDIR}/need-ticket.json`, JSON.stringify({ at: x.now() }))
   await x.advance(1500)
   expect(x.prompts.length).toBe(2)
-  expect(x.prompts[1].text).toBe(`NoteDockが開けなかったので、navigate で http://localhost:8801/?lang=en#c=KEY9&s=${LINK3} へ移ってください。ほかの作業はしないでください。`)
+  expect(x.prompts[1].text).toBe(`NoteDock did not open. Navigate to http://localhost:8801/?lang=ja#c=KEY9&s=${LINK3} and do not do anything else.`)
   expect(x.json(`${VDIR}/open-pending.json`)).toEqual({ until: 0 })
   // 同じ窓の中で何度 need-ticket が来ても、もう頼まない。帯も案内に変えない。
   for (let i = 0; i < 3; i++) {
@@ -706,7 +708,7 @@ test('/note の場所は、Windowsの区切りでも Vault の中の場所に直
   await x.start()
   await x.advance(6000)
   const r = await x.nd.note('/V/notes/daily/a b.md')
-  expect(r.text).toContain(`http://localhost:8801/?note=${encodeURIComponent('daily/a b.md')}&lang=en#c=KEY1&s=${LINK2}`)
+  expect(r.text).toContain(`http://localhost:8801/?note=${encodeURIComponent('daily/a b.md')}&lang=ja#c=KEY1&s=${LINK2}`)
   expect(r.text).toContain('Chrome')
   expect(r.text).toContain('このチャットに届きます')
   expect(x.log).toContain(`write ${vaultDirOf({ os: 'darwin', home: HOME, stateDir: STATE, target: 'aarch64-apple-darwin', systemRoot: null }, VID)}/chats/hash-L1/link.json`)
@@ -781,7 +783,7 @@ test('帯：このModの行だけを返し、今日のノートがあればボ�
   const el = (tag: string) => (props: any) => ({ tag, props })
   const ui = { Box: el('Box'), Button: el('Button'), Markdown: el('Markdown') }
   const pressed: boolean[] = []
-  const two: any = bandTree({ kind: 'button', today: true }, ui, today => pressed.push(today))
+  const two: any = bandTree({ kind: 'button', today: true }, ui, today => pressed.push(today), 'ja')
   expect(two.tag).toBe('Box')
   expect(two.props.key).toBe('notedock-row')
   expect(two.props.children.length).toBe(2)
@@ -793,9 +795,35 @@ test('帯：このModの行だけを返し、今日のノートがあればボ�
   const busy: any = bandTree({ kind: 'opening' }, ui, () => {})
   expect(JSON.stringify(busy)).toContain('"dimColor":true')
   expect(JSON.stringify(busy)).not.toContain('"tag":"Button"')
-  const problem: any = bandTree({ kind: 'problem', text: '理由', button: true }, ui, () => {})
+  const problem: any = bandTree({ kind: 'problem', text: '理由', button: true }, ui, () => {}, 'ja')
   expect(JSON.stringify(problem)).toContain('理由')
   expect(JSON.stringify(problem)).toContain('ノートを開く')
+  // 言語を渡さなければ英語。
+  expect(JSON.stringify(bandTree({ kind: 'button', today: true }, ui, () => {}))).toContain('"label":"Open note"')
+  expect(JSON.stringify(bandTree({ kind: 'button', today: true }, ui, () => {}))).toContain(`"label":"Today's note"`)
+  expect(JSON.stringify(bandTree({ kind: 'starting' }, ui, () => {}, 'en'))).toContain('Starting NoteDock…')
+  expect(JSON.stringify(bandTree({ kind: 'starting' }, ui, () => {}, 'ja'))).toContain('NoteDockを起動しています…')
+})
+
+test('表示の言語：settings.json の language を変えると、10秒以内に帯を描き直し、/note の返事もその言語になる', async () => {
+  const x = world({ opened: true, installed: true, running: true })
+  x.dirs.add(VDIR)
+  await x.start()
+  await x.advance(6000)
+  expect(x.nd.lang()).toBe('ja')
+  expect((await x.nd.note('')).text).toContain('次のリンクを押してください')
+  const drawn = x.bands.length
+  x.files.set(`${VDIR}/settings.json`, JSON.stringify({ language: 'en' }))
+  await x.advance(11_000)
+  expect(x.nd.lang()).toBe('en')
+  // 帯の中身（ボタン）は同じでも、言語が変われば描き直す。
+  expect(x.bands.length).toBeGreaterThan(drawn)
+  expect(x.band()).toEqual({ kind: 'button', today: false })
+  expect((await x.nd.note('')).text).toContain('click the link below')
+  // フックのつなぎ：帯を描くときに、そのときの言語を渡す。
+  x.files.set(`${VDIR}/settings.json`, JSON.stringify({ language: 'ja' }))
+  await x.advance(11_000)
+  expect(x.nd.lang()).toBe('ja')
 })
 
 // レビューの指摘（Task 7 review）で足したテスト
@@ -989,7 +1017,7 @@ test('押していないフォルダーと、画面のないチャットでは�
   const before = notPressed.log.filter(l => l.startsWith('write ')).length
   const r = await notPressed.nd.useTool('appearance', { fontSize: 18 })
   expect(r.isError).toBe(true)
-  expect(r.result).toContain('ノートを開く')
+  expect(r.result).toContain('Open note')
   expect(notPressed.log.filter(l => l.startsWith('write ')).length).toBe(before)
   expect(notPressed.files.has(`${STATE}/appearance.json`)).toBe(false)
 
@@ -1054,7 +1082,7 @@ test('フックのつなぎ：2つのツールの呼び出しを、それぞれ 
   for (const key of ['tool.call {"tool":"mcp__notedock__set_appearance"}', 'tool.call {"tool":"mcp__notedock__set_vault_settings"}']) {
     const r = await catches[key]({}, {}, async () => ({}))
     expect(r.isError).toBe(true)
-    expect(r.result).toContain('NoteDockのツールが答えを返せませんでした')
+    expect(r.result).toContain('The NoteDock tool could not return an answer')
   }
 })
 
@@ -1137,7 +1165,7 @@ test('バージョンの見出しのないサーバーは止めず、帯に10分
   expect(x.band()).toEqual({ kind: 'problem', text: '古い開発用のサーバーが動いています。このフォルダーのチャットをすべて閉じると入れ替わります', button: true })
   expect(count(x, 'requestShutdown')).toBe(0)
   // そのまま使う（/note のリンクは、そのサーバーを指す）。
-  expect((await x.nd.note('')).text).toContain('http://localhost:8801/?lang=en#c=KEY1')
+  expect((await x.nd.note('')).text).toContain('http://localhost:8801/?lang=ja#c=KEY1')
   await x.advance(10 * MIN)
   expect(x.band()).toEqual({ kind: 'button', today: false })
   await x.advance(10 * MIN)
@@ -1187,7 +1215,7 @@ test('refused なら1回で、failed・20秒たっても止まらないときは
     expect(count(x, 'startServer')).toBe(0)
     expect(x.srv.version).toBe(OLD)
     // そのサーバーを使い続ける。
-    expect((await x.nd.note('')).text).toContain('http://localhost:8801/?lang=en#c=KEY1')
+    expect((await x.nd.note('')).text).toContain('http://localhost:8801/?lang=ja#c=KEY1')
     await pressAndSend(x)
     expect(x.prompts[0].text).toContain('http://localhost:8801')
     x.prompts[0].resolve({ text: x.prompts[0].text })
@@ -1680,4 +1708,33 @@ test('update.json に書けなければ、次の見回りで書き直す。読�
   refuse = false
   await x.advance(61_000)
   expect(x.json(UPDATE).version).toBe(NEWER)
+})
+
+test('フックのつなぎ：帯を描くときに、nd のそのときの言語を渡す', async () => {
+  const hooks: Record<string, (...a: any[]) => any> = {}
+  const on: any = (name: string, a: any, b?: any) => {
+    hooks[typeof a === 'function' ? name : `${name} ${JSON.stringify(a)}`] = typeof a === 'function' ? a : b
+    return { catch: () => {} }
+  }
+  let lang = 'ja'
+  wire(on, { lang: () => lang, press: async () => {} } as any)
+  const el = (tag: string) => (props: any) => ({ tag, props })
+  const ui = { Box: el('Box'), Button: el('Button'), Markdown: el('Markdown') }
+  const $: any = {
+    state: { get: async () => ({ value: { kind: 'button', today: false }, version: 1 }) },
+    ui: { resolve: () => ui },
+  }
+  const render = hooks['ui.render {"component":"AbovePrompt"}']
+  expect(JSON.stringify(await render($, { props: {} }, async () => null))).toContain('"label":"ノートを開く"')
+  lang = 'en'
+  expect(JSON.stringify(await render($, { props: {} }, async () => null))).toContain('"label":"Open note"')
+})
+
+test('/note のコマンドの説明は、始まったときの Claude Code の language で書く（Vault の設定はまだ読めない）', async () => {
+  const x = world()
+  await x.start()
+  expect(x.commandSpecs[0]).toEqual({ name: 'note', description: 'ノートをNoteDockで開くリンクを出す（例: /note Home.md）', argumentHint: '[ノートの場所]' })
+  const y = world({ claudeLanguage: undefined })
+  await y.start()
+  expect(y.commandSpecs[0]).toEqual({ name: 'note', description: 'Show a link that opens a note in NoteDock (e.g. /note Home.md)', argumentHint: '[note path]' })
 })

@@ -160,7 +160,7 @@ test('一覧にない種類なら、ダウンロードせずに対応してい�
   resetVerifiedForTest()
   const f = fake()
   const r = await ensureBinary(f.$, intel, () => {}, RELEASE)
-  expect(r).toEqual({ problem: 'このOSにはまだ対応していません。' })
+  expect(r).toEqual({ problem: "This OS isn't supported yet." })
   expect(f.spawned.length).toBe(0)
   expect(f.ran.some(a => a[0].endsWith('curl'))).toBe(false)
   expect(f.log.length).toBe(0)
@@ -201,8 +201,8 @@ test('指紋が合わなければ、一時ファイルとロックを消し、�
   resetVerifiedForTest()
   const f = fake({ download: { size: 5, sha: BAD } })
   const r: any = await ensureBinary(f.$, mac, () => {}, RELEASE)
-  expect(r.problem).toContain('もう一度「ノートを開く」を押してください')
-  expect(r.problem).toContain('指紋')
+  expect(r.problem).toContain('Press “Open note” again.')
+  expect(r.problem).toContain('checksum')
   expect(f.files.has(BIN)).toBe(false)
   expect([...f.files.keys()].some(k => k.includes('.part-'))).toBe(false)
   expect(f.dirs.has(LOCK)).toBe(false)
@@ -224,7 +224,7 @@ test('curl が 0 以外で終われば、理由に終了コードを入れ、ロ
   const f = fake({ download: { code: 22 } })
   const r: any = await ensureBinary(f.$, mac, () => {}, RELEASE)
   expect(r.problem).toContain('22')
-  expect(r.problem).toContain('もう一度「ノートを開く」を押してください')
+  expect(r.problem).toContain('Press “Open note” again.')
   expect(f.dirs.has(LOCK)).toBe(false)
   expect(f.files.has(BIN)).toBe(false)
 })
@@ -241,7 +241,7 @@ test('置き場を作れなければ「置き場に書けませんでした」',
   resetVerifiedForTest()
   const f = fake({ makeDirsFails: true })
   const r: any = await ensureBinary(f.$, mac, () => {}, RELEASE)
-  expect(r.problem).toContain('置き場に書けませんでした')
+  expect(r.problem).toContain("Couldn't write to the storage folder")
   expect(f.spawned.length).toBe(0)
 })
 
@@ -250,7 +250,7 @@ test('ロックが作れず、ロックも無ければ、待たずに「書け�
   const f = fake({ lockFails: true })
   const t0 = f.now()
   const r: any = await ensureBinary(f.$, mac, () => {}, RELEASE)
-  expect(r.problem).toContain('置き場に書けませんでした')
+  expect(r.problem).toContain("Couldn't write to the storage folder")
   expect(f.now()).toBe(t0)
   expect(f.spawned.length).toBe(0)
 })
@@ -324,7 +324,7 @@ test('installedBinary：置き場のファイルの指紋が合わなければ�
   resetVerifiedForTest()
   const f = fake({ files: { [BIN]: { size: 5, sha: BAD } } })
   const r: any = await installedBinary(f.$, mac, RELEASE)
-  expect(r.problem).toBe('サーバーのファイルが壊れているか、差し替えられていたので消しました。「ノートを開く」を押すと、ダウンロードし直します。')
+  expect(r.problem).toBe('The server file was damaged or replaced, so it was deleted. Press “Open note” to download it again.')
   expect(f.files.has(BIN)).toBe(false)
   expect(f.spawned.length).toBe(0)
 })
@@ -349,7 +349,7 @@ test('installedBinary：指紋のコマンドが失敗したら、消さずに�
   resetVerifiedForTest()
   const f = fake({ files: { [BIN]: { size: 5, sha: SHA } }, shaFails: true })
   const r: any = await installedBinary(f.$, mac, RELEASE)
-  expect(r.problem).toBe('サーバーのファイルを確かめられませんでした。もう一度「ノートを開く」を押してください。')
+  expect(r.problem).toBe("Couldn't check the server file. Press “Open note” again.")
   expect(f.files.has(BIN)).toBe(true)
 })
 
@@ -357,7 +357,7 @@ test('ensureBinary：指紋のコマンドが失敗したら、消さず、ダ�
   resetVerifiedForTest()
   const f = fake({ files: { [BIN]: { size: 5, sha: SHA } }, shaFails: true })
   const r: any = await ensureBinary(f.$, mac, () => {}, RELEASE)
-  expect(r.problem).toBe('サーバーのファイルを確かめられませんでした。もう一度「ノートを開く」を押してください。')
+  expect(r.problem).toBe("Couldn't check the server file. Press “Open note” again.")
   expect(f.files.has(BIN)).toBe(true)
   expect(f.spawned.length).toBe(0)
 })
@@ -423,8 +423,8 @@ test('Windowsで移動に失敗しても、置き場に正しいファイルが�
 
 test('指紋を調べる処理が続けて3回失敗したら、帯の文を「このパソコンでファイルの指紋を調べられません。READMEの「困ったとき」を見てください」に変える', async () => {
   resetVerifiedForTest()
-  const MSG1 = 'サーバーのファイルを確かめられませんでした。もう一度「ノートを開く」を押してください。'
-  const MSG3 = 'このパソコンでファイルの指紋を調べられません。READMEの「困ったとき」を見てください'
+  const MSG1 = "Couldn't check the server file. Press “Open note” again."
+  const MSG3 = "This computer can't compute file checksums. See the troubleshooting section in the README"
   const f = fake({ files: { [BIN]: { size: 5, sha: SHA } }, shaFails: true })
   expect(((await installedBinary(f.$, mac, RELEASE)) as any).problem).toBe(MSG1)
   expect(((await ensureBinary(f.$, mac, () => {}, RELEASE)) as any).problem).toBe(MSG1)
@@ -445,8 +445,8 @@ test('指紋を調べる処理が続けて3回失敗したら、帯の文を「�
 
 test('初回（置き場にファイルなし）でも、指紋を調べる処理が3回続けて失敗したら READMEの案内に変わり、一時ファイルは毎回消す', async () => {
   resetVerifiedForTest()
-  const MSG1 = 'サーバーのファイルを確かめられませんでした。もう一度「ノートを開く」を押してください。'
-  const MSG3 = 'このパソコンでファイルの指紋を調べられません。READMEの「困ったとき」を見てください'
+  const MSG1 = "Couldn't check the server file. Press “Open note” again."
+  const MSG3 = "This computer can't compute file checksums. See the troubleshooting section in the README"
   const f = fake({ shaFails: true })
   for (const want of [MSG1, MSG1, MSG3]) {
     const r: any = await ensureBinary(f.$, mac, () => {}, RELEASE)
@@ -516,7 +516,7 @@ test('ロックが作れず、ロックも無ければ、mkdir をもう1回や�
   resetVerifiedForTest()
   const f = fake({ lockFails: true })
   const r: any = await ensureBinary(f.$, mac, () => {}, RELEASE)
-  expect(r.problem).toContain('置き場に書けませんでした')
+  expect(r.problem).toContain("Couldn't write to the storage folder")
   expect(f.log.filter(l => l === '/bin/mkdir ' + LOCK).length).toBe(2)
 })
 
@@ -674,4 +674,14 @@ test('newerMod は、自分の名前が読めない・親フォルダーを読�
   noList.fs.list = async () => { throw new Error('ENOENT') }
   expect(await newerMod(noList, '0.1.8')).toBe(null)
   expect(await newerMod({ plugin: { root: 'notedock' }, fs: noList.fs }, '0.1.8')).toBe(null)
+})
+
+test('日本語の表示：知らせは日本語の表から引き、確かめられなかったときも同じくダウンロードしない', async () => {
+  resetVerifiedForTest()
+  expect(await ensureBinary(fake().$, intel, () => {}, RELEASE, 'ja')).toEqual({ problem: 'このOSにはまだ対応していません。' })
+  const f = fake({ files: { [BIN]: { size: 5, sha: SHA } }, shaFails: true })
+  const r: any = await ensureBinary(f.$, mac, () => {}, RELEASE, 'ja')
+  expect(r.problem).toBe('サーバーのファイルを確かめられませんでした。もう一度「ノートを開く」を押してください。')
+  expect(f.files.has(BIN)).toBe(true)
+  expect(f.spawned.length).toBe(0)
 })

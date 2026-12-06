@@ -11,15 +11,16 @@ export function editorUrl(o: { port: number; today: boolean; note?: string; tick
   return `http://localhost:${o.port}/${query}${hash}`
 }
 
-// いつも鍵付きで頼む（2026-11-15 本人の決定）。
+// いつも鍵付きで頼む（2026-11-15 本人の決定）。Claude に読ませる文なので、表示の言語にかかわらず英語（本人の決定 A-004 log-024）。
+// 文を変えたら、会話の記録で見分ける chat.ts の OPEN_PROMPT_RE も直す。URL のすぐあとには空白を置く（句読点が付くと、写すときに鍵の一部とみなされることがある）。
 export function openPrompt(o: { port: number; ticket: string | null; today: boolean; note?: string; link?: string | null; lang: Lang }): string {
   const url = editorUrl({ port: o.port, today: o.today, note: o.note, ticket: o.ticket, link: o.link, lang: o.lang })
-  const label = o.today ? '今日のノート' : 'ノートを開く'
-  return `NoteDockを開いてください。ブラウザパネルで、preview_start に http://localhost:${o.port} を渡して開き、続けて navigate で ${url} へ移ってください。ほかの作業はしないでください。（入力欄の上の「${label}」から送っています）`
+  const label = o.today ? "Today's note" : 'Open note'
+  return `Open NoteDock. In the browser panel, call preview_start with http://localhost:${o.port} and then navigate to ${url} without doing anything else. (Sent from the "${label}" button above the message box.)`
 }
 
 // 開けなかったときに1回だけ送る。そのときの鍵を読んで付ける。
 export function retryPrompt(o: { port: number; ticket: string; today: boolean; note?: string; link?: string | null; lang: Lang }): string {
   const url = editorUrl({ port: o.port, today: o.today, note: o.note, ticket: o.ticket, link: o.link, lang: o.lang })
-  return `NoteDockが開けなかったので、navigate で ${url} へ移ってください。ほかの作業はしないでください。`
+  return `NoteDock did not open. Navigate to ${url} and do not do anything else.`
 }

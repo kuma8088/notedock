@@ -1,23 +1,23 @@
 ---
 name: tasks
-description: NoteDock のタスク（Vault の一番上の Tasks フォルダーにある、type が task のノート）を、チャットで作る・完了にする・完了から外すときの決まり。タスクが済んだかどうかは、タスクのノートの status だけで決まる。デイリーノートなどの行に [ ] や [x] を書いてもタスクは変わらないので、行には書かずに status を書き換える。「タスクにして」「このタスクを完了にして」「終わったことにして」「チェックを外して」と頼まれたときや、Tasks フォルダーのノートを作る・直す前に読む。
+description: Rules for creating NoteDock tasks in chat, marking them done, and undoing that. A NoteDock task is a note with type task in the Tasks folder at the top of the vault. Whether a task is done depends only on the status in its task note. Writing [ ] or [x] on a line in a daily note or any other note does not change the task, so change status instead of the line. Read this when asked to make something a task, mark a task done, or uncheck it, and before creating or editing a note in the Tasks folder.
 ---
 
-# NoteDock のタスク
+# NoteDock tasks
 
-NoteDock では、1つのタスクを1つのノートにします。ここでは、このノートを「タスクのノート」と呼びます。デイリーノートや週のノートなどの行には、タスクのノートへのリンクだけを置きます。NoteDock の編集の表示では、そのリンクがタスクの状態どおりのチェックボックスとして出ます。
+In NoteDock, each task is its own note, called a "task note" here. Lines in daily notes, weekly notes and other notes hold only a link to the task note. In NoteDock's editing view, that link shows up as a checkbox that follows the task's status.
 
-チャットでタスクを作ったり、完了にしたりするときは、NoteDock の「タスクにする」やチェックボックスと同じ形で書いてください。形が違うと、NoteDock のチェックボックスやサイドバーにタスクが出ないか、押しても変わらなくなります。
+When you create a task or mark one done in chat, use the same format as NoteDock's **Make task** command (タスクにする in the Japanese interface) and its checkboxes. If the format differs, the task may not appear in NoteDock's checkboxes or sidebar, or clicking the checkbox may do nothing.
 
-## タスクのノート
+## Task notes
 
-- 置き場所は、Vault の一番上の `Tasks` フォルダーです。下のフォルダーに入れてもかまいません。NoteDock がタスクとして集めるのは、このフォルダーの中にあって `type: task` と書いたノートだけです。`tasks` のように大文字と小文字だけが違うフォルダーがもうあれば、そのフォルダーを使います。
-- ファイル名は「作成日-題名.md」です。例えば `Tasks/2026-11-29-買い物.md` にします。同じ名前のノートがあれば、`2026-11-29-買い物-2.md`、`-3` と番号を付けます。
-- 題名からファイル名を作るときは、`# | [ ] \ < > " ? * ^` とバッククォートを外し、`/` と `:` は `-` にします。例えば「6/4 19:00 に連絡」は `2026-11-29-6-4 19-00 に連絡.md` になります。
-- 題名の中の空白は、全角の空白やタブも、半角の空白1つにまとめます。例えば「週次」と「レビュー」の間に全角の空白がある題名は `2026-11-29-週次 レビュー.md` にし、デイリーノート `90_Periodic/2026/Daily/2026-11-29.md` の行のリンクは `[→Task](../../../Tasks/2026-11-29-週次%20レビュー.md)` と書きます。全角の空白のまま書くと、NoteDock はそのリンクをタスクのリンクとして読めません。
-- ここに書いていない整え方（太字の記号を外す、長い題名を切る、など）は、しなくてもかまいません。NoteDock が「タスクにする」で作る名前と違っても、タスクとして読めます。ただし、ファイル名が長すぎるとファイルを作れないので、題名は短くします。
+- Task notes go in the `Tasks` folder at the top of the vault. Subfolders are fine. NoteDock only collects notes in this folder that have `type: task`. If a folder whose name differs only in case, such as `tasks`, already exists, use that folder.
+- The file name is "creation date-title.md", for example `Tasks/2026-11-29-買い物.md`. If a note with that name already exists, add a number: `2026-11-29-買い物-2.md`, `-3`, and so on.
+- To make the file name from the title, remove `# | [ ] \ < > " ? * ^` and backticks, and replace `/` and `:` with `-`. For example, the title "6/4 19:00 に連絡" becomes `2026-11-29-6-4 19-00 に連絡.md`.
+- Collapse whitespace in the title, including full-width spaces and tabs, into a single half-width space. For example, a title with a full-width space between "週次" and "レビュー" becomes `2026-11-29-週次 レビュー.md`, and the link on a line in the daily note `90_Periodic/2026/Daily/2026-11-29.md` is `[→Task](../../../Tasks/2026-11-29-週次%20レビュー.md)`. If you leave the full-width space in, NoteDock can't read the link as a task link.
+- Other clean-ups (removing bold markers, shortening long titles, and so on) are optional. The note is still read as a task even if its name differs from the one **Make task** would create. A file name that is too long can't be created, though, so keep titles short.
 
-作ったばかりのタスクのノートの先頭は、次のようになります。
+A newly created task note starts like this:
 
 ```markdown
 ---
@@ -30,75 +30,75 @@ goal: "90_Periodic/2026/Daily/2026-11-29.md"
 ---
 ```
 
-- 項目は `title`、`type`、`status`、`status_before`、`start`、`due`、`goal`、`parent` の順に並べます。
-- `status` の値は、`Not started`、`In progress`、`Done`、`On hold` のどれかです。0.1.7 までの NoteDock は、同じ意味の日本語の値（未着手、進行中、完了、保留）を書いていました。NoteDock はどちらも同じ状態として読みます。今あるノートの日本語の値は、頼まれない限り書き換えません。
-- `start` と `due` は `2026-12-05` の形の日付です。空でも行は残します。あとから日付を入れられるようにするためです。
-- `goal` と `parent` は、値がなければ行ごと書きません。
-- `title`、`goal`、`parent` の値は、いつも二重引用符で囲みます。
-- `status_before` は、作るときには書きません。使い方は、下の「完了にする」に書きました。
-- `status` と `status_before` の行の終わりに ` # メモ` のようなコメントを書かないでください。プロパティを入れ子にもしないでください。どちらがあっても、NoteDock のチェックボックスでは書き換えられなくなります。
+- Put the properties in this order: `title`, `type`, `status`, `status_before`, `start`, `due`, `goal`, `parent`.
+- `status` is one of `Not started`, `In progress`, `Done` or `On hold`. NoteDock 0.1.7 and earlier wrote Japanese values with the same meanings: 未着手 (Not started), 進行中 (In progress), 完了 (Done) and 保留 (On hold). NoteDock reads both as the same status. Don't rewrite Japanese values in existing notes unless asked.
+- `start` and `due` are dates like `2026-12-05`. Keep these lines even when they are empty, so dates can be added later.
+- If `goal` or `parent` has no value, leave out the whole line.
+- Always wrap the values of `title`, `goal` and `parent` in double quotes.
+- Don't write `status_before` when creating a task. How it is used is explained in "Marking a task done" below.
+- Don't add a comment such as ` # memo` at the end of the `status` or `status_before` line, and don't nest properties. Either one stops NoteDock's checkboxes from changing the status.
 
-## goal と parent の決め方
+## Choosing goal and parent
 
-NoteDock の「タスクにする」は、行があるノートの種類で、次のように決めます。チャットで作るときも同じにします。
+NoteDock's **Make task** decides these from the kind of note the line is in. Do the same in chat.
 
-- デイリーノートやふつうのノートの行から作るとき：`goal` にはそのノートを書きます。`parent` は書かず、`due` は空にします。
-- 週・月・四半期のノートの行から作るとき：`goal` にはそのノートを書き、`due` には、ふつうはその期間の最後の日を入れます。
-- タスクのノートの行からサブタスクを作るとき：`parent` には、その親のタスクのノートを書きます。`goal` と `due` は、親のタスクの値を写します。親の `goal` が `[[2026-W48]]` の形でも、パスに直さずにそのまま写します。
+- From a line in a daily note or an ordinary note: set `goal` to that note. Leave out `parent`, and leave `due` empty.
+- From a line in a weekly, monthly or quarterly note: set `goal` to that note, and usually set `due` to the last day of that period.
+- From a line in a task note (a subtask): set `parent` to that parent task note, and copy `goal` and `due` from the parent task. If the parent's `goal` is in the `[[2026-W48]]` form, copy it as is without turning it into a path.
 
-`goal` と `parent` に書く値は、Vault の一番上からのパスに `.md` まで付けたものです。例えば `"90_Periodic/2026/Weekly/2026-W48.md"` や `"Tasks/2026-11-28-親.md"` です。`../` は付けず、空白や記号も % の形にしません。ノートの名前やフォルダーの名前に `[ ] | #` が入っているときは、そのノートを指せないので、`goal` や `parent` を書かずに作ります。
+The values of `goal` and `parent` are paths from the top of the vault, including `.md`, for example `"90_Periodic/2026/Weekly/2026-W48.md"` or `"Tasks/2026-11-28-親.md"`. Don't add `../`, and don't percent-encode spaces or symbols. If the note name or a folder name contains `[ ] | #`, that note can't be linked, so create the task without `goal` or `parent`.
 
-`goal: "[[2026-W48]]"` のような `[[ ]]` の形も NoteDock は読めますが、新しく書くときは使いません。どの Markdown のアプリでも読める形にするためです。ただし、サブタスクで親の `goal` を写すときは、上に書いたとおり `[[ ]]` の形のまま写します。
+NoteDock can also read the `[[ ]]` form, such as `goal: "[[2026-W48]]"`, but don't use it for new values, so the note stays readable in any Markdown app. The exception is a subtask copying its parent's `goal`, which keeps the `[[ ]]` form as described above.
 
-## 行にリンクを足す
+## Adding the link to the line
 
-タスクにした行の終わりに、半角の空白を1つ置いて、`[→Task](…)` のリンクを足します。かっこの中は、その行を書くノートからタスクのノートへの相対パスです。行を書くノートのフォルダーが、Vault の一番上から何段下にあるかを数え、その数だけ `../` を付けてから `Tasks/…` を続けます。
+At the end of the line you turned into a task, add one half-width space and a `[→Task](…)` link. Inside the parentheses goes the relative path from the note that holds the line to the task note. Count how many folders below the top of the vault that note's folder is, add that many `../`, then add `Tasks/…`.
 
-- `90_Periodic/2026/Daily/2026-11-29.md` の行には、`[→Task](../../../Tasks/2026-11-29-買い物.md)` と書きます。
-- Vault の一番上の `メモ.md` の行には、`[→Task](Tasks/2026-11-29-買い物.md)` と書きます。
-- タスクのノート `Tasks/2026-11-28-親.md` の行には、`[→Task](2026-11-29-子.md)` と書きます。同じ `Tasks` フォルダーの中なので、ファイル名だけです。`../Tasks/2026-11-29-子.md` と書いても同じノートを指しますが、NoteDock はファイル名だけを書きます。
-- `Tasks` の下のフォルダーにあるタスクのノート `Tasks/sub/2026-11-28-親.md` の行には、NoteDock は `[→Task](../2026-11-29-子.md)` と短く書きます。上の数え方の `../../Tasks/2026-11-29-子.md` でも同じノートを指します。
+- On a line in `90_Periodic/2026/Daily/2026-11-29.md`, write `[→Task](../../../Tasks/2026-11-29-買い物.md)`.
+- On a line in `メモ.md` at the top of the vault, write `[→Task](Tasks/2026-11-29-買い物.md)`.
+- On a line in the task note `Tasks/2026-11-28-親.md`, write `[→Task](2026-11-29-子.md)`. Both notes are in the `Tasks` folder, so only the file name is needed. `../Tasks/2026-11-29-子.md` points to the same note, but NoteDock writes just the file name.
+- On a line in the task note `Tasks/sub/2026-11-28-親.md`, in a subfolder of `Tasks`, NoteDock writes the shorter `[→Task](../2026-11-29-子.md)`. `../../Tasks/2026-11-29-子.md`, counted as above, points to the same note.
 
-リンクの中では、空白、かっこ、`#`、`?`、`%`、`<`、`>`、`\` を % の形にします。空白は `%20`、`(` は `%28`、`)` は `%29`、`#` は `%23` です。日本語はそのまま書きます。例えば `Tasks/2026-11-29-会議 (A) の準備.md` を週のノート `90_Periodic/2026/Weekly/2026-W48.md` から指すときは、`[→Task](../../../Tasks/2026-11-29-会議%20%28A%29%20の準備.md)` です。
+In the link, spaces, parentheses, `#`, `?`, `%`, `<`, `>` and `\` are percent-encoded: a space is `%20`, `(` is `%28`, `)` is `%29`, and `#` is `%23`. Japanese and other non-ASCII characters are written as they are. For example, to link to `Tasks/2026-11-29-会議 (A) の準備.md` from the weekly note `90_Periodic/2026/Weekly/2026-W48.md`, write `[→Task](../../../Tasks/2026-11-29-会議%20%28A%29%20の準備.md)`.
 
-- 表示名は `→Task` のままにします。1つの行に `→Task` のリンクは1つだけにします。2つ以上あると、NoteDock はその行の頭にタスクのチェックボックスを出しません。0.1.7 までの NoteDock が書いた `→タスク` も同じリンクとして読みますが、新しく書くときは `→Task` にします。
-- 行が `- [ ] 買い物` のようにチェックボックスの行なら、`[ ]` を外して `- 買い物 [→Task](…)` にします。`[ ]` の中の記号で、作るタスクの `status` を決めます。空白なら `Not started`、`x` なら `Done`、`/` なら `In progress`、`-` なら `On hold` です。
-- `[[Tasks/2026-11-29-買い物|→Task]]` の形でも NoteDock は読めますが、新しく書くときは使いません。
-- このリンクは相対パスなので、行を深さの違うフォルダーのノートへ写すと切れます。写すときは、`../` の数を写した先に合わせて直します。
+- Keep the label `→Task`. Put only one `→Task` link on a line. If a line has two or more, NoteDock doesn't show a task checkbox at the start of that line. NoteDock also reads `→タスク`, written by NoteDock 0.1.7 and earlier, as the same link, but write `→Task` for new links.
+- If the line is a checkbox line such as `- [ ] 買い物`, remove the `[ ]` to get `- 買い物 [→Task](…)`. The character inside `[ ]` sets the `status` of the new task: a space means `Not started`, `x` means `Done`, `/` means `In progress`, and `-` means `On hold`.
+- NoteDock can also read the `[[Tasks/2026-11-29-買い物|→Task]]` form, but don't use it for new links.
+- The link is a relative path, so it breaks if you copy the line into a note in a folder at a different depth. When you copy it, adjust the number of `../` for the new place.
 
-## 完了にする
+## Marking a task done
 
-タスクを完了にするときは、タスクのノートの `status` を書き換えます。行には `[x]` も取り消し線も書きません。行は、タスクのノートへのリンクのままにしておきます。
+To mark a task done, change `status` in the task note. Don't write `[x]` or strikethrough on the line. Leave the line as a link to the task note.
 
-- `status` を `Done` にします。
-- 完了にする前の値を、`status_before` に書きます。`status` のすぐ下の行です。前の値が空なら、`status_before` は書きません。前の値が日本語の値なら、同じ意味の英語の値にして書きます。
-- もう `Done` か `完了` のタスクなら、何もしません。`status_before` も書き直しません。
+- Set `status` to `Done`.
+- Write the value from before into `status_before`, on the line right below `status`. If the previous value was empty, don't write `status_before`. If the previous value is a Japanese value, write the matching English value instead.
+- If the task is already `Done` or `完了`, do nothing. Don't rewrite `status_before` either.
 
 ```markdown
 status: In progress
 ```
 
-これを、次のようにします。
+becomes:
 
 ```markdown
 status: Done
 status_before: In progress
 ```
 
-`Not started` のタスクを完了にしたときは `status_before: Not started` です。
+A task marked done from `Not started` gets `status_before: Not started`.
 
-## 完了から外す
+## Undoing done
 
-完了にしたタスクを、まだ済んでいないことに戻すときです。
+When a done task should count as not done again:
 
-- `status_before` があれば、その値を `status` に戻します。日本語の値なら、同じ意味の英語の値にして書きます。`status_before` がないときや、`status_before` も `Done` か `完了` のときは、`Not started` にします。
-- `status_before` の行は消します。
-- 完了でないタスクなら、何もしません。
+- If there is a `status_before`, put its value back into `status`. If it is a Japanese value, write the matching English value. If there is no `status_before`, or `status_before` is also `Done` or `完了`, set `Not started`.
+- Delete the `status_before` line.
+- If the task isn't done, do nothing.
 
-`In progress` や `On hold` のように、完了でない値どうしで変えるときは、`status` だけを書き換え、`status_before` には触りません。
+To change between values that aren't done, such as `In progress` and `On hold`, change only `status` and leave `status_before` alone.
 
-## タスクの状態を読む
+## Reading a task's status
 
-- タスクが済んだかどうかは、行の `[ ]` や `[x]` では分かりません。リンク先のタスクのノートを開いて、`status` を読みます。
-- NoteDock 0.1.4 で作った行には、`- [ ] 目標 [[Tasks/…|→タスク]]` のように、`[ ]` とリンクが並んでいるものがあります。この `[ ]` や `[x]` も、タスクの状態とは関係ありません。NoteDock は編集の表示でこれを隠すので、頼まれない限り消さずにそのままにします。
-- チャットで書き換えた `status` は、NoteDock が次にタスクの一覧を読み直したときに、チェックボックスとサイドバーに出ます。読み直すのは、60秒ごと、画面に戻ってきたとき、ノートを保存したときです。
+- You can't tell whether a task is done from `[ ]` or `[x]` on a line. Open the linked task note and read `status`.
+- Lines created by NoteDock 0.1.4 may have `[ ]` next to the link, like `- [ ] 目標 [[Tasks/…|→タスク]]`. That `[ ]` or `[x]` has nothing to do with the task's status either. NoteDock hides it in the editing view, so leave it unless asked to remove it.
+- A `status` you change in chat shows up in the checkboxes and the sidebar the next time NoteDock reloads the task list: every 60 seconds, when you come back to the window, and when a note is saved.
