@@ -579,8 +579,11 @@ function softBreak(target) {
 function runSpec(make) {
   return (target) => {
     if (target.state.readOnly) return false
+    const spec = make(target.state)
+    // 何もしないとき（コードの中の Cmd+/）は、次の割り当てにキーを渡す。
+    if (!spec) return false
     // ボタン1回を、Cmd+Zの1回にする。
-    target.dispatch(make(target.state), { annotations: isolateHistory.of('full') })
+    target.dispatch(spec, { annotations: isolateHistory.of('full') })
     target.focus()
     return true
   }
@@ -709,13 +712,15 @@ function applyNewProperty(target, name) {
 
 // Cmd+L と書式の段のチェックのボタン（0.1.7、本人の決定 A-004 log-020）。Obsidian の Cmd+L と同じく、押すたびに空の箱と [x] を入れ替える（toolbar.mjs の checklistSpec）。
 // 「タスクにする」で作った行は書き換えない（タスクの完了は行の頭の箱を押して変える）。変えなかったときは、知らせで理由を出す。
+// ソースの表示では行の頭の箱が出ないので、編集の表示で押すように書く。
 const TASK_LINE_HINT = 'タスクの行は、箱を押して完了にします'
+const TASK_LINE_HINT_SOURCE = 'タスクの行は、編集の表示で箱を押して完了にします'
 function toggleChecklist(target) {
   if (target.state.readOnly) return false
   const { spec, skipped } = checklistSpec(target.state, (line) => madeTaskLine(target.state, line))
   // ボタン1回を、Cmd+Zの1回にする（runSpec と同じ）。
   if (spec) target.dispatch(spec, { annotations: isolateHistory.of('full') })
-  if (skipped > 0) hint(TASK_LINE_HINT)
+  if (skipped > 0) hint(mode === 'source' ? TASK_LINE_HINT_SOURCE : TASK_LINE_HINT)
   target.focus()
   return true
 }

@@ -132,12 +132,39 @@ test('Cmd+L とチェックのボタンは、作った形の行を変えず、�
   assert.deepEqual(checklistSpec(plain, isTask(plain)).skipped, 0)
 })
 
+test('構文の木をまだ読めていないときも、→タスク のある行は作った形の行とみなす（書き換えないほうに倒す）', () => {
+  // 言語のない状態では ensureSyntaxTree が null を返す（長いノートで、行まで読み終わらないときと同じ）。
+  const state = EditorState.create({ doc: '- [→タスク](../Tasks/x.md) 買い物\n- ふつうの行', extensions: [taskTableField.init(() => TASKS)] })
+  assert.equal(ensureSyntaxTree(state, state.doc.length, 200), null)
+  assert.deepEqual(madeLines(state), [true, false])
+})
+
+test('Cmd+L とチェックのボタンは、表の行では何もしない（表でない行だけを変える）', () => {
+  const table = '| a | b |\n| - | - |\n| c | d |'
+  for (const at of [0, table.indexOf('c')]) {
+    const state = make(table, at)
+    assert.deepEqual(checklistSpec(state), { spec: null, skipped: 0 }, `位置 ${at}`)
+  }
+  assert.deepEqual(checklistSpec(make(table, 0, table.length)), { spec: null, skipped: 0 }, '表の全部を選んだとき')
+  assert.equal(checklist('前\n\n' + table), '- [ ] 前\n\n' + table, '表と表でない行を一緒に選んだら、表でない行だけ')
+  assert.deepEqual(checklistSpec(make('\n\n', 0, 2)), { spec: null, skipped: 0 }, '空の行だけを選んだとき')
+  assert.deepEqual(checklistSpec(make('  | a |\n  | - |\n  | c |', 0)), { spec: null, skipped: 0 }, '字下げした表の頭の行')
+})
+
+test('Cmd+L は見出しとコードの行にも箱を付ける（Obsidian 1.15.1 の toggleCheckList は、この行を除かない）', () => {
+  assert.equal(checklist('# 見出し'), '- [ ] # 見出し')
+  const fenced = '```\nfoo\n```'
+  const state = make(fenced, fenced.indexOf('foo'))
+  assert.equal(text(apply(state, checklistSpec(state).spec)), '```\n- [ ] foo\n```')
+})
+
 test('Cmd+L とチェックのボタンは同じ処理を通り、作った形の行では知らせを出す', () => {
   const body = main.slice(main.indexOf('function toggleChecklist('), main.indexOf('\n}\n', main.indexOf('function toggleChecklist(')))
   assert.match(body, /checklistSpec\(target\.state, \(line\) => madeTaskLine\(target\.state, line\)\)/)
   assert.match(body, /if \(spec\) target\.dispatch\(spec/)
-  assert.match(body, /if \(skipped > 0\) hint\(TASK_LINE_HINT\)/)
+  assert.match(body, /if \(skipped > 0\) hint\(mode === 'source' \? TASK_LINE_HINT_SOURCE : TASK_LINE_HINT\)/, 'ソースの表示では箱が出ないので、別の文')
   assert.match(main, /const TASK_LINE_HINT = 'タスクの行は、箱を押して完了にします'/)
+  assert.match(main, /const TASK_LINE_HINT_SOURCE = 'タスクの行は、編集の表示で箱を押して完了にします'/)
   assert.match(main, /\n  task: \(\) => toggleChecklist\(view\),\n/, 'チェックのボタン')
 })
 
@@ -201,6 +228,35 @@ test('Cmd+/ はコードの中の %% を数えない', () => {
   const doc = '`a %% b` テキスト'
   const state = make(doc, doc.indexOf('テ') + 1)
   assert.equal(text(apply(state, commentSpec(state))), '`a %% b` %%テキスト%%')
+})
+
+test('Cmd+/ はコードのかたまりの中では何もせず、次の割り当て（0.1.6 までの Cmd+/）にキーを渡す。インラインのコードの中では何もしない', () => {
+  const none = (doc, from, to = from) => assert.equal(commentSpec(make(doc, from, to)), null, `${JSON.stringify(doc)} の ${from}-${to}`)
+  // インラインのコードは、キーを渡すと行の全体が <!-- --> で囲まれ、中がコードでなくなって、もう一度押しても外れない。
+  const nothing = (doc, from, to = from) => assert.deepEqual(commentSpec(make(doc, from, to)), {}, `${JSON.stringify(doc)} の ${from}-${to}`)
+  const fenced = '前\n\n```js\nfoo\n```\n後'
+  const open = fenced.indexOf('```')
+  const close = fenced.lastIndexOf('```')
+  for (const at of [open, open + 3, open + 5, fenced.indexOf('foo') + 1, fenced.indexOf('foo') + 3, close, close + 3]) none(fenced, at)
+  none(fenced, fenced.indexOf('foo'), fenced.indexOf('foo') + 3)
+  const inline = 'a `foo` b'
+  for (const at of [inline.indexOf('`') + 1, inline.indexOf('foo') + 1, inline.lastIndexOf('`')]) nothing(inline, at)
+  const indented = '前\n\n    foo\n\n後'
+  for (const at of [indented.indexOf('foo'), indented.indexOf('foo') + 1, indented.indexOf('foo') + 3]) none(indented, at)
+  none('前\n\n    foo', '前\n\n    foo'.length)
+  nothing(inline, 0, inline.indexOf('foo') + 1)
+  nothing(inline, inline.indexOf('foo') + 1, inline.length)
+  none(fenced + ' `x`', fenced.indexOf('foo'), fenced.length + 2) // かたまりとインラインにかかるときは、かたまりのほう
+  // コードのすぐ外では、今までどおり囲む。
+  for (const at of [inline.indexOf('`'), inline.lastIndexOf('`') + 1]) {
+    const state = make(inline, at)
+    assert.equal(text(apply(state, commentSpec(state))), inline.slice(0, at) + '%%%%' + inline.slice(at), `位置 ${at}`)
+  }
+  assert.equal(text(apply(make(inline, inline.length), commentSpec(make(inline, inline.length)))), 'a `foo` %%b%%')
+  const after = make(fenced, fenced.length)
+  assert.equal(text(apply(after, commentSpec(after))), fenced.replace(/後$/, '%%後%%'))
+  const body = main.slice(main.indexOf('function runSpec('), main.indexOf('\n}\n', main.indexOf('function runSpec(')))
+  assert.match(body, /if \(!spec\) return false/, '何もしないときは false を返し、次の割り当てに渡す')
 })
 
 // ---- Option+Enter（editor:follow-link） ----

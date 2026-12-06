@@ -104,12 +104,16 @@ function inlineNodeAt(state, kind, from, to) {
 // Cmd+L と書式の段のチェックのボタン（Obsidian の editor:toggle-checklist-status、1.15.1 の toggleCheckList と同じ決まり。0.1.7 でボタンもそろえた）。
 // 選んだ行に箱のない行が1つでもあれば：箱のない行に「[ ] 」を足す。箱のある行は箱を外す（Obsidian のコードのまま）。
 // 全部に箱があり、空の箱が1つでもあれば：全部を [x] にする。全部が埋まった箱（x のほか / や - も）なら：全部を空の箱にする。
-// 箇条書きでない行は「- 」を足し、番号（1. ）と引用の > と字下げはそのまま残す。何回押しても箱は外れない（外すのは箇条書きのボタン）。
-// isTaskLine(line) が true の行（「タスクにする」で作った行。preview.mjs の madeTaskLine）は変えず、上の決まりを決めるときにも数えない。
+// 箇条書きでない行は「- 」を足し、番号（1. ）と引用の > と字下げはそのまま残す。1行だけなら、何回押しても箱は外れない。
+// 見出しとコードの行にも箱を付ける（Obsidian も除かない）。表の行は変えず、上の決まりを決めるときにも数えない
+// （0.1.7。Obsidian が表のマスの中では止めるのに合わせ、ソースの表示で見える表の行でも止める。こちらは NoteDock の決め）。
+// isTaskLine(line) が true の行（「タスクにする」で作った行。preview.mjs の madeTaskLine）も変えず、数えない。
 // 返り値：{ spec, skipped }。spec は変更（変える行がなければ null）、skipped は変えなかったタスクの行の数。
 const CHECKLIST_HEAD = /^([>\s]*)(([*+-] |(\d+)([.)] ))(?:\[(.)\] )?)?/
 export function checklistSpec(state, isTaskLine = () => false) {
-  const targets = targetLines(state)
+  const all = targetLines(state)
+  const tree = ensureSyntaxTree(state, Math.max(...state.selection.ranges.map((range) => range.to)), 200) ?? syntaxTree(state)
+  const targets = all.filter((line) => !inTable(tree, line))
   const lines = targets.filter((line) => !isTaskLine(line))
   const skipped = targets.length - lines.length
   if (lines.length === 0) return { spec: null, skipped }
@@ -133,12 +137,30 @@ export function checklistSpec(state, isTaskLine = () => false) {
   return { spec, skipped }
 }
 
+function inTable(tree, line) {
+  for (let node = tree.resolveInner(line.from + line.text.search(/\S|$/), 1); node; node = node.parent) if (node.name === 'Table') return true
+  return false
+}
+
 // Cmd+/（Obsidian の editor:toggle-comments、1.15.1 の toggleComment と同じ決まり）。%%…%% のコメントにする・外す。
 // コメントの範囲は、文書の頭から %% を順に2つずつ組にして決める（閉じていない最後の %% は文書の終わりまで）。コードの中の %% は数えない。
 // 選択が全部コメントの中にあれば、そのコメントの %% を外す。そうでなければ、選択（何も選んでいなければカーソルの語、語もなければその位置）を %% で囲む。
 // 選択の端がほかのコメントにかかるときは、そのコメントまで広げ、中の %% を外してから囲む。
+// 選択の端かカーソルがコードのかたまり（囲みと字下げ）の中なら、何もせず null を返す（main.mjs の runSpec が次の割り当て、0.1.6 までの Cmd+/ に渡す。
+// かたまりの言語のコメントになり、もう一度押すと外れる）。インラインのコードの中なら、何もせず、キーも渡さない
+// （渡すと行の全体が <!-- --> で囲まれ、中が HTML のコメントになってコードでなくなるので、もう一度押しても外れない）。
 const COMMENT_MARK = '%%'
 const CODE_NODES = new Set(['FencedCode', 'CodeBlock', 'InlineCode'])
+// pos がコードの中なら 'block'（コードのかたまり。囲みの行の両端も含める）か 'inline'（インラインのコード。両端の ` の外は含めない）。外なら null。
+function codeAt(tree, pos) {
+  for (const side of [-1, 1]) {
+    for (let node = tree.resolveInner(pos, side); node; node = node.parent) {
+      if (node.name === 'InlineCode' && node.from < pos && pos < node.to) return 'inline'
+      if (node.name !== 'InlineCode' && CODE_NODES.has(node.name) && node.from <= pos && pos <= node.to) return 'block'
+    }
+  }
+  return null
+}
 function commentSpans(state) {
   const text = state.doc.toString()
   const tree = ensureSyntaxTree(state, state.doc.length, 200) ?? syntaxTree(state)
@@ -157,6 +179,10 @@ function commentSpans(state) {
 }
 
 export function commentSpec(state) {
+  const tree = ensureSyntaxTree(state, state.doc.length, 200) ?? syntaxTree(state)
+  const code = state.selection.ranges.flatMap((range) => [codeAt(tree, range.from), codeAt(tree, range.to)])
+  if (code.includes('block')) return null
+  if (code.includes('inline')) return {}
   const spans = commentSpans(state)
   const around = (from, to) => spans.find((span) => span.from <= from && to <= span.to)
   const ranges = state.selection.ranges

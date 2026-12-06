@@ -702,11 +702,13 @@ function lineTaskLink(links, tableLoaded = true) {
 // line（state.doc.line の行）が「タスクにする」で作った形の行か。編集の表示で、行の頭にタスクの箱を出す行（decorateTaskChecks と同じ決め方）。
 // Cmd+L とチェックのボタンは、この行を書き換えない。タスクの完了は、行の頭の箱を押して変える（0.1.7、本人の決定 A-004 log-020）。
 // 照合の表をまだ読めていないときは、行き先がタスクかを確かめられないので、→タスク のリンクが1つある行を作った形の行とみなす（書き換えないほうに倒す）。
+// 構文の木を行まで読めていないときも、リンクを見分けられないので、→タスク の文字がある行を作った形の行とみなす。
 export function madeTaskLine(state, line) {
   const doc = state.doc
   const taskTable = state.field(taskTableField, false) ?? null
   const ctx = state.facet(noteContext)
-  const tree = ensureSyntaxTree(state, line.to, 200) ?? syntaxTree(state)
+  const tree = ensureSyntaxTree(state, line.to, 200)
+  if (!tree) return line.text.includes(TASK_LINK_LABEL)
   const links = []
   tree.iterate({
     from: line.from,
