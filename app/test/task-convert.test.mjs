@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { EditorState, Text } from '@codemirror/state'
 
-import { MENU_HINT, createLostText, menuHint, hasTaskLink, historyLinkChange, leftoverText, goneFromList, trashedWith, notLinkedText, planAfterCreate, undoneText } from '../src/task-convert.mjs'
+import { createLostText, menuHint, hasTaskLink, historyLinkChange, leftoverText, goneFromList, trashedWith, notLinkedText, planAfterCreate, undoneText } from '../src/task-convert.mjs'
 import { canUndoDirectly, createFailedText, createdText, linkChange, linkRemoval, lineStillThere, menuForLine, reasonText, selectedAt, taskForDocLine, taskLinkText, taskRequestBody } from '../src/task-convert.mjs'
 import { expectedTaskPath, moveChanges, moveUndoChange, movedBody, checkboxRemoval, periodicRootOf, checkboxLeftOut, sameLineAfterWait, taskLinkCount, undoFailedText } from '../src/task-convert.mjs'
 import { EditorSelection, Transaction } from '@codemirror/state'
@@ -262,7 +263,8 @@ test('リンクを足さなかったときの知らせは、理由とゴミ箱�
   assert.equal(createLostText(), 'タスクのノートを作れませんでした。')
   assert.equal(createLostText({ moved: true }), 'タスクのノートを作れたかどうか、確かめられませんでした。作れていた場合は、Tasks フォルダーにできたタスクのノートに、下の行と同じ行が入っています。元のノートは変えていません。')
   assert.equal(menuHint(), 'Shift+右クリックで、いつものメニューを出せます')
-  assert.equal(String(MENU_HINT), menuHint(), 'main.mjs は文字にして使う')
+  const main = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8')
+  assert.match(main, /hint\.textContent = menuHint\(\)/, 'main.mjs は出すときに表示の言語で引く')
 })
 
 

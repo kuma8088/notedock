@@ -17,7 +17,7 @@ import { keptLinesText } from '../src/relink.mjs'
 import { TAG_COLORS, checkTagColors, tagColorLabel } from '../src/tag-colors.mjs'
 import { tagsLoadingText, tagsStalledText, tagsTruncatedText } from '../src/tag-side.mjs'
 import { TASK_SECTIONS, dueView, taskSectionLabel } from '../src/task-buckets.mjs'
-import { MENU_HINT, createFailedText, createLostText, createdText, leftoverText, menuHint, notLinkedText, reasonText, undoFailedText, undoneText } from '../src/task-convert.mjs'
+import { createFailedText, createLostText, createdText, leftoverText, menuHint, notLinkedText, reasonText, undoFailedText, undoneText } from '../src/task-convert.mjs'
 import { deleteChoices, deleteQuestion, deletedText, sourceLinkNote, trashFailedNotice, trashFailedText, unlinkedTrashCheck } from '../src/task-delete.mjs'
 import { keyLabel } from '../src/keys.mjs'
 import { taskFileName } from '../src/task-line.mjs'
@@ -70,15 +70,14 @@ test('英語：もとは定数だった文字も、表示の言語で引く', ()
     english(CHAT_PARTNER_TEXT.none)
     english(CHAT_PARTNER_TEXT.gone)
     english(sendFailText({ status: 500, ok: false, data: null }, 'live'))
-    assert.equal(String(MENU_HINT), 'Shift+right-click for the standard menu')
-    assert.equal(`${MENU_HINT}`, menuHint())
+    assert.equal(menuHint(), 'Shift+right-click for the standard menu')
     for (const text of [tagsLoadingText(), tagsStalledText(), tagsTruncatedText(), rightUnknown(), movedUnknown(), selectionWord(), untitledEntry()]) english(text)
     assert.deepEqual(headingNames(), ['Heading 1', 'Heading 2', 'Heading 3', 'Heading 4'])
     assert.deepEqual(TAG_COLORS.map(tagColorLabel), ['Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple'])
     assert.deepEqual(TASK_SECTIONS.map(taskSectionLabel), ['Soon', 'This week', 'This month', 'Later', 'No due date', 'Done'])
   })
   assert.equal(CHAT_PARTNER_TEXT.none.startsWith('このエディターは'), true, '戻せば日本語')
-  assert.equal(String(MENU_HINT), 'Shift+右クリックで、いつものメニューを出せます')
+  assert.equal(menuHint(), 'Shift+右クリックで、いつものメニューを出せます')
 })
 
 test('英語：理由で文を選ぶところ（知らない理由はいつもの文）', () => {

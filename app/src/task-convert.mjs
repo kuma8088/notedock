@@ -226,9 +226,6 @@ export function createLostText({ moved = false } = {}) {
 
 // 自前のメニューの下に出す案内。
 export const menuHint = () => t('task-convert.menuHint')
-// main.mjs は hint.textContent = MENU_HINT と文字として使う。表示の言語で引けるように、文字にしたときに menuHint() を返すものにしておく
-// （0.1.8。main.mjs を menuHint() に直したら、これは消す）。
-export const MENU_HINT = Object.freeze({ toString: menuHint })
 
 // 送る中身（作成日は画面の今日）。
 // text は本文（movedBody の結果）。空なら送らない。
