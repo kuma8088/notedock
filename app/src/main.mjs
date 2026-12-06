@@ -90,7 +90,7 @@ function setRightOpen(open) {
 // 右の枠が操作中か（右の枠で使う）。左から ACTIVE で知らされる。
 let paneActive = false
 // 左の枠で使う。右の枠から OPENED と STATE で知らされた、右の枠のノートの様子。
-let rightState = { path: null, selection: '', dirty: false, headings: null, lines: null }
+let rightState = { path: null, dirty: false, headings: null, lines: null }
 // 右の枠の準備ができたら開いてもらうノート。分けた直後や、分けてすぐ右で開くときに使う。
 let rightWant = null
 // 右の枠が最後に知らせてきた、開いているノート。同じノートの OPENED は見出しの更新として扱う。
@@ -1578,7 +1578,6 @@ function setupChatBox() {
     noPartner = partner !== 'live'
     $('chat-owner').hidden = !noPartner
     if (noPartner) $('chat-owner').textContent = CHAT_PARTNER_TEXT[partner]
-    $('chat-share-on').disabled = partner === 'none'
     if (partner === 'none') {
       $('chat-title').textContent = t('main.chat.notConnected')
       $('chat-title').title = $('chat-title').textContent
@@ -1593,15 +1592,6 @@ function setupChatBox() {
   setInterval(() => {
     if (!document.hidden) refreshOwner()
   }, CHAT_POLL_MS)
-
-  // 開いているノートをClaudeに伝えるかどうか。最初はオフ。サーバーに覚えてもらう。
-  const share = $('chat-share-on')
-  request('/api/share').then(({ data }) => { share.checked = data?.on === true }).catch(() => {})
-  share.addEventListener('change', async () => {
-    const want = share.checked
-    const saved = await request('/api/share', { method: 'PUT', body: JSON.stringify({ on: want }) }).catch(() => null)
-    if (!saved?.ok) share.checked = !want
-  })
 
   // 置き場所・広げたか・たたんだかは、次に開いたときも同じにする。
   const dockOf = () => (CHAT_DOCKS.includes(storage.get('chat-dock')) ? storage.get('chat-dock') : 'bottom-right')
@@ -2029,11 +2019,9 @@ function sendState(extra = {}) {
   // Claudeに知らせるのは左の枠だけ。右の枠は同じ中身を左へ渡す。
   if (PANE === 'right') {
     const open = Boolean(currentPath && view)
-    const selection = open ? view.state.selection.main : null
     toLeft({
       type: MSG.STATE,
       path: open ? currentPath : null,
-      selection: open ? view.state.sliceDoc(selection.from, selection.to).slice(0, 4000) : '',
       lines: open ? selectedLines(view.state) : null,
       dirty: open && !CLEAN_STATES.has($('status').dataset.state),
       ...(extra.askChat ? { askChat: extra.askChat } : {}),
@@ -2047,14 +2035,12 @@ function sendState(extra = {}) {
     if (!extra.sendChat) return Promise.resolve(null)
     return request('/api/state', {
       method: 'PUT',
-      body: JSON.stringify({ path: null, selection: '', dirty: false, ...extra }),
+      body: JSON.stringify({ path: null, dirty: false, ...extra }),
     }).catch(() => null)
   }
-  const selection = view.state.selection.main
-  const text = view.state.sliceDoc(selection.from, selection.to).slice(0, 4000)
   return request('/api/state', {
     method: 'PUT',
-    body: JSON.stringify({ path: currentPath, selection: text, lines: selectedLines(view.state), dirty: !CLEAN_STATES.has($('status').dataset.state), ...extra }),
+    body: JSON.stringify({ path: currentPath, lines: selectedLines(view.state), dirty: !CLEAN_STATES.has($('status').dataset.state), ...extra }),
   }).catch(() => null)
 }
 
@@ -2063,7 +2049,7 @@ function putRightState(extra = {}) {
   if ($('status').dataset.state === 'elsewhere') return Promise.resolve(null)
   return request('/api/state', {
     method: 'PUT',
-    body: JSON.stringify({ path: rightState.path, selection: rightState.selection, lines: rightState.lines, dirty: rightState.dirty, ...extra }),
+    body: JSON.stringify({ path: rightState.path, lines: rightState.lines, dirty: rightState.dirty, ...extra }),
   }).catch(() => null)
 }
 
@@ -5302,7 +5288,7 @@ async function closeSplit() {
   setRightOpen(false)
   rightWant = null
   rightShown = null
-  rightState = { path: null, selection: '', dirty: false, headings: null, lines: null }
+  rightState = { path: null, dirty: false, headings: null, lines: null }
   syncSplitButton()
   if (reloadAfterSplit) {
     reloadAfterSplit = false
@@ -5335,7 +5321,7 @@ function activeChanged() {
   // 左が操作中になったのに左でノートを開いていなければ、閉じた右の枠のノートを開いたままだとClaudeに思われないよう、空で知らせる。
   if (!rightActive() && !(currentPath && view)) {
     if ($('status').dataset.state !== 'elsewhere') {
-      request('/api/state', { method: 'PUT', body: JSON.stringify({ path: null, selection: '', dirty: false }) }).catch(() => {})
+      request('/api/state', { method: 'PUT', body: JSON.stringify({ path: null, dirty: false }) }).catch(() => {})
     }
   } else {
     sendState()
@@ -5386,7 +5372,6 @@ function receiveFromRight(data) {
     if (rightActive()) renderOutline()
   } else if (data.type === MSG.STATE) {
     rightState.path = typeof data.path === 'string' ? data.path : null
-    rightState.selection = typeof data.selection === 'string' ? data.selection : ''
     rightState.dirty = Boolean(data.dirty)
     rightState.lines = linesFrom(data.lines)
     if (data.askChat) {

@@ -4,7 +4,7 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import type { Band } from '../types'
-import { chatFile, coversSelection, describeNote, hexOf, hideKeys, isSentText, lineMention, linkDir, MAX_TEXT, newLinkText, noteForSend, quoteForPrompt, readMentions, shareIsOn, titleFrom, TYPED_ORIGINS, withNote, type EditorState } from './chat'
+import { chatFile, hexOf, hideKeys, isSentText, lineMention, linkDir, MAX_TEXT, newLinkText, quoteForPrompt, readMentions, titleFrom, withNote, type EditorState } from './chat'
 import { summarizeTranscript } from './chat-log'
 import { builtinNames, chatCommands, commandOfTurn, findCommand, parseSlash, sameCommand, type ChatCommand } from './commands'
 import { compareVersions, ensureBinary, installedBinary, newerMod, onlyNewerInstalled, removeOldVersions } from './install'
@@ -99,7 +99,6 @@ export type Io = {
   hashLink: (raw: string) => Promise<string> // 番号のハッシュ（結び付けのフォルダーの名前）
   loadLink: () => Promise<string | null> // このチャットの番号（Modを読み込み直しても残る $.state）
   saveLink: (raw: string | null) => Promise<void>
-  shareIsOn: (dir: string, os: Os) => Promise<boolean>
   exists: (path: string) => Promise<boolean>
   messages: () => Promise<readonly any[]>
   fill: (text: string) => Promise<unknown> // 入力欄の今のカーソルの位置に入れる
@@ -167,7 +166,6 @@ export function ioFor($: Host, over: Partial<Io> = {}): Io {
     saveLink: async raw => {
       await $.state.set({ plugin: 'notedock', key: 'chatLink' }, raw)
     },
-    shareIsOn: (dir, os) => shareIsOn($, dir, os),
     exists: path => $.fs.exists(path),
     messages: () => $.session.messages(),
     fill: text => $.prompt.fill({ text, mode: 'insert' }),
@@ -1162,13 +1160,9 @@ export function createNotedock(opts: { version?: string } = {}) {
       // / で始まる文は、$.prompt.submit では送れない（エンジンが断る）。スキルと自分で作ったコマンドだけ、コマンドとして動かす。
       if (typed.startsWith('/')) return runSlash(dir, typed, at, state, t)
       // Modが送る文には、Mod自身の prompt.submit フックが呼ばれない（呼んだプラグインのフックは通らず、context も渡せない）。
-      // そこで、切り替えがオンなら、開いているノートの短い案内を文の末尾に足す（打った文と選んだ文字の上限はそれぞれ守る）。
-      // 打った文の「@場所#L12-18」は、エンジンが読まない（Modが送る文のため）ので、Modが保存したファイルから読んで添える。
-      // 共有の切り替えには関係なく、本人が @ で指したときだけ。
-      const mentions = await readMentions(typed, state, base.root, base.host.os, io.read, io.realPath).catch(() => ({ text: null, attached: [] }))
-      // 選んでいる行を @ で指して添えたときは、案内から選んでいる文字を省く（同じ行が2回届かないように）。場所と保存の様子は残す。
-      const note = (await io.shareIsOn(dir, base.host.os)) ? noteForSend(state, t, base.root, base.host.os, !coversSelection(mentions.attached, state)) : null
-      const text = withNote(withNote(typed, mentions.text), note)
+      // 打った文の「@場所#L12-18」は、エンジンが読まない（Modが送る文のため）ので、Modが保存したファイルから読んで文の末尾に添える。
+      const mentions = await readMentions(typed, state, base.root, base.host.os, io.read, io.realPath).catch(() => null)
+      const text = withNote(typed, mentions)
       pending = { text, at }
       // Claudeが作業中なら、終わってから送られる。
       let p: Promise<any>
@@ -1195,7 +1189,7 @@ export function createNotedock(opts: { version?: string } = {}) {
 
   // チャット欄から送られた「/名前 引数」を、スラッシュコマンドとして動かす。一覧に無い名前（Claude Code に最初からあるもの、
   // MCP のもの、無い名前）と、「/Users/…」のような場所で始まる文は動かさず、送れなかった理由を返す。
-  // 開いているノートの案内と @ の行は、引数に混ぜず、この番の prompt.submit で context として添える（promptSubmit を見る）。
+  // @ の行は、引数に混ぜず、この番の prompt.submit で context として添える（promptSubmit を見る）。
   async function runSlash(dir: string, typed: string, at: number, state: EditorState, t: number): Promise<void> {
     if (base?.kind !== 'ok') return
     const slash = parseSlash(typed)
@@ -1207,9 +1201,8 @@ export function createNotedock(opts: { version?: string } = {}) {
         : say('register.slashOnly')
       return failReply(dir, at, why)
     }
-    const mentions = await readMentions(slash.args, state, base.root, base.host.os, io.read, io.realPath).catch(() => ({ text: null, attached: [] }))
-    const note = (await io.shareIsOn(dir, base.host.os)) ? noteForSend(state, t, base.root, base.host.os, !coversSelection(mentions.attached, state)) : null
-    pending = { text: typed, at, command: name, context: [mentions.text, note].filter(Boolean).join('\n\n') || null }
+    const mentions = await readMentions(slash.args, state, base.root, base.host.os, io.read, io.realPath).catch(() => null)
+    pending = { text: typed, at, command: name, context: mentions }
     // 会話の記録で、この発言だけを「/名前 引数」で出すために覚える（Modを読み込み直すと消え、その発言は隠れる）。
     sentCommands = [...sentCommands, name].slice(-MAX_SENT_COMMANDS)
     let p: Promise<any>
@@ -1424,28 +1417,17 @@ export function createNotedock(opts: { version?: string } = {}) {
       await finishOpening()
     },
 
-    // 本人が打った発言にだけ、このチャットに結び付いたエディターの切り替えがオンなら、開いているノートを添える文を返す。
-    // 別のセッションからのメッセージやタスクの知らせ（打った発言ではないもの）には添えない。発言しても、送り先は変わらない。
+    // エディターのチャット欄から動かしたスラッシュコマンドの番にだけ、送るときに読んだ @ の行を context として添える。
+    // ほかの発言（Claude アプリの入力欄で打った文、別のセッションからのメッセージ、ほかのプラグインのコマンド）には何も添えない。
     async promptSubmit(e: { text?: string; origin?: { kind?: string; name?: string }; command?: { name?: string } }): Promise<string | null> {
-      // チャット欄から動かしたスラッシュコマンドの番には、送るときに作った案内（開いているノートと @ の行）を添える。
       if (io && e.command && e.origin?.kind === 'plugin' && e.origin.name === PLUGIN_NAME) {
         return pending?.command && sameCommand(e.command.name, pending.command) ? (pending.context ?? null) : null
       }
-      if (!io || !TYPED_ORIGINS.has(e.origin?.kind ?? '')) return null
-      const dir = await chatReady()
-      if (!dir || base?.kind !== 'ok') return null
-      if (!(await hasApp())) return null
-      // エディターから送った文（案内を足し済み）がここへ来ても、二重に添えない（ふつうは呼ばれないが念のため）。
-      if (pending && isSentText(String(e.text ?? ''), pending.text)) return null
-      if (!(await io.shareIsOn(dir, base.host.os))) return null
-      const state = (await readJson(cf(dir, 'state.json'))) as EditorState | null
-      // 選んでいる行の @ を見て選んでいる文字を省くのは、入力欄（composer）で打った文だけ（候補から @ を入れられるのはそこだけ）。
-      const typed = e.origin?.kind === 'composer' ? String(e.text ?? '') : ''
-      return state ? describeNote(state, await now(), base.root, base.host.os, typed) : null
+      return null
     },
 
     // ターミナル版の入力欄で @ から打っているとき、このチャットに結び付いたエディターで選んでいる行を、候補の1行として返す。
-    // 選ぶと「@場所#L12-18」が入り、エンジンがその行を読んでClaudeに渡す。共有の切り替え（share.json）には関係なく出す。
+    // 選ぶと「@場所#L12-18」が入り、エンジンがその行を読んでClaudeに渡す。
     async autocomplete(e: { token?: string }): Promise<{ text: string; label: string; description: string } | null> {
       if (!io || typeof e.token !== 'string' || !e.token.startsWith('@')) return null
       const dir = await chatReady()

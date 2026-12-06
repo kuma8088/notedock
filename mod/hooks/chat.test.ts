@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { chatFile, describeNote, hideKeys, isSentText, lineMention, lineRefsIn, linkDir, MENTION_HEAD, mentionBlock, mentionsForSend, quoteForPrompt, safeVaultPath, titleFrom, TYPED_ORIGINS, pointsAtSelection, noteRefsIn, PLACES_HEAD, SEND_NOTE_HEAD } from './chat'
+import { chatFile, hideKeys, isSentText, lineMention, lineRefsIn, linkDir, MENTION_HEAD, mentionBlock, quoteForPrompt, readMentions, safeVaultPath, titleFrom, noteRefsIn, PLACES_HEAD } from './chat'
 import { openPrompt, retryPrompt } from './open'
 import { createNotedock, ioFor, wire } from './register'
 import { VERSION } from './release'
@@ -201,14 +201,13 @@ function world(o: Opt = {}) {
     say: (text: string, kind = 'composer') => nd.promptSubmit({ text, origin: { kind } }),
     // このチャットに結び付いたエディターが書く状態（サーバーが state.json に書く）。
     editor: (st: Record<string, unknown>) => files.set(inLink('state.json'), JSON.stringify(st)),
-    share: (on: boolean) => files.set(inLink('share.json'), JSON.stringify({ on })),
     link: () => json('link.json'),
   }
 }
 
-// ---- 開いているノートを添える（このチャットに結び付いたエディターの状態だけ） ----
+// ---- 結び付いたエディターの、開いているノート ----
 
-// 開いて、結び付けのフォルダーと切り替えを用意したところまで進める。
+// 開いて、結び付けのフォルダーを用意したところまで進める。
 async function opened(o: Opt = {}) {
   const x = world(o)
   await x.start()
@@ -217,82 +216,51 @@ async function opened(o: Opt = {}) {
   return x
 }
 
-test('開いているノートを次の発言に添える', async () => {
+test('Claude アプリの入力欄で打った発言には、開いているノートを添えない（0.1.7 の share.json が残っていても）', async () => {
   const x = await opened()
-  x.share(true)
-  x.editor({ path: 'Home.md', dirty: true, selection: '選択', updatedAt: x.now() - 100 })
-  const note = await x.say('こんにちは')
-  expect(note).toContain('Home.md')
-  expect(note).toContain('選択')
-  expect(note).toContain('unsaved changes')
+  x.files.set(x.inLink('share.json'), JSON.stringify({ on: true }))
+  x.editor({ path: 'Home.md', dirty: true, lines: { from: 1, to: 2 }, updatedAt: x.now() - 100 })
+  for (const kind of ['composer', 'bridge', 'sdk', 'task-notification', '']) expect(await x.say('こんにちは', kind)).toBe(null)
 })
 
-test('別のフォルダーのノートは場所も添える。今のプロジェクトのノートは相対パスのまま', async () => {
+test('@ の候補：別のフォルダーのノートは場所も出す。今のプロジェクトのノートは相対パスのまま', async () => {
   const x = await opened()
-  x.share(true)
-  x.editor({ path: 'Home.md', root: '/tmp/copy', updatedAt: x.now() - 100 })
-  expect(await x.say('こんにちは')).toContain('/tmp/copy/Home.md')
-  x.editor({ path: 'Home.md', root: '/V/notes', updatedAt: x.now() - 100 })
-  expect(await x.say('こんにちは')).toContain('editor: Home.md')
+  x.editor({ path: 'Home.md', root: '/tmp/copy', lines: { from: 1, to: 1 }, updatedAt: x.now() - 100 })
+  expect((await x.nd.autocomplete({ token: '@' }))?.text).toBe('@/tmp/copy/Home.md#L1')
+  x.editor({ path: 'Home.md', root: '/V/notes', lines: { from: 1, to: 1 }, updatedAt: x.now() - 100 })
+  expect((await x.nd.autocomplete({ token: '@' }))?.text).toBe('@Home.md#L1')
 })
 
-test('閉じたノートと古い情報は添えない', async () => {
+test('@ の候補：閉じたノートと古い情報は出さない', async () => {
   const x = await opened()
-  x.share(true)
-  x.editor({ path: null, updatedAt: x.now() - 100 })
-  expect(await x.say('こんにちは')).toBe(null)
-  x.editor({ path: 'Home.md', updatedAt: x.now() - 31 * MIN })
-  expect(await x.say('こんにちは')).toBe(null)
+  x.editor({ path: null, lines: { from: 1, to: 1 }, updatedAt: x.now() - 100 })
+  expect(await x.nd.autocomplete({ token: '@' })).toBe(null)
+  x.editor({ path: 'Home.md', lines: { from: 1, to: 1 }, updatedAt: x.now() - 31 * MIN })
+  expect(await x.nd.autocomplete({ token: '@' })).toBe(null)
 })
 
-test('入力欄へ入れる文字と、発言に添える選択の文字に上限を付ける', () => {
+test('入力欄へ入れる引用の文字に上限を付ける', () => {
   expect(quoteForPrompt('x'.repeat(5000)).length).toBeLessThan(4100)
   expect(quoteForPrompt('a\nb')).toBe('> a\n> b\n')
-  const note = describeNote({ path: 'a.md', selection: 'y'.repeat(5000), updatedAt: 900 }, 1000, '/V/notes', 'darwin')
-  expect((note ?? '').length).toBeLessThan(4100)
 })
 
-test('シンボリックリンクの先が同じなら、今のプロジェクトのノートとして添える', async () => {
+test('@ の候補：シンボリックリンクの先が同じなら、今のプロジェクトのノートとして出す', async () => {
   const x = await opened({ root: '/link/notes', real: { '/link/notes': '/real/notes' } })
-  x.share(true)
-  x.editor({ path: 'Home.md', root: '/real/notes', updatedAt: x.now() - 100 })
-  expect(await x.say('こんにちは')).toContain('editor: Home.md')
+  x.editor({ path: 'Home.md', root: '/real/notes', lines: { from: 1, to: 1 }, updatedAt: x.now() - 100 })
+  expect((await x.nd.autocomplete({ token: '@' }))?.text).toBe('@Home.md#L1')
 })
 
-test('切り替えが無い・オフなら添えない。オンなら添える', async () => {
-  const x = await opened()
-  x.editor({ path: 'Home.md', updatedAt: x.now() - 100 })
-  expect(await x.say('こんにちは')).toBe(null)
-  x.share(false)
-  expect(await x.say('こんにちは')).toBe(null)
-  x.share(true)
-  expect(await x.say('こんにちは')).toBe('Note open in the editor: Home.md')
-})
-
-test('本人が打った発言にだけ添える。別のセッションからのメッセージ・タスクの知らせ・定期の起動・Modの文には添えない', async () => {
-  expect([...TYPED_ORIGINS].sort()).toEqual(['bridge', 'composer', 'sdk'])
-  const x = await opened()
-  x.share(true)
-  x.editor({ path: 'Home.md', updatedAt: x.now() - 100 })
-  for (const kind of ['task-notification', 'scheduled-trigger', 'plugin', 'session-message', 'teammate', '']) {
-    expect(await x.nd.promptSubmit({ text: '知らせ', origin: { kind } })).toBe(null)
-  }
-  expect(await x.nd.promptSubmit({ text: '知らせ' })).toBe(null)
-  expect(await x.say('こんにちは')).toBe('Note open in the editor: Home.md')
-})
-
-test('エディターを開いていない（番号が無い）チャットには、ほかのチャットのエディターのノートを添えない', async () => {
+test('エディターを開いていない（番号が無い）チャットには、ほかのチャットのエディターの行を候補に出さない', async () => {
   const files = new Map<string, string>()
   const a = world({ files })
   await a.start()
   await a.open()
-  a.share(true)
-  a.editor({ path: 'A.md', updatedAt: a.now() - 100 })
+  a.editor({ path: 'A.md', lines: { from: 1, to: 1 }, updatedAt: a.now() - 100 })
   // 同じフォルダーの、エディターを開いていない別のチャット。
   const b = world({ files })
   await b.start()
-  expect(await b.say('こんにちは')).toBe(null)
-  expect(await a.say('こんにちは')).toBe('Note open in the editor: A.md')
+  expect(await b.nd.autocomplete({ token: '@' })).toBe(null)
+  expect((await a.nd.autocomplete({ token: '@' }))?.text).toBe('@A.md#L1')
 })
 
 // ---- 送る・返事・会話の記録・引用 ----
@@ -316,49 +284,16 @@ test('結び付いたエディターから送られた文を本人の発言と�
   expect(x.sends.length).toBe(1)
 })
 
-test('切り替えがオンなら、エディターから送る文の末尾に、開いているノートの案内を足す', async () => {
+test('エディターから送る文には、開いているノートの案内を足さず、打った文をそのまま送る（0.1.7 の share.json が残っていても）', async () => {
   const x = await opened()
-  x.share(true)
-  const sentAt = x.now()
-  x.editor({ path: 'Home.md', updatedAt: x.now(), sendChat: { text: '表を足して', at: sentAt } })
+  x.files.set(x.inLink('share.json'), JSON.stringify({ on: true }))
+  x.editor({ path: 'Home.md', dirty: true, lines: { from: 1, to: 2 }, updatedAt: x.now(), sendChat: { text: '表を足して', at: x.now() } })
   await x.advance(1500)
-  expect(x.sends[0].text).toBe('表を足して\n\n(Note open in the editor: Home.md)')
-  x.sends[0].resolve({})
-  await x.nd.turnStart({ text: x.sends[0].text, turnId: 'c1' })
-  await x.nd.turnComplete({ turnId: 'c1', answer: 'Home.mdです。', reason: 'done' })
-  expect(x.json('reply.json').for).toBe(sentAt)
-})
-
-test('足す案内には、保存していない変更と選んでいる文字も入れ、選んだ文字には上限を付ける', async () => {
-  const x = await opened()
-  x.share(true)
-  x.editor({ path: 'Home.md', dirty: true, selection: '一行目\n二行目', updatedAt: x.now(), sendChat: { text: 'ここを直して', at: x.now() } })
-  await x.advance(1500)
-  expect(x.sends[0].text).toBe('ここを直して\n\n(Note open in the editor: Home.md. It has unsaved changes)\nSelected text:\n> 一行目\n> 二行目')
-  x.editor({ path: 'Home.md', selection: 'y'.repeat(9000), updatedAt: x.now(), sendChat: { text: 'z'.repeat(9000), at: x.now() + 1 } })
-  await x.advance(1500)
-  const long = x.sends[1].text
-  expect(long.startsWith(`${'z'.repeat(4000)}\n\n(Note open in the editor: Home.md)`)).toBe(true)
-  expect(long.length).toBeLessThan(8100)
-  expect((long.match(/y/g) ?? []).length).toBe(4000)
-})
-
-test('切り替えがオフ、またはノートが閉じている・古いときは、送る文をそのまま送る', async () => {
-  const x = await opened()
-  x.share(false)
-  x.editor({ path: 'Home.md', updatedAt: x.now(), sendChat: { text: 'オフ', at: x.now() } })
-  await x.advance(1500)
-  x.share(true)
-  x.editor({ path: null, updatedAt: x.now(), sendChat: { text: '閉じた', at: x.now() + 1 } })
-  await x.advance(1500)
-  x.editor({ path: 'Home.md', updatedAt: x.now() - 31 * MIN, sendChat: { text: '古い', at: x.now() + 2 } })
-  await x.advance(1500)
-  expect(x.sends.map(s => s.text)).toEqual(['オフ', '閉じた', '古い'])
+  expect(x.sends.map(s => s.text)).toEqual(['表を足して'])
 })
 
 test('Modを読み込み直しても、$.state から番号を戻し、同じエディターとやり取りを続ける（返事も渡す）', async () => {
   const x = await opened()
-  x.share(true)
   const sentAt = x.now()
   x.editor({ path: 'Home.md', updatedAt: x.now(), sendChat: { text: '表を足して', at: sentAt } })
   await x.advance(1500)
@@ -378,15 +313,6 @@ test('Modを読み込み直しても、$.state から番号を戻し、同じエ
   y.editor({ updatedAt: y.now(), sendChat: { text: '次', at: y.now() + 5 } })
   await y.advance(1500)
   expect(y.sends.map(s => s.text)).toEqual(['次'])
-})
-
-test('送る文に案内を足しても、prompt.submit のフックで同じ案内をもう一度足さない', async () => {
-  const x = await opened()
-  x.share(true)
-  x.editor({ path: 'Home.md', updatedAt: x.now(), sendChat: { text: '表を足して', at: x.now() } })
-  await x.advance(1500)
-  expect(await x.nd.promptSubmit({ text: x.sends[0].text, origin: { kind: 'composer' } })).toBe(null)
-  expect(await x.say('別の質問')).toBe('Note open in the editor: Home.md')
 })
 
 test('送った文が drop されたら、または例外なら、送れなかったことを reply.json に書く', async () => {
@@ -663,19 +589,17 @@ test('別のVaultのチャットは、このVaultの結び付けのフォルダ�
 })
 
 test('Windowsの場所でも、別のフォルダーのノートを見分け、project はフォルダーの名前だけ', async () => {
-  expect(describeNote({ path: 'Home.md', root: 'c:/users/u/NOTES', updatedAt: 900 }, 1000, 'C:\\Users\\u\\Notes', 'win32')).toBe('Note open in the editor: Home.md')
-  expect(describeNote({ path: 'sub/Home.md', root: 'C:\\Users\\u\\Other', updatedAt: 900 }, 1000, 'C:\\Users\\u\\Notes', 'win32')).toBe(
-    'Note open in the editor: C:\\Users\\u\\Other\\sub\\Home.md',
-  )
-  expect(describeNote({ path: 'Home.md', root: '/v/NOTES', updatedAt: 900 }, 1000, '/v/notes', 'darwin')).toBe('Note open in the editor: /v/NOTES/Home.md')
+  const at = (path: string, root: string) => ({ path, root, lines: { from: 1, to: 1 }, updatedAt: 900 })
+  expect(lineMention(at('Home.md', 'c:/users/u/NOTES'), 1000, 'C:\\Users\\u\\Notes', 'win32', '@')?.text).toBe('@Home.md#L1')
+  expect(lineMention(at('sub/Home.md', 'C:\\Users\\u\\Other'), 1000, 'C:\\Users\\u\\Notes', 'win32', '@')?.text).toBe('@C:\\Users\\u\\Other\\sub\\Home.md#L1')
+  expect(lineMention(at('Home.md', '/v/NOTES'), 1000, '/v/notes', 'darwin', '@')?.text).toBe('@/v/NOTES/Home.md#L1')
 
   const x = await opened({ win: true })
   expect(x.linkDir()!.startsWith(`${x.VDIR}\\chats\\`)).toBe(true)
-  x.share(true)
-  x.editor({ path: 'Home.md', root: 'C:\\Users\\u\\Other', updatedAt: x.now() - 100 })
-  expect(await x.say('こんにちは')).toContain('C:\\Users\\u\\Other\\Home.md')
-  x.editor({ path: 'Home.md', root: 'c:\\users\\u\\notes', updatedAt: x.now() - 100 })
-  expect(await x.say('こんにちは')).toBe('Note open in the editor: Home.md')
+  x.editor({ path: 'Home.md', root: 'C:\\Users\\u\\Other', lines: { from: 1, to: 1 }, updatedAt: x.now() - 100 })
+  expect((await x.nd.autocomplete({ token: '@' }))?.text).toBe('@C:\\Users\\u\\Other\\Home.md#L1')
+  x.editor({ path: 'Home.md', root: 'c:\\users\\u\\notes', lines: { from: 1, to: 1 }, updatedAt: x.now() - 100 })
+  expect((await x.nd.autocomplete({ token: '@' }))?.text).toBe('@Home.md#L1')
   await x.advance(3000)
   expect(x.json('log.json').project).toBe('Notes')
 })
@@ -720,8 +644,8 @@ test('画面のないチャットでは、/note でも番号を作らない', as
 })
 
 test('Windowsでは、別のフォルダーの場所の / も \\ にそろえてつなぐ。ファイルの場所はOSを渡して作る', () => {
-  expect(describeNote({ path: 'sub/Home.md', root: 'C:/Users/u/Other', updatedAt: 900 }, 1000, 'C:\\Users\\u\\Notes', 'win32')).toBe(
-    'Note open in the editor: C:\\Users\\u\\Other\\sub\\Home.md',
+  expect(lineMention({ path: 'sub/Home.md', root: 'C:/Users/u/Other', lines: { from: 1, to: 1 }, updatedAt: 900 }, 1000, 'C:\\Users\\u\\Notes', 'win32', '@')?.text).toBe(
+    '@C:\\Users\\u\\Other\\sub\\Home.md#L1',
   )
   expect(chatFile('win32', 'C:\\S\\vaults\\v', 'link.json')).toBe('C:\\S\\vaults\\v\\link.json')
   expect(chatFile('darwin', '/S/vaults/v', 'link.json')).toBe('/S/vaults/v/link.json')
@@ -736,14 +660,14 @@ test('フックのつなぎ：prompt.submit で添える文を context に足し
   }
   const ends: unknown[] = []
   const nd: any = {
-    promptSubmit: async () => 'Note open in the editor: Home.md',
+    promptSubmit: async () => '@ の行',
     sessionEnd: async (reason: unknown) => { ends.push(reason) },
     toolActivity: () => {},
   }
   wire(on, nd)
   const next = async (e: unknown) => e
   const out: any = await hooks['prompt.submit']({}, { text: 'こんにちは', origin: { kind: 'composer' }, context: ['前から'] }, next)
-  expect(out.context).toEqual(['前から', 'Note open in the editor: Home.md'])
+  expect(out.context).toEqual(['前から', '@ の行'])
   nd.promptSubmit = async () => null
   const same: any = await hooks['prompt.submit']({}, { text: 'x', context: ['前から'] }, next)
   expect(same.context).toEqual(['前から'])
@@ -783,14 +707,12 @@ test('チャットが終わった理由を、デバッグのログと「終わ�
 
 test('@ を打つと、選んでいる行の候補を出す。選ぶと @場所#L から行までが入る', async () => {
   const x = await opened()
-  x.editor({ path: 'notes/Home.md', selection: '本文', lines: { from: 12, to: 18 }, updatedAt: x.now() - 100 })
+  x.editor({ path: 'notes/Home.md', lines: { from: 12, to: 18 }, updatedAt: x.now() - 100 })
   expect(await x.nd.autocomplete({ token: '@' })).toEqual({
     text: '@notes/Home.md#L12-18',
     label: '選んでいる行：notes/Home.md の12〜18行目',
     description: 'NoteDock · ファイルの行番号',
   })
-  // 共有の切り替えがオフでも出す（本人が選んだときだけ渡るため）
-  x.share(false)
   expect((await x.nd.autocomplete({ token: '@選' }))?.text).toBe('@notes/Home.md#L12-18')
   expect((await x.nd.autocomplete({ token: '@notes/Ho' }))?.text).toBe('@notes/Home.md#L12-18')
 })
@@ -900,14 +822,14 @@ test('読むのはエディターの Vault の中。会話のフォルダーが 
     return 'a\nb\n'
   }
   const real = async (p: string) => p
-  const same = await mentionsForSend('@x/a.md#L2', { root: '/V/notes' }, '/V/notes', 'darwin', read, real)
+  const same = await readMentions('@x/a.md#L2', { root: '/V/notes' }, '/V/notes', 'darwin', read, real)
   expect(seen).toEqual(['/V/notes/x/a.md'])
   expect(same).toContain('@x/a.md#L2\n')
-  const other = await mentionsForSend('@x/a.md#L2', { root: '/V/test' }, '/V/notes', 'darwin', read, real)
+  const other = await readMentions('@x/a.md#L2', { root: '/V/test' }, '/V/notes', 'darwin', read, real)
   expect(seen[1]).toBe('/V/test/x/a.md')
   expect(other).toContain('@/V/test/x/a.md#L2\n')
-  expect(await mentionsForSend('行の指定なし @x/a.md', { root: '/V/notes' }, '/V/notes', 'darwin', read, real)).toBe(null)
-  const win = await mentionsForSend('@x/a.md#L1', { root: 'C:\\Notes' }, 'C:\\Notes', 'win32', async p => (seen.push(p), 'a'), real)
+  expect(await readMentions('行の指定なし @x/a.md', { root: '/V/notes' }, '/V/notes', 'darwin', read, real)).toBe(null)
+  const win = await readMentions('@x/a.md#L1', { root: 'C:\\Notes' }, 'C:\\Notes', 'win32', async p => (seen.push(p), 'a'), real)
   expect(seen.at(-1)).toBe('C:\\Notes\\x\\a.md')
   expect(win).toContain('@x/a.md#L1')
 })
@@ -916,19 +838,19 @@ test('シンボリックリンクで Vault の外へ出る場所は読まない�
   const seen: string[] = []
   const read = async (p: string) => (seen.push(p), 'a\nb\n')
   const real = async (p: string) => (p === '/V/notes/link.md' ? '/etc/secret.md' : p === '/V/notes/in.md' ? '/V/notes/.git/config' : p)
-  const out = await mentionsForSend('@link.md#L1 @in.md#L1 @ok.md#L1', { root: '/V/notes' }, '/V/notes', 'darwin', read, real)
+  const out = await readMentions('@link.md#L1 @in.md#L1 @ok.md#L1', { root: '/V/notes' }, '/V/notes', 'darwin', read, real)
   expect(seen).toEqual(['/V/notes/ok.md'])
   expect(out).toContain('@link.md#L1: could not be read')
   expect(out).toContain('@in.md#L1: could not be read')
   // 空白のない長い文でも、前のほうの指定は残す
   const long = `@ok.md#L3${'あ'.repeat(4000 - '@ok.md#L3'.length - '@ok.md#L1'.length)}@ok.md#L1`
   expect(long.length).toBe(4000)
-  const kept = await mentionsForSend(long, { root: '/V/notes' }, '/V/notes', 'darwin', read, real)
+  const kept = await readMentions(long, { root: '/V/notes' }, '/V/notes', 'darwin', read, real)
   expect(kept).toContain('@ok.md#L3')
   expect(kept).not.toContain('@ok.md#L1\n')
   const cut = `${'あ'.repeat(4000 - '@ok.md#L1 @ok.md#L1'.length - 1)} @ok.md#L2 @ok.md#L1`
   expect(cut.length).toBe(4000)
-  const got = await mentionsForSend(cut, { root: '/V/notes' }, '/V/notes', 'darwin', read, real)
+  const got = await readMentions(cut, { root: '/V/notes' }, '/V/notes', 'darwin', read, real)
   expect(got).toContain('@ok.md#L2')
   expect(got).not.toContain('@ok.md#L1\n')
 })
@@ -938,7 +860,7 @@ test('@ の行が続く文も、エディターから送った文とみなす（
   expect(isSentText('見て @a.md#L1 ほかの文', '見て @a.md#L1')).toBe(false)
 })
 
-test('窓のチャット欄で @場所#L を打って送ると、保存したファイルのその行を文に添える（共有がオフでも）', async () => {
+test('窓のチャット欄で @場所#L を打って送ると、保存したファイルのその行を文に添える', async () => {
   const x = await opened()
   x.files.set(`${x.ROOT}/memo.md`, Array.from({ length: 20 }, (_, i) => `行${i + 1}`).join('\n'))
   x.editor({ path: 'memo.md', root: x.ROOT, updatedAt: x.now(), sendChat: { text: '@memo.md#L12-13 を直して', at: x.now() } })
@@ -952,71 +874,13 @@ test('窓のチャット欄で @場所#L を打って送ると、保存したフ
   expect(x.json('reply.json').for).toBe(sentAt)
 })
 
-test('窓のチャット欄：選んでいる行をすべて含む @ の行を添えたら、案内から選んでいる文字を省く。場所は残す', async () => {
-  const x = await opened()
-  x.share(true)
-  x.files.set(`${x.ROOT}/memo.md`, Array.from({ length: 20 }, (_, i) => `行${i + 1}`).join('\n'))
-  x.editor({ path: 'memo.md', root: x.ROOT, selection: '行12\n行13', lines: { from: 12, to: 13 }, updatedAt: x.now(), sendChat: { text: '@memo.md#L11-13 を直して', at: x.now() } })
-  await x.advance(1500)
-  const text = x.sends[0]?.text ?? ''
-  expect((text.match(/行12/g) ?? []).length).toBe(1)
-  expect(text.endsWith('\n\n(Note open in the editor: memo.md)')).toBe(true)
-  expect(text).not.toContain('Selected text')
-  expect(isSentText(text, '@memo.md#L11-13 を直して')).toBe(true)
-})
-
-test('窓のチャット欄：一部だけ重なる・別の行・別のノート・読めない・保存していない変更があるときは、選んでいる文字を省かない', async () => {
-  const x = await opened()
-  x.share(true)
-  x.files.set(`${x.ROOT}/memo.md`, Array.from({ length: 20 }, (_, i) => `行${i + 1}`).join('\n'))
-  x.files.set(`${x.ROOT}/other.md`, 'a\nb\n')
-  const sel = { path: 'memo.md', root: x.ROOT, selection: '行12\n行13', lines: { from: 12, to: 13 } }
-  const cases: [Record<string, unknown>, string][] = [
-    [sel, '@memo.md#L12 を見て'],
-    [sel, '@memo.md#L1-2 を見て'],
-    [sel, '@other.md#L1 を見て'],
-    [{ ...sel, path: 'gone.md' }, '@gone.md#L12-13 を見て'],
-    [{ ...sel, dirty: true }, '@memo.md#L12-13 を見て'],
-    [sel, 'ここを直して'],
-  ]
-  for (let i = 0; i < cases.length; i += 1) {
-    const [st, text] = cases[i]!
-    x.editor({ ...st, updatedAt: x.now(), sendChat: { text, at: x.now() + i } })
-    await x.advance(1500)
-  }
-  const sent = x.sends.map(s => s.text)
-  expect(sent.length).toBe(cases.length)
-  for (const s of sent) expect(s).toContain('Selected text:\n> 行12\n> 行13')
-  expect(sent[0]).toContain(`${MENTION_HEAD}\n@memo.md#L12\n`)
-  expect(sent[3]).toContain('@gone.md#L12-13: could not be read')
-  expect(sent.at(-1)).toBe('ここを直して\n\n(Note open in the editor: memo.md)\nSelected text:\n> 行12\n> 行13')
-})
-
-test('ターミナル版：入力欄で打った文の @場所#L が選んでいる行をすべて含めば、添える文から選んでいる文字を省く', async () => {
-  const x = await opened()
-  x.share(true)
-  x.editor({ path: 'Home.md', selection: '選択', lines: { from: 3, to: 4 }, updatedAt: x.now() - 100 })
-  const skipped = await x.say('@Home.md#L3-4 を直して')
-  expect(skipped).toContain('Home.md')
-  expect(skipped).not.toContain('選択')
-  expect(await x.say('@Home.md#L3 を直して')).toContain('選択')
-  expect(await x.say('@Home.md#L9 を直して')).toContain('選択')
-  expect(await x.say('@Other.md#L3-4 を直して')).toContain('選択')
-  expect(await x.say('@Home.md#L3-4 を直して', 'bridge')).toContain('選択')
-  expect(await x.say('こんにちは')).toContain('選択')
-  x.editor({ path: 'Home.md', dirty: true, selection: '選択', lines: { from: 3, to: 4 }, updatedAt: x.now() - 100 })
-  expect(await x.say('@Home.md#L3-4 を直して')).toContain('選択')
-  expect(pointsAtSelection('メールは a@Home.md#L3-4 です', 'Home.md', { from: 3, to: 4 })).toBe(false)
-  expect(pointsAtSelection('@Home.md#L3-4', 'Home.md', null)).toBe(false)
-})
-
 test('会話のフォルダーと Vault が違うときは、@場所（ノート全体）の本当の場所を添える。同じなら添えない', async () => {
   const read = async () => 'a\n'
   const real = async (p: string) => p
-  const other = await mentionsForSend('@x/a.md と @b.md を比べて', { root: '/V/test' }, '/V/notes', 'darwin', read, real)
+  const other = await readMentions('@x/a.md と @b.md を比べて', { root: '/V/test' }, '/V/notes', 'darwin', read, real)
   expect(other).toBe(`${PLACES_HEAD}\n@x/a.md: /V/test/x/a.md\n@b.md: /V/test/b.md`)
-  expect(await mentionsForSend('@x/a.md と @b.md を比べて', { root: '/V/notes' }, '/V/notes', 'darwin', read, real)).toBe(null)
-  const both = await mentionsForSend('@x/a.md#L1 と @b.md', { root: '/V/test' }, '/V/notes', 'darwin', read, real)
+  expect(await readMentions('@x/a.md と @b.md を比べて', { root: '/V/notes' }, '/V/notes', 'darwin', read, real)).toBe(null)
+  const both = await readMentions('@x/a.md#L1 と @b.md', { root: '/V/test' }, '/V/notes', 'darwin', read, real)
   expect(both!.startsWith(MENTION_HEAD)).toBe(true)
   expect(both).toContain(`\n\n${PLACES_HEAD}\n@b.md: /V/test/b.md`)
   expect(both).not.toContain('@x/a.md: ')
@@ -1076,15 +940,15 @@ test('一覧を返さないエンジンでは、一覧は空。/ で始まる文
 
 test('/名前 引数 はコマンドとして動かし、その番の返事を reply.json に書く。案内は引数に混ぜず、その番の context に添える', async () => {
   const x = await opened({ commands: COMMANDS })
-  x.share(true)
+  x.files.set(`${x.ROOT}/memo.md`, '行1\n行2\n')
   const at = x.now()
-  x.editor({ path: 'Home.md', updatedAt: x.now(), sendChat: { text: '/backlog 表の幅を直す', at } })
+  x.editor({ path: 'Home.md', root: x.ROOT, updatedAt: x.now(), sendChat: { text: '/backlog 表の幅を直す @memo.md#L2', at } })
   await x.advance(1500)
   expect(x.sends.length).toBe(0)
-  expect(x.runs.map(r => [r.command, r.args])).toEqual([['backlog', '表の幅を直す']])
+  expect(x.runs.map(r => [r.command, r.args])).toEqual([['backlog', '表の幅を直す @memo.md#L2']])
   x.runs[0]?.resolve({})
   await x.advance(0)
-  expect(await x.nd.promptSubmit({ text: '/backlog 表の幅を直す', command: { name: 'backlog' }, origin: { kind: 'plugin', name: 'notedock' } })).toBe('(Note open in the editor: Home.md)')
+  expect(await x.nd.promptSubmit({ text: '/backlog 表の幅を直す @memo.md#L2', command: { name: 'backlog' }, origin: { kind: 'plugin', name: 'notedock' } })).toBe(`${MENTION_HEAD}\n@memo.md#L2\n\`\`\`\n2\t行2\n\`\`\``)
   // ほかのプラグインが動かしたコマンドには添えない。
   expect(await x.nd.promptSubmit({ text: '/backlog x', command: { name: 'backlog' }, origin: { kind: 'plugin', name: 'other' } })).toBe(null)
   await x.nd.turnStart({ text: '<command-message>backlog</command-message>\n<command-name>/backlog</command-name>\n<command-args>表の幅を直す</command-args>', turnId: 'k1' })
@@ -1192,7 +1056,6 @@ test('Modを読み込み直しても、送ったコマンドの番を見分け�
 
 test('会話の記録との照らし合わせ：送った文のあとの案内は、0.1.8 の英語の頭も、0.1.7 までの日本語の頭も同じ文とみなす', () => {
   const heads = [
-    SEND_NOTE_HEAD,
     MENTION_HEAD,
     PLACES_HEAD,
     '（エディターで開いているノート: ',

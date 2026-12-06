@@ -1661,15 +1661,6 @@ body[data-locked] #chat-open {
   color: var(--muted);
 }
 
-#chat-share {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px 0;
-  color: var(--muted);
-  cursor: pointer;
-}
-
 #chat-notice,
 #chat-open {
   border-radius: 999px;

@@ -247,7 +247,7 @@ test('状態のファイルにVaultの場所を入れ、チャットへ送る文
       body: JSON.stringify(body),
     })
   await send({ path: 'a.md', askChat: { text: '質問', at: 5 } })
-  await send({ path: 'a.md', selection: '' })
+  await send({ path: 'a.md' })
   const state = await (await fetch(`${base}/api/state`, { headers: { [CHAT_HEADER]: link } })).json()
   assert.equal(state.root, root)
   assert.deepEqual(state.askChat, { text: '質問', at: 5 })
@@ -518,31 +518,12 @@ describe('Modとのやり取り', () => {
     }
   })
 
-  test('share は合言葉がなければ401。結び付いていない画面は on: false で、書けない（409）', async () => {
-    assert.equal((await call('GET', '/api/share', undefined, { 'x-note-editor': '1' })).status, 401)
-    assert.equal((await call('PUT', '/api/share', { on: true }, { 'x-note-editor': '1' })).status, 401)
-    const res = await call('GET', '/api/share')
-    assert.equal(res.status, 200)
-    assert.deepEqual(await res.json(), { on: false })
-    assert.equal((await call('PUT', '/api/share', { on: true })).status, 409)
-    // 形は合っていても、引き換えていない鍵は結び付いていない。
-    assert.equal((await call('PUT', '/api/share', { on: true }, withLink('Z'.repeat(43)))).status, 409)
-    assert.equal(fs.existsSync(path.join(mdir, 'share-note.json')), false)
-  })
-
-  test('share は、結び付いたチャットごとに覚える', async () => {
+  test('開いているノートを Claude に伝える設定（/api/share）は 0.1.8 で外した。読み書きとも 404 で、share.json を書かない', async () => {
     register(FOLDER_A)
-    register(FOLDER_B)
     const a = await credFor(FOLDER_A)
-    const b = await credFor(FOLDER_B)
-    const res = await call('PUT', '/api/share', { on: true }, withLink(a))
-    assert.equal(res.status, 200)
-    assert.deepEqual(inChat(FOLDER_A, 'share.json'), { on: true })
-    assert.deepEqual(await (await call('GET', '/api/share', undefined, withLink(a))).json(), { on: true })
-    assert.deepEqual(await (await call('GET', '/api/share', undefined, withLink(b))).json(), { on: false })
-    assert.equal((await call('PUT', '/api/share', { on: 'yes' }, withLink(a))).status, 400)
-    await call('PUT', '/api/share', { on: false }, withLink(a))
-    assert.deepEqual(inChat(FOLDER_A, 'share.json'), { on: false })
+    assert.equal((await call('GET', '/api/share', undefined, withLink(a))).status, 404)
+    assert.equal((await call('PUT', '/api/share', { on: true }, withLink(a))).status, 404)
+    assert.equal(fs.existsSync(path.join(chatDir(FOLDER_A), 'share.json')), false)
   })
 
   test('送る文と引用は、結び付いたチャットのフォルダーにだけ書く。結び付いていない画面からは409で断り、どこにも書かない', async () => {
@@ -766,9 +747,9 @@ describe('Modとのやり取り', () => {
     }
   })
 
-  test('share と settings は壊れたJSONや配列を400で断る', async () => {
+  test('settings は壊れたJSONや配列を400で断る', async () => {
     const raw = (url, body) => fetch(mbase + url, { method: 'PUT', headers: { 'content-type': 'application/json', ...headers }, body })
-    for (const url of ['/api/share', '/api/settings']) {
+    for (const url of ['/api/settings']) {
       assert.equal((await raw(url, '{oops')).status, 400, url)
       assert.equal((await raw(url, '[1]')).status, 400, url)
       assert.equal((await raw(url, 'null')).status, 400, url)

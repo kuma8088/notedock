@@ -1,17 +1,10 @@
-// チャット欄の話し相手と、開いているノートを添える文。
+// チャット欄の話し相手と、@ で参照した行を添える文。
 // ファイルはすべて、そのチャットの結び付けのフォルダー（Vault別フォルダーの chats/<番号のハッシュ>）に置く。
-// $ を受け取る関数は、register.ts の ioFor からだけ呼ぶ。判断は register.ts の createNotedock と、下の $ を使わない関数で行う。
 import { text, type Lang } from './i18n'
 import { joinPath, rootKey, type Os } from './platform'
 
-type Host = any
-
-// 本人が打ち込んだ発言の出どころ（入力欄、Remote Control、SDK）。通知や他のModからの発言は入れない。
-export const TYPED_ORIGINS: ReadonlySet<string> = new Set(['composer', 'bridge', 'sdk'])
-
 export type EditorState = {
   path?: string
-  selection?: string
   dirty?: boolean
   updatedAt?: number
   root?: string
@@ -20,8 +13,8 @@ export type EditorState = {
   lines?: { from: number; to: number } | null // 選んでいる行（1から数える）。何も選んでいなければ無い
 }
 
-export const MAX_TEXT = 4000 // 入力欄へ入れる文字、添える選択の文字、送る文の上限
-const RECENT_MS = 30 * 60 * 1000 // これより古いエディターの状態は添えない
+export const MAX_TEXT = 4000 // 入力欄へ入れる文字と、送る文の上限
+const RECENT_MS = 30 * 60 * 1000 // これより古いエディターの状態は、@ の候補に使わない
 
 // Vault別フォルダーの中のファイル。区切りは、呼ぶ側が渡すOSで決める。
 export function chatFile(os: Os, vaultDir: string, name: string): string {
@@ -36,18 +29,9 @@ export function hideKeys(text: string): string {
 }
 
 // このチャットの結び付けのフォルダー（Vault別フォルダーの chats/<番号のハッシュ>）。番号そのものはファイルにも場所にも書かない。
-// 中身: link.json（Modが書く。時刻と名前）、state.json と share.json（サーバーが書く）、reply.json と log.json（Modが書く）。
+// 中身: link.json（Modが書く。時刻と名前）、state.json（サーバーが書く）、reply.json と log.json（Modが書く）。
 export function linkDir(os: Os, vaultDir: string, hash: string): string {
   return joinPath(os, vaultDir, 'chats', hash)
-}
-
-// 開いているノートを添えるのは、このチャットに結び付いたエディターの切り替えがオン（share.json が on: true）のときだけ。
-export async function shareIsOn($: Host, dir: string, os: Os): Promise<boolean> {
-  try {
-    return JSON.parse(await $.fs.read(chatFile(os, dir, 'share.json')))?.on === true
-  } catch {
-    return false
-  }
 }
 
 // 推測できない番号（32バイトの乱数を base64url にした43文字）と、そのハッシュ（SHA-256の16進）。
@@ -73,9 +57,9 @@ export function titleFrom(items: readonly { kind: string; text: string }[], proj
   return short ? text(lang, 'chat.title', { project, short }) : project
 }
 
-type NoteInfo = { where: string; dirty: boolean; selection: string }
+type NoteInfo = { where: string; dirty: boolean }
 
-// 添えるノートの中身（場所・保存していない変更・選んでいる文字）。添えないときは null。
+// @ の候補に使う、開いているノートの場所と保存していない変更。使わないときは null。
 function noteInfo(state: EditorState, now: number, root: string, os: Os): NoteInfo | null {
   if (!state.path || !state.updatedAt || now - state.updatedAt > RECENT_MS) return null
   // テスト用のコピーなど別のフォルダーのノートを、今のプロジェクトの同名ファイルと間違えないようにする。
@@ -83,7 +67,7 @@ function noteInfo(state: EditorState, now: number, root: string, os: Os): NoteIn
   // Windowsでは / を \ にそろえ、区切りが混ざらないようにする。
   const win = (p: string) => (os === 'win32' ? p.replace(/\//g, '\\') : p)
   const where = other ? joinPath(os, win(state.root as string), win(state.path)) : state.path
-  return { where, dirty: !!state.dirty, selection: state.selection ? state.selection.slice(0, MAX_TEXT) : '' }
+  return { where, dirty: !!state.dirty }
 }
 
 // 入力欄の @ の候補に出す「選んでいる行」の1行。text は候補を選んだときに入る文（@場所#L12-18）。
@@ -115,52 +99,9 @@ export function lineMention(state: EditorState, now: number, root: string, os: O
   }
 }
 
-// 本人が打った発言に、prompt.submit のフックで context として添える文。Claude に読ませる文なので英語だけ（本人の決定 A-004 log-024）。
-// typed は本人が入力欄で打った文。選んでいる行をすべて含む @場所#L があれば、選んでいる文字は添えない（同じ行が2回届かないように）。
-// 保存していない変更があるときは、エンジンが読む保存したファイルと中身が違うことがあるので、省かない。
-export function describeNote(state: EditorState, now: number, root: string, os: Os, typed = ''): string | null {
-  const info = noteInfo(state, now, root, os)
-  if (!info) return null
-  const lines = [`Note open in the editor: ${info.where}`]
-  if (info.dirty) lines.push('This note has unsaved changes.')
-  if (info.selection && (info.dirty || !pointsAtSelection(typed, info.where, state.lines))) lines.push(`Selected text:\n${info.selection}`)
-  return lines.join('\n')
-}
-
-// エディターのチャット欄から送る文の末尾に足す、短い案内。
-// Modが $.prompt.submit で送る文には、Mod自身の prompt.submit フックが呼ばれず、context も渡せないため、文そのものに足す。
-// 英語だけで書く。会話の記録と照らすとき（isSentText）は、0.1.7 までの日本語の頭（OLD_SEND_NOTE_HEAD）も受け付ける。
-export const SEND_NOTE_HEAD = '(Note open in the editor: '
-export const OLD_SEND_NOTE_HEAD = '（エディターで開いているノート: '
-
-// withSelection が false のとき（@ で指した行に、選んでいる行がもう入っているとき）は、場所だけを添える。
-// 場所と「保存していない変更があります」は残す（@ の行は保存したファイルから読むので、変更があることは伝える）。
-export function noteForSend(state: EditorState, now: number, root: string, os: Os, withSelection = true): string | null {
-  const info = noteInfo(state, now, root, os)
-  if (!info) return null
-  const head = `${SEND_NOTE_HEAD}${info.where}${info.dirty ? '. It has unsaved changes' : ''})`
-  return info.selection && withSelection ? `${head}\nSelected text:\n${quoteForPrompt(info.selection).trimEnd()}` : head
-}
-
-// @ で指した行が、選んでいる行をすべて含むか。一部だけ重なるときは含まない（省くと、選んだ行の残りが届かない）。
-// 選んでいる行が分からない（古いエディター）ときも、含まないとみなす。
-function covers(lines: EditorState['lines'], from: number, to: number): boolean {
-  if (!lines || !Number.isInteger(lines.from) || !Number.isInteger(lines.to)) return false
-  return from <= lines.from && to >= lines.to
-}
-
-// ターミナル版の入力欄で打った文に、開いているノートの選んでいる行を指す @場所#L があるか。
-// その @ はエンジンが読んで渡すので、選んでいる文字は添えない。where は候補が入れる場所と同じ形（noteInfo の where）。
-export function pointsAtSelection(typed: string, where: string, lines: EditorState['lines']): boolean {
-  if (!typed) return false
-  const re = /(?<![0-9A-Za-z._%+-])@([^\s@#]+)#L(\d+)(?:-(\d+))?(?![0-9A-Za-z_-])/g
-  for (const m of typed.matchAll(re)) {
-    const from = Number(m[2])
-    const to = m[3] === undefined ? from : Number(m[3])
-    if (m[1] === where && covers(lines, from, to)) return true
-  }
-  return false
-}
+// 0.1.7 までは、開いているノートの案内をこの頭で送る文の末尾に足していた（0.1.8 で設定ごと外した）。
+// Modを入れ替えた直後に、前の版が送った文と会話の記録を照らすため（isSentText）、頭だけ残す。
+const OLD_SEND_NOTE_HEAD = '（エディターで開いているノート: '
 
 // 送る文（打った文の上限を守ったもの）に案内を足す。案内が無ければそのまま。
 export function withNote(text: string, note: string | null): string {
@@ -207,14 +148,11 @@ export function safeVaultPath(path: string): boolean {
 
 // 読んだ中身（読めなければ null）から、文に添える塊を作る。行には番号を付ける。
 // MAX_MENTION_TEXT は、塊の見出し・名前・囲みも含めた文字の合計の上限（送る文全体の長さを抑えるため）。
-// attached は、行を実際に添えた指定（読めなかった・ファイルが短い・長すぎて添えなかったものは入れない）。
 type MentionRead = { ref: LineRef; where: string; text: string | null }
-export type Mentions = { text: string | null; attached: LineRef[] }
 
-function blockOf(read: MentionRead[]): Mentions {
-  if (!read.length) return { text: null, attached: [] }
+export function mentionBlock(read: MentionRead[]): string | null {
+  if (!read.length) return null
   const parts: string[] = []
-  const attached: LineRef[] = []
   let used = MENTION_HEAD.length + 1
   // 読めなかった・長すぎたなどの断りの1行は、上限を超えても入れる（指したことに Claude が気づけるように）。
   // 断りは1つの @ に1行で、@ は MAX_MENTIONS までなので、超える分は小さい。
@@ -256,14 +194,9 @@ function blockOf(read: MentionRead[]): Mentions {
     const cut = shown < Math.min(ref.to, lines.length) ? ` (up to line ${shown}; cut here because it is long)` : shown < ref.to ? ` (this file has only ${lines.length} lines)` : ''
     const longest = Math.max(2, ...body.map(line => (line.match(/`+/g) ?? []).reduce((a, b) => Math.max(a, b.length), 0)))
     const fence = '`'.repeat(longest + 1)
-    if (add(`${name}${cut}\n${fence}\n${body.join('\n')}\n${fence}`)) attached.push({ path: ref.path, from: ref.from, to: shown })
-    else skip(name)
+    if (!add(`${name}${cut}\n${fence}\n${body.join('\n')}\n${fence}`)) skip(name)
   }
-  return { text: parts.length ? `${MENTION_HEAD}\n${parts.join('\n\n')}` : null, attached }
-}
-
-export function mentionBlock(read: MentionRead[]): string | null {
-  return blockOf(read).text
+  return parts.length ? `${MENTION_HEAD}\n${parts.join('\n\n')}` : null
 }
 
 // 打った文の「@場所」（行の指定なし。ノート全体）。エンジンは Modが送る文の @ を読まないので、Claude は会話のフォルダーから探す。
@@ -272,7 +205,7 @@ export const PLACES_HEAD = '(Where the notes referenced with @ are)'
 export const OLD_PLACES_HEAD = '（@ で指したノートの場所）'
 
 // 送った文の末尾に足す案内の頭。新しい英語の頭と、0.1.7 までの日本語の頭（Modを入れ替えた直後に、前の版が送った文と照らすため）。
-const SENT_HEADS = [SEND_NOTE_HEAD, MENTION_HEAD, PLACES_HEAD, OLD_SEND_NOTE_HEAD, OLD_MENTION_HEAD, OLD_PLACES_HEAD]
+const SENT_HEADS = [MENTION_HEAD, PLACES_HEAD, OLD_SEND_NOTE_HEAD, OLD_MENTION_HEAD, OLD_PLACES_HEAD]
 
 export function noteRefsIn(text: string, dropTail = false): string[] {
   const found: string[] = []
@@ -298,7 +231,7 @@ export async function readMentions(
   os: Os,
   read: (path: string) => Promise<string>,
   real: (path: string) => Promise<string>,
-): Promise<Mentions> {
+): Promise<string | null> {
   const cutTail = typed.length >= MAX_TEXT
   const refs = lineRefsIn(typed, cutTail)
   const vault = typeof state.root === 'string' && state.root ? state.root : root
@@ -306,7 +239,7 @@ export async function readMentions(
   const win = (p: string) => (os === 'win32' ? p.replace(/\//g, '\\') : p)
   const places = other ? noteRefsIn(typed, cutTail).map(path => `@${path}: ${joinPath(os, win(vault), win(path))}`) : []
   const placeText = places.length ? `${PLACES_HEAD}\n${places.join('\n')}` : null
-  if (!refs.length) return { text: placeText, attached: [] }
+  if (!refs.length) return placeText
   const read2 = await Promise.all(
     refs.map(async ref => {
       const file = joinPath(os, win(vault), win(ref.path))
@@ -328,19 +261,7 @@ export async function readMentions(
       return { ref, where: other ? file : ref.path, text }
     }),
   )
-  const got = blockOf(read2)
-  return { text: [got.text, placeText].filter(Boolean).join('\n\n') || null, attached: got.attached }
-}
-
-export async function mentionsForSend(...args: Parameters<typeof readMentions>): Promise<string | null> {
-  return (await readMentions(...args)).text
-}
-
-// @ で指して実際に添えた行に、開いているノートの選んでいる行がすべて入っているか（入っていれば、選んでいる文字は添えない）。
-// 保存していない変更があるときは、添えた行（保存したファイル）と選んでいる文字が違うことがあるので、省かない。
-export function coversSelection(attached: LineRef[], state: EditorState): boolean {
-  if (state.dirty) return false
-  return attached.some(ref => ref.path === state.path && covers(state.lines, ref.from, ref.to))
+  return [mentionBlock(read2), placeText].filter(Boolean).join('\n\n') || null
 }
 
 // 番の文が、エディターから送った文かどうか。sent は送った文そのもの（案内付き）か、

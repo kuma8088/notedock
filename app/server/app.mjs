@@ -522,22 +522,6 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
           ...(newer ? { newer } : {}),
         })
       }
-      // 開いているノートを伝えるかどうかは、結び付いたチャットごとに覚える。
-      case 'GET /api/share': {
-        const chat = chatOf(req)
-        return send(res, 200, { on: chat.registered && readChatJson(chat.dir, 'share.json')?.on === true })
-      }
-      case 'PUT /api/share': {
-        let on
-        try { on = JSON.parse(await readBody(req, 1024))?.on } catch (error) {
-          if (error.status) throw error
-        }
-        if (typeof on !== 'boolean') return send(res, 400, { error: 'on' })
-        const chat = chatOf(req)
-        if (!chat.registered) return send(res, 409, { error: 'no-chat' })
-        replaceFile(path.join(chat.dir, 'share.json'), JSON.stringify({ on }), { mode: 0o600 })
-        return send(res, 200, { on })
-      }
       case 'GET /api/settings': {
         const current = loadSettingsFile()
         // broken：settings.json を読めない（JSON が壊れているなど）。画面は、キーを既定に戻した理由として出す（0.1.8 BL-044）。
