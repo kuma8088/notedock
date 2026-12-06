@@ -31,7 +31,7 @@ import { copyText } from './copy.mjs'
 import { IS_MAC, isBodyKey, keyLabel, localizeKeyHints } from './keys.mjs'
 import { HOTKEY_COMMANDS, applyHotkeyHints, builtinKeys, hotkeyProblem, resolveHotkeys, sameHotkeys, saveHotkey } from './hotkeys.mjs'
 import { openHotkeySettings } from './hotkey-settings.mjs'
-import { languageSettingOf, saveLanguageSetting, t } from './i18n/index.mjs'
+import { formatDateTime, languageSettingOf, saveLanguageSetting, t, tn } from './i18n/index.mjs'
 import { isExternal, normalizeKey, relativeHref, resolveHref, wikiLinkOf } from './links.mjs'
 import { absolutePath, ancestorsOf, buildTree, checkNewNote, childFolders, defaultNoteDir, newNotePath, noteFolders, planFailure, rememberPlace, resolvePasted, searchFolders } from './files.mjs'
 import { alphaChildEnter, alphaListEnter } from './alpha-list.mjs'
@@ -107,28 +107,31 @@ const editableSlot = new Compartment()
 // キーの割り当て（0.1.8 BL-044）。settings.json の hotkeys を読んだら、開いているエディターのキーをここで差し替える（読み込み直さない）。
 const keysSlot = new Compartment()
 
+// 編集できない理由 → 文字の表のキー。知らない理由は main.reason.unknown。
 const REASONS = {
-  'mixed-eol': '改行のしかたが2種類混ざっているので、編集できない状態で開いています。',
-  bom: 'BOM付きのファイルなので、編集できない状態で開いています。',
-  'not-utf8': 'UTF-8ではないファイルなので、編集できない状態で開いています。',
-  excalidraw: 'Excalidrawのノートなので、データを壊さないよう編集できない状態で開いています。',
+  'mixed-eol': 'main.reason.mixedEol',
+  bom: 'main.reason.bom',
+  'not-utf8': 'main.reason.notUtf8',
+  excalidraw: 'main.reason.excalidraw',
 }
+const reasonBanner = (reason) => t(Object.hasOwn(REASONS, reason) ? REASONS[reason] : 'main.reason.unknown')
+// 状態 → 文字の表のキー（文字は i18n/main.mjs の main.status.*）。
 const STATUS_TEXT = {
-  // ふだん出る短い状態は、前より幅が狭くなるときだけ短い言葉にする（0.1.6）。「未保存」は英語にすると広くなるので、そのまま。
-  // 保存できなかったときなど、何かをしてほしい知らせは日本語のまま。
-  saved: 'saved',
-  updated: 'saved（外の変更を反映）',
-  dirty: '未保存',
-  saving: 'saving',
+  // ふだん出る短い状態は、前より幅が狭くなるときだけ短い言葉にする（0.1.6）。saved・saving は日本語の表示でも英語のまま。
+  // 保存できなかったときなど、何かをしてほしい知らせは表示の言語で出す。
+  saved: 'main.status.saved',
+  updated: 'main.status.updated',
+  dirty: 'main.status.dirty',
+  saving: 'main.status.saving',
   // 帯（#banner）に全文が出る知らせは、上の段には短い見出しだけを出す。「入力は続けられます」は帯の文にある。
-  offline: 'サーバーにつながりません',
-  gone: 'サーバーにつながりません',
-  'save-failed': '保存できませんでした',
-  conflict: '保存を止めています',
-  removed: 'ファイルが見つかりません',
-  blocked: '編集できません',
-  elsewhere: '保存を止めています',
-  readonly: '編集できません',
+  offline: 'main.status.offline',
+  gone: 'main.status.offline',
+  'save-failed': 'main.status.saveFailed',
+  conflict: 'main.status.paused',
+  removed: 'main.status.removed',
+  blocked: 'main.status.readonly',
+  elsewhere: 'main.status.paused',
+  readonly: 'main.status.readonly',
 }
 
 const storage = {
@@ -269,7 +272,7 @@ function askForTicket() {
   const body = $('locked-body')
   const defaults = [title.textContent, body.textContent]
   const draw = (pending) => {
-    ;[title.textContent, body.textContent] = pending ? ['開き直しています…', 'Claudeの作業が終わると開きます。'] : defaults
+    ;[title.textContent, body.textContent] = pending ? [t('main.locked.reopening'), t('main.locked.afterClaude')] : defaults
   }
   let giveUp = 0
   const url = needTicketUrl(keyRefused)
@@ -394,13 +397,9 @@ let editable = true
 let hoverWithMeta = false
 let stateTimer = null
 
-const OFFLINE_TEXT = 'サーバーにつながっていません。このフォルダーのClaudeのチャットが開いていれば、すぐにまたつながります。入力は続けられます。'
-const GONE_TEXT = 'このフォルダーでClaudeのチャットを開くと、また使えるようになります。書いた文字は、このタブの下書きに残っています。'
-const PORT_MOVED_TEXT = 'いつもと違う接続先で動いています。前の接続先で書いた下書きは、ここには出ません。'
 const CHECK_TIMEOUT_MS = 4000
 // サーバーが応答に付ける、自分のバージョン（server/config.mjs の VERSION_HEADER と同じ名前）。
 const VERSION_HEADER = `x-${PRODUCT.toLowerCase()}-version`
-const VERSION_CONFLICT_TEXT = `新しいバージョンの${PRODUCT}に入れ替わりました。保存がほかの変更とぶつかっているので、画面を読み込み直していません。どちらを残すか選ぶと、読み込み直します。`
 let connectionWatch = null
 let versionWatch = null
 let currentReason = null
@@ -443,10 +442,10 @@ function restoreBanner() {
   const banner = $('banner')
   if (!editable) {
     banner.hidden = false
-    banner.textContent = REASONS[currentReason] ?? '編集できません。'
+    banner.textContent = reasonBanner(currentReason)
   } else if (sourceOnly) {
     banner.hidden = false
-    banner.textContent = '大きいファイルなので、ソース表示で開いています。'
+    banner.textContent = t('main.sourceOnly')
   } else {
     banner.hidden = true
   }
@@ -473,7 +472,7 @@ function startVersionWatch(loaded) {
     loaded,
     save: saveBeforeReload,
     reload: () => location.reload(),
-    notify: () => showNotice(VERSION_CONFLICT_TEXT),
+    notify: () => showNotice(t('main.notice.versionConflict', { product: PRODUCT })),
   })
 }
 
@@ -492,7 +491,7 @@ const PORT_MOVED_KEY = `${PRODUCT.toLowerCase()}.portMovedShown`
 // 新しい版のModが届いたのに、古い版のサーバーと画面を使っているときの知らせ（上の段のすぐ下）。
 // 閉じた版は、このタブではもう出さない（sessionStorage に覚える）。右の枠には出さない。
 const UPDATE_DISMISSED_KEY = `${PRODUCT.toLowerCase()}.updateDismissed`
-const updateText = (version) => `新しい版 ${version} が届いています。新しいチャットを開いて『ノートを開く』を押すと切り替わります。`
+const updateText = (version) => t('main.notice.update', { version })
 
 function showUpdateNotice(health) {
   if (PANE === 'right') return
@@ -510,7 +509,7 @@ function showUpdateNotice(health) {
   }
   if (!notice.hidden && notice.dataset.version === version) return
   notice.dataset.version = version
-  notice.replaceChildren(document.createTextNode(updateText(version)), bannerButton('閉じる', () => {
+  notice.replaceChildren(document.createTextNode(updateText(version)), bannerButton(t('main.close'), () => {
     notice.hidden = true
     try {
       sessionStorage.setItem(UPDATE_DISMISSED_KEY, version)
@@ -528,7 +527,7 @@ function showPortMovedOnce(health) {
   } catch {
     // 覚えられなくても、出すだけは出す。
   }
-  showNotice(PORT_MOVED_TEXT)
+  showNotice(t('main.notice.portMoved'))
   try {
     sessionStorage.setItem(PORT_MOVED_KEY, '1')
   } catch {
@@ -539,7 +538,7 @@ function showPortMovedOnce(health) {
 // 閉じるボタン付きのお知らせを、画面の上に出す。
 function showNotice(text) {
   const notice = $('port-moved-notice')
-  notice.replaceChildren(document.createTextNode(text), bannerButton('閉じる', () => { notice.hidden = true }))
+  notice.replaceChildren(document.createTextNode(text), bannerButton(t('main.close'), () => { notice.hidden = true }))
   notice.hidden = false
 }
 
@@ -549,7 +548,7 @@ function setStatus(state, detail = {}) {
   if (watched && watched !== 'online' && ['saved', 'updated', 'dirty', 'saving', 'offline'].includes(state)) state = watched
   // 文字と状態が前と同じなら書き換えない（打つたびに同じ表示を書き直さない）。
   const box = $('status')
-  const text = STATUS_TEXT[state] ?? ''
+  const text = Object.hasOwn(STATUS_TEXT, state) ? t(STATUS_TEXT[state]) : ''
   if (box.textContent !== text) box.textContent = text
   if (box.dataset.state !== state) box.dataset.state = state
   scheduleState()
@@ -557,34 +556,34 @@ function setStatus(state, detail = {}) {
   if (state === 'conflict') {
     banner.hidden = false
     banner.replaceChildren(
-      document.createTextNode('同じ行がほかから変更されたので、自動保存を止めました。どちらを残しますか。選ばなかった方はバックアップに残ります。'),
-      bannerButton('違いを見る', () => compare(detail.theirs)),
-      bannerButton('保存されているファイルの内容を使う', () => saver.resolve('theirs')),
-      bannerButton('自分の内容を使う', () => saver.resolve('mine')),
+      document.createTextNode(t('main.banner.conflict')),
+      bannerButton(t('main.banner.compare'), () => compare(detail.theirs)),
+      bannerButton(t('main.banner.useTheirs'), () => saver.resolve('theirs')),
+      bannerButton(t('main.banner.useMine'), () => saver.resolve('mine')),
     )
   } else if (state === 'removed') {
     banner.hidden = false
-    banner.textContent = 'このノートは消えたか、名前が変わりました。自動保存を止めました。画面の内容はバックアップに残しています。'
+    banner.textContent = t('main.banner.removed')
   } else if (state === 'blocked') {
     banner.hidden = false
-    banner.textContent = 'このファイルは編集できない形式に変わりました。自動保存を止めました。画面の内容は下書きに残しています。'
+    banner.textContent = t('main.banner.blocked')
   } else if (state === 'elsewhere') {
     banner.hidden = false
     banner.replaceChildren(
       document.createTextNode(tokenRefused
-        ? 'サーバーが変わったか、開き直しが必要になったので、保存を止めました。画面の内容はこのタブの下書きに残しています。Claudeのアプリで、入力欄の上の「ノートを開く」を押すと、続きから保存できます。'
-        : 'このタブを開いたあとで、サーバーが別のフォルダーのものに変わりました。ここの内容を向こうへ書かないよう、保存を止めました。画面の内容はこのタブの下書きに残しています。'),
-      bannerButton('開き直す', () => location.reload()),
+        ? t('main.banner.tokenRefused')
+        : t('main.banner.otherFolder')),
+      bannerButton(t('main.banner.reopen'), () => location.reload()),
     )
   } else if (state === 'save-failed') {
     banner.hidden = false
-    banner.textContent = '保存できませんでした。書いた文字は、このタブの下書きに残っています。'
+    banner.textContent = t('main.banner.saveFailed')
   } else if (state === 'offline') {
     banner.hidden = false
-    banner.textContent = OFFLINE_TEXT
+    banner.textContent = t('main.banner.offline')
   } else if (state === 'gone') {
     banner.hidden = false
-    banner.textContent = GONE_TEXT
+    banner.textContent = t('main.banner.gone')
   } else if (state !== 'readonly') {
     banner.hidden = true
   }
@@ -639,7 +638,7 @@ function insertTable(target) {
 async function insertLink(target) {
   if (target.state.readOnly) return false
   const { from, to } = target.state.selection.main
-  const label = from === to ? await askText('リンクに表示する文字') : target.state.sliceDoc(from, to)
+  const label = from === to ? await askText(t('main.askLinkText')) : target.state.sliceDoc(from, to)
   if (!label?.trim()) {
     target.focus()
     return true
@@ -650,13 +649,14 @@ async function insertLink(target) {
   return true
 }
 
-const HEADING_MENU = [['本文', 0], ['見出し1', 1], ['見出し2', 2], ['見出し3', 3]]
+// 名前は押したときに表から引く（t() はモジュールの一番上で呼ばない）。
+const HEADING_MENU = [['main.heading.body', 0], ['main.heading.h1', 1], ['main.heading.h2', 2], ['main.heading.h3', 3]]
 const CALLOUT_MENU = [
-  ['ℹ Note（補足）', 'NOTE'],
-  ['💡 Tip（ヒント）', 'TIP'],
-  ['❗ Important（重要）', 'IMPORTANT'],
-  ['⚠ Warning（警告）', 'WARNING'],
-  ['🛑 Caution（注意）', 'CAUTION'],
+  ['main.callout.note', 'NOTE'],
+  ['main.callout.tip', 'TIP'],
+  ['main.callout.important', 'IMPORTANT'],
+  ['main.callout.warning', 'WARNING'],
+  ['main.callout.caution', 'CAUTION'],
 ]
 
 function menuBelow(button, items) {
@@ -665,7 +665,7 @@ function menuBelow(button, items) {
 }
 
 const TOOLBAR_ACTIONS = {
-  heading: (button) => menuBelow(button, HEADING_MENU.map(([label, level]) => ({ label, run: () => runSpec((state) => headingSpec(state, level))(view) }))),
+  heading: (button) => menuBelow(button, HEADING_MENU.map(([key, level]) => ({ label: t(key), run: () => runSpec((state) => headingSpec(state, level))(view) }))),
   bold: () => runSpec((state) => inlineSpec(state, 'bold'))(view),
   italic: () => runSpec((state) => inlineSpec(state, 'italic'))(view),
   strike: () => runSpec((state) => inlineSpec(state, 'strike'))(view),
@@ -679,7 +679,7 @@ const TOOLBAR_ACTIONS = {
   table: () => insertTable(view),
   rule: () => runSpec(horizontalRuleSpec)(view),
   codeblock: () => runSpec(codeBlockSpec)(view),
-  callout: (button) => menuBelow(button, CALLOUT_MENU.map(([label, kind]) => ({ label, run: () => runSpec((state) => calloutSpec(state, kind))(view) }))),
+  callout: (button) => menuBelow(button, CALLOUT_MENU.map(([key, kind]) => ({ label: t(key), run: () => runSpec((state) => calloutSpec(state, kind))(view) }))),
   maketask: () => makeTaskAtCursor(),
 }
 
@@ -732,7 +732,7 @@ function bindToolbar() {
 }
 
 function addProperty(target) {
-  askText('追加する項目の名前').then((name) => applyNewProperty(target, name))
+  askText(t('main.askPropertyName')).then((name) => applyNewProperty(target, name))
   return true
 }
 
@@ -751,14 +751,12 @@ function applyNewProperty(target, name) {
 // Cmd+L と書式の段のチェックのボタン（0.1.7、本人の決定 A-004 log-020）。Obsidian の Cmd+L と同じく、押すたびに空の箱と [x] を入れ替える（toolbar.mjs の checklistSpec）。
 // 「タスクにする」で作った行は書き換えない（タスクの完了は行の頭の箱を押して変える）。変えなかったときは、知らせで理由を出す。
 // ソースの表示では行の頭の箱が出ないので、編集の表示で押すように書く。
-const TASK_LINE_HINT = 'タスクの行は、箱を押して完了にします'
-const TASK_LINE_HINT_SOURCE = 'タスクの行は、編集の表示で箱を押して完了にします'
 function toggleChecklist(target) {
   if (target.state.readOnly) return false
   const { spec, skipped } = checklistSpec(target.state, (line) => madeTaskLine(target.state, line))
   // ボタン1回を、Cmd+Zの1回にする（runSpec と同じ）。
   if (spec) target.dispatch(spec, { annotations: isolateHistory.of('full') })
-  if (skipped > 0) hint(mode === 'source' ? TASK_LINE_HINT_SOURCE : TASK_LINE_HINT)
+  if (skipped > 0) hint(t(mode === 'source' ? 'main.taskLine.hintSource' : 'main.taskLine.hint'))
   target.focus()
   return true
 }
@@ -829,27 +827,29 @@ const BUILTIN_KEYS = builtinKeys([completionKeymap, closeBracketsKeymap, searchK
 // 今のキーの割り当て（resolveHotkeys の返り値。errors は settings.json の hotkeys で使えなかった項目の理由）。読むまでは既定。
 let hotkeys = resolveHotkeys(undefined)
 
-const JA = {
-  Find: '検索',
-  Replace: '置換',
-  next: '次へ',
-  previous: '前へ',
-  all: 'すべて選択',
-  'match case': '大文字と小文字を区別',
-  'by word': '単語で探す',
-  regexp: '正規表現',
-  replace: '置換',
-  'replace all': 'すべて置換',
-  close: '閉じる',
-  'current match': '現在の位置',
-  'on line': '行',
-  'Folded lines': '折りたたんだ行',
-  'Unfolded lines': '開いた行',
-  'Fold line': '折りたたむ',
-  'Unfold line': '開く',
-  'folded code': '折りたたみ',
-  unfold: '開く',
+// CodeMirror の検索・折りたたみの言葉 → 文字の表のキー（en の表は CodeMirror の元の言葉）。
+const CM_PHRASES = {
+  Find: 'main.cm.find',
+  Replace: 'main.cm.replaceField',
+  next: 'main.cm.next',
+  previous: 'main.cm.previous',
+  all: 'main.cm.all',
+  'match case': 'main.cm.matchCase',
+  'by word': 'main.cm.byWord',
+  regexp: 'main.cm.regexp',
+  replace: 'main.cm.replace',
+  'replace all': 'main.cm.replaceAll',
+  close: 'main.cm.close',
+  'current match': 'main.cm.currentMatch',
+  'on line': 'main.cm.onLine',
+  'Folded lines': 'main.cm.foldedLines',
+  'Unfolded lines': 'main.cm.unfoldedLines',
+  'Fold line': 'main.cm.foldLine',
+  'Unfold line': 'main.cm.unfoldLine',
+  'folded code': 'main.cm.foldedCode',
+  unfold: 'main.cm.unfold',
 }
+const cmPhrases = () => Object.fromEntries(Object.entries(CM_PHRASES).map(([phrase, key]) => [phrase, t(key)]))
 
 // 「**」と打つと閉じる側も入れる。閉じる側を自分で打ったときは重ねずに先へ進む。
 const boldAutoPair = EditorView.inputHandler.of((target, from, to, text) => {
@@ -1012,7 +1012,7 @@ async function uploadImage(file, target) {
   if (response.status === 412) otherVault()
   if (response.status === 401) refuseToken()
   if (!response.ok) {
-    showMessage('画像を保存できませんでした。')
+    showMessage(t('main.imageSaveFailed'))
     return
   }
   const { path } = await response.json()
@@ -1090,7 +1090,7 @@ function extensionsFor(path, canEdit) {
     EditorState.tabSize.of(4),
     indentUnit.of('\t'),
     EditorView.lineWrapping,
-    EditorState.phrases.of(JA),
+    EditorState.phrases.of(cmPhrases()),
     closeBrackets(),
     boldAutoPair,
     search({ top: true }),
@@ -1245,14 +1245,21 @@ function chatDockAt(x, y, width, height) {
   return x < (width * 2) / 3 ? 'bottom-center' : 'bottom-right'
 }
 
-const CHAT_IMAGE_NOTE = '添付した画像（Readで開いて見てください）:'
+// Claude に送る画像の案内（0.1.8 から英語。本人「本人が読まないのであれば英語でいいよ。」A-004 log-024）。表示の言語では変えない。
+const CHAT_IMAGE_NOTE = 'Attached images (open them with Read):'
+// 文を書かずに画像だけ送ったときの本文。
+const CHAT_IMAGE_ONLY = 'Please look at the attached images.'
+// 0.1.7 までに送った文も会話の記録に残っているので、古い日本語の案内も同じに読む。
+const CHAT_IMAGE_NOTES = [CHAT_IMAGE_NOTE, '添付した画像（Readで開いて見てください）:']
+const CHAT_IMAGE_ONLY_BODIES = [CHAT_IMAGE_ONLY, '添付した画像を見てください。']
 
 // 送った文の最後に付けた画像の場所を外し、本文と画像のファイル名に分ける。
 export function splitChatImages(text) {
-  const at = text.indexOf(CHAT_IMAGE_NOTE)
-  if (at < 0) return { body: text, images: [] }
+  const found = CHAT_IMAGE_NOTES.map((note) => ({ note, at: text.indexOf(note) })).filter(({ at }) => at >= 0).sort((a, b) => a.at - b.at)[0]
+  if (!found) return { body: text, images: [] }
+  const { note, at } = found
   const images = text
-    .slice(at + CHAT_IMAGE_NOTE.length)
+    .slice(at + note.length)
     .split('\n')
     .map((line) => line.replace(/^- /, '').trim())
     .filter(Boolean)
@@ -1263,7 +1270,7 @@ export function splitChatImages(text) {
 function elapsedText(since) {
   const seconds = Math.max(0, Math.floor((Date.now() - since) / 1000))
   const minutes = Math.floor(seconds / 60)
-  return minutes ? `作業中 ${minutes}分${seconds % 60}秒` : `作業中 ${seconds}秒`
+  return minutes ? t('main.chat.elapsedMinutes', { minutes, seconds: seconds % 60 }) : t('main.chat.elapsedSeconds', { seconds })
 }
 
 function readerView(parent, text) {
@@ -1384,7 +1391,7 @@ function setupMentions(input, commandsOf) {
     // 場所に空白や # @ : \ があるノートは、@ のあとに1語で書けない（# は行の指定と紛れる）ので出さず、理由だけ添える。
     const note = document.createElement('p')
     note.className = 'chat-mention-hidden'
-    note.textContent = `場所に空白や # @ : \\ があるノート（${hidden}件）は、@ のあとに1語で書けないので出していません`
+    note.textContent = tn('main.chat.mentionHidden', hidden)
     list.replaceChildren(
       ...items.map((item, index) => {
         const row = document.createElement('div')
@@ -1572,7 +1579,7 @@ function setupChatBox() {
     if (noPartner) $('chat-owner').textContent = CHAT_PARTNER_TEXT[partner]
     $('chat-share-on').disabled = partner === 'none'
     if (partner === 'none') {
-      $('chat-title').textContent = 'Claude（つながっていません）'
+      $('chat-title').textContent = t('main.chat.notConnected')
       $('chat-title').title = $('chat-title').textContent
     } else if (got?.title && !$('chat-title').dataset.fromLog) {
       $('chat-title').textContent = `Claude · ${got.title}`
@@ -1610,7 +1617,7 @@ function setupChatBox() {
     const open = !log.hidden
     const top = panel.dataset.dock?.startsWith('top')
     expand.innerHTML = open === Boolean(top) ? CHEVRON_UP : CHEVRON_DOWN
-    expand.title = open ? '会話をたたむ' : '会話を広げる'
+    expand.title = t(open ? 'main.chat.collapse' : 'main.chat.expand')
   }
   const setExpanded = (open) => {
     log.hidden = !open
@@ -1762,15 +1769,15 @@ function setupChatBox() {
       if (item.kind === 'user') {
         // 添付した画像は、場所の文字ではなく小さな見本で見せる。
         const { body, images: names } = splitChatImages(item.text)
-        if (body && body !== '添付した画像を見てください。') row.append(body)
+        if (body && !CHAT_IMAGE_ONLY_BODIES.includes(body)) row.append(body)
         if (names.length) {
           const strip = document.createElement('div')
           strip.className = 'chat-bubble-images'
           for (const name of names) {
             const image = document.createElement('img')
             image.src = chatImageUrl(name)
-            image.alt = '添付した画像'
-            image.addEventListener('error', () => image.replaceWith('（画像）'))
+            image.alt = t('main.chat.imageAlt')
+            image.addEventListener('error', () => image.replaceWith(t('main.chat.imageBroken')))
             strip.append(image)
           }
           row.append(strip)
@@ -1782,7 +1789,7 @@ function setupChatBox() {
     if (!shown.length) {
       const empty = document.createElement('p')
       empty.className = 'chat-empty'
-      empty.textContent = 'まだ会話がありません。'
+      empty.textContent = t('main.chat.empty')
       log.append(empty)
     }
     if (nearBottom || logStamp <= 0) log.scrollTop = log.scrollHeight
@@ -1841,7 +1848,7 @@ function setupChatBox() {
       return
     }
     notice.hidden = false
-    notice.textContent = '返事が届きました。クリックで開きます'
+    notice.textContent = t('main.chat.replyArrived')
     opener.classList.add('unread')
   }
   const stopWaiting = () => {
@@ -1853,13 +1860,13 @@ function setupChatBox() {
   }
   $('chat-cancel').addEventListener('click', () => {
     stopWaiting()
-    say('待つのをやめました。返事は、会話を広げるか、チャットのほうで見られます。')
+    say(t('main.chat.stopped'))
   })
   const poll = async () => {
     if (!waiting) return
     if (Date.now() - waiting > CHAT_WAIT_MS) {
       stopWaiting()
-      say('返事が届きませんでした。チャットのほうを見てください。')
+      say(t('main.chat.noReply'))
       return
     }
     try {
@@ -1870,9 +1877,9 @@ function setupChatBox() {
       }
       if (got) readOwner(got)
       if (got && got.partner !== 'live') {
-        say('つながっていたチャットが見つかりません。返事は届かないかもしれません。')
-      } else if (wait.textContent.startsWith('つながっていた')) {
-        say('送りました。返事を待っています…')
+        say(t('main.chat.partnerLost'))
+      } else if (wait.textContent === t('main.chat.partnerLost')) {
+        say(t('main.chat.waiting'))
       }
     } catch {
       // 次に読むときにもう一度試す。
@@ -1884,7 +1891,7 @@ function setupChatBox() {
     syncSend()
     notice.hidden = true
     $('chat-cancel').hidden = false
-    say('送りました。返事を待っています…')
+    say(t('main.chat.waiting'))
     clearTimeout(timer)
     timer = setTimeout(poll, CHAT_POLL_MS)
   }
@@ -1902,7 +1909,7 @@ function setupChatBox() {
         const remove = document.createElement('button')
         remove.type = 'button'
         remove.textContent = '×'
-        remove.title = 'この画像を外す'
+        remove.title = t('main.chat.removeImage')
         remove.addEventListener('click', () => {
           images = images.filter((other) => other !== image)
           showImages()
@@ -1916,11 +1923,11 @@ function setupChatBox() {
     for (const file of list) {
       if (!CHAT_IMAGE_TYPES.has(file.type)) continue
       if (file.size > CHAT_IMAGE_MAX) {
-        say('10MBより大きい画像は添付できません。')
+        say(t('main.chat.imageTooLarge'))
         continue
       }
       if (images.length >= CHAT_MAX_IMAGES) {
-        say(`画像は${CHAT_MAX_IMAGES}枚までです。`)
+        say(tn('main.chat.imageLimit', CHAT_MAX_IMAGES))
         break
       }
       const ext = file.type.split('/')[1].replace('jpeg', 'jpg')
@@ -1939,7 +1946,7 @@ function setupChatBox() {
         })
         images.push({ path: data.path, name: file.name || `image.${ext}`, preview })
       } catch {
-        say('画像を添付できませんでした。')
+        say(t('main.chat.attachFailed'))
       }
     }
     showImages()
@@ -1970,7 +1977,7 @@ function setupChatBox() {
     let text = input.value.trim()
     if ((!text && !images.length) || waiting || sending || noPartner) return
     if (images.length) {
-      text = `${text || '添付した画像を見てください。'}\n\n添付した画像（Readで開いて見てください）:\n${images.map((image) => `- ${image.path}`).join('\n')}`
+      text = `${text || CHAT_IMAGE_ONLY}\n\n${CHAT_IMAGE_NOTE}\n${images.map((image) => `- ${image.path}`).join('\n')}`
     }
     const at = Date.now()
     sending = true
@@ -1983,7 +1990,7 @@ function setupChatBox() {
       // 文はそのまま残す。相手の様子を読み直してから、サーバーが断った理由に合わせた案内を出す。
       await refreshOwner()
       // 相手がいない案内がすでに出ていれば、同じ文を重ねて出さない。
-      say(noPartner ? '送れませんでした。' : sendFailText(sent, partner))
+      say(noPartner ? t('main.chat.sendFailed') : sendFailText(sent, partner))
       return
     }
     // このブラウザから送ったことを覚えておく。ほかのブラウザで送った文の返事は、読み込み直しても知らせない。
@@ -2097,7 +2104,7 @@ function renderOutline() {
   if (!headings.length) {
     const empty = document.createElement('p')
     empty.className = 'outline-empty'
-    empty.textContent = path ? 'このノートには見出しがありません。' : 'ノートを開くと、見出しがここに出ます。'
+    empty.textContent = t(path ? 'main.outline.noHeadings' : 'main.outline.noNote')
     box.append(empty)
     return
   }
@@ -2105,7 +2112,7 @@ function renderOutline() {
     const item = document.createElement('button')
     item.type = 'button'
     item.className = `outline-item outline-${heading.level}`
-    item.textContent = heading.text || '（無題）'
+    item.textContent = heading.text || t('main.outline.untitled')
     item.addEventListener('click', () => {
       if (right) split.post({ type: MSG.JUMP, from: heading.from })
       else jumpTo(heading.from)
@@ -2244,7 +2251,8 @@ function syncSide() {
 // 覚えるのは欄どうしの割合で、Vault ごとにブラウザーの保存領域に置く（side-split:<Vault>）。計算は side-split.mjs。
 // 覚えた割合がないときは何も足さず、欄の高さは今までどおり style.css の決め方で決まる。
 const PANEL_IDS = { timeline: 'timeline', tasks: 'tasks-side', tags: 'tags-side', files: 'files' }
-const PANEL_NAMES = { timeline: '時間割', tasks: 'タスクの欄', tags: 'タグの欄', files: 'ファイルの一覧' }
+// 欄の名前（境目の読み上げ）→ 文字の表のキー。
+const PANEL_NAMES = { timeline: 'main.panel.timeline', tasks: 'main.panel.tasks', tags: 'main.panel.tags', files: 'main.panel.files' }
 const SPLIT_STEP = 24
 
 const splitKey = () => `side-split:${vaultName}`
@@ -2281,7 +2289,7 @@ function applyPanelSplit() {
     // つまみの上の欄（時間割・タスクの欄・タグの欄）が出ていて、その下にも出ている欄があるときだけ出す。
     const show = Boolean(pair) && pair.upper === grip.dataset.split
     if (grip.hidden !== !show) grip.hidden = !show
-    if (show) grip.setAttribute('aria-label', `${PANEL_NAMES[pair.upper]}と${PANEL_NAMES[pair.lower]}の境目`)
+    if (show) grip.setAttribute('aria-label', t('main.panel.divider', { upper: t(PANEL_NAMES[pair.upper]), lower: t(PANEL_NAMES[pair.lower]) }))
   }
   setPanelShares(sharesFor(savedSplit(), visible))
   scheduleSplitValues()
@@ -2572,16 +2580,16 @@ async function openNoteNow(path, { push = true, anchor = '', startMode = 'live',
     note = await api.read(path)
   } catch (error) {
     if (error.status === 404 && missing === 'skip') return
-    if (error.status === 404 && (await askConfirm(`「${path}」はまだありません。新しく作りますか。`, '作る'))) {
+    if (error.status === 404 && (await askConfirm(t('main.open.askCreate', { path }), t('main.create')))) {
       const created = await request(noteUrl(path), { method: 'POST', body: JSON.stringify({ text: '' }) })
       if (created.ok) {
         await refreshNotes()
         return openNote(path, { push, anchor, startMode: 'live', focus: true, trail })
       }
-      showMessage('このノートは作れません。')
+      showMessage(t('main.cantCreate'))
       return
     }
-    if (error.status === 400) showMessage('このファイルは開けません。')
+    if (error.status === 400) showMessage(t('main.cantOpenFile'))
     return
   }
   // 続けて開いたときは、最後に頼まれたノートを開く。
@@ -2652,11 +2660,11 @@ async function openNoteNow(path, { push = true, anchor = '', startMode = 'live',
   } else {
     setStatus('readonly')
     banner.hidden = false
-    banner.textContent = REASONS[note.reason] ?? '編集できません。'
+    banner.textContent = reasonBanner(note.reason)
   }
   if (sourceOnly && editable) {
     banner.hidden = false
-    banner.textContent = '大きいファイルなので、ソース表示で開いています。'
+    banner.textContent = t('main.sourceOnly')
   }
   connectEvents(path)
   restoreFolds(path)
@@ -2674,7 +2682,7 @@ async function openNoteNow(path, { push = true, anchor = '', startMode = 'live',
   if (focus) view.focus()
   else if ($('editor').contains(document.activeElement)) document.activeElement.blur()
   if (restored && saver.isStopped() !== 'conflict') {
-    showMessage('前回保存できなかった入力を戻して保存します。いらないときは、右上の「履歴」のボタン（時計と矢印のアイコン）から前の内容に戻せます。')
+    showMessage(t('main.restoredDraft'))
   }
   return undefined
 }
@@ -2740,7 +2748,7 @@ async function goBack() {
   if (backRunning) return
   // ほかのノートを開いている途中に押したときは、押したことが伝わるよう、短い知らせを出して何もしない。
   if (openingCount > 0) {
-    hint('ノートを開いているところです')
+    hint(t('main.opening'))
     return
   }
   backRunning = true
@@ -2760,7 +2768,7 @@ async function goBack() {
     syncBackButton()
   }
   if (opened) return
-  showMessage('戻れるノートがありません。')
+  showMessage(t('main.noBack'))
   // 一覧にはあっても開けなかった（読めない、サーバーの一覧が古い）ときも薄くする。次に開いたときや一覧を読み直したときに決め直す。
   if ($('go-back')) $('go-back').disabled = true
 }
@@ -2774,7 +2782,7 @@ function lockGoneNote() {
   view?.dispatch({ effects: [editableSlot.reconfigure(editableExtensions(false)), setNoteBusy.of(true)] })
   const banner = $('banner')
   banner.hidden = false
-  banner.textContent = 'このノートはゴミ箱へ移しました。別のノートを開いてください。'
+  banner.textContent = t('main.trashedHere')
 }
 
 function rememberRecent(path) {
@@ -2793,7 +2801,7 @@ async function openHref(href, newTab, { propLink = false } = {}) {
   }
   const target = resolveHref(currentPath, href)
   if (!target) {
-    showMessage('Vaultの外へのリンクは開けません。')
+    showMessage(t('main.outsideVault'))
     return
   }
   if (target.path === currentPath) {
@@ -2804,12 +2812,12 @@ async function openHref(href, newTab, { propLink = false } = {}) {
     if (/\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i.test(target.path)) {
       window.open(fileUrl(target.path), '_blank', 'noopener')
     } else {
-      showMessage(`「${target.path}」はエディターで開けません。`)
+      showMessage(t('main.cantOpenInEditor', { path: target.path }))
     }
     return
   }
   if (propLink && !(await noteExists(target.path))) {
-    showMessage('このノートは見つかりません。')
+    showMessage(t('main.noteNotFound'))
     return
   }
   if (newTab && PANE === 'right') {
@@ -2908,7 +2916,7 @@ function renderFiles() {
     const dots = document.createElement('span')
     dots.className = 'files-more'
     dots.textContent = '…'
-    dots.title = 'メニュー'
+    dots.title = t('main.files.menu')
     dots.addEventListener('click', (event) => {
       event.stopPropagation()
       const rect = dots.getBoundingClientRect()
@@ -2997,10 +3005,10 @@ function openFilesMenu(row, x, y) {
   const kind = row?.dataset.kind ?? 'top'
   const items = []
   if (kind !== 'note') {
-    items.push(['この中に新しいノート', () => newNoteIn(path)], ['この中に新しいフォルダー', () => newFolderIn(path)])
+    items.push([t('main.files.newNote'), () => newNoteIn(path)], [t('main.files.newFolder'), () => newFolderIn(path)])
   }
   if (kind !== 'top') {
-    items.push(['名前を変える', () => renameItem(path, kind)], ['移動…', () => moveItemTo(path, kind)], ['ゴミ箱に入れる', () => trashItem(path, kind)])
+    items.push([t('main.files.rename'), () => renameItem(path, kind)], [t('main.files.move'), () => moveItemTo(path, kind)], [t('main.files.trash'), () => trashItem(path, kind)])
   }
   const menu = document.createElement('div')
   menu.className = 'files-menu'
@@ -3029,16 +3037,16 @@ function newNoteIn(dir) {
 }
 
 async function newFolderIn(dir) {
-  const name = (await askText(`「${dir || vaultLabel || '一番上'}」の中に作るフォルダーの名前`))?.trim()
+  const name = (await askText(t('main.files.askFolderName', { dir: dir || vaultLabel || t('main.files.top') })))?.trim()
   if (!name) return
   if (name.includes('/') || name.startsWith('.')) {
-    showMessage('フォルダーの名前に「/」は使えません。点で始まる名前も使えません。')
+    showMessage(t('main.files.badFolderName'))
     return
   }
   const path = joinDir(dir, name)
   const made = await request('/api/folder', { method: 'POST', body: JSON.stringify({ path }) })
   if (!made.ok) {
-    showMessage(made.status === 409 ? '同じ名前のフォルダーかファイルが、もうあります。' : 'フォルダーを作れませんでした。')
+    showMessage(t(made.status === 409 ? 'main.files.exists' : 'main.files.folderFailed'))
     return
   }
   for (const folder of [...ancestorsOf(`${path}/x`)]) filesOpen.add(folder)
@@ -3049,10 +3057,10 @@ async function newFolderIn(dir) {
 
 async function renameItem(path, kind) {
   const old = kind === 'note' ? baseOf(path).replace(/\.md$/i, '') : baseOf(path)
-  const name = (await askText('新しい名前', old))?.trim()
+  const name = (await askText(t('main.files.askNewName'), old))?.trim()
   if (!name || name === old) return
   if (name.includes('/') || name.startsWith('.')) {
-    showMessage('名前に「/」は使えません。点で始まる名前も使えません。')
+    showMessage(t('main.files.badName'))
     return
   }
   // 新しいノートを作るときと同じく、「\」と「:」は「-」に置き換える。
@@ -3063,10 +3071,10 @@ async function renameItem(path, kind) {
 
 async function moveItemTo(path, kind) {
   const dir = await askPlace({
-    title: `「${baseOf(path)}」を動かす先`,
+    title: t('main.files.moveTitle', { name: baseOf(path) }),
     folders: placeFolders(),
     start: dirOf(path),
-    topLabel: vaultLabel || 'フォルダー',
+    topLabel: vaultLabel || t('main.files.folder'),
     recent: storage.get(recentPlacesKey(), []),
     childFolders,
     searchFolders,
@@ -3074,6 +3082,12 @@ async function moveItemTo(path, kind) {
   })
   if (dir === null || dir === dirOf(path)) return
   doMove(path, joinDir(dir, baseOf(path)))
+}
+
+// 確かめの文に並べる名前（3つまで。それより多ければ「など」を付ける）。
+const someNames = (names) => {
+  const shown = names.slice(0, 3).join(t('main.list.separator'))
+  return names.length > 3 ? t('main.list.more', { names: shown }) : shown
 }
 
 // 動かす前に、ほかのノートのリンクを数えて、書き換えるかを聞く。開いているノートは先に保存する。
@@ -3088,11 +3102,11 @@ async function doMove(from, to, rename = false, confirm = false) {
   if (!plan.ok) {
     const reason = planFailure(plan.status, plan.data)
     if (reason !== 'truncated') {
-      showMessage(reason === 'exists' ? '動かす先に、同じ名前のノートかフォルダーがもうあります。' : '動かせませんでした。')
+      showMessage(t(reason === 'exists' ? 'main.move.exists' : 'main.move.failed'))
       return
     }
     // 一覧が途中までなので、リンクは確かめられない。書き換えずに動かすかだけを聞く。
-    const choice = await askChoice('ノートが多いため、リンクを全部は確かめられません。リンクは書き換えずに動かしますか？', [{ label: 'リンクは書き換えずに動かす', value: 'move', primary: true }])
+    const choice = await askChoice(t('main.move.truncated'), [{ label: t('main.move.withoutLinks'), value: 'move', primary: true }])
     if (!choice) return
     skipPlan = true
   }
@@ -3103,23 +3117,23 @@ async function doMove(from, to, rename = false, confirm = false) {
   const kept = skipPlan ? [] : plan.data.kept ?? []
   const keptProps = skipPlan ? [] : plan.data.keptProps ?? []
   const keptLocked = skipPlan ? [] : plan.data.keptLocked ?? []
-  const what = rename ? `「${baseOf(from)}」を「${baseOf(to)}」に変えます。` : `「${from}」を「${dirOf(to) || vaultLabel || '一番上'}」へ動かします。`
+  const what = rename ? t('main.move.renameWhat', { from: baseOf(from), to: baseOf(to) }) : t('main.move.moveWhat', { from, to: dirOf(to) || vaultLabel || t('main.files.top') })
   if (changes.length || blocked.length || unreadable.length || kept.length || keptProps.length || keptLocked.length) {
     const links = changes.reduce((sum, change) => sum + change.count, 0)
-    const list = changes.slice(0, 5).map((change) => `・${change.path}`).join('\n')
+    const list = changes.slice(0, 5).map((change) => t('main.move.listItem', { path: change.path })).join('\n')
     const lines = [what]
-    if (changes.length) lines.push(`${changes.length}件のノートにある、${links}か所のリンクも書き換えます。`, `${list}${changes.length > 5 ? '\n…' : ''}`)
+    if (changes.length) lines.push(tn('main.move.links', changes.length, { links: tn('main.move.linkCount', links) }), `${list}${changes.length > 5 ? '\n…' : ''}`)
     // 改行の形などが違って、このエディターでは書き換えられないノートも知らせる。
-    if (unreadable.length) lines.push(`読めないノートが${unreadable.length}件あり、その中のリンクは確かめていません（${unreadable.slice(0, 3).join('、')}${unreadable.length > 3 ? ' など' : ''}）。`)
-    if (blocked.length) lines.push(`このほか${blocked.length}件のノートは書き換えられないので、リンクがそのまま残ります（${blocked.slice(0, 3).map((change) => change.path).join('、')}${blocked.length > 3 ? ' など' : ''}）。`)
+    if (unreadable.length) lines.push(tn('main.move.unreadable', unreadable.length, { names: someNames(unreadable) }))
+    if (blocked.length) lines.push(tn('main.move.blocked', blocked.length, { names: someNames(blocked.map((change) => change.path)) }))
     lines.push(...keptLinesText(kept, keptProps, keptLocked))
     const choice = await askChoice(lines.join('\n'), [
-      { label: rename ? '名前だけ変える' : '動かすだけ', value: 'move' },
-      ...(changes.length ? [{ label: rename ? 'リンクも書き換えて名前を変える' : 'リンクも書き換えて動かす', value: 'relink', primary: true }] : []),
+      { label: t(rename ? 'main.move.renameOnly' : 'main.move.moveOnly'), value: 'move' },
+      ...(changes.length ? [{ label: t(rename ? 'main.move.renameRelink' : 'main.move.moveRelink'), value: 'relink', primary: true }] : []),
     ])
     if (!choice) return
     relink = choice === 'relink'
-  } else if (confirm && !skipPlan && !(await askConfirm(what, '動かす'))) {
+  } else if (confirm && !skipPlan && !(await askConfirm(what, t('main.move.confirm')))) {
     return
   }
   // 確かめている間の入力も、動かす直前にもう一度保存する。動かし終わるまでは入力できないようにする。
@@ -3136,13 +3150,13 @@ async function doMove(from, to, rename = false, confirm = false) {
     await saver?.flush()
     // 保存しきれていない変更があるときは、古い場所に取り残さないよう、動かさずに止める。
     if (holdsCurrent && saver && !CLEAN_STATES.has($('status').dataset.state)) {
-      showMessage('開いているノートに、まだ保存できていない変更があります。保存できてから、もう一度動かしてください。')
+      showMessage(t('main.move.unsaved'))
       return
     }
     // 確かめる画面を出している間にも、右の枠では書けるので、ここで保存してもらう。
     // 右の枠も保存しきれなければ、左と同じく、古い場所に取り残さないよう動かさずに止める。
     if (rightPath && (await split.save()).dirty) {
-      showMessage('開いているノートに、まだ保存できていない変更があります。保存できてから、もう一度動かしてください。')
+      showMessage(t('main.move.unsaved'))
       return
     }
     moved = await request('/api/move', { method: 'POST', body: JSON.stringify({ from, to, relink }) })
@@ -3154,7 +3168,7 @@ async function doMove(from, to, rename = false, confirm = false) {
   }
   if (!moved?.ok) {
     await refreshNotes()
-    if (moved) showMessage('動かせませんでした。')
+    if (moved) showMessage(t('main.move.failed'))
     return
   }
   if (filesOpen.has(from)) {
@@ -3176,13 +3190,13 @@ async function doMove(from, to, rename = false, confirm = false) {
   // 右の枠は、古い場所へ保存しに行かないよう、新しい場所で開き直してもらう。
   if (rightPath && split.isOpen()) split.post({ type: MSG.OPEN, path: `${to}${rightPath.slice(from.length)}`, reopen: true })
   const missed = [...(moved.data.skipped ?? []), ...(moved.data.failed ?? [])]
-  if (missed.length) showMessage(`${rename ? '名前を変えました' : '動かしました'}。ただし、${missed.length}件のノートはリンクを書き換えられませんでした。\n${missed.slice(0, 5).map((path) => `・${path}`).join('\n')}`)
+  if (missed.length) showMessage(tn(rename ? 'main.move.renamedPartial' : 'main.move.movedPartial', missed.length, { list: missed.slice(0, 5).map((path) => t('main.move.listItem', { path })).join('\n') }))
 }
 
 async function trashItem(path, kind) {
   const count = kind === 'folder' ? allNotes.filter((note) => note.startsWith(`${path}/`)).length : 0
-  const what = kind === 'folder' ? `フォルダー「${path}」を、中のファイルごと（ノートは${count}件）` : `「${path}」`
-  if (!(await askConfirm(`${what}をゴミ箱に入れます。Finderのゴミ箱から戻せます。`, 'ゴミ箱に入れる'))) return
+  const question = kind === 'folder' ? tn('main.trash.folder', count, { path }) : t('main.trash.note', { path })
+  if (!(await askConfirm(question, t('main.files.trash')))) return
   const holdsCurrent = currentPath && inside(currentPath, path)
   if (holdsCurrent) {
     commitOpenField()
@@ -3192,7 +3206,7 @@ async function trashItem(path, kind) {
   if (split?.isOpen() && rightState.path && inside(rightState.path, path)) await closeSplit()
   const done = await request('/api/trash', { method: 'POST', body: JSON.stringify({ path }) })
   if (!done.ok) {
-    showMessage('ゴミ箱に入れられませんでした。')
+    showMessage(t('main.trash.failed'))
     return
   }
   // 「タスクにする」で作ったタスクのノートもゴミ箱へ移ったら、trashTaskNotes と同じく、「取り消す」の相手と Cmd+Z で見る相手から外す。
@@ -3288,7 +3302,7 @@ function renderCrumbs(path) {
     node.textContent = label
     // 右の枠にはファイル欄がないので、押しても何もしない。
     if (PANE !== 'right') {
-      node.title = target ? `${target} をファイル欄で開く` : '一番上をファイル欄で開く'
+      node.title = target ? t('main.crumb.reveal', { target }) : t('main.crumb.revealTop')
       node.addEventListener('click', () => revealFolder(target))
     }
     return node
@@ -3483,13 +3497,13 @@ async function openPeriodicNote(period, date, { ask = false, from = 'sidebar', m
         renderCalendar()
         return
       }
-      showMessage(result.status === 409 ? (result.data?.message ?? '日付のノートの設定を読めません。') : 'このノートは作れません。')
+      showMessage(result.status === 409 ? (result.data?.message ?? t('main.periodic.unreadable')) : t('main.cantCreate'))
     }
     if (ask) {
       // 先に、決まった場所にあるかを調べる。ないときだけ聞く。
       const probe = await post({ dryRun: true })
       if (!probe.ok) return refuse(probe)
-      if (!probe.data.exists && !(await askConfirm(`${name}のノートはまだありません。作りますか？`, '作る'))) return
+      if (!probe.data.exists && !(await askConfirm(t('main.periodic.askCreate', { name }), t('main.create')))) return
     }
     const result = await post()
     if (!result.ok) return refuse(result)
@@ -3503,7 +3517,7 @@ async function openPeriodicNote(period, date, { ask = false, from = 'sidebar', m
     await openIn(targetPane({ meta, from, active: activePane() }), path, { focus: created === true })
     drawCalendar()
   } catch {
-    showMessage('このノートは作れません。')
+    showMessage(t('main.cantCreate'))
   }
 }
 
@@ -3628,9 +3642,9 @@ function taskContextMenu(event, target) {
   // ふつうのノートでは、文字を選んでいるときと、ただの文の行では出さない（menuForLine）。
   if (!menuForLine(taskAtLine(lineNumber), { onMedia, selected })) return false
   event.preventDefault()
-  const items = [{ label: 'タスクにする', run: () => makeTask(lineNumber) }]
+  const items = [{ label: t('main.menu.makeTask'), run: () => makeTask(lineNumber) }]
   // 自前のメニューを出すと標準のメニューが出ないので、選んだ文字の上で右クリックしたときだけ「コピー」も置く。
-  if (selected) items.push('-', { label: 'コピー', run: () => copyText(selection, { clipboard: navigator.clipboard, execCopy }) })
+  if (selected) items.push('-', { label: t('main.menu.copy'), run: () => copyText(selection, { clipboard: navigator.clipboard, execCopy }) })
   showMenu(event, items)
   addMenuHint()
   return true
@@ -3670,8 +3684,8 @@ function taskLinkContextMenu(event, target) {
   const pos = target.posAtCoords({ x: event.clientX, y: event.clientY })
   const range = target.state.selection.main
   const selection = selectedAt(range, pos, target.state.doc) ? target.state.sliceDoc(range.from, range.to) : ''
-  const items = [{ label: 'タスクを削除', run: () => deleteTaskFromLink(info) }]
-  if (selection) items.push('-', { label: 'コピー', run: () => copyText(selection, { clipboard: navigator.clipboard, execCopy }) })
+  const items = [{ label: t('main.menu.deleteTask'), run: () => deleteTaskFromLink(info) }]
+  if (selection) items.push('-', { label: t('main.menu.copy'), run: () => copyText(selection, { clipboard: navigator.clipboard, execCopy }) })
   showMenu(event, items)
   addMenuHint()
   return true
@@ -3694,7 +3708,7 @@ function addMenuHint() {
 function makeTaskAtCursor() {
   if (!view || !currentPath) return true
   if (!editable) {
-    showMessage('このノートは編集できないので、タスクにできません。')
+    showMessage(t('main.task.readonly'))
     return true
   }
   const lineNumber = view.state.doc.lineAt(view.state.selection.main.head).number
@@ -3725,7 +3739,7 @@ let taskNotice = null
 async function makeTask(lineNumber) {
   if (taskBusy) return
   if (!canConvertNow()) {
-    showMessage(editable ? '今は書き換えられないので、タスクにできません。' : 'このノートは編集できないので、タスクにできません。')
+    showMessage(t(editable ? 'main.task.busy' : 'main.task.readonly'))
     return
   }
   let found = taskAtLine(lineNumber)
@@ -3744,7 +3758,7 @@ async function makeTask(lineNumber) {
     }
     if (!sameLineAfterWait(before, { path: currentPath, view, doc: view?.state.doc }) || !canConvertNow()) {
       taskBusy = false
-      showMessage('作る前にノートか行が変わったので、タスクにしませんでした。もう一度、行を選んでください。')
+      showMessage(t('main.task.changed'))
       return
     }
     found = taskAtLine(lineNumber)
@@ -3816,7 +3830,7 @@ function undoLastTask() {
   const last = lastTask
   hideTaskNotice()
   if (!last || last.view !== view || last.path !== currentPath) {
-    showMessage('ノートを切り替えたので、取り消せません。リンクを手で消してください。')
+    showMessage(t('main.task.cantUndo'))
     return
   }
   // 代わりの「取り消す」で、外したチェックボックスを戻せなかったか（知らせに書く）。
@@ -3849,8 +3863,8 @@ function showTaskNotice(text, { undo = true, task = null } = {}) {
   const notice = $('task-notice')
   notice.replaceChildren(
     document.createTextNode(text),
-    ...(undo ? [bannerButton('取り消す', undoLastTask)] : []),
-    bannerButton('閉じる', hideTaskNotice),
+    ...(undo ? [bannerButton(t('main.undo'), undoLastTask)] : []),
+    bannerButton(t('main.close'), hideTaskNotice),
   )
   notice.hidden = false
 }
@@ -4076,7 +4090,7 @@ const leftCheckWaiters = createReplyWaiters()
 function askLeftToCheck(path, done) {
   const { id, promise } = leftCheckWaiters.wait(TASK_APPLY_MS + TASK_SAVE_MS + 10_000, {
     ok: false,
-    message: 'タスクの状態を変えられたか分かりません。今の一覧の状態を出します。',
+    message: t('main.task.checkUnknown'),
   })
   toLeft({ type: MSG.TASK_CHECK, id, path, done: done === true })
   return promise
@@ -4150,7 +4164,7 @@ async function trashedElsewhere({ paths, open, taskPaths }) {
     view?.dispatch({ effects: [editableSlot.reconfigure(editableExtensions(false)), setNoteBusy.of(true)] })
     const banner = $('banner')
     banner.hidden = false
-    banner.textContent = 'このノートは右の枠でゴミ箱へ移しました。右の枠を閉じると、何も開いていない画面に戻ります。'
+    banner.textContent = t('main.trashedRight')
   } else location.href = '/'
 }
 
@@ -4194,7 +4208,7 @@ async function afterTaskTrash({ title, rootPath, result, undo, unlinked, sourceN
 function showDeleteNotice(text) {
   taskNotice = { kind: 'deleted' }
   const notice = $('task-notice')
-  notice.replaceChildren(document.createTextNode(text), bannerButton('閉じる', hideTaskNotice))
+  notice.replaceChildren(document.createTextNode(text), bannerButton(t('main.close'), hideTaskNotice))
   notice.hidden = false
 }
 
@@ -4202,7 +4216,7 @@ function showDeleteNotice(text) {
 async function deleteTaskFromLink(info) {
   if (taskBusy) return
   if (!canConvertNow()) {
-    showMessage('今は書き換えられないので、タスクを削除できません。')
+    showMessage(t('main.del.busy'))
     return
   }
   taskBusy = true
@@ -4211,12 +4225,12 @@ async function deleteTaskFromLink(info) {
   try {
     const list = await loadTaskList()
     if (!list) {
-      showMessage('タスクの一覧を読めなかったので、削除できません。')
+      showMessage(t('main.del.noList'))
       return
     }
     const task = findTask(list, info.taskPath)
     if (!task) {
-      showMessage('リンク先はタスクのノート（Tasks の下の type: task のノート）ではないので、削除できません。')
+      showMessage(t('main.del.notTask'))
       return
     }
     const children = collectDescendants(list, task.path)
@@ -4229,11 +4243,11 @@ async function deleteTaskFromLink(info) {
     const choice = await askChoice(deleteQuestion({ title, childCount: children.length, unlink: 'line', also }), deleteChoices(children.length))
     if (!choice) return
     if (path !== currentPath || target !== view || !canConvertNow()) {
-      showMessage('確かめている間にノートが変わったので、削除をやめました。')
+      showMessage(t('main.del.changed'))
       return
     }
     if (!relocateLink(view.state.doc.toString(), info, { notePath: currentPath, taskPath: task.path, known, tasks: list })) {
-      showMessage('外すリンクが見つからない（または同じリンクが2つ以上ある）ので、削除をやめました。')
+      showMessage(t('main.del.linkMissing'))
       return
     }
     // 先にリンク元のリンクを外す（外せなければ、何も変えずにやめる）。
@@ -4242,15 +4256,15 @@ async function deleteTaskFromLink(info) {
       if (!(await unlinkInSource(also.source, task, also.sourceName, list))) return
       sourceUnlinked = also.sourceName
       if (path !== currentPath || target !== view || !canConvertNow()) {
-        showMessage('「' + sourceUnlinked + '」の中のリンクは外しましたが、その間にノートが変わったので、行のリンクは外さず、ゴミ箱へも移していません。')
+        showMessage(t('main.del.sourceThenChanged', { name: sourceUnlinked }))
         return
       }
     }
     const at = relocateLink(view.state.doc.toString(), info, { notePath: currentPath, taskPath: task.path, known, tasks: list })
     if (!at) {
       showMessage(sourceUnlinked
-        ? '「' + sourceUnlinked + '」の中のリンクは外しましたが、行のリンクが見つからなくなったので、ゴミ箱へは移していません。'
-        : '外すリンクが見つからない（または同じリンクが2つ以上ある）ので、削除をやめました。')
+        ? t('main.del.sourceThenLineMissing', { name: sourceUnlinked })
+        : t('main.del.linkMissing'))
       return
     }
     const range = unlinkRange(at.lineText, at.lineFrom, at.from, at.to)
@@ -4258,14 +4272,14 @@ async function deleteTaskFromLink(info) {
     view.dispatch({ changes: { ...range, insert: '' }, annotations: [isolateHistory.of('full'), Transaction.userEvent.of('delete.task')] })
     await saver?.flush()
     if (!savedClean()) {
-      showMessage('リンクは外しましたが、保存できなかったので、タスクのノートはゴミ箱へ移していません。' + sourceLinkNote(sourceUnlinked))
+      showMessage(t('main.del.notSaved') + sourceLinkNote(sourceUnlinked))
       return
     }
     const paths = [task.path, ...(choice === 'all' ? children.map((child) => child.path) : [])]
     const result = await trashTaskNotes(paths, { open: path, tasks: list })
     await afterTaskTrash({ title, rootPath: task.path, result, undo: true, unlinked: true, sourceName: sourceUnlinked })
   } catch {
-    showMessage('タスクを削除する途中で失敗しました。ファイル一覧で、残っているものを確かめてください。')
+    showMessage(t('main.del.failed'))
   } finally {
     taskBusy = false
   }
@@ -4297,13 +4311,13 @@ async function unlinkInSource(source, task, sourceName, list) {
   const fresh = await api.read(source.path).catch(() => null)
   const plan = fresh?.editable ? planUnlinkInNote(fresh.text, source.path, task.path, known, list) : null
   if (!plan?.change) {
-    showMessage('「' + sourceName + '」の中のリンクが見つからなくなったので、削除をやめました。')
+    showMessage(t('main.del.sourceGone', { name: sourceName }))
     return false
   }
   const next = fresh.text.slice(0, plan.change.from) + fresh.text.slice(plan.change.to)
   const saved = await api.write(source.path, next, fresh.hash).catch(() => null)
   if (!saved || saved.conflict) {
-    showMessage('「' + sourceName + '」がちょうど書き換えられたか、保存できなかったので、リンクを外せませんでした。削除をやめました。もう一度選んでください。')
+    showMessage(t('main.del.sourceConflict', { name: sourceName }))
     return false
   }
   return true
@@ -4316,7 +4330,7 @@ async function unlinkInSource(source, task, sourceName, list) {
 async function deleteThisTask(expected = null) {
   if (taskBusy) return
   if (!view || !currentPath || !editable || !saver || saver.isStopped()) {
-    showMessage('今はこのノートを削除できません。')
+    showMessage(t('main.del.cantNow'))
     return
   }
   taskBusy = true
@@ -4327,11 +4341,11 @@ async function deleteThisTask(expected = null) {
     const list = await loadTaskList()
     const task = list ? findTask(list, taskPath) : null
     if (!task) {
-      showMessage(list ? 'このノートはタスクの一覧にない（Tasks の下の type: task のノートではない）ので、削除できません。' : 'タスクの一覧を読めなかったので、削除できません。')
+      showMessage(t(list ? 'main.del.notInList' : 'main.del.noList'))
       return
     }
     if (typeof expected === 'string' && task.path !== expected) {
-      showMessage('開いているノートが、選んだタスクと別のノートだったので、ゴミ箱へ移すのをやめました。')
+      showMessage(t('main.del.otherNote'))
       return
     }
     const children = collectDescendants(list, task.path)
@@ -4340,7 +4354,7 @@ async function deleteThisTask(expected = null) {
     const choice = await askChoice(deleteQuestion({ title, childCount: children.length, unlink, sourceName, linkCount }), deleteChoices(children.length))
     if (!choice) return
     if (taskPath !== currentPath) {
-      showMessage('確かめている間に別のノートを開いたので、削除をやめました。')
+      showMessage(t('main.del.openedOther'))
       return
     }
     // これより後（リンクを外す・保存する・ゴミ箱へ移す間）に本人が別のノートを押したら、戻り先は開かない。
@@ -4373,7 +4387,7 @@ async function deleteThisTask(expected = null) {
     }
     await afterTaskTrash({ title, rootPath: task.path, result, undo: false, unlinked })
   } catch {
-    showMessage('タスクを削除する途中で失敗しました。ファイル一覧で、残っているものを確かめてください。')
+    showMessage(t('main.del.failed'))
   } finally {
     taskBusy = false
   }
@@ -4492,8 +4506,8 @@ async function changeTagColor(name, color) {
   const table = result?.ok ? tagColorTableOf(result.data?.settings) : null
   if (!table || tagColorOf(table, name) !== color) {
     const errors = Array.isArray(result?.data?.errors) ? result.data.errors.filter((e) => typeof e === 'string' && e) : []
-    const why = errors.length ? errors.join('\n') : result ? `サーバーが受け付けませんでした（${result.status}）。` : 'サーバーにつながりませんでした。'
-    showMessage(`タグの色を変えられませんでした。\n${why}`)
+    const why = errors.length ? errors.join('\n') : result ? t('hotkeys.save.refused', { status: result.status }) : t('hotkeys.save.offline')
+    showMessage(t('main.tagColorFailed', { why }))
     return
   }
   applyTagColors(table)
@@ -4541,14 +4555,13 @@ function openHotkeys() {
 
 // 使えなかったキーの理由を、閉じるボタン付きのお知らせで出す。文が前と同じなら出し直さない。右の枠では出さない（左が同じ設定を読んで出す）。
 // 直って理由がなくなったら、出していたこの知らせを閉じる（ほかの知らせは閉じない）。
-const HOTKEY_NOTICE_HEAD = 'キーの設定（settings.json の hotkeys）に使えないものがあったので、そのコマンドは既定のキーにしています。'
 function showHotkeyErrors(errors) {
   const text = errors.join('\n')
   if (text === hotkeyNotice) return
   hotkeyNotice = text
   if (PANE === 'right') return
-  if (text) showNotice(`${HOTKEY_NOTICE_HEAD}\n${text}`)
-  else if ($('port-moved-notice').textContent.startsWith(HOTKEY_NOTICE_HEAD)) $('port-moved-notice').hidden = true
+  if (text) showNotice(`${t('main.hotkeyNotice')}\n${text}`)
+  else if ($('port-moved-notice').textContent.startsWith(t('main.hotkeyNotice'))) $('port-moved-notice').hidden = true
 }
 
 // 設定画面（hotkey-settings.mjs）が呼ぶもの。
@@ -4589,7 +4602,7 @@ async function changeHotkey(id, key) {
 async function openTagNote(path, event) {
   const meta = Boolean(event?.metaKey || event?.ctrlKey)
   if (!(await noteExists(path))) {
-    showMessage('このノートは見つかりません。')
+    showMessage(t('main.noteNotFound'))
     refreshTagSide()
     return
   }
@@ -4671,7 +4684,7 @@ async function trashUnlinkedTask(path) {
     // 大文字小文字だけ違い、表で同じとも別とも決まらないときは、開いているかもしれないノートを裏から移さないよう、やめる。
     const relation = currentPath ? noteRelation(currentPath, task.path, buildTaskTable(list)) : 'other'
     if (relation === 'maybe') {
-      showMessage('開いているノートがこのタスクのノートかどうか決められないので、ゴミ箱へ移すのをやめました。')
+      showMessage(t('main.del.maybeSame'))
       return
     }
     const handing = relation === 'same' && editable && saver && !saver.isStopped()
@@ -4724,7 +4737,7 @@ async function trashUnlinkedTask(path) {
     }
     await afterTaskTrash({ title, rootPath: task.path, result, undo: false, unlinked: false })
   } catch {
-    showMessage('タスクをゴミ箱へ移す途中で失敗しました。ファイル一覧で、残っているものを確かめてください。')
+    showMessage(t('main.del.trashFailed'))
   } finally {
     taskBusy = false
     // 「このタスクを削除」は taskBusy が立っていると何もしないので、下ろしてからすぐ渡す（間に await を挟まない）。
@@ -4755,7 +4768,7 @@ function renderCalendar() {
   if (periodicState?.disabled) {
     const notice = document.createElement('p')
     notice.id = 'calendar-notice'
-    notice.textContent = '今日のノートの置き場は、チャットでClaudeに頼むと決められます'
+    notice.textContent = t('main.calendar.noRoot')
     box.replaceChildren(notice)
     return
   }
@@ -4788,16 +4801,16 @@ function renderCalendar() {
   const head = part('div', 'cal-head')
   // 左に「2026年11月」、右に前後の月への矢印と「今日」を並べる（Obsidianのカレンダーと同じ並び）。
   head.append(
-    act(mark(part('button', 'cal-title', model.title, { title: `${model.title}のノートを開く` }), model.hasMonth), open('monthly', model.monthDate)),
-    act(part('button', '', '‹', { title: '前の月' }), go(shiftMonth(calMonth, -1))),
-    act(part('button', '', '今日', { title: '今月に戻る' }), go(todayText().slice(0, 7))),
-    act(part('button', '', '›', { title: '次の月' }), go(shiftMonth(calMonth, 1))),
+    act(mark(part('button', 'cal-title', model.title, { title: t('main.calendar.open', { name: model.title }) }), model.hasMonth), open('monthly', model.monthDate)),
+    act(part('button', '', '‹', { title: t('main.calendar.prev') }), go(shiftMonth(calMonth, -1))),
+    act(part('button', '', t('main.calendar.today'), { title: t('main.calendar.thisMonth') }), go(todayText().slice(0, 7))),
+    act(part('button', '', '›', { title: t('main.calendar.next') }), go(shiftMonth(calMonth, 1))),
   )
   const grid = part('div', 'cal-grid')
   grid.append(part('span', 'cal-dow', 'W'))
   for (const dow of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) grid.append(part('span', 'cal-dow', dow))
   for (const week of model.weeks) {
-    grid.append(act(mark(part('button', 'cal-week', week.label, { title: `${week.name}のノートを開く` }), week.hasNote), open('weekly', week.date)))
+    grid.append(act(mark(part('button', 'cal-week', week.label, { title: t('main.calendar.open', { name: week.name }) }), week.hasNote), open('weekly', week.date)))
     for (const day of week.days) {
       const button = part('button', '', String(day.day))
       if (!day.inMonth) button.classList.add('cal-out')
@@ -4946,7 +4959,7 @@ function renderSwitcher(query) {
   if (!pasted && fresh.includes('/') && rows.length === 0) {
     const item = document.createElement('li')
     item.className = 'switcher-missing'
-    item.textContent = `このパスのノートは「${vaultLabel}」の中に見つかりません。`
+    item.textContent = t('main.switcher.notFound', { vault: vaultLabel })
     list.replaceChildren(item)
     return
   }
@@ -4958,7 +4971,7 @@ function renderSwitcher(query) {
       if (createRow && index === rows.length - 1) {
         const label = document.createElement('span')
         label.className = 'switcher-name'
-        label.textContent = `「${fresh}」を新しく作る`
+        label.textContent = t('main.switcher.create', { name: fresh })
         const place = document.createElement('span')
         place.className = 'switcher-folder'
         place.textContent = newPath
@@ -4991,7 +5004,8 @@ function chooseSwitcher(path) {
   if (path) openIn(targetPane({ meta: false, from: 'sidebar', active: activePane() }), path)
 }
 
-const KIND_LABEL = { previous: '保存の直前', snapshot: '定期', conflict: 'ぶつかったとき・上書きされたとき', daily: 'その日最初の保存の前' }
+// バックアップの種類 → 文字の表のキー。知らない種類は、種類の名前をそのまま出す。
+const KIND_LABEL = { previous: 'main.backup.previous', snapshot: 'main.backup.snapshot', conflict: 'main.backup.conflict', daily: 'main.backup.daily' }
 let historyChoice = null
 
 async function openHistory() {
@@ -5004,15 +5018,15 @@ async function openHistory() {
   const items = result.data?.backups ?? []
   if (items.length === 0) {
     const empty = document.createElement('li')
-    empty.textContent = 'このノートのバックアップはまだありません'
+    empty.textContent = t('main.backup.none')
     list.replaceChildren(empty)
   } else {
     list.replaceChildren(
       ...items.map((backup) => {
         const item = document.createElement('li')
         item.tabIndex = 0
-        const time = new Date(backup.time).toLocaleString('ja-JP')
-        item.textContent = `${time}（${KIND_LABEL[backup.kind] ?? backup.kind}）`
+        const time = formatDateTime(backup.time)
+        item.textContent = t('main.backup.item', { time, kind: Object.hasOwn(KIND_LABEL, backup.kind) ? t(KIND_LABEL[backup.kind]) : backup.kind })
         item.addEventListener('click', () => {
           for (const other of list.children) other.removeAttribute('aria-selected')
           item.setAttribute('aria-selected', 'true')
@@ -5040,7 +5054,7 @@ async function newNoteFromButton(start = null) {
   const path = await askNewNote({
     folders: list,
     selected: typeof start === 'string' ? start : defaultNoteDir(currentPath, list),
-    topLabel: vaultLabel || 'フォルダー',
+    topLabel: vaultLabel || t('main.files.folder'),
     recent: storage.get(recentPlacesKey(), []),
     childFolders,
     searchFolders,
@@ -5053,7 +5067,7 @@ async function createFromSwitcher(path) {
   $('switcher').close()
   const created = await request(noteUrl(path), { method: 'POST', body: JSON.stringify({ text: '' }) })
   if (!created.ok && created.status !== 409) {
-    showMessage('ノートを作れませんでした。')
+    showMessage(t('main.createFailed'))
     return
   }
   storage.set(recentPlacesKey(), rememberPlace(storage.get(recentPlacesKey(), []), dirOf(path)))
@@ -5094,7 +5108,7 @@ function openFromPaste(event) {
     event.preventDefault()
     openIn(targetPane({ meta: false, from: 'sidebar', active: activePane() }), pasted)
   } else if (/\.md\b/i.test(text) && text.includes('/')) {
-    hint('コピーしたパスのノートが見つかりません')
+    hint(t('main.hint.pathNotFound'))
   }
 }
 
@@ -5377,7 +5391,7 @@ function receiveFromRight(data) {
     if (data.askChat) {
       // 右の枠で選んだ文字を、左の「チャットへ」と同じくチャットの入力欄へ送る。
       putRightState({ askChat: data.askChat })
-      hint('チャットの入力欄へ送りました')
+      hint(t('main.hint.sentToChat'))
     } else if (rightActive()) {
       sendState()
     }
@@ -5395,12 +5409,12 @@ function sendSelectionToChat() {
   const selection = view.state.selection.main
   const text = view.state.sliceDoc(selection.from, selection.to)
   if (!text) {
-    hint('先に文字を選んでください')
+    hint(t('main.hint.selectFirst'))
     return
   }
   sendState({ askChat: { text: text.slice(0, 4000), at: Date.now() } })
   // 右の枠から送ったときは、受け取った左が知らせる（左右で2つ出さない）。
-  if (PANE !== 'right') hint('チャットの入力欄へ送りました')
+  if (PANE !== 'right') hint(t('main.hint.sentToChat'))
 }
 
 function bindRightChrome() {
@@ -5503,8 +5517,8 @@ function execCopy(text) {
 // コードのかたまりの右上のボタンで、中身をコピーする（0.1.7、BL-030。中身を決めるのは preview.mjs の codeBlockText）。
 // 編集できないノートでも使える。押したボタンにフォーカスは移らない（ボタンの mousedown で止めている）。
 async function copyCode(text) {
-  if (await copyText(text, { clipboard: navigator.clipboard, execCopy })) hint('コピーしました')
-  else showMessage(keyLabel('コピーできませんでした。コードの中身を選んで、Cmd+C でコピーしてください。'))
+  if (await copyText(text, { clipboard: navigator.clipboard, execCopy })) hint(t('main.hint.copied'))
+  else showMessage(keyLabel(t('main.copyCodeFailed')))
 }
 
 // 今開いているノートの絶対パスをコピーする。編集できないノートでも使える。
@@ -5513,17 +5527,17 @@ async function copyNotePath() {
   if (!currentPath) return
   const full = absolutePath(rootPaths, currentPath, platform)
   if (!full) {
-    showMessage('このノートのパスを調べられませんでした。')
+    showMessage(t('main.noPath'))
     return
   }
   // 表のマスなどで入力していた場所へ戻す。
   const before = document.activeElement
   if (await copyText(full, { clipboard: navigator.clipboard, execCopy })) {
-    hint('コピーしました')
+    hint(t('main.hint.copied'))
     if (view && before === view.contentDOM) view.focus()
     else if (before instanceof HTMLElement && before !== document.body && before.isConnected) before.focus()
   } else {
-    showCopyable(keyLabel('コピーできませんでした。下のパスは選択済みです。Cmd+C でコピーしてください。'), full)
+    showCopyable(keyLabel(t('main.copyPathFailed')), full)
   }
 }
 
@@ -5692,7 +5706,7 @@ async function start() {
   }
   if (!path && !view) {
     view = new EditorView({
-      state: EditorState.create({ doc: '', extensions: [EditorView.editable.of(false), placeholder(keyLabel('右の一覧からノートを開いてください。コピーしたパスをCmd+Vで貼っても開けます'))] }),
+      state: EditorState.create({ doc: '', extensions: [EditorView.editable.of(false), placeholder(keyLabel(t('main.emptyPlaceholder')))] }),
       parent: $('editor'),
     })
     if ($('files').hidden) showFiles(true)

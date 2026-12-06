@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import { test } from 'node:test'
 
 import { CHAT_PARTNER_TEXT, markKeyRefused, needTicketUrl, sendFailText, takeKeyRefused } from '../src/access.mjs'
+import { t } from '../src/i18n/index.mjs'
 
 // 開けない画面が need-ticket に付ける印。鍵を断られたときだけ hadKey=1。
 test('need-ticket の宛先は、鍵を断られたかどうかを hadKey=1 / hadKey=0 で付ける', () => {
@@ -91,5 +92,6 @@ test('送れなかったときの案内は、サーバーが断った理由（40
   assert.match(CHAT_PARTNER_TEXT.gone, /\/clear やアプリの開き直し/)
   assert.match(CHAT_PARTNER_TEXT.gone, /「ノートを開く」を押し直してください/)
   const src = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8')
-  assert.ok(src.includes("say(noPartner ? '送れませんでした。' : sendFailText(sent, partner))"))
+  assert.ok(src.includes("say(noPartner ? t('main.chat.sendFailed') : sendFailText(sent, partner))"))
+  assert.equal(t('main.chat.sendFailed'), '送れませんでした。')
 })

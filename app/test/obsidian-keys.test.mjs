@@ -8,6 +8,7 @@ import { searchKeymap, selectNextOccurrence } from '@codemirror/search'
 import { EditorSelection, EditorState } from '@codemirror/state'
 
 import { HOTKEY_COMMANDS } from '../src/hotkeys.mjs'
+import { t } from '../src/i18n/index.mjs'
 import { keyLabel } from '../src/keys.mjs'
 import { noteMarkdown } from '../src/markdown-ext.mjs'
 import { hrefAt, madeTaskLine, noteContext, taskTableField } from '../src/preview.mjs'
@@ -163,9 +164,9 @@ test('Cmd+L とチェックのボタンは同じ処理を通り、作った形�
   const body = main.slice(main.indexOf('function toggleChecklist('), main.indexOf('\n}\n', main.indexOf('function toggleChecklist(')))
   assert.match(body, /checklistSpec\(target\.state, \(line\) => madeTaskLine\(target\.state, line\)\)/)
   assert.match(body, /if \(spec\) target\.dispatch\(spec/)
-  assert.match(body, /if \(skipped > 0\) hint\(mode === 'source' \? TASK_LINE_HINT_SOURCE : TASK_LINE_HINT\)/, 'ソースの表示では箱が出ないので、別の文')
-  assert.match(main, /const TASK_LINE_HINT = 'タスクの行は、箱を押して完了にします'/)
-  assert.match(main, /const TASK_LINE_HINT_SOURCE = 'タスクの行は、編集の表示で箱を押して完了にします'/)
+  assert.match(body, /if \(skipped > 0\) hint\(t\(mode === 'source' \? 'main\.taskLine\.hintSource' : 'main\.taskLine\.hint'\)\)/, 'ソースの表示では箱が出ないので、別の文')
+  assert.equal(t('main.taskLine.hint'), 'タスクの行は、箱を押して完了にします')
+  assert.equal(t('main.taskLine.hintSource'), 'タスクの行は、編集の表示で箱を押して完了にします')
   assert.match(main, /\n  task: \(\) => toggleChecklist\(view\),\n/, 'チェックのボタン')
 })
 

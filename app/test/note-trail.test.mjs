@@ -408,11 +408,11 @@ test('main.mjs のつなぎ：「戻る」は順番を戻り先で切り、404 �
   assert.match(open, /focus: true, trail \}\)/)
   const back = main.slice(main.indexOf('async function goBack('), main.indexOf('function lockGoneNote('))
   assert.match(back, /open: \(next\) => openNote\(next\.path, \{ push: 'replace', trail: 'back', missing: 'skip' \}\)/)
-  assert.match(back, /if \(backRunning\) return\n\s*(\/\/.*\n\s*)?if \(openingCount > 0\) \{\n\s*hint\('ノートを開いているところです'\)\n\s*return\n\s*\}/)
+  assert.match(back, /if \(backRunning\) return\n\s*(\/\/.*\n\s*)?if \(openingCount > 0\) \{\n\s*hint\(t\('main\.opening'\)\)\n\s*return\n\s*\}/)
   // 0.1.6 から、左右どちらの枠でも同じアイコンのボタン。右の枠で中身を書き換えない。
   assert.equal(main.includes("$('go-back').textContent"), false)
   assert.match(back, /start: openingCount > 0 \? -1 : openRequest,\n\s*from: currentPath,/)
-  assert.match(back, /if \(opened\) return\n\s*showMessage\('戻れるノートがありません。'\)\n(\s*\/\/.*\n)*\s*if \(\$\('go-back'\)\) \$\('go-back'\)\.disabled = true/)
+  assert.match(back, /if \(opened\) return\n\s*showMessage\(t\('main\.noBack'\)\)\n(\s*\/\/.*\n)*\s*if \(\$\('go-back'\)\) \$\('go-back'\)\.disabled = true/)
   assert.match(main, /openNote\(path, \{ push: false, trail: 'pop' \}\)/)
   assert.equal((main.match(/\$\('go-back'\)\.addEventListener\('click', \(\) => goBack\(\)\)/g) ?? []).length, 2)
   const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')

@@ -570,7 +570,7 @@ test('N1：プロパティ欄の goal・parent のリンクは、ないノート
   assert.match(widgets, /element\('a', \{ class: 'cm-link', 'data-href': href, 'data-prop-link': '', title: label \}/)
   assert.match(main, /openHref\(link\.dataset\.href, event\.metaKey \|\| event\.ctrlKey, \{ propLink: link\.dataset\.propLink !== undefined \}\)/)
   const open = main.slice(main.indexOf('async function openHref('), main.indexOf('// 左右どちらかの枠でノートを開く。'))
-  const check = open.indexOf("if (propLink && !(await noteExists(target.path))) {\n    showMessage('このノートは見つかりません。')\n    return")
+  const check = open.indexOf("if (propLink && !(await noteExists(target.path))) {\n    showMessage(t('main.noteNotFound'))\n    return")
   // 枠を選ぶ（Cmd で反対の枠へ送る）より前で確かめる
   assert.ok(check > 0 && check < open.indexOf('if (newTab && PANE === \'right\')') && check < open.indexOf('openNote(target.path'))
 })
