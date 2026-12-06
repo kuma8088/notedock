@@ -1,5 +1,6 @@
 // チャットの会話を、エディターのチャット欄に並べる形にまとめる。今のModの register.ts から写した。
 import { sameCommand } from './commands'
+import { text as say, type Lang } from './i18n'
 
 const LOG_ITEMS = 20
 const LOG_TEXT = 6000
@@ -11,24 +12,25 @@ type Said = { role: 'user' | 'assistant'; text: string; toolUses?: readonly { to
 const HIDDEN_BLOCK = /<(system-reminder|command-name|command-message|command-args|local-command-stdout|local-command-stderr|task-notification|pasted_content|preview-annotation-context|ide_selection|ide_opened_file|user-prompt-submit-hook)\b[^>]*>[\s\S]*?<\/\1>/g
 // NoteDock のチャット欄から送ったスラッシュコマンドの発言（<command-name>/名前</command-name> と <command-args>）は、打った形の「/名前 引数」にして出す。
 const COMMAND_BLOCK = /<(command-name|command-message|command-args)\b[^>]*>[\s\S]*?<\/\1>/g
-// 貼り付けた画像は、ファイルの場所ではなく「（画像）」と出す。
+// 貼り付けた画像は、ファイルの場所ではなく「（画像）」（英語では (image)）と出す。
 const IMAGE_NOTE = /\[Image: source: [^\]]*\]/g
 
+// 道具の種類。2つ目は文字の表のキー（空なら出さない）。
 const TOOL_KIND: [RegExp, string][] = [
   [/^mcp__ccd_turn__|^ToolSearch$|^mcp__ccd_view__/, ''],
-  [/^Read$/, 'ファイルを読む'],
-  [/^(Edit|Write|NotebookEdit)$/, 'ファイルを書く'],
-  [/^Bash$/, 'コマンド'],
-  [/^(Grep|Glob)$/, '探す'],
-  [/^mcp__(Claude_Browser|claude-in-chrome)__/, 'ブラウザ'],
-  [/^Agent$/, '別のAIに頼む'],
-  [/^(WebFetch|WebSearch)$/, 'ウェブを調べる'],
-  [/^Skill$/, 'スキル'],
+  [/^Read$/, 'chat-log.read'],
+  [/^(Edit|Write|NotebookEdit)$/, 'chat-log.write'],
+  [/^Bash$/, 'chat-log.bash'],
+  [/^(Grep|Glob)$/, 'chat-log.search'],
+  [/^mcp__(Claude_Browser|claude-in-chrome)__/, 'chat-log.browser'],
+  [/^Agent$/, 'chat-log.agent'],
+  [/^(WebFetch|WebSearch)$/, 'chat-log.web'],
+  [/^Skill$/, 'chat-log.skill'],
 ]
 
 function toolKind(tool: string): string {
   for (const [pattern, kind] of TOOL_KIND) if (pattern.test(tool)) return kind
-  return 'ツール'
+  return 'chat-log.tool'
 }
 
 const commandName = (text: string): string | undefined => /<command-name>([^<]*)<\/command-name>/.exec(text)?.[1]?.trim()
@@ -42,8 +44,8 @@ function commandLine(text: string): string {
   return [line, text.replace(COMMAND_BLOCK, '').trim()].filter(Boolean).join('\n')
 }
 
-function countText(counts: Map<string, number>): string {
-  return [...counts].map(([kind, n]) => (n > 1 ? `${kind} ${n}回` : kind)).join('・')
+function countText(counts: Map<string, number>, lang: Lang): string {
+  return [...counts].map(([key, n]) => (n > 1 ? say(lang, 'chat-log.count', { kind: say(lang, key), n }) : say(lang, key))).join(say(lang, 'chat-log.separator'))
 }
 
 // 会話の中で、NoteDock のチャット欄から送ったコマンドの発言の番号。sent は送ったコマンドの名前（送った順）。
@@ -69,17 +71,18 @@ function sentCommandIndexes(messages: readonly Said[], sent: readonly string[]):
 
 // 会話を、エディターの枠に並べる形にまとめる。続いた道具の使用は1行に数でまとめる。
 // sent：NoteDock のチャット欄から送ったコマンドの名前。その発言だけを「/名前 引数」で出し、Claude アプリの入力欄で打ったコマンド（/model など）は 0.1.6 までと同じく隠す。
-export function summarizeTranscript(messages: readonly Said[], limit = LOG_ITEMS, sent: readonly string[] = []): LogItem[] {
+// lang：道具の種類と「（画像）」の言語。
+export function summarizeTranscript(messages: readonly Said[], limit = LOG_ITEMS, sent: readonly string[] = [], lang: Lang = 'en'): LogItem[] {
   const shown = sentCommandIndexes(messages, sent)
   const items: LogItem[] = []
   let tools: Map<string, number> | null = null
   const flush = () => {
-    if (tools && tools.size) items.push({ kind: 'tools', text: countText(tools) })
+    if (tools && tools.size) items.push({ kind: 'tools', text: countText(tools, lang) })
     tools = null
   }
   for (const [i, message] of messages.entries()) {
     const said = shown.has(i) ? commandLine(message.text ?? '') : (message.text ?? '')
-    const text = said.replace(HIDDEN_BLOCK, '').replace(IMAGE_NOTE, '（画像）').trim()
+    const text = said.replace(HIDDEN_BLOCK, '').replace(IMAGE_NOTE, say(lang, 'chat-log.image')).trim()
     if (text) {
       flush()
       items.push({ kind: message.role, text: text.length > LOG_TEXT ? `${text.slice(0, LOG_TEXT)}…` : text })
