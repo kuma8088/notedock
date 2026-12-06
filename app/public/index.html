@@ -1,69 +1,71 @@
 <!doctype html>
-<html lang="ja">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>ノート</title>
+<title data-i18n="title">Note</title>
 <link rel="stylesheet" href="/assets/style.css">
 <script src="/theme.js"></script>
 </head>
 <body>
 <div id="locked">
-  <h1 id="locked-title">エディターを開けませんでした</h1>
-  <p id="locked-body">Claudeのアプリで、入力欄の上の「ノートを開く」を押してください。Chromeなどで開いた場合は、Claudeのアプリから開いてください。</p>
+  <h1 id="locked-title" data-i18n="locked-title">Couldn’t open the editor</h1>
+  <p id="locked-body" data-i18n="locked-body">In the Claude app, press “Open note” above the message box. If you opened this in Chrome or another browser, open it from the Claude app instead.</p>
 </div>
 <header id="bar">
-  <button id="go-back" type="button" data-icon="arrow-left" aria-label="戻る" data-hint="前に開いていたノートへ戻る" disabled></button>
-  <button id="open-note" type="button" data-icon="search" aria-label="探す" data-hint="ノートを探す（Cmd+O）"></button>
-  <button id="new-note" type="button" data-icon="file-plus" aria-label="新しいノート" data-hint="新しいノートを作る"></button>
-  <button id="today-note" type="button" hidden data-icon="calendar-check" aria-label="今日のノート" data-hint="今日のデイリーノートを開く（なければ作る）"></button>
+  <button id="go-back" type="button" data-icon="arrow-left" data-i18n="go-back" aria-label="Back" data-hint="Go back to the previous note" disabled></button>
+  <button id="open-note" type="button" data-icon="search" data-i18n="open-note" aria-label="Find" data-hint="Find note (Cmd+O)"></button>
+  <button id="new-note" type="button" data-icon="file-plus" data-i18n="new-note" aria-label="New note" data-hint="Create a new note"></button>
+  <button id="today-note" type="button" hidden data-icon="calendar-check" data-i18n="today-note" aria-label="Today’s note" data-hint="Open today’s daily note (creates it if needed)"></button>
   <div id="path-row"><div id="note-path"></div>
-  <button id="copy-path" type="button" data-icon="copy" aria-label="パスをコピー" data-hint="このノートの場所（フルパス）をコピーする" disabled></button></div>
+  <button id="copy-path" type="button" data-icon="copy" data-i18n="copy-path" aria-label="Copy path" data-hint="Copy this note’s full path" disabled></button></div>
   <div id="status" role="status"></div>
   <div class="spacer"></div>
-  <button id="to-chat" type="button" data-icon="message-square-share" aria-label="チャットへ" data-hint="選んだ文字をチャットの入力欄へ入れる"></button>
-  <button id="toggle-calendar" type="button" data-icon="calendar-days" aria-label="カレンダー" data-hint="カレンダーを出す・隠す"></button>
-  <button id="toggle-timeline" type="button" data-icon="calendar-clock" aria-label="時間割" data-hint="今日の時間割を出す・隠す"></button>
-  <button id="toggle-tasks" type="button" data-icon="clipboard-list" aria-label="タスク" data-hint="タスクの一覧を出す・隠す"></button>
-  <button id="toggle-tags" type="button" data-icon="tag" aria-label="タグ" data-hint="タグの一覧を出す・隠す"></button>
-  <button id="toggle-files" type="button" data-icon="folder-tree" aria-label="ファイル" data-hint="フォルダーからノートを開く"></button>
-  <button id="toggle-outline" type="button" data-icon="table-of-contents" aria-label="目次"></button>
-  <button id="open-history" type="button" data-icon="rotate-ccw-clock" aria-label="履歴" data-hint="バックアップから戻す"></button>
-  <button id="toggle-split" type="button" data-icon="columns-2" aria-label="右に分ける" data-hint="ノートを左右に並べる"></button>
-  <div id="modes" role="group" aria-label="表示のしかた">
-    <button type="button" data-mode="live" data-icon="pencil" aria-label="編集" data-hint="編集の表示（書式を整えて見せる）。Cmd+E で本文へ移って書き始められます"></button>
-    <button type="button" data-mode="source" data-icon="file-code" aria-label="ソース" data-hint="ソースの表示（Markdownの文字のまま見せる）"></button>
+  <button id="to-chat" type="button" data-icon="message-square-share" data-i18n="to-chat" aria-label="To chat" data-hint="Put the selected text in the message box"></button>
+  <button id="toggle-calendar" type="button" data-icon="calendar-days" data-i18n="toggle-calendar" aria-label="Calendar" data-hint="Show or hide the calendar"></button>
+  <button id="toggle-timeline" type="button" data-icon="calendar-clock" data-i18n="toggle-timeline" aria-label="Schedule" data-hint="Show or hide today’s schedule"></button>
+  <button id="toggle-tasks" type="button" data-icon="clipboard-list" data-i18n="toggle-tasks" aria-label="Tasks" data-hint="Show or hide the task list"></button>
+  <button id="toggle-tags" type="button" data-icon="tag" data-i18n="toggle-tags" aria-label="Tags" data-hint="Show or hide the tag list"></button>
+  <button id="toggle-files" type="button" data-icon="folder-tree" data-i18n="toggle-files" aria-label="Files" data-hint="Open a note from its folder"></button>
+  <button id="toggle-outline" type="button" data-icon="table-of-contents" data-i18n="toggle-outline" aria-label="Outline"></button>
+  <button id="open-history" type="button" data-icon="rotate-ccw-clock" data-i18n="open-history" aria-label="History" data-hint="Restore from backup"></button>
+  <button id="open-hotkeys" type="button" data-icon="keyboard" aria-label="Settings" data-hint="Change the display language and keyboard shortcuts"></button>
+  <button id="toggle-split" type="button" data-icon="columns-2" data-i18n="toggle-split" aria-label="Split right" data-hint="Show notes side by side"></button>
+  <div id="modes" role="group" data-i18n="modes" aria-label="View">
+    <button type="button" data-mode="live" data-icon="pencil" data-i18n="mode-live" aria-label="Edit" data-hint="Edit view, with formatting. Cmd+E takes you into the note to start writing"></button>
+    <button type="button" data-mode="source" data-icon="file-code" data-i18n="mode-source" aria-label="Source" data-hint="Source view, as plain Markdown"></button>
   </div>
-  <button id="pane-close" type="button" aria-label="右の枠を閉じる" hidden>×</button>
-  <button id="toggle-theme" type="button" data-icon="moon" aria-label="暗い画面にする"></button>
+  <button id="pane-close" type="button" data-i18n="pane-close" aria-label="Close right pane" hidden>×</button>
+  <button id="toggle-theme" type="button" data-icon="moon" data-i18n="toggle-theme" aria-label="Switch to dark mode"></button>
 </header>
-<div id="toolbar" role="toolbar" aria-label="書式" hidden>
+<div id="update-notice" role="status" hidden></div>
+<div id="toolbar" role="toolbar" data-i18n="toolbar" aria-label="Formatting" hidden>
   <div class="tool-group">
-    <button type="button" data-action="heading" data-icon="letter-h" aria-label="見出し" data-hint="見出しの大きさ" aria-haspopup="menu"><span class="tool-caret" aria-hidden="true">▾</span></button>
+    <button type="button" data-action="heading" data-icon="letter-h" data-i18n="tool-heading" aria-label="Heading" data-hint="Heading level" aria-haspopup="menu"><span class="tool-caret" aria-hidden="true">▾</span></button>
   </div>
   <div class="tool-group">
-    <button type="button" data-action="bold" data-icon="letter-b" aria-label="太字" data-hint="太字（Cmd+B）"></button>
-    <button type="button" data-action="italic" data-icon="italic" aria-label="斜体" data-hint="斜体（Cmd+I）"></button>
-    <button type="button" data-action="strike" data-icon="strikethrough" aria-label="取り消し線"></button>
-    <button type="button" data-action="code" data-icon="code" aria-label="コード" data-hint="文中のコード"></button>
+    <button type="button" data-action="bold" data-hotkey="bold" data-icon="letter-b" data-i18n="tool-bold" aria-label="Bold" data-hint="Bold (Cmd+B)"></button>
+    <button type="button" data-action="italic" data-hotkey="italic" data-icon="italic" data-i18n="tool-italic" aria-label="Italic" data-hint="Italic (Cmd+I)"></button>
+    <button type="button" data-action="strike" data-icon="strikethrough" data-i18n="tool-strike" aria-label="Strikethrough"></button>
+    <button type="button" data-action="code" data-icon="code" data-i18n="tool-code" aria-label="Code" data-hint="Inline code"></button>
   </div>
   <div class="tool-group">
-    <button type="button" data-action="bullet" data-icon="list" aria-label="箇条書き"></button>
-    <button type="button" data-action="number" data-icon="list-ordered" aria-label="番号" data-hint="番号付きの箇条書き"></button>
-    <button type="button" data-action="task" data-icon="list-todo" aria-label="チェック" data-hint="チェック項目（Cmd+L）"></button>
-    <button type="button" data-action="quote" data-icon="text-quote" aria-label="引用"></button>
+    <button type="button" data-action="bullet" data-icon="list" data-i18n="tool-bullet" aria-label="Bulleted list"></button>
+    <button type="button" data-action="number" data-icon="list-ordered" data-i18n="tool-number" aria-label="Numbers" data-hint="Numbered list"></button>
+    <button type="button" data-action="task" data-hotkey="checklist" data-icon="list-todo" data-i18n="tool-task" aria-label="Checklist" data-hint="Checklist item (Cmd+L)"></button>
+    <button type="button" data-action="quote" data-icon="text-quote" data-i18n="tool-quote" aria-label="Quote"></button>
   </div>
   <div class="tool-group">
-    <button type="button" data-action="link" data-icon="link" aria-label="リンク" data-hint="リンク（Cmd+K）"></button>
-    <button type="button" data-action="image" data-icon="image" aria-label="画像" data-hint="画像を選んで入れる"></button>
-    <button type="button" data-action="table" data-icon="table" aria-label="表" data-hint="表を入れる（Cmd+Shift+T）"></button>
-    <button type="button" data-action="rule" data-icon="separator-horizontal" aria-label="区切り線"></button>
-    <button type="button" data-action="codeblock" data-icon="square-code" aria-label="コード枠" data-hint="コードのまとまり"></button>
-    <button type="button" data-action="callout" data-icon="panel-top" aria-label="囲み" data-hint="色付きの囲み" aria-haspopup="menu"><span class="tool-caret" aria-hidden="true">▾</span></button>
+    <button type="button" data-action="link" data-hotkey="link" data-icon="link" data-i18n="tool-link" aria-label="Link" data-hint="Link (Cmd+K)"></button>
+    <button type="button" data-action="image" data-icon="image" data-i18n="tool-image" aria-label="Image" data-hint="Choose an image to insert"></button>
+    <button type="button" data-action="table" data-hotkey="table" data-icon="table" data-i18n="tool-table" aria-label="Table" data-hint="Insert table (Cmd+Shift+T)"></button>
+    <button type="button" data-action="rule" data-icon="separator-horizontal" data-i18n="tool-rule" aria-label="Divider"></button>
+    <button type="button" data-action="codeblock" data-icon="square-code" data-i18n="tool-codeblock" aria-label="Code block" data-hint="Block of code"></button>
+    <button type="button" data-action="callout" data-icon="panel-top" data-i18n="tool-callout" aria-label="Callout" data-hint="Colored callout box" aria-haspopup="menu"><span class="tool-caret" aria-hidden="true">▾</span></button>
   </div>
   <div class="tool-group">
-    <button type="button" data-action="maketask" data-icon="clipboard-plus" aria-label="タスクにする" data-hint="カーソルの行をタスクにする（Cmd+Alt+T）"></button>
+    <button type="button" data-action="maketask" data-hotkey="makeTask" data-icon="clipboard-plus" data-i18n="tool-maketask" aria-label="Make task" data-hint="Turn line into task (Cmd+Alt+T)"></button>
   </div>
   <input id="toolbar-image" type="file" accept="image/*" hidden>
 </div>
@@ -72,74 +74,73 @@
 <div id="task-notice" role="status" hidden></div>
 <main id="layout">
   <div id="editor">
-    <div id="paste-hint" role="status" hidden>コピーしたパスをここに貼り付けると、そのノートが開きます。<kbd>Cmd+V</kbd></div>
+    <div id="paste-hint" role="status" hidden><span data-i18n="paste-hint">Paste a copied path here to open that note.</span><kbd>Cmd+V</kbd></div>
   </div>
-  <div id="side-resize" role="separator" aria-orientation="vertical" aria-label="右の列の幅" title="ドラッグで幅を変える（ダブルクリックで元に戻す）"></div>
-  <aside id="outline" hidden aria-label="目次"></aside>
+  <div id="side-resize" role="separator" aria-orientation="vertical" data-i18n="side-resize" aria-label="Right column width" title="Drag to change the width (double-click to reset)"></div>
+  <aside id="outline" hidden data-i18n="outline" aria-label="Outline"></aside>
   <div id="side">
-    <section id="calendar" aria-label="カレンダー"></section>
+    <section id="calendar" data-i18n="calendar" aria-label="Calendar"></section>
     <div id="side-panels">
-      <section id="timeline" hidden aria-label="今日の時間割"></section>
-      <div class="panel-split" data-split="timeline" role="separator" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="100" tabindex="0" hidden title="ドラッグで高さを変える（ダブルクリックで元に戻す）"></div>
-      <section id="tasks-side" hidden aria-label="タスクの一覧"></section>
-      <div class="panel-split" data-split="tasks" role="separator" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="100" tabindex="0" hidden title="ドラッグで高さを変える（ダブルクリックで元に戻す）"></div>
-      <section id="tags-side" hidden aria-label="タグの一覧"></section>
-      <div class="panel-split" data-split="tags" role="separator" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="100" tabindex="0" hidden title="ドラッグで高さを変える（ダブルクリックで元に戻す）"></div>
-      <p id="files-notice" role="status" hidden>ノートが多いため、一部だけを表示しています（2万件、フォルダーは32階層まで）</p>
-      <nav id="files" hidden aria-label="ファイルの一覧"></nav>
+      <section id="timeline" hidden data-i18n="timeline" aria-label="Today’s schedule"></section>
+      <div class="panel-split" data-split="timeline" role="separator" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="100" tabindex="0" hidden data-i18n="resize-height" title="Drag to change the height (double-click to reset)"></div>
+      <section id="tasks-side" hidden data-i18n="tasks-side" aria-label="Task list"></section>
+      <div class="panel-split" data-split="tasks" role="separator" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="100" tabindex="0" hidden data-i18n="resize-height" title="Drag to change the height (double-click to reset)"></div>
+      <section id="tags-side" hidden data-i18n="tags-side" aria-label="Tag list"></section>
+      <div class="panel-split" data-split="tags" role="separator" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="100" tabindex="0" hidden data-i18n="resize-height" title="Drag to change the height (double-click to reset)"></div>
+      <p id="files-notice" role="status" hidden data-i18n="files-notice">Showing only some notes because there are so many (up to 20,000 notes and 32 folder levels)</p>
+      <nav id="files" hidden data-i18n="files" aria-label="File list"></nav>
     </div>
   </div>
 </main>
-<section id="chat-panel" hidden aria-label="Claudeとのチャット（試験中）">
-  <div class="chat-resize" data-axis="x" title="ドラッグで幅を変える（ダブルクリックで元に戻す）"></div>
-  <div class="chat-resize" data-axis="y" title="ドラッグで高さを変える（ダブルクリックで元に戻す）"></div>
-  <div class="chat-resize" data-axis="xy" title="ドラッグで大きさを変える（ダブルクリックで元に戻す）"></div>
-  <header id="chat-head" title="ドラッグで場所を移せます">
-    <button id="chat-fold" type="button" title="小さくたたむ">ー</button>
+<section id="chat-panel" hidden data-i18n="chat-panel" aria-label="Chat with Claude (beta)">
+  <div class="chat-resize" data-axis="x" data-i18n="resize-width" title="Drag to change the width (double-click to reset)"></div>
+  <div class="chat-resize" data-axis="y" data-i18n="resize-height" title="Drag to change the height (double-click to reset)"></div>
+  <div class="chat-resize" data-axis="xy" data-i18n="resize-both" title="Drag to resize (double-click to reset)"></div>
+  <header id="chat-head" data-i18n="chat-head" title="Drag to move">
+    <button id="chat-fold" type="button" data-i18n="chat-fold" title="Minimize">ー</button>
     <span id="chat-title">Claude</span>
     <span id="chat-state" role="status"></span>
     <span class="spacer"></span>
-    <button id="chat-expand" type="button" aria-expanded="false" title="会話を広げる" aria-label="会話"></button>
+    <button id="chat-expand" type="button" aria-expanded="false" data-i18n="chat-expand" title="Expand conversation" aria-label="Conversation"></button>
     <span id="chat-grip" aria-hidden="true">⋮⋮</span>
   </header>
   <div id="chat-log" hidden></div>
   <div class="chat-status">
     <span id="chat-wait" role="status"></span>
     <button id="chat-notice" type="button" hidden></button>
-    <button id="chat-cancel" type="button" hidden>待つのをやめる</button>
+    <button id="chat-cancel" type="button" hidden data-i18n="chat-cancel">Stop waiting</button>
   </div>
-  <p id="chat-owner" role="status" hidden>このエディターは、Claudeのチャットとつながっていません。Claudeアプリで送りたいチャットを開き、「ノートを開く」を押すか /note のリンクから開き直すと送れます。</p>
-  <label id="chat-share"><input id="chat-share-on" type="checkbox"> 開いているノートをClaudeに伝える</label>
+  <p id="chat-owner" role="status" hidden data-i18n="chat-owner">This editor isn’t connected to a Claude chat. To send, open the chat you want in the Claude app, then press “Open note” or reopen NoteDock from a /note link.</p>
   <div id="chat-files" hidden></div>
   <form id="chat-box">
-    <button id="chat-add" type="button" title="画像を添付する（貼り付けやドロップでも添付できます）">＋</button>
-    <textarea id="chat-input" rows="3" placeholder="Claudeに送る（Cmd+Enterで送信。@ でノートや選んでいる行を指せます）"></textarea>
-    <div id="chat-mentions" role="listbox" aria-label="@ の候補" hidden></div>
-    <button id="chat-send" type="submit">送る</button>
+    <button id="chat-add" type="button" data-i18n="chat-add" title="Attach images (you can also paste or drop them)">＋</button>
+    <textarea id="chat-input" rows="3" data-i18n="chat-input" placeholder="Message Claude (Enter to send, Shift+Enter for a new line, @ to point to a note or selected lines)"></textarea>
+    <div id="chat-mentions" role="listbox" data-i18n="chat-mentions" aria-label="@ suggestions" hidden></div>
+    <button id="chat-send" type="submit" data-i18n="chat-send">Send</button>
     <input id="chat-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
   </form>
 </section>
 <button id="chat-open" type="button" hidden>Claude</button>
-<dialog id="switcher" aria-label="ノートを探す">
-  <input id="switcher-input" type="search" placeholder="ノートの名前で探す。ない名前なら新しく作れます。ファイルの場所を貼り付けても開けます" autocomplete="off">
+<dialog id="switcher" data-i18n="switcher" aria-label="Find note">
+  <input id="switcher-input" type="search" data-i18n="switcher-input" placeholder="Find or create a note, or paste a file path" autocomplete="off">
   <ul id="switcher-list"></ul>
 </dialog>
-<dialog id="history" aria-label="バックアップから戻す">
+<dialog id="history" data-i18n="history" aria-label="Restore from backup">
   <div class="history-grid">
     <ul id="history-list"></ul>
     <pre id="history-text"></pre>
   </div>
   <div class="dialog-actions">
-    <button id="history-restore" type="button" disabled>この内容に戻す</button>
-    <button id="history-close" type="button">閉じる</button>
+    <button id="history-restore" type="button" disabled data-i18n="history-restore">Restore this version</button>
+    <button id="history-close" type="button" data-i18n="close">Close</button>
   </div>
 </dialog>
-<dialog id="compare" aria-label="違いを見る">
+<dialog id="compare" data-i18n="compare" aria-label="Compare versions">
   <div class="compare-grid">
-    <section><h2>自分の内容</h2><pre id="compare-mine"></pre></section>
-    <section><h2>保存されているファイル</h2><pre id="compare-theirs"></pre></section>
+    <section><h2 data-i18n="compare-mine">Your version</h2><pre id="compare-mine"></pre></section>
+    <section><h2 data-i18n="compare-theirs">Saved file</h2><pre id="compare-theirs"></pre></section>
   </div>
-  <form method="dialog"><button>閉じる</button></form>
+  <form method="dialog"><button data-i18n="close">Close</button></form>
 </dialog>
 <script type="module" src="/assets/main.js"></script>
 </body>

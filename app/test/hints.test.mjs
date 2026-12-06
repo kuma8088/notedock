@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { test } from 'node:test'
 
+import mainTable from '../src/i18n/main.mjs'
+import { t } from '../src/i18n/index.mjs'
 import { TOAST_MS, setupToast } from '../src/toast.mjs'
 
 // 0.1.6（本人の決定 A-004 log-012、log-013）：一時的な案内は、上の段の状態の表示に出さず、
@@ -114,8 +116,10 @@ test('main.mjs：一時的な案内は hint から知らせ（toast）で出す�
   assert.equal(main.includes('setStatusHint'), false)
   assert.equal(main.includes('dataset.hint'), false)
   assert.equal(main.includes('showHint'), false)
-  for (const text of ['コピーしました', 'チャットの入力欄へ送りました', '先に文字を選んでください', 'コピーしたパスのノートが見つかりません', 'ノートを開いているところです']) {
-    assert.ok(main.includes(`hint('${text}')`), text)
+  const hints = { 'main.hint.copied': 'コピーしました', 'main.hint.sentToChat': 'チャットの入力欄へ送りました', 'main.hint.selectFirst': '先に文字を選んでください', 'main.hint.pathNotFound': 'コピーしたパスのノートが見つかりません', 'main.opening': 'ノートを開いているところです' }
+  for (const [key, text] of Object.entries(hints)) {
+    assert.ok(main.includes(`hint(t('${key}'))`), key)
+    assert.equal(t(key), text)
   }
   const fn = main.slice(main.indexOf('function hint('), main.indexOf('function leftDocument('))
   assert.match(fn, /toast\?\.show\(text\)/)
@@ -126,7 +130,15 @@ test('main.mjs：一時的な案内は hint から知らせ（toast）で出す�
   assert.match(main, /function toastTop\(\) \{\n\s*const panels = \$\('editor'\)\.querySelector\('\.cm-panels-top'\)/)
   // 状態の表示に出す言葉は、保存の状態と、帯に全文が出る知らせの見出しだけ。
   const table = main.slice(main.indexOf('const STATUS_TEXT = {'), main.indexOf('}', main.indexOf('const STATUS_TEXT = {'))).replace(/\/\/.*$/gm, '')
-  for (const text of ['コピーしました', '送りました', '入力は続けられます']) assert.equal(table.includes(text), false, text)
+  const statusKeys = [...table.matchAll(/'(main\.status\.\w+)'/g)].map((m) => m[1])
+  assert.ok(statusKeys.length >= 8, String(statusKeys.length))
+  for (const lang of ['en', 'ja']) {
+    for (const key of statusKeys) {
+      const text = mainTable[lang][key]
+      assert.equal(typeof text, 'string', `${lang} ${key}`)
+      for (const word of ['コピーしました', '送りました', '入力は続けられます', 'Copied', 'Sent', 'keep typing']) assert.equal(text.includes(word), false, `${lang} ${key} ${word}`)
+    }
+  }
 })
 
 test('main.mjs：右の枠の案内は左へ頼み、左のページで1つだけ出す。右の枠から「チャットへ」で送ったときも左だけが知らせる', () => {
@@ -134,13 +146,13 @@ test('main.mjs：右の枠の案内は左へ頼み、左のページで1つだ�
   assert.match(fn, /if \(PANE === 'right'\) \{\n\s*toLeft\(\{ type: MSG\.HINT, text \}\)\n\s*return\n\s*\}/)
   assert.match(main, /\} else if \(data\.type === MSG\.HINT\) \{\n\s*if \(typeof data\.text === 'string' && data\.text\) hint\(data\.text\)/)
   const send = main.slice(main.indexOf('function sendSelectionToChat('), main.indexOf('function bindRightChrome('))
-  assert.match(send, /if \(PANE !== 'right'\) hint\('チャットの入力欄へ送りました'\)/)
-  assert.match(main, /putRightState\(\{ askChat: data\.askChat \}\)\n\s*hint\('チャットの入力欄へ送りました'\)/)
+  assert.match(send, /if \(PANE !== 'right'\) hint\(t\('main\.hint\.sentToChat'\)\)/)
+  assert.match(main, /putRightState\(\{ askChat: data\.askChat \}\)\n\s*hint\(t\('main\.hint\.sentToChat'\)\)/)
 })
 
 test('main.mjs：パスのコピーは、知らせを待たずに、すぐ入力していた場所へフォーカスを戻す', () => {
   const copy = main.slice(main.indexOf('async function copyNotePath('), main.indexOf('// チャットからClaudeが設定ファイルを書き換えたら'))
-  assert.ok(copy.includes("hint('コピーしました')"))
+  assert.ok(copy.includes("hint(t('main.hint.copied'))"))
   assert.equal(copy.includes("await hint("), false)
 })
 
@@ -158,4 +170,11 @@ test('style.css：右の枠で saved を隠す指定は、案内の印（data-hi
   assert.equal(css.includes('#status[data-hint]'), false)
   assert.equal(css.includes(':not([data-hint])'), false)
   assert.match(css, /body\[data-pane='right'\] #status\[data-state='saved'\],\nbody\[data-pane='right'\] #status\[data-state='updated'\] \{ display: none; \}/)
+})
+
+test('style.css：出していない上の知らせ（#banner、#port-moved-notice、#task-notice）は隠れる', () => {
+  for (const id of ['banner', 'port-moved-notice', 'task-notice']) {
+    const rule = css.match(new RegExp(`(?:^|\\})([^{}]*#${id}\\[hidden\\][^{}]*)\\{([^}]*)\\}`))
+    assert.ok(rule && /display: none/.test(rule[2]), id)
+  }
 })

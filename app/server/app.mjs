@@ -16,6 +16,8 @@ import { createBacklinkIndex } from './backlinks.mjs'
 import { TAG_NAME_MAX, createTagIndex } from './tags.mjs'
 import { TASK_FOLDER } from '../src/tasks.mjs'
 import { TAG_COLORS, isTagColor, tagColorName, withTagColor } from '../src/tag-colors.mjs'
+import { HOTKEY_COMMANDS, normalizeHotkey, withHotkey } from '../src/hotkeys.mjs'
+import { t } from '../src/i18n/index.mjs'
 import { openPeriodic, periodicMonth } from './periodic.mjs'
 import { replaceFile } from './durable.mjs'
 import { checkVaultSettings, readVaultSettings } from './vault-settings.mjs'
@@ -97,6 +99,17 @@ function readBody(req, limit) {
   })
 }
 
+// 表示の言語の設定（language.json の language）。auto・en・ja のどれか。ファイルがない・読めない・知らない値なら auto。
+const LANGUAGE_SETTINGS = ['auto', 'en', 'ja']
+function readLanguage(stateDir) {
+  try {
+    const value = JSON.parse(fs.readFileSync(path.join(stateDir, 'language.json'), 'utf8'))?.language
+    return LANGUAGE_SETTINGS.includes(value) ? value : 'auto'
+  } catch {
+    return 'auto'
+  }
+}
+
 export function statusOf(error) {
   if (Number.isInteger(error.status) && error.status >= 400 && error.status <= 599) return error.status
   if (error.message === 'path not allowed') return 400
@@ -123,6 +136,15 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
   // scanLimits はテスト用に件数と深さを小さくするため。一覧に出さないフォルダー（unlisted）は、問い合わせのたびに settings.json から読む。
   const baseScanOptions = { isHidden: (p) => isHiddenFile(p), ...scanLimits }
   const settings = () => readVaultSettings(vaultDir, root)
+  // 新しい版のModが届いた知らせ（Modが update.json に書く）。このサーバーより新しい版のときだけ、その版を返す。
+  const newerVersion = () => {
+    try {
+      const v = JSON.parse(fs.readFileSync(path.join(vaultDir, 'update.json'), 'utf8'))?.version
+      return typeof v === 'string' && VERSION_RE.test(v) && compareVersions(v, SERVER_VERSION) > 0 ? v : null
+    } catch {
+      return null
+    }
+  }
   const scanOptionsOf = (loaded) => ({ ...baseScanOptions, unlisted: loaded.unlisted })
   // タスクのノートの一覧。求められたときに、変わったファイルだけ読み直す。
   const taskIndex = createTaskIndex(root, { isHidden: (p) => isHiddenFile(p), notes: () => notes() })
@@ -202,6 +224,8 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
 
   // 使われなくなった結び付けのフォルダー（link.json が7日より古い）と、そこを指すタブの鍵の目録を片付ける。
   // 前の版の、Vaultに1つだけだったチャット欄のファイルも消す（もう使わない。前の版のModが読んでも、送らない側に倒れる）。
+  // 残す結び付けのフォルダーからも、0.1.7 までの「開いているノートを Claude に伝える」の切り替え（share.json）を消す。
+  // 開いたままのチャットの 0.1.7 の Mod はこれを読み続けるが、0.1.8 の画面には切り替えがもう無いので、消して添えない側に倒す。
   function pruneChats() {
     for (const old of ['chat-owner.json', 'current-note.json', 'chat-reply.json', 'chat-log.json', 'share-note.json']) {
       try { fs.rmSync(path.join(vaultDir, old), { force: true }) } catch {}
@@ -215,7 +239,10 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       const dir = path.join(top, name)
       try {
         if (Date.now() - fs.statSync(path.join(dir, 'link.json')).mtimeMs > CHAT_KEEP_MS) fs.rmSync(dir, { recursive: true, force: true })
-        else alive.add(name)
+        else {
+          alive.add(name)
+          fs.rmSync(path.join(dir, 'share.json'), { force: true })
+        }
       } catch {
         // link.json の無いフォルダーは、Modが書く途中かもしれないので残す。
         alive.add(name)
@@ -335,16 +362,16 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       text = fs.readFileSync(path.join(vaultDir, 'settings.json'), 'utf8')
     } catch (error) {
       if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return { ok: true, json: {} }
-      return { ok: false, errors: [`settings.jsonを読めません：${error.message}`] }
+      return { ok: false, errors: [t('server.settings.unreadable', { message: error.message })] }
     }
     let json
     try {
       json = JSON.parse(text)
     } catch {
-      return { ok: false, errors: ['settings.jsonのJSONが壊れています'] }
+      return { ok: false, errors: [t('server.settings.brokenJson')] }
     }
     if (!json || typeof json !== 'object' || Array.isArray(json)) {
-      return { ok: false, errors: ['settings.jsonの中身がオブジェクトではありません'] }
+      return { ok: false, errors: [t('server.settings.notObject')] }
     }
     return { ok: true, json }
   }
@@ -353,9 +380,9 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
     let body
     try { body = JSON.parse(await readBody(req, MAX_JSON)) } catch (error) {
       if (error.status) throw error
-      return send(res, 400, { errors: ['送る中身がJSONとして読めません'] })
+      return send(res, 400, { errors: [t('server.request.notJson')] })
     }
-    if (!body || typeof body !== 'object' || Array.isArray(body)) return send(res, 400, { errors: ['送る中身がオブジェクトではありません'] })
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return send(res, 400, { errors: [t('server.request.notObject')] })
     // 読む→混ぜる→書くを途中で待たずに行う（同時に2件来ても、片方の変更が消えないように）。
     const current = loadSettingsFile()
     if (!current.ok) return send(res, 409, { errors: current.errors })
@@ -365,7 +392,7 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
     if (body.attachmentDir !== undefined) {
       if (body.attachmentDir === null) delete merged.attachmentDir
       else if (isText(body.attachmentDir)) merged.attachmentDir = body.attachmentDir
-      else typeErrors.push('attachmentDirが文字ではありません')
+      else typeErrors.push(t('server.attachmentDir.notText'))
     }
     if (body.unlisted !== undefined) {
       if (body.unlisted === null) delete merged.unlisted
@@ -376,7 +403,7 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       else if (isText(body.periodicRoot)) {
         const old = merged.periodic && typeof merged.periodic === 'object' && !Array.isArray(merged.periodic) ? merged.periodic : {}
         merged.periodic = { ...old, root: body.periodicRoot }
-      } else typeErrors.push('periodicRootが文字ではありません')
+      } else typeErrors.push(t('server.periodicRoot.notText'))
     }
     // サイドバーのタスクの「直近」の日数。settings.json では tasks.soonDays。tasks のほかの項目は残す。
     if (body.taskSoonDays !== undefined) {
@@ -386,15 +413,15 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         if (Object.keys(rest).length) merged.tasks = rest
         else delete merged.tasks
       } else if (Number.isInteger(body.taskSoonDays)) merged.tasks = { ...old, soonDays: body.taskSoonDays }
-      else typeErrors.push('taskSoonDaysが整数ではありません')
+      else typeErrors.push(t('server.tasks.taskSoonDaysNotInteger'))
     }
     // タグの色（0.1.5 M4）。1つのタグの色だけを送る（{ name, color }。color が null なら消す）。settings.json では tags.colors。
     // 色の表を丸ごと送らないのは、左右の枠で同時に変えたときに片方が消えないようにするため。tags のほかの項目と、ほかのタグの色は残す。
     if (body.tagColor !== undefined) {
       const ask = body.tagColor
       const name = ask && typeof ask === 'object' && !Array.isArray(ask) ? tagColorName(ask.name) : null
-      if (!name) typeErrors.push('tagColorのnameが使えません')
-      else if (ask.color !== null && !isTagColor(ask.color)) typeErrors.push(`tagColorのcolorは${TAG_COLORS.join('・')}のどれかかnullにしてください：${String(ask.color)}`)
+      if (!name) typeErrors.push(t('server.tagColor.badName'))
+      else if (ask.color !== null && !isTagColor(ask.color)) typeErrors.push(t('server.tagColor.badColor', { colors: TAG_COLORS.join(', '), value: String(ask.color) }))
       else {
         const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
         const old = isObject(merged.tags) ? merged.tags : null
@@ -410,13 +437,35 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         }
       }
     }
+    // キーの割り当て（0.1.8 BL-044）。1つのコマンドのキーだけを送る（{ command, key }。key が null なら既定に戻す）。settings.json では hotkeys。
+    // hotkeys: null は全部を既定に戻す。消すほう（null）は、知らないコマンドの名前でも受け付ける（手で書いた誤りを画面から消せるように）。
+    // hotkeys が手で壊されている（オブジェクトでない）ときは、1つずつの変更では書き換えず、下の checkVaultSettings で理由を返す。
+    if (body.hotkeys !== undefined) {
+      if (body.hotkeys === null) delete merged.hotkeys
+      else typeErrors.push(t('server.hotkeys.onlyNull'))
+    }
+    if (body.hotkey !== undefined) {
+      const ask = body.hotkey
+      const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
+      const command = isObject(ask) && typeof ask.command === 'string' && ask.command && ask.command.length <= 100 ? ask.command : null
+      const key = isObject(ask) && ask.key !== null ? normalizeHotkey(ask.key) : null
+      if (!command) typeErrors.push(t('server.hotkey.badCommand'))
+      else if (ask.key !== null && !HOTKEY_COMMANDS.some((item) => item.id === command)) typeErrors.push(t('server.hotkey.unknownCommand', { command }))
+      else if (ask.key !== null && !key) typeErrors.push(t('server.hotkey.badKey', { key: String(ask.key) }))
+      else if (merged.hotkeys === undefined || isObject(merged.hotkeys)) {
+        const hotkeys = withHotkey(merged.hotkeys, command, key)
+        if (Object.keys(hotkeys).length) merged.hotkeys = hotkeys
+        else delete merged.hotkeys
+      }
+    }
     const errors = [...typeErrors, ...(typeErrors.length ? [] : checkVaultSettings(merged, root).errors)]
     if (errors.length) return send(res, 400, { errors })
     fs.mkdirSync(vaultDir, { recursive: true, mode: 0o700 })
     replaceFile(path.join(vaultDir, 'settings.json'), `${JSON.stringify(merged, null, 2)}\n`, { mode: 0o600 })
     // 一覧に出さないフォルダーが変わると、タグに入れるノートも変わる。タグの色だけの変更は、タグに入れるノートを変えないので読み直させない
     // （大きい Vault で、色を変えるたびにタグの欄が「読み込んでいます」に戻らないように）。
-    if (Object.keys(body).some((key) => key !== 'tagColor')) tagIndex.invalidate()
+    // キーの割り当て（hotkey・hotkeys）も同じく、タグに入れるノートを変えない。
+    if (Object.keys(body).some((key) => !['tagColor', 'hotkey', 'hotkeys'].includes(key))) tagIndex.invalidate()
     return send(res, 200, { settings: merged, errors: [] })
   }
 
@@ -446,7 +495,7 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       try {
         await onShutdown?.({ to: from })
       } catch (error) {
-        console.error(`止める処理に失敗しました: ${error.message}`)
+        console.error(t('server.cli.shutdownFailed', { message: error.message }))
         process.exit(1)
       }
     }
@@ -470,7 +519,8 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         return shutdown(req, res)
       case 'POST /api/chat-bind':
         return chatBind(req, res)
-      case 'GET /api/health':
+      case 'GET /api/health': {
+        const newer = newerVersion()
         return send(res, 200, {
           ok: true,
           root: path.basename(root),
@@ -480,32 +530,34 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
           portMoved: preferredPort !== undefined && actualPort !== preferredPort,
           settingsErrors: settings().errors,
           ...(fileKey ? { fileKey } : {}),
+          ...(newer ? { newer } : {}),
         })
-      // 開いているノートを伝えるかどうかは、結び付いたチャットごとに覚える。
-      case 'GET /api/share': {
-        const chat = chatOf(req)
-        return send(res, 200, { on: chat.registered && readChatJson(chat.dir, 'share.json')?.on === true })
-      }
-      case 'PUT /api/share': {
-        let on
-        try { on = JSON.parse(await readBody(req, 1024))?.on } catch (error) {
-          if (error.status) throw error
-        }
-        if (typeof on !== 'boolean') return send(res, 400, { error: 'on' })
-        const chat = chatOf(req)
-        if (!chat.registered) return send(res, 409, { error: 'no-chat' })
-        replaceFile(path.join(chat.dir, 'share.json'), JSON.stringify({ on }), { mode: 0o600 })
-        return send(res, 200, { on })
       }
       case 'GET /api/settings': {
         const current = loadSettingsFile()
-        if (!current.ok) return send(res, 200, { settings: {}, errors: current.errors })
+        // broken：settings.json を読めない（JSON が壊れているなど）。画面は、キーを既定に戻した理由として出す（0.1.8 BL-044）。
+        if (!current.ok) return send(res, 200, { settings: {}, errors: current.errors, broken: true })
         return send(res, 200, { settings: current.json, errors: checkVaultSettings(current.json, root).errors })
       }
       case 'PUT /api/settings':
         return putSettings(req, res)
       case 'GET /api/appearance':
         return send(res, 200, readAppearance(stateDir))
+      // 表示の言語（0.1.8）。NoteDock 全体で1つ（本人の決定 A-004 log-026）なので、Vault ごとの settings.json ではなく、
+      // 見た目（appearance.json）と同じくデータフォルダーの一番上の language.json に置く。ほかの Vault のサーバーも書くので、毎回読む。
+      case 'GET /api/language':
+        return send(res, 200, { language: readLanguage(stateDir) })
+      case 'PUT /api/language': {
+        let body
+        try { body = JSON.parse(await readBody(req, 1024)) } catch (error) {
+          if (error.status) throw error
+          return send(res, 400, { errors: [t('server.request.notJson')] })
+        }
+        const value = body?.language
+        if (!LANGUAGE_SETTINGS.includes(value)) return send(res, 400, { errors: [t('server.language.invalid', { value: String(value) })] })
+        replaceFile(path.join(stateDir, 'language.json'), `${JSON.stringify({ language: value })}\n`, { mode: 0o600 })
+        return send(res, 200, { language: value })
+      }
       case 'GET /api/note':
         return send(res, 200, readNote(root, rel))
       case 'PUT /api/note': {
@@ -653,6 +705,8 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       case 'PUT /api/state': {
         const state = JSON.parse(await readBody(req, MAX_JSON))
         if (!state || typeof state !== 'object' || Array.isArray(state)) return send(res, 400, { error: 'state' })
+        // 選んでいる文字は書かない（0.1.8。読むものがない）。0.1.7 の画面のタブが送ってきても捨てる。
+        delete state.selection
         const chat = chatOf(req)
         const asks = Boolean(state.askChat || state.sendChat)
         if (!chat.registered) return asks ? send(res, 409, { error: 'no-chat' }) : send(res, 200, { ok: true, linked: false })
@@ -738,6 +792,9 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
     } catch {
       return send(res, 404, { error: 'not found' })
     }
+    // 全体の表示の言語を、画面が文字を書く前に読めるように渡す（src/i18n/index.mjs の startInBrowser。リンクに lang がないときに使う）。
+    // 値は auto・en・ja のどれかなので、そのまま属性に書ける。
+    if (file === path.join(publicDir, 'index.html')) bytes = String(bytes).replace('<html', `<html data-language-setting="${readLanguage(stateDir)}"`)
     res.writeHead(200, {
       'content-type': MIME[path.extname(file)] ?? 'application/octet-stream',
       'content-security-policy': CSP,

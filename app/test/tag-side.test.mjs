@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 
 import { tagColorTable } from '../src/tag-colors.mjs'
-import { TAGS_LOADING_TEXT, TAGS_STALLED_TEXT, TAGS_TRUNCATED_TEXT, createTagSide, sortTags, tagNoteRows, tagsShownAtStart } from '../src/tag-side.mjs'
+import { createTagSide, sortTags, tagNoteRows, tagsLoadingText, tagsShownAtStart, tagsStalledText, tagsTruncatedText } from '../src/tag-side.mjs'
 
 
 // task-side.mjs が使う分だけの、小さな DOM のまね。
@@ -335,7 +335,7 @@ test('loading の間は retryMs ごとに読み直し、loading が外れたら�
   await side.refresh()
   assert.equal(timers.pending.size, 1)
   assert.equal([...timers.pending.values()][0].ms, 400)
-  assert.equal(box.querySelector('.tag-loading').textContent, TAGS_LOADING_TEXT)
+  assert.equal(box.querySelector('.tag-loading').textContent, tagsLoadingText())
   // 読めた分の一覧は消さない。
   assert.deepEqual(heads().map((n) => n.textContent), ['▸#a1'])
   timers.fire()
@@ -461,7 +461,7 @@ test('一度も読めていないうちに失敗し、次のきっかけで読�
   loadTags.set({ tags: [{ name: 'x', count: 1 }], truncated: true, loading: true })
   await side.refresh()
   assert.ok(box.querySelector('.tag-loading'))
-  assert.equal(box.querySelector('.task-panel-note').textContent, TAGS_TRUNCATED_TEXT)
+  assert.equal(box.querySelector('.task-panel-note').textContent, tagsTruncatedText())
   assert.doesNotMatch(box.textContent, /読めませんでした/)
   assert.equal(timers.pending.size, 1)
   side.stop()
@@ -480,7 +480,7 @@ test('読み込みの途中で失敗したら、途中までだと知らせて�
   await tick()
   // 失敗：読み込み中の表示は外し、途中までだと知らせる。読み直しは3秒あける。
   assert.equal(box.querySelector('.tag-loading'), null)
-  assert.equal(box.querySelector('.tag-stalled').textContent, TAGS_STALLED_TEXT)
+  assert.equal(box.querySelector('.tag-stalled').textContent, tagsStalledText())
   assert.deepEqual(heads().map((n) => n.textContent), ['▸#a1'])
   assert.equal(timers.pending.size, 1)
   assert.equal([...timers.pending.values()][0].ms, 3000)
@@ -637,7 +637,7 @@ test('読んでいる途中に呼ばれたら、重ねて問い合わせず、�
 test('ノートが多くて一覧が途中までなら、知らせを出す', async () => {
   loadTags.set({ ...TAGS, truncated: true })
   await side.refresh()
-  assert.equal(box.querySelector('.task-panel-note').textContent, TAGS_TRUNCATED_TEXT)
+  assert.equal(box.querySelector('.task-panel-note').textContent, tagsTruncatedText())
 })
 
 test('タグがなければ「タグはありません」。読み込みの途中なら出さない', async () => {

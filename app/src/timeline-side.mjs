@@ -1,6 +1,7 @@
 // 右のサイドバーの「時間割」の欄（0.1.7、BL-043）を描き、時計を進め、予定が始まったら知らせる。計算は timeline.mjs、ここは描くだけ。
 // 時刻（now）と時計の予約（schedule・cancel）は差し替えられる（試験のため）。
-import { DAY_MINUTES, carriesOver, clockOf, formatMinute, formatSpan, parseTimeline, previousDay, startedBetween, startedText, timelineLanes, timelineNow } from './timeline.mjs'
+import { t } from './i18n/index.mjs'
+import { DAY_MINUTES, carriesOver, clockOf, entryTagColor, formatMinute, formatSpan, parseTimeline, previousDay, startedBetween, startedText, timelineLanes, timelineNow, untitledEntry } from './timeline.mjs'
 
 // 1時間の高さ（px）。30分の予定で1行（12px の文字）が読める高さ。
 export const HOUR_PX = 48
@@ -39,6 +40,8 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
   let path = null
   let state = 'loading'
   let entries = []
+  // タグの色の表（tag-colors.mjs の tagColorTable）。読めていなければ null（帯は全部今の色）。setColors で入れる（0.1.8 BL-047）。
+  let colors = null
   // 前の日のノート { day, path, entries }。0時を過ぎて続く予定があるあいだだけ持ち、時計の回で終わったと分かったら外す（戻さない）。
   let prev = null
   // いちばん新しい読み直しの promise。
@@ -55,7 +58,7 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
   let intentAt = -Infinity
   // 描くたびに作り直さず、スクロールの位置を保つ。
   const head = el(doc, 'div', 'tl-head')
-  const title = el(doc, 'span', 'tl-title', '時間割')
+  const title = el(doc, 'span', 'tl-title', t('timeline-side.title'))
   // 前の日のノートから続けて出しているときの印。
   const prevMark = el(doc, 'span', 'tl-prev')
   prevMark.hidden = true
@@ -163,10 +166,10 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
 
   function drawSummary(info) {
     const rows = []
-    if (info.current.length === 0) rows.push(rowOf('今', '予定なし'))
-    for (const { entry, left } of info.current) rows.push(rowOf('今', entry.title || '（名前のない予定）', `あと${formatSpan(left)}`))
-    if (info.next.length) rows.push(rowOf('次', `${formatMinute(info.next[0].start)} ${info.next.map((e) => e.title).join('、')}`, `${formatSpan(info.until)}後`))
-    else rows.push(rowOf('次', '今日の予定はもうありません'))
+    if (info.current.length === 0) rows.push(rowOf(t('timeline-side.now'), t('timeline-side.nothingNow')))
+    for (const { entry, left } of info.current) rows.push(rowOf(t('timeline-side.now'), entry.title || untitledEntry(), t('timeline-side.left', { span: formatSpan(left) })))
+    if (info.next.length) rows.push(rowOf(t('timeline-side.next'), `${formatMinute(info.next[0].start)} ${info.next.map((e) => e.title).join(t('timeline.separator'))}`, t('timeline-side.until', { span: formatSpan(info.until) })))
+    else rows.push(rowOf(t('timeline-side.next'), t('timeline-side.nothingNext')))
     summary.replaceChildren(...rows)
   }
 
@@ -176,12 +179,12 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
     const { list, offset, bridging } = viewAt(today, minute)
     clock.textContent = formatMinute(Math.floor(minute))
     prevMark.hidden = !bridging
-    prevMark.textContent = bridging ? `前日（${monthDay(prev.day)}）から` : ''
-    prevMark.title = bridging ? `${monthDay(prev.day)} のノートの予定が0時を過ぎて続いているので、${monthDay(prev.day)} と ${monthDay(day)} のノートを続けて出しています` : ''
-    const message = state === 'disabled' ? '日付のノートの置き場が決まっていません'
-      : state === 'missing' ? '今日のデイリーノートはまだありません'
-      : state === 'error' && entries.length === 0 ? '今日のデイリーノートを読めませんでした'
-      : state === 'ok' && entries.length === 0 ? '今日のデイリーノートに、時刻で始まる行がありません（例：- [ ] 9:00 - 10:00 打ち合わせ）'
+    prevMark.textContent = bridging ? t('timeline-side.prev', { date: monthDay(prev.day) }) : ''
+    prevMark.title = bridging ? t('timeline-side.prevHint', { prev: monthDay(prev.day), day: monthDay(day) }) : ''
+    const message = state === 'disabled' ? t('timeline-side.disabled')
+      : state === 'missing' ? t('timeline-side.missing')
+      : state === 'error' && entries.length === 0 ? t('timeline-side.error')
+      : state === 'ok' && entries.length === 0 ? t('timeline-side.noTimes')
       : ''
     note.textContent = message
     note.hidden = !message
@@ -204,7 +207,7 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
       // （帯の側に書くと、0時をまたぐ前の日の帯の文字や今日の 0:00 の予定の頭に重なるため）。今日のノートがなければ書かない。
       if (h === 24 && bridging && state !== 'missing') {
         const mark = el(doc, 'span', 'tl-day-start', monthDay(day))
-        mark.title = `この線から下は ${monthDay(day)} のノート`
+        mark.title = t('timeline-side.dayStart', { date: monthDay(day) })
         line.append(mark)
       }
       parts.push(line)
@@ -214,21 +217,24 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
       const block = el(doc, 'div', 'tl-entry')
       if (entry.done) block.classList.add('tl-done')
       if (currentSet.has(entry)) block.classList.add('tl-current')
+      const color = entryTagColor(entry, colors)
+      if (color) block.classList.add(`tl-tag-${color}`)
       const { lane, lanes: count } = lanes[i]
       block.style.top = `${px(entry.start)}px`
       block.style.height = `${Math.max(px(entry.end - entry.start) - 2, 10)}px`
       block.style.setProperty('--lane', String(lane))
       block.style.setProperty('--lanes', String(count))
-      const span = entry.open ? `${formatMinute(entry.start)}〜` : `${formatMinute(entry.start)}–${entry.end - (entry.shift ?? 0) > DAY_MINUTES ? '翌' : ''}${formatMinute(entry.end)}`
+      const times = { start: formatMinute(entry.start), end: formatMinute(entry.end) }
+      const span = entry.open ? t('timeline-side.openSpan', times) : entry.end - (entry.shift ?? 0) > DAY_MINUTES ? t('timeline-side.spanNextDay', times) : t('timeline-side.span', times)
       const top = el(doc, 'div', 'tl-entry-head')
-      top.append(el(doc, 'span', 'tl-entry-time', span), el(doc, 'span', 'tl-entry-title', entry.title || '（名前のない予定）'))
+      top.append(el(doc, 'span', 'tl-entry-time', span), el(doc, 'span', 'tl-entry-title', entry.title || untitledEntry()))
       block.append(top)
       if (entry.items.length) {
         const list = el(doc, 'ul', 'tl-items')
         for (const item of entry.items) list.append(el(doc, 'li', item.done ? 'tl-item tl-done' : 'tl-item', item.title))
         block.append(list)
       }
-      block.title = [`${span} ${entry.title}`, ...entry.items.map((item) => `・${item.title}`)].join('\n')
+      block.title = [`${span} ${entry.title}`, ...entry.items.map((item) => t('timeline-side.item', { title: item.title }))].join('\n')
       parts.push(block)
     })
     lineY = shownMinute === null ? null : px(shownMinute)
@@ -304,6 +310,12 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
     timer = 0
   }
 
+  // タグの色が変わったとき：ノートを読み直さずに、帯の色だけ描き直す。欄を隠していても表は持っておく（出したときの描き直しで使う）。
+  function setColors(table) {
+    colors = table ?? null
+    draw()
+  }
+
   // 欄を出したとき：今の時刻の所まで送る（手でスクロールしたあとでも）。
   function shown() {
     wantScroll = true
@@ -314,5 +326,5 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
   // shows(notePath)：そのノートを帯に出しているか（左の枠で打っている文字を渡すかを決めるため）。
   const shows = (notePath) => Boolean(notePath) && (notePath === path || notePath === prev?.path)
 
-  return { refresh, setText, start, stop, shown, tick, path: () => path, shows, element: box, scroller }
+  return { refresh, setText, setColors, start, stop, shown, tick, path: () => path, shows, element: box, scroller }
 }

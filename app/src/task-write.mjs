@@ -1,24 +1,21 @@
 // チェックの連動（K3）で、タスクのノートの status を書く道を選ぶ処理。DOM にもエディターにも頼らない（設計10・12）。
 // エディター・サーバー・右の枠とのやり取りは、呼ぶ側（main.mjs）が関数で渡す。ここはどの道でどう書くか・どう結果を決めるかだけを持つ。
 // 書くファイルは、いつもタスクのノート1つだけ。1回押して、エディターへの変更とサーバーへの書き込みの両方が起きることはない。
+import { t } from './i18n/index.mjs'
 import { maybeSameNote, sameTaskNote, taskDoneChange } from './task-check.mjs'
 
 // 右の枠への頼みの期限と、保存にかかる時間の見込み（左は、この2つを足した長さだけ右の返事を待つ）。
 export const TASK_APPLY_MS = 3_000
 export const TASK_SAVE_MS = 5_000
 
-export const TASK_CHECK_FAILED = (done) => (done ? 'タスクを完了にできませんでした。' : 'タスクの完了を外せませんでした。')
-const TASK_CHECK_REASONS = {
-  'not-task': 'タスクのノートではなくなっていました。',
-  complex: 'タスクのノートの先頭のプロパティに入れ子などがあるので、書き換えませんでした。',
-  comment: 'タスクのノートの status に行末のコメントがあるので、書き換えませんでした。',
-  busy: 'タスクのノートが、今は書き換えられません（編集できない・保存が止まっている・入力の途中など）。',
-  readonly: 'タスクのノートは編集できません。',
-}
-export const taskCheckMessage = (done, reason) => TASK_CHECK_FAILED(done) + (TASK_CHECK_REASONS[reason] ?? '')
-export const RIGHT_UNKNOWN = '右の枠でタスクのノートを書き換えられたか分かりません。今の一覧の状態を出します。'
-export const MOVED_UNKNOWN = '保存の途中で別のノートを開いたので、タスクのノートを書き換えられたか分かりません。今の一覧の状態を出します。'
-const KEPT = (done) => TASK_CHECK_FAILED(done) + 'タスクのノートの変更が保存できていません。競合を解いてください。'
+export const TASK_CHECK_FAILED = (done) => (done ? t('task-write.failed.done') : t('task-write.failed.undone'))
+// 失敗の文のあとに、理由の文を続ける（理由は task-write.reason.<名前>）。
+const failedBecause = (done, reason) => t('task-write.failedBecause', { failed: TASK_CHECK_FAILED(done), reason: t(`task-write.reason.${reason}`) })
+const TASK_CHECK_REASONS = ['not-task', 'complex', 'comment', 'busy', 'readonly']
+export const taskCheckMessage = (done, reason) => (TASK_CHECK_REASONS.includes(reason) ? failedBecause(done, reason) : TASK_CHECK_FAILED(done))
+export const rightUnknown = () => t('task-write.rightUnknown')
+export const movedUnknown = () => t('task-write.movedUnknown')
+const KEPT = (done) => failedBecause(done, 'kept')
 
 // エディターに入れたときの返事（{ result, status, message }）を、押した側の結果（{ ok, status, message }）にする。
 export const outcomeOf = (answer, done) =>
@@ -74,7 +71,7 @@ export async function applyTaskDoneInEditor(path, done, editor) {
   if (!editor.same(session)) return movedAway(session, path, done, editor)
   if (editor.savedClean()) return { result: 'ok', status: plan.status }
   // 保存できなかった。文書が入れた直後のままなら、入れた変更を同じ印で戻し、何も変えなかったことにする。
-  if (edit.revert()) return { result: 'failed', message: TASK_CHECK_FAILED(done) + '保存できませんでした。' }
+  if (edit.revert()) return { result: 'failed', message: failedBecause(done, 'notSaved') }
   return { result: 'kept', message: KEPT(done) }
 }
 
@@ -90,7 +87,7 @@ async function flushQuietly(editor, session) {
 // 保存の途中で別のノートに移ったとき：控えたノートをサーバーで読み直し、目当ての状態なら書けたとする。
 async function movedAway(session, path, done, editor) {
   const notePath = typeof session?.path === 'string' && session.path ? session.path : path
-  const outcome = await decideFromServer(notePath, done, editor.read, MOVED_UNKNOWN)
+  const outcome = await decideFromServer(notePath, done, editor.read, movedUnknown())
   return outcome.ok ? { result: 'ok', status: outcome.status } : { result: 'failed', message: outcome.message }
 }
 
@@ -101,7 +98,7 @@ export async function writeClosedTask(path, done, server) {
     const fresh = await Promise.resolve()
       .then(() => server.read(path))
       .catch(() => null)
-    if (!fresh) return { ok: false, message: TASK_CHECK_FAILED(done) + 'タスクのノートを読めませんでした。' }
+    if (!fresh) return { ok: false, message: failedBecause(done, 'unreadable') }
     if (!fresh.editable) return { ok: false, message: taskCheckMessage(done, 'readonly') }
     const plan = taskDoneChange(fresh.text, done)
     if (!plan.ok) return { ok: false, message: taskCheckMessage(done, plan.reason) }
@@ -112,7 +109,7 @@ export async function writeClosedTask(path, done, server) {
     // 書けたのは、衝突でなく新しいハッシュが返ったときだけ（衝突以外の理由の 409 を、書けたとしない。小4）。
     if (saved && !saved.conflict && typeof saved.hash === 'string') return { ok: true, status: plan.status }
   }
-  return { ok: false, message: TASK_CHECK_FAILED(done) + 'タスクのノートがちょうど書き換えられたか、保存できませんでした。' }
+  return { ok: false, message: failedBecause(done, 'raced') }
 }
 
 // 左の枠で、タスクのノートの status を書き換える道を選ぶ（設計12）。返り値：{ ok, status, message }。
@@ -135,7 +132,7 @@ export async function chooseTaskWrite(path, done, route) {
   if (sameTaskNote(route.rightPath(), path, table)) {
     const answer = await route.askRight(path, done)
     // 右から返事が来なかった（枠を閉じた直後・重いなど）。サーバーのノートを読み直して、変更が入ったかで決める。
-    if (answer?.result === 'timeout') return decideFromServer(path, done, route.read, RIGHT_UNKNOWN)
+    if (answer?.result === 'timeout') return decideFromServer(path, done, route.read, rightUnknown())
     // 右がもうそのノートを開いていなければ、開いていないノートとして書く。
     if (answer?.result !== 'not-open') return outcomeOf(answer, done)
   }

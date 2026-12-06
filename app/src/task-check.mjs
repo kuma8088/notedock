@@ -5,7 +5,7 @@
 // - buildTaskTable：一覧から照合の表を作る。taskOfLink：リンクの行き先が、その表のタスクかを見る。
 import { resolveHref, resolveWikiTarget } from './links.mjs'
 import { pathKey } from './task-delete.mjs'
-import { TASK_DEFAULT_STATUS, TASK_DONE_STATUS, TASK_STATUS_BEFORE, frontmatterBlock, isTaskDone, isTaskItems } from './tasks.mjs'
+import { TASK_DEFAULT_STATUS, TASK_DONE_STATUS, TASK_STATUS_BEFORE, canonicalStatus, frontmatterBlock, isTaskDone, isTaskItems } from './tasks.mjs'
 import { deleteProperty, parseFrontmatter, setProperty } from './yaml-lite.mjs'
 
 // 完了を表す値は tasks.mjs の TASK_DONE_STATUS 1か所。ここからは出し直すだけ。
@@ -57,6 +57,7 @@ function renderedLine(key, value) {
 //   'complex'（入れ子などで1階層で読めない）、'comment'（status か前の状態の行に、行末のコメントがある）。
 // 完了にするとき：今の値を前の状態として覚える。今の値が空なら覚えない（前の状態の行があれば消す）。
 // 完了から外すとき：前の状態があればそれに、なければ（または前の状態も完了なら）未着手に戻し、前の状態の行を消す。
+// 書く値は英語（0.1.8）。今の値や前の状態が 0.1.7 までの日本語（進行中など）なら、英語にそろえて書く（canonicalStatus）。知らない値はそのまま。
 export function taskDoneChange(text, done) {
   const source = String(text ?? '')
   const front = frontmatterBlock(source)
@@ -77,10 +78,10 @@ export function taskDoneChange(text, done) {
   if (done) {
     status = TASK_DONE_STATUS
     next = setProperty(front, 'status', status)
-    next = current ? setBefore(next, current) : deleteProperty(next, TASK_STATUS_BEFORE)
+    next = current ? setBefore(next, canonicalStatus(current)) : deleteProperty(next, TASK_STATUS_BEFORE)
   } else {
     const remembered = typeof beforeItem?.value === 'string' ? beforeItem.value.trim() : ''
-    status = remembered && !isTaskDone(remembered) ? remembered : TASK_DEFAULT_STATUS
+    status = remembered && !isTaskDone(remembered) ? canonicalStatus(remembered) : TASK_DEFAULT_STATUS
     next = deleteProperty(setProperty(front, 'status', status), TASK_STATUS_BEFORE)
   }
   return { ok: true, change: smallestChange(front, next), text: next + source.slice(front.length), status }
@@ -119,7 +120,7 @@ export function statusChangeSource(front, value) {
   let next = setProperty(front, 'status', nextValue)
   const wasDone = isTaskDone(current)
   const nowDone = isTaskDone(nextValue.trim())
-  if (nowDone && !wasDone) next = current && !LINE_COMMENT.test(current) ? setBefore(next, current) : deleteProperty(next, TASK_STATUS_BEFORE)
+  if (nowDone && !wasDone) next = current && !LINE_COMMENT.test(current) ? setBefore(next, canonicalStatus(current)) : deleteProperty(next, TASK_STATUS_BEFORE)
   else if (!nowDone && wasDone) next = deleteProperty(next, TASK_STATUS_BEFORE)
   return next
 }
@@ -314,5 +315,5 @@ export function createTaskView() {
 export function optimisticStatus(task, done) {
   if (done) return TASK_DONE_STATUS
   const before = typeof task?.[TASK_STATUS_BEFORE] === 'string' ? task[TASK_STATUS_BEFORE].trim() : ''
-  return before && !isTaskDone(before) ? before : TASK_DEFAULT_STATUS
+  return before && !isTaskDone(before) ? canonicalStatus(before) : TASK_DEFAULT_STATUS
 }

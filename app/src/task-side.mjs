@@ -4,7 +4,6 @@
 // 「直近」の見出しの右に「直近 □ 日」の欄を置く（0.1.4 まではデイリーノートの上のパネルにあった）。
 import {
   TASK_SECTIONS,
-  TASK_SECTION_LABELS,
   TASK_SOON_DAYS,
   TASK_SOON_DAYS_MAX,
   TASK_SOON_DAYS_MIN,
@@ -15,8 +14,10 @@ import {
   soonDaysOf,
   statusView,
   taskLabel,
+  taskSectionLabel,
   taskTree,
 } from './task-buckets.mjs'
+import { t } from './i18n/index.mjs'
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag)
@@ -81,7 +82,7 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
 
   const folds = () => sectionOpenState(store.get(keyOf('task-side-folds'), null))
 
-  const GHOST_NOTE = 'この区分には入っていない親のタスク。件数には数えません'
+  const ghostNote = () => t('task-side.ghost')
 
   // 字下げのクラスは4段までで止める（サイドバーは最小200px。深い段も同じ幅にして、題名の幅を残す）。
   const TREE_DEPTH_MAX = 4
@@ -100,7 +101,7 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
       check.type = 'checkbox'
       check.checked = status.kind === 'done'
       check.dataset.key = `check:${encodeURIComponent(task.path)}`
-      check.setAttribute('aria-label', status.kind === 'done' ? `「${taskLabel(task)}」の完了を外す` : `「${taskLabel(task)}」を完了にする`)
+      check.setAttribute('aria-label', status.kind === 'done' ? t('task-side.uncheck', { title: taskLabel(task) }) : t('task-side.check', { title: taskLabel(task) }))
       check.title = check.getAttribute('aria-label')
       check.addEventListener('change', () => {
         const next = check.checked === true
@@ -114,18 +115,18 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
     if (ghost) {
       // 薄い行は色のほかに手がかりが少ないので、マウスを乗せたときの説明（ボタンの title。ノートの場所と並べる）と、
       // 画面の読み上げ（題名のあとに添える）でも分かるようにする。li にも付けて、ボタンの外（期日など）に乗せたときも出す。
-      li.title = GHOST_NOTE
-      open.title = `${task.path}\n${GHOST_NOTE}`
-      open.setAttribute('aria-label', `${taskLabel(task)}（${GHOST_NOTE}）`)
+      li.title = ghostNote()
+      open.title = `${task.path}\n${ghostNote()}`
+      open.setAttribute('aria-label', t('task-side.ghostLabel', { title: taskLabel(task), note: ghostNote() }))
     }
     open.addEventListener('click', (event) => onOpen(task.path, event))
     li.append(open)
     const meta = el('span', 'task-meta')
     // 期日を過ぎたものは、色だけでなく文字でも分かるように「期日超過」と添える（0.1.4 のパネルと同じ）。
-    if (due.text) meta.append(el('span', due.overdue ? 'task-due task-overdue' : 'task-due', due.overdue ? `${due.text} 期日超過` : due.text))
+    if (due.text) meta.append(el('span', due.overdue ? 'task-due task-overdue' : 'task-due', due.overdue ? t('task-side.overdue', { due: due.text }) : due.text))
     if (status.label) meta.append(el('span', `task-status task-status-${status.kind}`, status.label))
     if (trash && !ghost) {
-      const bin = button('task-trash', 'ゴミ箱へ', 'このタスクのノートをゴミ箱へ移す')
+      const bin = button('task-trash', t('task-side.trash'), t('task-side.trashHint'))
       bin.addEventListener('click', () => onTrash(task.path))
       meta.append(bin)
     }
@@ -145,11 +146,11 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
     input.inputMode = 'numeric'
     input.value = String(soonDays)
     input.dataset.shown = input.value
-    input.title = `期日が今日から何日先までのタスクを「直近」に出すか（${TASK_SOON_DAYS_MIN}〜${TASK_SOON_DAYS_MAX}日）。期日を過ぎた未完了のタスクも「直近」に入ります`
-    input.setAttribute('aria-label', '直近に出す日数')
+    input.title = t('task-side.soonHint', { min: TASK_SOON_DAYS_MIN, max: TASK_SOON_DAYS_MAX })
+    input.setAttribute('aria-label', t('task-side.soonLabel'))
     input.dataset.key = 'soon-days'
     input.addEventListener('change', () => changeSoon(input))
-    label.append(input, el('span', 'task-soon-word', '日'))
+    label.append(input, el('span', 'task-soon-word', t('task-side.soonUnit')))
     return label
   }
 
@@ -159,7 +160,7 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
     const raw = String(input.value ?? '').trim()
     const value = raw === '' ? NaN : Number(raw)
     if (!isSoonDays(value)) {
-      soonNote = `直近の日数は、${TASK_SOON_DAYS_MIN}から${TASK_SOON_DAYS_MAX}までの数で入れてください`
+      soonNote = t('task-side.soonRange', { min: TASK_SOON_DAYS_MIN, max: TASK_SOON_DAYS_MAX })
       input.value = String(soonDays)
       input.dataset.shown = input.value
       redraw()
@@ -189,7 +190,7 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
     // あとから別の日数に変えていれば、そちらの結果に任せる。
     if (ok || mine !== soonEdit) return
     soonDays = before
-    soonNote = '日数を保存できませんでした。元の日数に戻しました'
+    soonNote = t('task-side.soonFailed')
     if (pressing) drawLater()
     else draw({ force: true })
   }
@@ -215,7 +216,7 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
     section.append(row)
     if (note) section.append(el('p', 'task-panel-note task-soon-note', note))
     if (state[key]) {
-      if (list.length === 0) section.append(el('p', 'task-empty', 'ありません'))
+      if (list.length === 0) section.append(el('p', 'task-empty', t('task-side.empty')))
       else {
         const ul = el('ul', 'task-list')
         for (const row of taskTree(list, data?.tasks ?? list)) ul.append(render(row.task, { depth: row.depth, ghost: row.ghost }))
@@ -247,24 +248,24 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
     const typing = focus === null && activeKey === 'soon-days' && active.value !== active.dataset.shown ? active.value : null
     const scroll = box.scrollTop
     const head = el('div', 'task-side-head')
-    head.append(el('span', 'task-side-title', 'タスク'))
-    const create = button('task-side-new', '＋ 新しいタスク', '題名と期日を入れて、Tasks にタスクのノートを作る')
+    head.append(el('span', 'task-side-title', t('task-side.title')))
+    const create = button('task-side-new', t('task-side.new'), t('task-side.newHint'))
     create.dataset.key = 'new'
     create.addEventListener('click', () => onCreate())
     head.append(create)
     const parts = [head]
     if (!data) {
-      parts.push(el('p', 'task-empty', failed ? 'タスクの一覧を読めませんでした' : '読み込んでいます'))
+      parts.push(el('p', 'task-empty', failed ? t('task-side.failed') : t('task-side.loading')))
     } else {
       const model = sideTaskModel(data.tasks, date, { soonDays })
-      if (data.truncated) parts.push(el('p', 'task-panel-note', 'タスクのノートが多いため、名前順で先頭の一部だけを出しています'))
+      if (data.truncated) parts.push(el('p', 'task-panel-note', t('task-side.truncated')))
       for (const key of TASK_SECTIONS) {
         // 完了は、あるときだけ出す。
         if (key === 'done' && model.done.length === 0) continue
         const soon = key === 'soon' ? { extra: soonField(), note: soonNote } : {}
-        parts.push(fold(key, TASK_SECTION_LABELS[key], model[key], (task, row) => item(task, date, row), soon))
+        parts.push(fold(key, taskSectionLabel(key), model[key], (task, row) => item(task, date, row), soon))
       }
-      parts.push(fold('unlinked', 'リンクが外れたタスク', model.unlinked, (task, row) => item(task, date, { ...row, trash: true })))
+      parts.push(fold('unlinked', t('task-side.unlinked'), model.unlinked, (task, row) => item(task, date, { ...row, trash: true })))
     }
     box.replaceChildren(...parts)
     box.scrollTop = scroll

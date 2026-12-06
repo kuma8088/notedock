@@ -1,3 +1,5 @@
+import { t } from './i18n/index.mjs'
+
 const SECRET_RE = /^[A-Za-z0-9_-]{43}$/
 let fileKey = ''
 
@@ -150,9 +152,14 @@ export async function bindChatCode({ store, fetchImpl, token, code = stashedBind
 }
 
 // チャット欄の案内。none は、このタブがどのチャットとも結び付いていないとき。gone は、結び付いたチャットがもう無いとき。
+// 文字は表示の言語で引くので、getter にする（main.mjs は CHAT_PARTNER_TEXT[partner] で読む）。
 export const CHAT_PARTNER_TEXT = {
-  none: 'このエディターは、Claudeのチャットとつながっていません。Claudeアプリで送りたいチャットを開き、「ノートを開く」を押すか /note のリンクから開き直すと送れます。',
-  gone: 'つながっていたチャットが見つかりません（チャットを閉じたか、/clear やアプリの開き直しのあとかもしれません）。Claudeアプリで送りたいチャットを開き、「ノートを開く」を押し直してください。',
+  get none() {
+    return t('access.partner.none')
+  },
+  get gone() {
+    return t('access.partner.gone')
+  },
 }
 
 // 送れなかったときに出す文。サーバーが断った理由（409 の error）と、今の相手の様子（partner）で出し分ける。
@@ -162,5 +169,5 @@ export function sendFailText(result, partner) {
   if (error === 'no-chat') return CHAT_PARTNER_TEXT.none
   if (result?.status === 409 || partner === 'gone') return CHAT_PARTNER_TEXT.gone
   if (partner === 'none') return CHAT_PARTNER_TEXT.none
-  return '送れませんでした。エディターを読み込み直して確かめてください。'
+  return t('access.sendFailed')
 }

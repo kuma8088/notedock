@@ -251,7 +251,7 @@ test('POST /api/tasks は Tasks/ にタスクのノートを作り、作った�
     assert.equal(data.path, 'Tasks/2026-05-03-4枚描く 下描き.md')
     assert.equal(data.due, '2026-05-10')
     const text = fs.readFileSync(path.join(dir, data.path), 'utf8')
-    assert.equal(text, '---\ntitle: "**4枚描く** [[下描き]]"\ntype: task\nstatus: 未着手\nstart:\ndue: 2026-05-10\ngoal: "[[90_Periodic/2026/Monthly/2026-05]]"\n---\n')
+    assert.equal(text, '---\ntitle: "**4枚描く** [[下描き]]"\ntype: task\nstatus: Not started\nstart:\ndue: 2026-05-10\ngoal: "[[90_Periodic/2026/Monthly/2026-05]]"\n---\n')
     // 一覧とノートの一覧にすぐ出る
     const tasks = await (await fetch(url + '/api/tasks')).json()
     assert.deepEqual(tasks.tasks.map((t) => t.path), [data.path])
@@ -352,10 +352,10 @@ test('POST /api/tasks：受け取る中身を確かめる', async () => {
     assert.equal((await post('{')).status, 400)
     assert.equal(fs.existsSync(path.join(dir, 'Tasks')), false)
     // 引用符やバックスラッシュ、タブを含む題名、ステータス・開始日・親
-    const { status, data } = await post({ title: 'He said "hi":\tok \\ x', created: '2026-05-03', status: '進行中', start: '2026-05-04', due: '', parent: '[[Tasks/2026-05-01-親]]', goal: '90_Periodic/2026/Monthly/2026-05.md' })
+    const { status, data } = await post({ title: 'He said "hi":\tok \\ x', created: '2026-05-03', status: 'In progress', start: '2026-05-04', due: '', parent: '[[Tasks/2026-05-01-親]]', goal: '90_Periodic/2026/Monthly/2026-05.md' })
     assert.equal(status, 201)
     const props = readTaskProps(fs.readFileSync(path.join(dir, data.path), 'utf8'))
-    assert.deepEqual(props, { title: 'He said "hi": ok \\ x', status: '進行中', status_before: '', start: '2026-05-04', due: '', goal: '90_Periodic/2026/Monthly/2026-05.md', parent: '[[Tasks/2026-05-01-親]]' })
+    assert.deepEqual(props, { title: 'He said "hi": ok \\ x', status: 'In progress', status_before: '', start: '2026-05-04', due: '', goal: '90_Periodic/2026/Monthly/2026-05.md', parent: '[[Tasks/2026-05-01-親]]' })
     assert.equal(data.path, 'Tasks/2026-05-03-He said hi- ok x.md')
   })
 })
@@ -366,7 +366,7 @@ test('POST /api/tasks：本文（移した子の行）があれば、プロパ�
     const { status, data } = await post({ ...sample, title: '本文つき', body })
     assert.equal(status, 201)
     const text = fs.readFileSync(path.join(dir, data.path), 'utf8')
-    assert.equal(text, '---\ntitle: "本文つき"\ntype: task\nstatus: 未着手\nstart:\ndue: 2026-05-10\ngoal: "[[90_Periodic/2026/Monthly/2026-05]]"\n---\n' + body)
+    assert.equal(text, '---\ntitle: "本文つき"\ntype: task\nstatus: Not started\nstart:\ndue: 2026-05-10\ngoal: "[[90_Periodic/2026/Monthly/2026-05]]"\n---\n' + body)
     // 末尾に改行がなければ1つ足す
     const bare = await post({ ...sample, title: '改行なし', body: '- a\n  - b' })
     assert.ok(fs.readFileSync(path.join(dir, bare.data.path), 'utf8').endsWith('---\n- a\n  - b\n'))

@@ -4,9 +4,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { TASK_DEFAULT_STATUS, TASK_FOLDER, TASK_STATUSES, buildTaskNote, readTaskProps } from '../src/tasks.mjs'
+import { TASK_DEFAULT_STATUS, TASK_FOLDER, TASK_STATUSES, buildTaskNote, canonicalStatus, readTaskProps } from '../src/tasks.mjs'
 import { taskFileName } from '../src/task-line.mjs'
 import { isValidDate } from '../src/periodic.mjs'
+import { t } from '../src/i18n/index.mjs'
 import { createNote, readNote } from './notes.mjs'
 import { isListable, resolveFolderPath, resolveNotePath } from './paths.mjs'
 import { fingerprint } from './watch.mjs'
@@ -288,7 +289,9 @@ function dateField(value, name) {
 // 画面から受け取った中身を確かめる。作成日（created）は画面の今日で、サーバーでは決めない。
 export function checkTaskInput(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw bad('body')
-  const { created, status = TASK_DEFAULT_STATUS } = input
+  const { created } = input
+  // 書く値は英語（0.1.8）。0.1.7 までの日本語の値で頼まれても、英語にそろえて書く。
+  const status = input.status === undefined ? TASK_DEFAULT_STATUS : typeof input.status === 'string' ? canonicalStatus(input.status) : input.status
   // タブは空白にする。改行などの制御文字は、プロパティの行が増えてしまうので断る。
   const title = typeof input.title === 'string' ? input.title.replace(/\t/g, ' ') : input.title
   if (typeof title !== 'string' || title.trim() === '' || CONTROL.test(title)) throw bad('title')
@@ -333,5 +336,5 @@ export function createTaskNote(root, input, { folder = TASK_FOLDER, maxTries = 1
       if (error.code !== 'EEXIST') throw error
     }
   }
-  throw Object.assign(new Error('同じ名前のタスクが多すぎます'), { status: 409 })
+  throw Object.assign(new Error(t('server.tasks.tooManySameName')), { status: 409 })
 }

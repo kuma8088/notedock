@@ -247,10 +247,49 @@ test('状態のファイルにVaultの場所を入れ、チャットへ送る文
       body: JSON.stringify(body),
     })
   await send({ path: 'a.md', askChat: { text: '質問', at: 5 } })
-  await send({ path: 'a.md', selection: '' })
+  await send({ path: 'a.md' })
   const state = await (await fetch(`${base}/api/state`, { headers: { [CHAT_HEADER]: link } })).json()
   assert.equal(state.root, root)
   assert.deepEqual(state.askChat, { text: '質問', at: 5 })
+})
+
+test('index.html を返すときに、全体の表示の言語（language.json）を <html data-language-setting> に書く。毎回読み直す', async () => {
+  const file = path.join(backupDir, 'language.json')
+  const shown = async (url = '/') => (await (await fetch(`${base}${url}`)).text()).match(/<html[^>]*>/)[0]
+  try {
+    fs.rmSync(file, { force: true })
+    assert.equal(await shown(), '<html data-language-setting="auto" lang="en">')
+    fs.writeFileSync(file, JSON.stringify({ language: 'ja' }))
+    assert.equal(await shown('/?pane=right'), '<html data-language-setting="ja" lang="en">')
+    fs.writeFileSync(file, JSON.stringify({ language: 'en' }))
+    assert.equal(await shown('/index.html'), '<html data-language-setting="en" lang="en">')
+    fs.writeFileSync(file, JSON.stringify({ language: '"><script>' }))
+    assert.equal(await shown(), '<html data-language-setting="auto" lang="en">', '知らない値は auto')
+  } finally {
+    fs.rmSync(file, { force: true })
+  }
+})
+
+test('状態のファイルに、選んでいる文字（selection）を書かない。0.1.7 の画面から送られても', async () => {
+  const code = 'S'.repeat(43)
+  const dir = path.join(backupDir, 'vault', 'chats', 'e'.repeat(64))
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(path.join(dir, 'link.json'), JSON.stringify({ at: Date.now(), binds: [{ h: chatHashOf(code), until: Date.now() + 60_000 }] }))
+  const { cred: link } = await (await fetch(`${base}/api/chat-bind`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-note-editor': '1' },
+    body: JSON.stringify({ bind: code }),
+  })).json()
+  const res = await fetch(`${base}/api/state`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', 'x-note-editor': '1', [CHAT_HEADER]: link },
+    body: JSON.stringify({ path: 'a.md', selection: '秘密の文', dirty: false }),
+  })
+  assert.equal(res.status, 200)
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8'))
+  assert.equal(saved.path, 'a.md')
+  assert.equal(Object.hasOwn(saved, 'selection'), false)
+  assert.ok(!fs.readFileSync(path.join(dir, 'state.json'), 'utf8').includes('秘密の文'))
 })
 
 test('履歴の一覧には本文を入れず、選んだものだけ読む', async () => {
@@ -338,7 +377,7 @@ test('画面は、どの読み込みにも参照元を付けない（Mermaidの<
 })
 
 
-test('起動したとき、7日より古い結び付けのフォルダーと、そこを指すタブの鍵の目録、前の版のチャット欄のファイルを片付ける', async () => {
+test('起動したとき、7日より古い結び付けのフォルダーと、そこを指すタブの鍵の目録、前の版のチャット欄のファイルを片付ける。残す結び付けのフォルダーからも 0.1.7 の share.json を消す', async () => {
   const vdir = fs.realpathSync(makeTempDir('prune-vault-'))
   const oldDir = path.join(vdir, 'chats', '1'.repeat(64))
   const newDir = path.join(vdir, 'chats', '2'.repeat(64))
@@ -348,6 +387,8 @@ test('起動したとき、7日より古い結び付けのフォルダーと、�
   }
   const past = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000)
   fs.utimesSync(path.join(oldDir, 'link.json'), past, past)
+  // 0.1.7 の Mod は、開いたままのチャットで share.json を読み続ける（0.1.8 の画面には切り替えがもう無い）。
+  fs.writeFileSync(path.join(newDir, 'share.json'), JSON.stringify({ on: true }))
   fs.mkdirSync(path.join(vdir, 'chat-tabs'), { recursive: true })
   fs.writeFileSync(path.join(vdir, 'chat-tabs', 'old.json'), JSON.stringify({ chat: '1'.repeat(64) }))
   fs.writeFileSync(path.join(vdir, 'chat-tabs', 'new.json'), JSON.stringify({ chat: '2'.repeat(64) }))
@@ -356,6 +397,7 @@ test('起動したとき、7日より古い結び付けのフォルダーと、�
   try {
     assert.equal(fs.existsSync(oldDir), false)
     assert.equal(fs.existsSync(newDir), true)
+    assert.deepEqual(fs.readdirSync(newDir), ['link.json'])
     assert.deepEqual(fs.readdirSync(path.join(vdir, 'chat-tabs')), ['new.json'])
     for (const name of ['chat-owner.json', 'current-note.json', 'chat-reply.json', 'chat-log.json', 'share-note.json']) assert.equal(fs.existsSync(path.join(vdir, name)), false, name)
   } finally {
@@ -518,31 +560,12 @@ describe('Modとのやり取り', () => {
     }
   })
 
-  test('share は合言葉がなければ401。結び付いていない画面は on: false で、書けない（409）', async () => {
-    assert.equal((await call('GET', '/api/share', undefined, { 'x-note-editor': '1' })).status, 401)
-    assert.equal((await call('PUT', '/api/share', { on: true }, { 'x-note-editor': '1' })).status, 401)
-    const res = await call('GET', '/api/share')
-    assert.equal(res.status, 200)
-    assert.deepEqual(await res.json(), { on: false })
-    assert.equal((await call('PUT', '/api/share', { on: true })).status, 409)
-    // 形は合っていても、引き換えていない鍵は結び付いていない。
-    assert.equal((await call('PUT', '/api/share', { on: true }, withLink('Z'.repeat(43)))).status, 409)
-    assert.equal(fs.existsSync(path.join(mdir, 'share-note.json')), false)
-  })
-
-  test('share は、結び付いたチャットごとに覚える', async () => {
+  test('開いているノートを Claude に伝える設定（/api/share）は 0.1.8 で外した。読み書きとも 404 で、share.json を書かない', async () => {
     register(FOLDER_A)
-    register(FOLDER_B)
     const a = await credFor(FOLDER_A)
-    const b = await credFor(FOLDER_B)
-    const res = await call('PUT', '/api/share', { on: true }, withLink(a))
-    assert.equal(res.status, 200)
-    assert.deepEqual(inChat(FOLDER_A, 'share.json'), { on: true })
-    assert.deepEqual(await (await call('GET', '/api/share', undefined, withLink(a))).json(), { on: true })
-    assert.deepEqual(await (await call('GET', '/api/share', undefined, withLink(b))).json(), { on: false })
-    assert.equal((await call('PUT', '/api/share', { on: 'yes' }, withLink(a))).status, 400)
-    await call('PUT', '/api/share', { on: false }, withLink(a))
-    assert.deepEqual(inChat(FOLDER_A, 'share.json'), { on: false })
+    assert.equal((await call('GET', '/api/share', undefined, withLink(a))).status, 404)
+    assert.equal((await call('PUT', '/api/share', { on: true }, withLink(a))).status, 404)
+    assert.equal(fs.existsSync(path.join(chatDir(FOLDER_A), 'share.json')), false)
   })
 
   test('送る文と引用は、結び付いたチャットのフォルダーにだけ書く。結び付いていない画面からは409で断り、どこにも書かない', async () => {
@@ -766,9 +789,9 @@ describe('Modとのやり取り', () => {
     }
   })
 
-  test('share と settings は壊れたJSONや配列を400で断る', async () => {
+  test('settings は壊れたJSONや配列を400で断る', async () => {
     const raw = (url, body) => fetch(mbase + url, { method: 'PUT', headers: { 'content-type': 'application/json', ...headers }, body })
-    for (const url of ['/api/share', '/api/settings']) {
+    for (const url of ['/api/settings']) {
       assert.equal((await raw(url, '{oops')).status, 400, url)
       assert.equal((await raw(url, '[1]')).status, 400, url)
       assert.equal((await raw(url, 'null')).status, 400, url)
@@ -819,4 +842,29 @@ describe('Modとのやり取り', () => {
     assert.ok(![...res.headers.values()].some((v) => v.includes(token)))
     fs.rmSync(path.join(mdir, 'open-pending.json'), { force: true })
   })
+})
+
+test('health は、update.json の版がこのサーバー（0.0.0-dev）より新しいときだけ newer を返す', async () => {
+  const file = path.join(backupDir, 'vault', 'update.json')
+  const newer = async () => (await (await fetch(`${base}/api/health`)).json()).newer
+  try {
+    fs.rmSync(file, { force: true })
+    assert.equal(await newer(), undefined)
+    for (const [version, want] of [
+      ['0.0.1', '0.0.1'],
+      ['0.0.0', '0.0.0'], // 境目のすぐ外：-dev の付かない同じ番号は新しい
+      ['0.0.0-dev', undefined], // 境目：同じ版
+      ['0.0.0-alpha', undefined],
+      ['0.1.9x', undefined],
+      [9, undefined],
+      [null, undefined],
+    ]) {
+      fs.writeFileSync(file, JSON.stringify({ version, at: 1 }))
+      assert.equal(await newer(), want, String(version))
+    }
+    fs.writeFileSync(file, '{壊れている')
+    assert.equal(await newer(), undefined)
+  } finally {
+    fs.rmSync(file, { force: true })
+  }
 })

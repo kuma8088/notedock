@@ -169,16 +169,16 @@ const applyChanges = (text, changes) => [...changes].sort((a, b) => b.from - a.f
 test('T12：もうタスクの行を入れ子ごと移しても、S の parent は変えない。S は外れていない。T をゴミ箱へ移すと S は外れる', () => {
   const S = T('2026-11-20-下書き')
   const NEW = T('2026-11-25-動画を出す')
-  const month = '- 動画を出す\n\t- [ ] 下書き [[Tasks/2026-11-20-下書き|→タスク]]\n\t- 構成を決める\n- 別の目標\n'
+  const month = '- 動画を出す\n\t- [ ] 下書き [[Tasks/2026-11-20-下書き|→Task]]\n\t- 構成を決める\n- 別の目標\n'
   const known = new Set([MONTH, S])
   const found = taskFromLine({ path: MONTH, text: month, line: 1, periodicRoot: '90_Periodic', known })
   assert.equal(found.ok, true)
   assert.equal(found.children.count, 2)
   const body = movedBody(found, { notePath: MONTH, taskPath: NEW, known })
   // S へのリンクは T の本文へそのまま移る
-  assert.equal(body, '- [ ] 下書き [[Tasks/2026-11-20-下書き|→タスク]]\n- 構成を決める\n')
+  assert.equal(body, '- [ ] 下書き [[Tasks/2026-11-20-下書き|→Task]]\n- 構成を決める\n')
   const monthAfter = applyChanges(month, moveChanges(found, NEW, found.children, MONTH))
-  assert.equal(monthAfter, '- 動画を出す [→タスク](../../../Tasks/2026-11-25-動画を出す.md)\n- 別の目標\n')
+  assert.equal(monthAfter, '- 動画を出す [→Task](../../../Tasks/2026-11-25-動画を出す.md)\n- 別の目標\n')
   // S は月のノートを goal に持ち、parent はないまま（書き換えない）
   const tasks = [{ path: NEW, goal }, { path: S, goal }]
   const notes = { [MONTH]: monthAfter, [NEW]: '---\ntitle: "動画を出す"\ntype: task\ngoal: "' + goal + '"\n---\n' + body, [S]: '' }

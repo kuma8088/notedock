@@ -4,6 +4,7 @@ import { StateEffect, StateField } from '@codemirror/state'
 
 import { relativeHref, resolveWikiTarget, slugify } from './links.mjs'
 import { TAG_CHAR, beforeTag } from './markdown-syntax.mjs'
+import { t } from './i18n/index.mjs'
 import { frontmatterEnd } from './modes.mjs'
 import { tagKey, tagsIn } from './tags.mjs'
 
@@ -59,7 +60,7 @@ export function linkCompletion({ notes, currentPath }) {
         options: headingsOf(context.state).map((heading) => ({
           label: `#${heading.slug}`,
           displayLabel: heading.text,
-          detail: `見出し${heading.level}`,
+          detail: t('complete.heading', { level: heading.level }),
           type: 'keyword',
         })),
       }
@@ -118,7 +119,7 @@ export function wikiLinkCompletion({ notes, known, currentPath }) {
         validFor: /^#[^[\]\n|]*$/,
         options: headingsOf(context.state).map((heading) => ({
           label: `#${heading.text}`,
-          detail: `見出し${heading.level}`,
+          detail: t('complete.heading', { level: heading.level }),
           type: 'keyword',
           apply: applyWikiTarget,
         })),
@@ -145,7 +146,7 @@ export function wikiLinkCompletion({ notes, known, currentPath }) {
 // # の補完（M2。見積もりの設計20）。行の頭で # 〜 #### を打つと見出し1〜4の候補、# が1つならタグの候補も出す。
 // 行の途中（前が空白か全角の空白）ではタグの候補だけ。箇条書きの記号や引用の > のあとは、行の途中として扱う。
 // 候補は、サーバーのタグの一覧（tags()。GET /api/tags の tags）に、開いているノートで今打ってあるタグ（保存前のものも）を足して出す。
-export const HEADING_NAMES = ['見出し1', '見出し2', '見出し3', '見出し4']
+export const headingNames = () => [1, 2, 3, 4].map((level) => t('complete.heading', { level }))
 const TAG_TAIL = new RegExp(`#(?:${TAG_CHAR.source})*$`, 'u')
 const TAG_HEAD = new RegExp(`^(?:${TAG_CHAR.source})*`, 'u')
 const LINE_HEAD = /^( {0,3})(#{1,4})$/
@@ -242,7 +243,7 @@ export function tagCompletion({ tags }) {
     if (!at) return null
     const options = []
     if (at.heading) {
-      HEADING_NAMES.forEach((name, index) => {
+      headingNames().forEach((name, index) => {
         const mark = '#'.repeat(index + 1)
         options.push({ label: name, detail: mark, type: 'keyword', hashKind: 'heading', apply: `${mark} ` })
       })

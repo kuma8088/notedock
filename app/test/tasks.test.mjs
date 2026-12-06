@@ -21,8 +21,8 @@ import {
 import { parseFrontmatter } from '../src/yaml-lite.mjs'
 
 test('ステータスは4つで、初期値は未着手', () => {
-  assert.deepEqual(TASK_STATUSES, ['未着手', '進行中', '完了', '保留'])
-  assert.equal(TASK_DEFAULT_STATUS, '未着手')
+  assert.deepEqual(TASK_STATUSES, ['Not started', 'In progress', 'Done', 'On hold'])
+  assert.equal(TASK_DEFAULT_STATUS, 'Not started')
   assert.ok(Object.isFrozen(TASK_STATUSES))
 })
 
@@ -64,10 +64,10 @@ test('タスクのノートのプロパティを組み立てる', () => {
   const front = buildTaskFrontmatter({ title: '11月の動画を1本公開する', start: '2026-11-25', due: '2026-11-30', goal: '90_Periodic/2026/Monthly/2026-11.md' })
   assert.equal(
     front,
-    '---\ntitle: "11月の動画を1本公開する"\ntype: task\nstatus: 未着手\nstart: 2026-11-25\ndue: 2026-11-30\ngoal: "90_Periodic/2026/Monthly/2026-11.md"\n---',
+    '---\ntitle: "11月の動画を1本公開する"\ntype: task\nstatus: Not started\nstart: 2026-11-25\ndue: 2026-11-30\ngoal: "90_Periodic/2026/Monthly/2026-11.md"\n---',
   )
   const empty = buildTaskFrontmatter({ title: 'x' })
-  assert.equal(empty, '---\ntitle: "x"\ntype: task\nstatus: 未着手\nstart:\ndue:\n---')
+  assert.equal(empty, '---\ntitle: "x"\ntype: task\nstatus: Not started\nstart:\ndue:\n---')
   const child = buildTaskFrontmatter({ title: 'y', goal: '[[a/b]]', parent: 'Tasks/2026-11-24-親.md' })
   assert.match(child, /^parent: "Tasks\/2026-11-24-親\.md"$/m)
   // [[ ]] の値（0.1.4 までの形）はそのまま書く
@@ -78,15 +78,15 @@ test('タスクのノートのプロパティを組み立てる', () => {
 })
 
 test('組み立てたノートを読み直すと同じ値になる（題名の引用符・コロン・バックスラッシュを含む）', () => {
-  const props = { title: '6/4 動画公開。"本番": ¥1,000 \\ 🎬', status: '進行中', start: '', due: '2026-06-04', goal: '[[90_Periodic/2026/Monthly/2026-05]]', parent: '[[Tasks/2026-05-01-親]]' }
+  const props = { title: '6/4 動画公開。"本番": ¥1,000 \\ 🎬', status: 'In progress', start: '', due: '2026-06-04', goal: '[[90_Periodic/2026/Monthly/2026-05]]', parent: '[[Tasks/2026-05-01-親]]' }
   const text = buildTaskNote(props, '- [ ] サブタスク\n')
   assert.ok(text.endsWith('---\n- [ ] サブタスク\n'))
   assert.equal(isTaskNote(text), true)
   assert.deepEqual(readTaskProps(text), { ...props, status_before: '' })
   assert.equal(readTaskProps('---\ntype: note\n---\n'), null)
   // 前の状態も読む（K）
-  assert.equal(readTaskProps(buildTaskNote({ ...props, status: '完了', status_before: '進行中' })).status_before, '進行中')
-  assert.equal(buildTaskNote({ title: 'z' }), '---\ntitle: "z"\ntype: task\nstatus: 未着手\nstart:\ndue:\n---\n')
+  assert.equal(readTaskProps(buildTaskNote({ ...props, status: 'Done', status_before: 'In progress' })).status_before, 'In progress')
+  assert.equal(buildTaskNote({ title: 'z' }), '---\ntitle: "z"\ntype: task\nstatus: Not started\nstart:\ndue:\n---\n')
   // 本文の末尾は改行1つで終える（改行で終わっていれば足さない）。頭の改行は外す。改行だけの本文は本文なしと同じ
   assert.ok(buildTaskNote({ title: 'z' }, '- a').endsWith('---\n- a\n'))
   assert.ok(buildTaskNote({ title: 'z' }, '\n\n- a\n').endsWith('---\n- a\n'))

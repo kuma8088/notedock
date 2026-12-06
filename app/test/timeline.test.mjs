@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { DAY_MINUTES, carriesOver, clockOf, formatMinute, formatSpan, parseTimeRange, parseTimeline, previousDay, startedBetween, startedText, timelineLanes, timelineNow } from '../src/timeline.mjs'
+import { tagColorTable } from '../src/tag-colors.mjs'
+import { DAY_MINUTES, carriesOver, clockOf, entryTagColor, formatMinute, formatSpan, parseTimeRange, parseTimeline, previousDay, startedBetween, startedText, timelineLanes, timelineNow } from '../src/timeline.mjs'
 
 // 本人のデイリーノート（2026-12-06）の「Today」の書き方。
 const OWNER = [
@@ -208,4 +209,40 @@ test('0時を過ぎて続く予定：終わりの時刻の前までは続いて�
   assert.equal(carriesOver(parseTimeline('- [ ] 22:00 - 0:01 夜').entries, 0), true)
   assert.equal(carriesOver(parseTimeline('- [ ] 22:00 - 0:01 夜').entries, 1), false)
   assert.equal(carriesOver([], 0), false)
+})
+
+// 0.1.8 BL-047：帯の色。時刻の行のタグのうち、色を付けたタグで行の中でいちばん先に出てくるものの色。字下げした行のタグは見ない。
+test('帯の色：色のないタグのあとに色付きのタグがあれば、その色。色付きが2つなら行の中で先のもの', () => {
+  const table = tagColorTable({ Training: 'green', 仕事: 'blue', 読書: 'red' })
+  const { entries } = parseTimeline('## Today\n- [ ] 6:00 - 7:00 朝 #メモ #Training #仕事\n- [ ] 8:00 - 9:00 作業 #読書 #training\n- [ ] 10:00 - 11:00 作業 #仕事 #読書')
+  assert.deepEqual(entries[0].tags, ['メモ', 'Training', '仕事'])
+  assert.equal(entryTagColor(entries[0], table), 'green')
+  assert.equal(entryTagColor(entries[1], table), 'red')
+  assert.equal(entryTagColor(entries[2], table), 'blue')
+})
+
+test('帯の色：タグのない行、色のないタグだけの行、色の表がないときは null（今の色のまま）', () => {
+  const table = tagColorTable({ Training: 'green' })
+  const { entries } = parseTimeline('## Today\n- [ ] 6:00 - 7:00 朝の散歩\n- [ ] 8:00 - 9:00 作業 #メモ #下書き\n- [ ] 10:00 - 11:00 #Training')
+  assert.deepEqual(entries[0].tags, [])
+  assert.equal(entryTagColor(entries[0], table), null)
+  assert.equal(entryTagColor(entries[1], table), null)
+  assert.equal(entryTagColor(entries[2], table), 'green')
+  assert.equal(entryTagColor(entries[2], null), null)
+})
+
+test('帯の色：字下げしたタスクの行のタグは見ない。帯の行のタグだけ', () => {
+  const table = tagColorTable({ Training: 'green', 仕事: 'blue' })
+  const { entries } = parseTimeline('## Today\n- [ ] 6:00 - 7:00 朝 #メモ\n  - [ ] 走る #Training\n- [ ] 8:00 - 9:00 作業 #仕事\n  - [ ] 筋トレ #Training')
+  assert.deepEqual(entries[0].tags, ['メモ'])
+  assert.equal(entryTagColor(entries[0], table), null)
+  assert.equal(entryTagColor(entries[1], table), 'blue')
+})
+
+test('帯の色：タグの決まりはエディターと同じ（大文字小文字は問わない、入れ子は親の色を引き継がない、数字だけ・行内コード・URL の # はタグでない）', () => {
+  const table = tagColorTable({ 仕事: 'blue', 123: 'red', x: 'purple' })
+  const { entries } = parseTimeline('## Today\n- [ ] 6:00 - 7:00 会議 #仕事/会議\n- [ ] 8:00 - 9:00 #123 と `#x` と https://example.com/#x\n- [ ] 10:00 - 11:00 #X')
+  assert.equal(entryTagColor(entries[0], table), null)
+  assert.equal(entryTagColor(entries[1], table), null)
+  assert.equal(entryTagColor(entries[2], table), 'purple')
 })

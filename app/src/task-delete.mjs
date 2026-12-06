@@ -2,6 +2,7 @@
 // 子孫の集め方、リンクを外す位置、goal・parent のノートの中のリンクの数え方、知らせの文を決める。
 import { parser as markdownParser } from '@lezer/markdown'
 
+import { t, tn } from './i18n/index.mjs'
 import { isExternal, parseWikiLink, resolveHref, resolveWikiTarget } from './links.mjs'
 import { noteSyntaxExtensions, ObsidianComment } from './markdown-syntax.mjs'
 import { plainTitle } from './task-buckets.mjs'
@@ -382,9 +383,9 @@ export function unsavedBlockText(stuck, { paths = [], task = null, known, split 
   }
   const hits = (stuck ?? []).filter((note) => note?.path && related.has(pathKey(note.path)))
   if (!hits.length) return ''
-  const nameOf = (path) => '「' + path.split('/').at(-1).replace(/\.md$/i, '') + '」'
-  const where = hits.map((note) => (split ? (note.pane === 'right' ? '右の枠の' : '左の枠の') : '開いている') + nameOf(note.path)).join('と、')
-  return where + 'に、まだ保存できていない変更があります。このタスクをゴミ箱へ移すのに関わるノートなので、保存できてから、もう一度選んでください。'
+  const nameOf = (path) => path.split('/').at(-1).replace(/\.md$/i, '')
+  const where = hits.map((note) => t(`task-delete.unsaved.${split ? (note.pane === 'right' ? 'right' : 'left') : 'open'}`, { name: nameOf(note.path) })).join(t('task-delete.unsaved.and'))
+  return t('task-delete.unsaved', { where })
 }
 
 // ---- 知らせの文 ----
@@ -395,31 +396,32 @@ export const taskTitleOf = (task) => plainTitle(task?.title) || nameOf(task?.pat
 
 // リンク元のノート（parent か goal）について、外すか・外さない理由の1文。
 function sourceSentence(unlink, sourceName, linkCount) {
-  if (unlink === 'source') return '「' + sourceName + '」の中のリンクも外します。'
-  if (unlink === 'none-source') return 'goal も parent もないタスクなので、外すリンクはありません。'
-  if (unlink === 'none-missing') return 'リンク元のノートが見つからないので、リンクは外しません。'
-  if (unlink === 'none-editable') return '「' + sourceName + '」は編集できないノートなので、その中のリンクは外しません。'
+  if (unlink === 'source') return t('task-delete.source.unlink', { name: sourceName })
+  if (unlink === 'none-source') return t('task-delete.source.none')
+  if (unlink === 'none-missing') return t('task-delete.source.missing')
+  if (unlink === 'none-editable') return t('task-delete.source.readonly', { name: sourceName })
   if (unlink === 'none-count') return linkCount === 0
-    ? '「' + sourceName + '」の中にこのタスクへのリンクが見つからないので、リンクは外しません。'
-    : '「' + sourceName + '」の中にこのタスクへのリンクが' + linkCount + 'つあるので、どれを外すか決められません。リンクは外しません。'
+    ? t('task-delete.source.noLink', { name: sourceName })
+    : t('task-delete.source.manyLinks', { name: sourceName, count: linkCount })
   return ''
 }
 
 // 確認の文。unlink：'line'（右クリックした行のリンク）か、リンク元のノートの扱い（sourceSentence の種類）。
 // also：unlink が 'line' で、開いているノートがリンク元（parent か goal）でないときの、リンク元の扱い { unlink, sourceName, linkCount }。
 export function deleteQuestion({ title, childCount = 0, unlink = 'line', sourceName = '', linkCount = 1, also = null }) {
-  const lines = ['タスク「' + title + '」をゴミ箱へ移します。']
+  const lines = [t('task-delete.question', { title })]
   if (unlink === 'line') {
-    lines.push('行のリンクも外します。')
+    lines.push(t('task-delete.question.line'))
     if (also) {
-      const extra = sourceSentence(also.unlink, also.sourceName ?? '', also.linkCount ?? 1)
-      if (extra) lines.push(also.unlink === 'source' ? 'リンク元の' + extra : extra)
+      // 開いていないリンク元のノートは、「リンク元の」を付けて言う。
+      const extra = also.unlink === 'source' ? t('task-delete.source.unlinkAlso', { name: also.sourceName ?? '' }) : sourceSentence(also.unlink, also.sourceName ?? '', also.linkCount ?? 1)
+      if (extra) lines.push(extra)
     }
   } else {
     const sentence = sourceSentence(unlink, sourceName, linkCount)
     if (sentence) lines.push(sentence)
   }
-  if (childCount > 0) lines.push('', 'サブタスクが' + childCount + '件あります。一緒にゴミ箱へ移すか、残すかを選んでください。残したサブタスクは、親のないタスクになります。')
+  if (childCount > 0) lines.push('', tn('task-delete.question.children', childCount))
   return lines.join('\n')
 }
 
@@ -428,11 +430,11 @@ export function deleteChoices(childCount) {
   if (childCount > 0) {
     return [
       // 件数は確認の文に書いてあるので、ボタンは短くする（幅420でも1行に収まるように）。
-      { label: '一緒に移す', value: 'all', primary: true },
-      { label: '残す', value: 'root' },
+      { label: t('task-delete.choice.all'), value: 'all', primary: true },
+      { label: t('task-delete.choice.keep'), value: 'root' },
     ]
   }
-  return [{ label: 'ゴミ箱へ移す', value: 'root', primary: true }]
+  return [{ label: t('task-delete.choice.trash'), value: 'root', primary: true }]
 }
 
 // 移したあとの知らせ。undo：外したリンクがエディターの履歴にあり、「元に戻す」で戻せるか。
@@ -440,38 +442,44 @@ export function deleteChoices(childCount) {
 // sourceName：開いていないリンク元のノートの中のリンクも外したとき、そのノートの名前（「元に戻す」では戻らない）。
 // keyLabel：キーの案内を Windows では Ctrl にする関数（keys.mjs の keyLabel）。
 export function deletedText({ title, movedChildren = 0, undo = true, unlinked = true, sourceName = '', keyLabel = (text) => text }) {
-  const head = 'タスク「' + title + '」' + (movedChildren > 0 ? 'とサブタスク' + movedChildren + '件' : '') + 'をゴミ箱へ移しました。'
-  const source = sourceName ? '「' + sourceName + '」の中のリンクも外しました（こちらは「元に戻す」では戻りません）。' : ''
-  if (undo) return head + keyLabel('「元に戻す」（Cmd+Z）で行のリンクは戻りますが、ノートはゴミ箱にあります。') + source
-  return head + (unlinked ? 'リンクも外しました。' : '') + source + 'ノートはゴミ箱にあります。'
+  const head = movedChildren > 0 ? tn('task-delete.deleted.withChildren', movedChildren, { title }) : t('task-delete.deleted', { title })
+  const source = sourceName ? t('task-delete.deleted.source', { name: sourceName }) : ''
+  // 文をつなぐときは、表の task-delete.sentences（英語は空白を入れる）で。
+  const parts = undo ? [head, keyLabel(t('task-delete.deleted.undo')), source] : [head, unlinked ? t('task-delete.deleted.unlinked') : '', source, t('task-delete.deleted.inTrash')]
+  return parts.filter(Boolean).reduce((all, next) => t('task-delete.sentences', { first: all, next }))
 }
 
 // ゴミ箱へ移せなかったものがあるときの知らせ。rootMoved：消すタスク自身は移せたか。
 // unlinked・undo：行のリンクを外したか、それを「元に戻す」で戻せるか（タスク自身を移せなかったときは、戻し方を添える）。
 // sourceName：リンク元のノートの中のリンクも外したとき、その名前（「元に戻す」では戻らないので、タスク自身を移せなかったときは書き添える）。
 export function trashFailedNotice({ failed, rootMoved, unlinked = false, undo = false, sourceName = '', keyLabel = (text) => text }) {
-  const head = rootMoved ? '' : unlinked ? 'リンクは外しましたが、' : ''
-  const tail = !rootMoved && unlinked && undo ? keyLabel('\n「元に戻す」（Cmd+Z）で、外したリンクを戻せます。') : ''
-  return head + trashFailedText(failed) + tail + (rootMoved ? '' : sourceLinkNote(sourceName))
+  const body = failedList(failed, !rootMoved && unlinked ? 'task-delete.failed.afterUnlink' : 'task-delete.failed')
+  const tail = !rootMoved && unlinked && undo ? keyLabel('\n' + t('task-delete.failed.undo')) : ''
+  return body + tail + (rootMoved ? '' : sourceLinkNote(sourceName))
 }
 
 // リンク元のノートの中のリンクも外したことを知らせる1文（行の頭に改行をつける）。なければ空。
 export function sourceLinkNote(sourceName) {
-  return sourceName ? '\n「' + sourceName + '」の中のリンクは外しました（「元に戻す」では戻りません）。' : ''
+  return sourceName ? '\n' + t('task-delete.sourceNote', { name: sourceName }) : ''
 }
 
 // サイドバーの「リンクが外れたタスク」の「ゴミ箱へ」で、読み直した一覧（list。読めなければ null）から、まだ移してよいかを決める。
 // 返り値：{ ok: true, task } か { ok: false, message }（一覧を読めない・タスクがない・もう外れていない）。
 export function unlinkedTrashCheck(list, path) {
-  if (!list) return { ok: false, message: 'タスクの一覧を読めなかったので、移せません。' }
+  if (!list) return { ok: false, message: t('task-delete.unlinked.noList') }
   const task = findTask(list, path)
-  if (!task || task.unlinked !== true) return { ok: false, message: 'このタスクは、もうリンクが外れたタスクではない（またはなくなった）ので、移しませんでした。' }
+  if (!task || task.unlinked !== true) return { ok: false, message: t('task-delete.unlinked.notUnlinked') }
   return { ok: true, task }
 }
 
 // 子を続けて移す途中で失敗したときの知らせ。
 export function trashFailedText(failed) {
-  const list = failed.slice(0, 8).map((path) => '・' + path).join('\n')
-  const more = failed.length > 8 ? '\nほか' + (failed.length - 8) + '件' : ''
-  return 'ゴミ箱へ移せなかったノートがあります（' + failed.length + '件）。\n' + list + more
+  return failedList(failed, 'task-delete.failed')
+}
+
+// 1行目の文（head は表のキー。件数で文が変わる）と、移せなかったノートを8件まで。
+function failedList(failed, head) {
+  const list = failed.slice(0, 8).map((path) => t('task-delete.failed.item', { path })).join('\n')
+  const more = failed.length > 8 ? '\n' + tn('task-delete.failed.more', failed.length - 8) : ''
+  return tn(head, failed.length) + '\n' + list + more
 }

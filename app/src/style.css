@@ -178,6 +178,7 @@ input {
 #bar button,
 #banner button,
 #port-moved-notice button,
+#update-notice button,
 #task-notice button,
 dialog button {
   border: 1px solid var(--line);
@@ -189,6 +190,7 @@ dialog button {
 
 #bar button:hover,
 #port-moved-notice button:hover,
+#update-notice button:hover,
 #task-notice button:hover,
 #banner button:hover {
   background: var(--hover);
@@ -422,6 +424,7 @@ button[aria-pressed='true'] > .tool-caret { color: inherit; }
 
 #banner,
 #port-moved-notice,
+#update-notice,
 #task-notice {
   padding: 8px 14px;
   background: var(--warn-bg);
@@ -450,8 +453,12 @@ button[aria-pressed='true'] > .tool-caret { color: inherit; }
   border-bottom: 1px solid var(--line);
 }
 
+/* キーの設定の知らせ（0.1.8 BL-044）は、使えなかった理由を1行ずつ出す。 */
+#port-moved-notice { white-space: pre-line; }
+
 #banner[hidden],
 #port-moved-notice[hidden],
+#update-notice[hidden],
 #task-notice[hidden],
 #outline[hidden] {
   display: none;
@@ -1394,6 +1401,33 @@ dialog::backdrop { background: rgb(0 0 0 / 30%); }
 .note-ask select { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; }
 .note-ask .dialog-error { color: #c0392b; }
 .note-ask.note-ask-wide { width: min(520px, calc(100vw - 32px)); }
+/* キーの設定（0.1.8 BL-044。hotkey-settings.mjs）。一覧だけをスクロールさせ、上の知らせと下のボタンはいつも見せる。 */
+.note-ask.hotkey-settings { width: min(600px, calc(100vw - 32px)); max-height: calc(100vh - 32px); display: flex; flex-direction: column; }
+.note-ask.hotkey-settings:not([open]) { display: none; }
+.hotkey-settings .hotkey-message { min-height: 1.5em; white-space: pre-line; }
+/* 知らせがないときは場所を取らない（見出しの下に空いた行を作らない。0.1.8 のレビューの J） */
+.hotkey-settings .hotkey-message:empty { display: none; }
+.hotkey-settings .hotkey-message[data-kind='error'] { color: var(--caution); }
+.hotkey-settings .hotkey-message[data-kind='warn'] { background: var(--warn-bg); color: var(--warn-text); border-radius: 6px; padding: 4px 8px; }
+.hotkey-settings .hotkey-list { overflow: auto; min-height: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.hotkey-settings .hotkey-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 8px; padding: 5px 2px; }
+.hotkey-settings .hotkey-row + .hotkey-row { border-top: 1px solid var(--line); }
+.hotkey-settings .hotkey-key { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.hotkey-settings .hotkey-key kbd { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
+.hotkey-settings .hotkey-key small { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.hotkey-settings .hotkey-key[data-waiting] { color: var(--accent); font-weight: 600; }
+.hotkey-settings .hotkey-row button { white-space: nowrap; }
+.hotkey-settings .hotkey-row button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+.hotkey-settings .hotkey-row button:disabled,
+.hotkey-settings .dialog-actions button:disabled { opacity: 0.4; cursor: default; }
+.hotkey-settings .hotkey-foot { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; }
+.hotkey-settings .dialog-actions { justify-content: space-between; }
+/* 設定の画面の上の、表示の言語の欄（0.1.8）。キーの一覧の上に置き、一覧の見出しで区切る。 */
+.hotkey-settings .settings-language { padding-bottom: 6px; }
+.hotkey-settings .settings-language label { margin-bottom: 6px; }
+.hotkey-settings .settings-language-note:empty { display: none; }
+.hotkey-settings .settings-language button { margin-bottom: 6px; }
+.hotkey-settings .settings-heading { font-weight: 600; margin: 6px 0 4px; }
 
 /* 置き場所を選ぶ部品 */
 .note-ask .place-label { margin: 0 0 4px; }
@@ -1449,6 +1483,7 @@ body[data-locked] #bar,
 body[data-locked] #toolbar,
 body[data-locked] #banner,
 body[data-locked] #port-moved-notice,
+body[data-locked] #update-notice,
 body[data-locked] #layout,
 body[data-locked] #chat-panel,
 body[data-locked] #chat-open {
@@ -1624,15 +1659,6 @@ body[data-locked] #chat-open {
   margin: 0;
   padding: 6px 10px 0;
   color: var(--muted);
-}
-
-#chat-share {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px 0;
-  color: var(--muted);
-  cursor: pointer;
 }
 
 #chat-notice,
@@ -1962,6 +1988,8 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
 /* 予定の帯。重なる予定は列（--lane）に分けて横に並べる。今の時刻の線（.tl-now-line）より上に重ね、題名に線がかからないようにする。 */
 #timeline .tl-entry {
   z-index: 1;
+  /* 帯の色。色を付けたタグのある予定は、下の .tl-tag-<色> で変える（0.1.8 BL-047）。 */
+  --tl-color: var(--accent);
   --col: calc((100% - var(--gutter)) / var(--lanes, 1));
   position: absolute;
   left: calc(var(--gutter) + var(--col) * var(--lane, 0));
@@ -1971,15 +1999,23 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   padding: 1px 5px;
   overflow: hidden;
   border-radius: 4px;
-  border-left: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
-  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+  border-left: 3px solid color-mix(in srgb, var(--tl-color) 55%, transparent);
+  background: color-mix(in srgb, var(--tl-color) 10%, var(--bg));
   color: var(--text);
 }
 
 #timeline .tl-entry.tl-current {
-  border-left-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 22%, var(--bg));
+  border-left-color: var(--tl-color);
+  background: color-mix(in srgb, var(--tl-color) 22%, var(--bg));
 }
+
+/* タグの色の帯。色はタグの背景（--tag-<色>-bg）の元の色で、明るい表示と暗い表示で同じ。文字の色は --text のまま。 */
+#timeline .tl-entry.tl-tag-red { --tl-color: #e5484d; }
+#timeline .tl-entry.tl-tag-orange { --tl-color: #ff9500; }
+#timeline .tl-entry.tl-tag-yellow { --tl-color: #f5d000; }
+#timeline .tl-entry.tl-tag-green { --tl-color: #30a46c; }
+#timeline .tl-entry.tl-tag-blue { --tl-color: #0090ff; }
+#timeline .tl-entry.tl-tag-purple { --tl-color: #8e4ec6; }
 
 #timeline .tl-entry.tl-done {
   opacity: 0.55;

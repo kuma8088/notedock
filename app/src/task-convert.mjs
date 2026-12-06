@@ -1,36 +1,23 @@
 // 「タスクにする」の画面の操作（段階1-C2）のうち、DOM に頼らない部分。
 // 行の判定は task-line.mjs の taskFromLine。ここでは、エディターの文書との突き合わせ、リンクの文字、知らせの文を決める。
+import { t, tn } from './i18n/index.mjs'
 import { relativeHref } from './links.mjs'
 import { compileMoves, relinkText } from './relink.mjs'
 import { TASK_FOLDER } from './tasks.mjs'
 import { checkboxOf, childrenOf, taskFileName, taskFromLine } from './task-line.mjs'
 
-export const TASK_LINK_LABEL = '→タスク'
+// 行に付けるタスクへのリンクの表示名。0.1.8 から英語（本人の決定 A-004 log-024）。表示の言語に関わらずこれを書く。
+export const TASK_LINK_LABEL = '→Task'
+// 読むときに、作った形の行の印とみなす表示名。0.1.7 までに書いた「→タスク」も同じに扱う（今あるノートは書き換えない）。
+export const TASK_LINK_LABELS = Object.freeze([TASK_LINK_LABEL, '→タスク'])
+
+export function isTaskLinkLabel(text) {
+  return TASK_LINK_LABELS.includes(String(text ?? '').trim())
+}
 
 // 選べない理由を、短い知らせにする（ボタンやキーで選んだとき）。
-const REASON_TEXT = {
-  'no-source': 'ノートを開いてから、タスクにする行を選んでください。',
-  'no-line': 'この行はタスクにできません。',
-  front: 'プロパティの行はタスクにできません。',
-  code: 'コードの中の行はタスクにできません。',
-  heading: '見出しはタスクにできません。見出しの下の箇条書きの行を選んでください。',
-  'not-list': 'この行はタスクにできません。',
-  empty: '中身のない行はタスクにできません。',
-  'week-link': '週のリンクの行はタスクにできません。その下の行を選んでください。',
-  struck: '取り消し線を引いた行はタスクにできません。',
-  'has-task-link': 'この行は、もうタスクになっています。',
-  callout: '囲みの見出しの行はタスクにできません。',
-  rule: '区切り線はタスクにできません。',
-  indented: '字下げでコードとして読まれる行は、タスクにできません。',
-  table: '表の行はタスクにできません。',
-  html: 'HTML のかたまりの中の行はタスクにできません。',
-  math: '数式のかたまりの中の行はタスクにできません。',
-  comment: 'コメントの中の行はタスクにできません。',
-  'link-reference': 'リンクの参照先を書いた行はタスクにできません。',
-  'alpha-list': 'a. のような英字の箇条書きの行はタスクにできません。',
-  footnote: '脚注を書いた行はタスクにできません。',
-  'periodic-unknown': '日付のノートの設定を読めないので、今はタスクにできません。少したってから、もう一度選んでください。',
-}
+// 文は表の task-convert.reason.<理由>。
+const REASONS = new Set(['no-source', 'no-line', 'front', 'code', 'heading', 'not-list', 'empty', 'week-link', 'struck', 'has-task-link', 'callout', 'rule', 'indented', 'table', 'html', 'math', 'comment', 'link-reference', 'alpha-list', 'footnote', 'periodic-unknown'])
 
 // 開いている枠の、日付のノートの置き場の状態（設計1）。
 //   { known: true, root: '90_Periodic' }：分かった。{ known: true, root: null }：ないと分かった（Vault の設定に日付のノートがない）。
@@ -50,14 +37,14 @@ export function periodicRootOf({ pane, left, right }) {
 
 // POST /api/tasks が断ったときの知らせ。
 export function createFailedText(status, error) {
-  if (status === 400 && error === 'tasks-folder') return 'Vault の直下に Tasks というフォルダーを作れませんでした（同じ名前のファイルがあるなど）。タスクのノートは作っていません。'
-  if (status === 409) return '同じ名前のタスクのノートが多すぎて、作れませんでした。'
-  if (status === 400 && error === 'body') return '下の行が多すぎるなどの理由でタスクのノートへ移せなかったので、タスクのノートを作れませんでした。元のノートは変えていません。'
-  return 'タスクのノートを作れませんでした。'
+  if (status === 400 && error === 'tasks-folder') return t('task-convert.createFailed.folder')
+  if (status === 409) return t('task-convert.createFailed.names')
+  if (status === 400 && error === 'body') return t('task-convert.createFailed.body')
+  return t('task-convert.createFailed')
 }
 
 export function reasonText(reason) {
-  return REASON_TEXT[reason] ?? 'この行はタスクにできません。'
+  return t(`task-convert.reason.${REASONS.has(reason) ? reason : 'not-list'}`)
 }
 
 // エディターの文書（CodeMirror の Text。改行は LF にそろっている）と、行の番号から、タスクにできるかを調べる。
@@ -111,11 +98,11 @@ function embedsOnly(text) {
 }
 
 // 返った path（Tasks/2026-11-24-….md）から、行末に足すリンクを作る。notePath はリンクを足すノート（元のノート）。
-// どの Markdown でも動くように、そのノートからの相対パスの Markdown のリンクにする（[→タスク](../../../Tasks/….md)）。
+// どの Markdown でも動くように、そのノートからの相対パスの Markdown のリンクにする（[→Task](../../../Tasks/….md)）。
 // 区切りごとに、空白・かっこ・# などを % で包む（relativeHref。ノートを動かしたときに relinkText が書き直す形と同じ）。
 // notePath を渡し忘れたときは、ここで分かるエラーを投げる（取り消しの部品が、別の文字を探して黙って失敗しないように）。
 export function taskLinkText(path, notePath) {
-  if (typeof notePath !== 'string' || notePath === '') throw new TypeError('taskLinkText: notePath がありません')
+  if (typeof notePath !== 'string' || notePath === '') throw new TypeError('taskLinkText: notePath is missing')
   return '[' + TASK_LINK_LABEL + '](' + relativeHref(notePath, String(path)) + ')'
 }
 
@@ -215,37 +202,30 @@ export function planAfterCreate({ sameNote, canWrite, doc, found }) {
   return changed
 }
 
-const NOT_LINKED_WHY = {
-  switched: '作っている間に別のノートを開いたので',
-  stopped: '作っている間にこのノートを保存できなくなったので',
-  changed: '作っている間に行が書き換わったので',
-}
-
-// 下の行をタスクのノートの本文に入れて作ったのに、元のノートから消さなかったときに足す文。
-const COPIED = '本文には、下の行と同じ行が入っています。'
+// リンクを足さなかった理由（表の task-convert.notLinked.why.<理由>。ほかは other）。
+const NOT_LINKED_WHY = new Set(['switched', 'stopped', 'changed'])
 
 // リンクを足さなかったときの知らせ。trashed はゴミ箱へ移せたか。moved は、本文に入れた下の行があるか（元のノートからは消していない）。
 export function notLinkedText(reason, { trashed, taskPath, moved = false }) {
-  const why = NOT_LINKED_WHY[reason] ?? '作っている間にノートが変わったので'
-  return why + '、リンクは追加していません。' + (trashed
-    ? '作ったタスクのノートはゴミ箱へ移しました。もう一度、行を選んでください。'
-    : `作ったタスクのノート（${taskPath}）が Tasks フォルダーに残っています。` + (moved ? COPIED : ''))
+  const why = t(`task-convert.notLinked.why.${NOT_LINKED_WHY.has(reason) ? reason : 'other'}`)
+  if (trashed) return t('task-convert.notLinked.trashed', { why })
+  return t(moved ? 'task-convert.notLinked.leftCopied' : 'task-convert.notLinked.left', { why, path: taskPath })
 }
 
 // ノートを作ったあと、リンクを足す途中で失敗したときの知らせ。moved は notLinkedText と同じ。
 export function leftoverText(taskPath, { moved = false } = {}) {
-  return `リンクを追加できませんでした。作ったタスクのノート（${taskPath}）が Tasks フォルダーに残っています。` + (moved ? COPIED : '')
+  return t(moved ? 'task-convert.leftover.copied' : 'task-convert.leftover', { path: taskPath })
 }
 
 // ノートを作れたかわからないまま失敗したとき（作る問い合わせの応答が届かなかったなど）の知らせ。元のノートは変えていない。
 // moved は、送った本文に下の行を入れていたか。
 export function createLostText({ moved = false } = {}) {
-  if (!moved) return 'タスクのノートを作れませんでした。'
-  return 'タスクのノートを作れたかどうか、確かめられませんでした。作れていた場合は、Tasks フォルダーにできたタスクのノートに、下の行と同じ行が入っています。元のノートは変えていません。'
+  if (!moved) return t('task-convert.createFailed')
+  return t('task-convert.createLost')
 }
 
 // 自前のメニューの下に出す案内。
-export const MENU_HINT = 'Shift+右クリックで、いつものメニューを出せます'
+export const menuHint = () => t('task-convert.menuHint')
 
 // 送る中身（作成日は画面の今日）。
 // text は本文（movedBody の結果）。空なら送らない。
@@ -267,17 +247,17 @@ export function taskRequestBody(found, created, text = '') {
 // checkbox は、行のチェックボックスを外したか（「取り消す」で一緒に戻ることを書く）。
 export function createdText(due, { moved = 0, checkbox = false } = {}) {
   const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(due ?? '')
-  const head = m ? `期日 ${Number(m[1])}/${Number(m[2])} でタスクを作りました。` : '期日なしでタスクを作りました。'
-  if (Number.isInteger(moved) && moved > 0) return head + `下の${moved}行をタスクのノートへ移しました。「取り消す」を押すと、リンクを外して${checkbox ? '、チェックボックスと' : ''}行を元に戻します。タスクのノートは、同じ行が入ったまま Tasks フォルダーに残ります。`
-  if (checkbox) return head + '「取り消す」を押すと、行のリンクを外して、チェックボックスを元に戻します。タスクのノートは Tasks フォルダーに残ります。'
-  return head + '「取り消す」を押すと、行のリンクだけを外します。タスクのノートは Tasks フォルダーに残ります。'
+  const head = m ? t('task-convert.created.due', { due: `${Number(m[1])}/${Number(m[2])}` }) : t('task-convert.created.noDue')
+  if (Number.isInteger(moved) && moved > 0) return tn(checkbox ? 'task-convert.created.movedCheckbox' : 'task-convert.created.moved', moved, { head })
+  if (checkbox) return t('task-convert.created.checkbox', { head })
+  return t('task-convert.created.plain', { head })
 }
 
 // 「取り消す」のあとの知らせ。moved は、移した行を戻したか。checkboxKept は、外したチェックボックスを戻さなかったか
 // （代わりの「取り消す」で、行がもう箇条書きでない・もうチェックボックスがあるとき。checkboxLeftOut）。
 export function undoneText({ moved = false, checkboxKept = false } = {}) {
-  const left = moved ? 'タスクのノートは、戻した行と同じ行が入ったまま Tasks フォルダーに残っています。' : 'タスクのノートは Tasks フォルダーに残っています。'
-  return '取り消しました。' + (checkboxKept ? 'チェックボックスは戻していません。' : '') + left + 'いらなければ、サイドバーの「リンクが外れたタスク」からゴミ箱へ移せます。'
+  const key = `task-convert.undone${moved ? '.moved' : ''}${checkboxKept ? '.checkboxKept' : ''}`
+  return t(key)
 }
 
 // 文書に、「タスクにする」で足したリンク（「 リンク」）があるか。notePath はリンクを足したノート（作ったときと同じもの）。
@@ -333,10 +313,10 @@ export function taskLinkCount(text, path, notePath) {
 // どちらも、ノートは何も変えていない。moved は、タスクのノートへ移した行があるか（その行も戻していないことを書く）。
 // checkbox は、作るときに行のチェックボックスを外したか（それも戻していないことを書く）。
 export function undoFailedText(count, { moved = false, checkbox = false } = {}) {
-  const head = count > 1
-    ? `同じタスクへのリンクが${count}か所あり、どれを外すか決められないので、取り消せません。いらないリンクを手で消してください。`
-    : 'リンクが見つからないので、取り消せません。書き換えたリンクが残っていれば、手で消してください。'
-  return head + (moved ? 'タスクのノートへ移した行は、元のノートに戻していません。' : '') + (checkbox ? 'チェックボックスも戻していません。' : '')
+  const head = count > 1 ? t('task-convert.undoFailed.many', { count }) : t('task-convert.undoFailed.missing')
+  if (!moved && !checkbox) return head
+  const kept = t(`task-convert.undoFailed.kept.${moved && checkbox ? 'both' : moved ? 'lines' : 'checkbox'}`)
+  return t('task-convert.undoFailed.withKept', { head, kept })
 }
 
 function linkRemovalOnly(text, path, notePath) {
