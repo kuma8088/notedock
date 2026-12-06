@@ -707,7 +707,7 @@ function applyNewProperty(target, name) {
   target.dispatch({ effects: togglePropsPanel.of(true) })
 }
 
-// Option+Enter（WindowsはAlt+Enter）。カーソルのあるリンクを、押したときと同じ開き方で開く。リンクがなければ何もしない（改行も入れない。Obsidian と同じ）。
+// Option+Enter（WindowsはAlt+Enter）。カーソルのあるリンクを、押したときと同じ開き方で開く。リンクがなければ何もしない（改行も入れない）。
 function followLinkAtCursor(target) {
   const href = hrefAt(target.state, target.state.selection.main.head)
   if (href) openHref(href, false)
