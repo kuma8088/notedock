@@ -88,11 +88,13 @@ Installing NoteDock doesn't download anything by itself. The download happens th
 
 In a folder where you have pressed "Open note" once, the editor server starts automatically from then on whenever you start a chat. In folders where you haven't pressed it, NoteDock only shows the button and doesn't start anything.
 
+## Sending messages from the chat box
+
+The chat box is where you write messages to Claude from the editor. Enter sends the message and Shift+Enter starts a new line. While the `@` list described in the next section is open, Enter inserts the item you picked instead of sending.
+
 ## Pointing to lines and notes with @ in the chat
 
 Type `@` in the editor's chat box and a list of things you can point to appears. Pick one with the up and down arrow keys and insert it with Enter or Tab. Esc closes the list.
-
-In the chat box, Enter sends the message and Shift+Enter starts a new line. While the list is open, Enter inserts the item you picked instead of sending.
 
 - **Selected lines**: points to the lines selected in the editor. It is inserted in a form like `@Notes.md#L12-18`
 - **Notes**: points to a whole note. Type a name after `@` to narrow down the list
@@ -116,7 +118,7 @@ NoteDock's screens are in English by default. To change the language, press the 
 - "English": shows English
 - "日本語": shows Japanese
 
-The language is one setting for all of NoteDock. Choosing 日本語 in the editor for one folder changes the other folders too. If you choose English or 日本語, the editor switches when you reload it. Editors already open for other folders switch the next time you open them from Claude. If you go back to Auto, it switches the next time you open NoteDock from Claude.
+The language is one setting for all of NoteDock. Choosing 日本語 in the editor for one folder changes the other folders too. If you choose English or 日本語, the editor switches when you reload it. The same goes for editors already open for other folders: reload them, or press "Reload now" on their settings screen. If you go back to Auto, it switches the next time you open NoteDock from Claude.
 
 Some reasons that come from the editor server, such as why a shortcut key couldn't be saved or that a settings.json file is broken, are shown in English even when the display language is Japanese.
 
@@ -124,7 +126,9 @@ Whichever language you choose, the values NoteDock writes into your notes are in
 
 ## Daily notes and tasks
 
-The calendar, today's schedule, and the button that opens today's note all use daily notes. NoteDock doesn't know where your daily notes go until you tell it. To set it, ask Claude in the chat, for example "Put NoteDock's daily notes in the Journal folder." Claude changes the setting with a tool that NoteDock provides. Until it's set, the calendar shows "Ask Claude in the chat to choose where daily notes go".
+The calendar, today's schedule, and the button that opens today's note all use daily notes. NoteDock doesn't know where your daily notes go until you tell it. To set it, ask Claude in the chat, for example "Put NoteDock's daily notes in the Journal folder." Claude changes the setting with a tool that NoteDock provides. Until it's set, the calendar shows "Ask Claude in the chat to choose where daily notes go", and today's schedule shows "The folder for periodic notes isn't set".
+
+If you choose a different folder later, the notes in the old folder stay where they are. NoteDock doesn't move them. To stop using daily notes, ask Claude in the chat to remove the setting. When it's removed, the button that opens today's note disappears too.
 
 Inside that folder, NoteDock uses a fixed layout. This layout can't be changed.
 
@@ -483,11 +487,13 @@ Team や Enterprise のプランでは、管理者の設定によって、「Add
 
 一度「Open note」を押したフォルダーでは、次からチャットを始めたときに、エディターのサーバーが自動で起動します。押していないフォルダーでは、ボタンを出すだけで、何も起動しません。
 
+## チャット欄からメッセージを送る
+
+チャット欄は、エディターから Claude にメッセージを書く欄です。Enter でメッセージを送り、Shift+Enter で改行します。次のセクションで説明する `@` の候補が出ているあいだの Enter は、メッセージを送らずに、選んだ候補をチャット欄に入れます。
+
 ## チャット欄で @ を使って、行やノートを参照する
 
-エディターのチャット欄で `@` を打つと、参照できるものの候補が出ます。チャット欄は、エディターから Claude にメッセージを書く欄です。上下の矢印キーで選び、Enter か Tab でチャット欄に入れます。Esc で閉じます。
-
-チャット欄では、Enter でメッセージを送り、Shift+Enter で改行します。候補が出ているあいだの Enter は、メッセージを送らずに、選んだ候補をチャット欄に入れます。
+エディターのチャット欄で `@` を打つと、参照できるものの候補が出ます。上下の矢印キーで選び、Enter か Tab でチャット欄に入れます。Esc で閉じます。
 
 - **Selected lines**（日本語の表示では「選んでいる行」）：エディターで選んでいる行を参照します。チャット欄には `@メモ.md#L12-18` のような形で入ります
 - **ノート**：ノート全体を参照します。`@` のあとに名前を打つと、候補がしぼれます
@@ -511,7 +517,7 @@ Team や Enterprise のプランでは、管理者の設定によって、「Add
 - 「English」：英語で出します
 - 「日本語」：日本語で出します
 
-言語の設定は、NoteDock 全体で1つです。あるフォルダーのエディターで「日本語」を選ぶと、ほかのフォルダーも日本語になります。「English」か「日本語」を選んだときは、エディターを読み込み直したときから切り替わります。ほかのフォルダーですでに開いているエディターは、次に Claude から開いたときに切り替わります。Auto に戻したときは、次に Claude から NoteDock を開いたときから切り替わります。
+言語の設定は、NoteDock 全体で1つです。あるフォルダーのエディターで「日本語」を選ぶと、ほかのフォルダーも日本語になります。「English」か「日本語」を選んだときは、エディターを読み込み直したときから切り替わります。ほかのフォルダーですでに開いているエディターも同じで、読み込み直すか、そのエディターの設定の画面で「Reload now」（日本語の表示では「今すぐ読み込み直す」）を押すと切り替わります。Auto に戻したときは、次に Claude から NoteDock を開いたときから切り替わります。
 
 うまくいかなかったときにエディターのサーバーが返す理由の説明は、日本語の表示でも英語で出ることがあります。たとえば、ショートカットのキーを保存できなかった理由や、settings.json が壊れているというメッセージです。
 
@@ -519,7 +525,9 @@ Team や Enterprise のプランでは、管理者の設定によって、「Add
 
 ## デイリーノートとタスク
 
-カレンダー、今日の時間割、今日のノートを開くボタンは、デイリーノート（日付ごとに1つ作るノート）を使います。デイリーノートの置き場は、あなたが決めるまで NoteDock には分かりません。決めるときは、チャットで Claude に「NoteDock のデイリーノートの置き場を Journal フォルダーにして」のように頼みます。Claude が、NoteDock の用意したツールで設定を書き換えます。決めるまでは、カレンダーに「Ask Claude in the chat to choose where daily notes go」（日本語の表示では「今日のノートの置き場は、チャットでClaudeに頼むと決められます」）と出ます。
+カレンダー、今日の時間割、今日のノートを開くボタンは、デイリーノート（日付ごとに1つ作るノート）を使います。デイリーノートの置き場は、あなたが決めるまで NoteDock には分かりません。決めるときは、チャットで Claude に「NoteDock のデイリーノートの置き場を Journal フォルダーにして」のように頼みます。Claude が、NoteDock の用意したツールで設定を書き換えます。決めるまでは、カレンダーに「Ask Claude in the chat to choose where daily notes go」（日本語の表示では「今日のノートの置き場は、チャットでClaudeに頼むと決められます」）、時間割に「The folder for periodic notes isn't set」（日本語の表示では「日付のノートの置き場が決まっていません」）と出ます。
+
+あとで置き場を別のフォルダーに決め直しても、前の置き場にあるノートはそのまま残ります。NoteDock はノートを移しません。デイリーノートを使うのをやめるときは、チャットで Claude に置き場の設定を外すように頼みます。外すと、今日のノートを開くボタンも消えます。
 
 置き場のフォルダーの中では、ノートの場所が次のように決まっています。この決まりは変えられません。
 
