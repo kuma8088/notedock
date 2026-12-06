@@ -1231,3 +1231,17 @@ test('@ の候補：日本語の「@選んでいる行」でも英語の「@sele
   expect(lineMention({ ...state, lines: { from: 3, to: 3 } }, 1000, '/v', 'darwin', '@')?.label).toBe('Selected line: Home.md line 3')
   expect(lineMention(state, 1000, '/v', 'darwin', '@', 'ja')?.label).toBe('選んでいる行：Home.md の3〜4行目')
 })
+
+test('表示の言語を settings.json で変えると、会話の記録（道具の種類）もその言語で書き直す', async () => {
+  const x = await opened()
+  x.w.messages = [
+    { role: 'user', text: '表を足して' },
+    { role: 'assistant', text: '', toolUses: [{ tool: 'Read' }] },
+  ]
+  await x.say('表を足して')
+  await x.advance(3000)
+  expect(x.json('log.json').items.at(-1)).toEqual({ kind: 'tools', text: 'ファイルを読む' })
+  x.files.set(x.f('settings.json'), JSON.stringify({ language: 'en' }))
+  await x.advance(15_000)
+  expect(x.json('log.json').items.at(-1)).toEqual({ kind: 'tools', text: 'Read files' })
+})

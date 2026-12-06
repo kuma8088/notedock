@@ -12,15 +12,15 @@ export function editorUrl(o: { port: number; today: boolean; note?: string; tick
 }
 
 // いつも鍵付きで頼む（2026-11-15 本人の決定）。Claude に読ませる文なので、表示の言語にかかわらず英語（本人の決定 A-004 log-024）。
-// 文を変えたら、会話の記録で見分ける chat.ts の OPEN_PROMPT_RE も直す。
+// 文を変えたら、会話の記録で見分ける chat.ts の OPEN_PROMPT_RE も直す。URL のすぐあとには空白を置く（句読点が付くと、写すときに鍵の一部とみなされることがある）。
 export function openPrompt(o: { port: number; ticket: string | null; today: boolean; note?: string; link?: string | null; lang: Lang }): string {
   const url = editorUrl({ port: o.port, today: o.today, note: o.note, ticket: o.ticket, link: o.link, lang: o.lang })
   const label = o.today ? "Today's note" : 'Open note'
-  return `Open NoteDock. In the browser panel, call preview_start with http://localhost:${o.port}, then navigate to ${url}. Do not do anything else. (Sent from the "${label}" button above the input box.)`
+  return `Open NoteDock. In the browser panel, call preview_start with http://localhost:${o.port} and then navigate to ${url} without doing anything else. (Sent from the "${label}" button above the message box.)`
 }
 
 // 開けなかったときに1回だけ送る。そのときの鍵を読んで付ける。
 export function retryPrompt(o: { port: number; ticket: string; today: boolean; note?: string; link?: string | null; lang: Lang }): string {
   const url = editorUrl({ port: o.port, today: o.today, note: o.note, ticket: o.ticket, link: o.link, lang: o.lang })
-  return `NoteDock did not open. Navigate to ${url}. Do not do anything else.`
+  return `NoteDock did not open. Navigate to ${url} and do not do anything else.`
 }

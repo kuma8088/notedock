@@ -47,7 +47,7 @@ export const TABLES: Record<Lang, Record<string, string>> = {
     'register.replacing': 'Switching to the new version…',
     'register.network': "NoteDock can't be used in a network folder",
     'register.hint': 'Press “Open note” to reopen the editor',
-    'register.press': 'Press “Open note” above the input box.',
+    'register.press': 'Press “Open note” above the message box.',
     'register.legacy': 'An old development server is running. Close all chats in this folder to replace it',
     'register.newer': 'A newer version of NoteDock is installed. Open a new chat',
     'register.newerSentence': 'A newer version of NoteDock is installed. Open a new chat.',

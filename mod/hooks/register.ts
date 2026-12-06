@@ -358,17 +358,18 @@ export function createNotedock(opts: { version?: string } = {}) {
   // 表示の言語（0.1.8）。エディターを開くリンクを作るたびに、settings.json と Claude Code の language を読み直して決める。
   // どちらも読めなければ en。
   async function editorLang(): Promise<Lang> {
-    lang = await readLang()
+    const next = await readLang()
+    // 変わったら、会話の記録（道具の種類などの文）も書き直す。
+    if (next !== lang) logDirty = true
+    lang = next
     return lang
   }
 
-  // 帯の言語を読み直す（SETTINGS_MS ごと）。変われば帯を描き直し、会話の記録も書き直す。
+  // 帯の言語を読み直す（SETTINGS_MS ごと）。変われば帯を描き直す。
   async function refreshLang(): Promise<void> {
     const before = lang
     await editorLang()
-    if (lang === before) return
-    logDirty = true
-    await render()
+    if (lang !== before) await render()
   }
 
   async function readLang(): Promise<Lang> {
@@ -1373,11 +1374,7 @@ export function createNotedock(opts: { version?: string } = {}) {
       // 同じ名前があると、例外にならずに置き換わることがある。返ってきた名前も確かめる。
       // コマンドの説明の言語は、Claude Code の language だけで決める（Vault の settings.json はまだ読めない）。
       const named = (r: any, name: string) => r?.command === name
-      try {
-        lang = resolveLang(null, await io.claudeLanguage())
-      } catch {
-        lang = 'en'
-      }
+      lang = await readLang()
       try {
         if (!named(await io.registerNote(lang), 'note')) throw new Error(say('register.renamed', { command: '/note' }))
       } catch {

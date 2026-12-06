@@ -170,7 +170,7 @@ test('Vaultの設定：何も指定しなければ GET で今の設定を返す'
 test('Vaultの設定：サーバーが動いていなければ、書かずに案内を返す', async () => {
   const x = fake({ running: false })
   const r = await setVaultSettings(x.io, ctx, { attachmentDir: 'img' })
-  expect(r.result).toContain('press "Open note" above the input box first')
+  expect(r.result).toContain('press "Open note" above the message box first')
   expect(x.requests).toEqual([])
   expect(x.ops).toEqual([])
   expect([...x.files.keys()]).toEqual([])

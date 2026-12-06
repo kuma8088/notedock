@@ -18,11 +18,11 @@ test('editorUrl：今日のノート、ノートの場所、鍵の付け方', ()
 
 test('openPrompt：決めた文のとおりに、鍵付きのURLを入れる。Claude に読ませる文なので、表示の言語が ja でも英語', () => {
   expect(openPrompt({ port: 8801, ticket: 'K1', today: false, lang: 'en' })).toBe(
-    'Open NoteDock. In the browser panel, call preview_start with http://localhost:8801, then navigate to http://localhost:8801/?lang=en#c=K1. Do not do anything else. (Sent from the "Open note" button above the input box.)',
+    'Open NoteDock. In the browser panel, call preview_start with http://localhost:8801 and then navigate to http://localhost:8801/?lang=en#c=K1 without doing anything else. (Sent from the "Open note" button above the message box.)',
   )
   const today = openPrompt({ port: 8801, ticket: 'K1', today: true, lang: 'ja' })
-  expect(today).toContain('navigate to http://localhost:8801/?today=1&lang=ja#c=K1. ')
-  expect(today).toContain(`(Sent from the "Today's note" button above the input box.)`)
+  expect(today).toContain('navigate to http://localhost:8801/?today=1&lang=ja#c=K1 without')
+  expect(today).toContain(`(Sent from the "Today's note" button above the message box.)`)
 })
 
 test('openPrompt：鍵が無いときは #c= を付けない', () => {
@@ -31,9 +31,9 @@ test('openPrompt：鍵が無いときは #c= を付けない', () => {
 
 test('retryPrompt：決めた文のとおりに、鍵付きのURLを入れる', () => {
   expect(retryPrompt({ port: 8801, ticket: 'K2', today: false, lang: 'en' })).toBe(
-    'NoteDock did not open. Navigate to http://localhost:8801/?lang=en#c=K2. Do not do anything else.',
+    'NoteDock did not open. Navigate to http://localhost:8801/?lang=en#c=K2 and do not do anything else.',
   )
   expect(retryPrompt({ port: 8801, ticket: 'K2', today: false, lang: 'ja' })).toBe(
-    'NoteDock did not open. Navigate to http://localhost:8801/?lang=ja#c=K2. Do not do anything else.',
+    'NoteDock did not open. Navigate to http://localhost:8801/?lang=ja#c=K2 and do not do anything else.',
   )
 })

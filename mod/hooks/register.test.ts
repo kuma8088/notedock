@@ -474,7 +474,7 @@ test('毎回鍵付きで頼む（2回目も）', async () => {
   await pressAndSend(x)
   expect(x.prompts.length).toBe(2)
   expect(x.prompts[1].text).toContain('#c=KEY2')
-  expect(x.prompts[1].text).toContain('call preview_start with http://localhost:8801, then')
+  expect(x.prompts[1].text).toContain('call preview_start with http://localhost:8801 and then navigate to ')
 })
 
 test('「ノートを開く」で頼むリンクに、一度だけの結び付けの合図（s=）を付ける。ターミナルだけのチャットでは付けない', async () => {
@@ -527,7 +527,7 @@ test('番が始まってから need-ticket が新しくなれば、鍵付きで1
   x.files.set(`${VDIR}/need-ticket.json`, JSON.stringify({ at: x.now() }))
   await x.advance(1500)
   expect(x.prompts.length).toBe(2)
-  expect(x.prompts[1].text).toBe(`NoteDock did not open. Navigate to http://localhost:8801/?lang=ja#c=KEY9&s=${LINK3}. Do not do anything else.`)
+  expect(x.prompts[1].text).toBe(`NoteDock did not open. Navigate to http://localhost:8801/?lang=ja#c=KEY9&s=${LINK3} and do not do anything else.`)
   expect(x.json(`${VDIR}/open-pending.json`)).toEqual({ until: 0 })
   // 同じ窓の中で何度 need-ticket が来ても、もう頼まない。帯も案内に変えない。
   for (let i = 0; i < 3; i++) {
