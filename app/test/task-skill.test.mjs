@@ -61,8 +61,8 @@ test('スキルの文の、完了にする・外すときの書き方は、taskD
   has('status: Done\nstatus_before: In progress\n')
   assert.ok(taskDoneChange(note('status: Not started\n'), true).text.includes('status_before: Not started'))
   has('status_before: Not started')
-  // 0.1.7 までの日本語の値は、英語にそろえて書く（スキルの文の「同じ意味の英語の値にして書きます」）
-  has('同じ意味の英語の値にして書きます')
+  // 0.1.7 までの日本語の値は、英語にそろえて書く（スキルの文の「write the matching English value」）
+  has('If the previous value is a Japanese value, write the matching English value instead.')
   assert.ok(taskDoneChange(note('status: 進行中\n'), true).text.includes('status: Done\nstatus_before: In progress\n'))
   // 外すとき：覚えた値に戻して消す。覚えがない・覚えも完了なら未着手
   assert.equal(taskDoneChange(done.text, false).text, note('status: In progress\n'))
@@ -94,12 +94,12 @@ test('スキルの文のとおり、サブタスクは親の goal を [[ ]] の�
   const parent = '---\ntitle: "親"\ntype: task\nstatus: 未着手\nstart:\ndue: 2026-11-30\ngoal: "[[2026-W48]]"\n---\n'
   const source = taskSourceOf({ path: 'Tasks/2026-11-28-親.md', text: parent, periodicRoot: '90_Periodic' })
   assert.deepEqual(source, { kind: 'task', goal: '[[2026-W48]]', parent: 'Tasks/2026-11-28-親.md', due: '2026-11-30' })
-  has('親の `goal` が `[[2026-W48]]` の形でも、パスに直さずにそのまま写します。')
+  has("If the parent's `goal` is in the `[[2026-W48]]` form, copy it as is without turning it into a path.")
 })
 
 test('スキルの文の、チェックボックスの記号と status の対応は、statusOfCheckbox と同じ', () => {
-  const line = lineOf('`[ ]` の中の記号で、作るタスクの')
-  const pairs = [...line.matchAll(/(空白|`(.)` )なら ?`?([^、。`]+?)`? ?(?:です)?[、。]/g)].map((m) => [m[1] === '空白' ? ' ' : m[2], m[3]])
+  const line = lineOf('The character inside `[ ]` sets the')
+  const pairs = [...line.matchAll(/(a space|`(.)`) means `([^`]+)`/g)].map((m) => [m[1] === 'a space' ? ' ' : m[2], m[3]])
   assert.ok(pairs.length >= 4, line)
   for (const [symbol, status] of pairs) assert.equal(statusOfCheckbox(symbol), status, '記号 ' + JSON.stringify(symbol))
   // コードが status を決める記号は、どれもスキルの文にある（大文字の X は x と同じ扱い）
@@ -111,26 +111,26 @@ test('スキルの文の、チェックボックスの記号と status の対応
 })
 
 test('スキルの文の項目の並びは、buildTaskFrontmatter が書く並びと同じ', () => {
-  const keys = ticked(lineOf('- 項目は'))
+  const keys = ticked(lineOf('- Put the properties in this order'))
   const written = buildTaskFrontmatter({ title: 'a', status: '完了', [TASK_STATUS_BEFORE]: '進行中', start: '2026-01-01', due: '2026-01-02', goal: 'g.md', parent: 'p.md' })
     .split('\n').filter((row) => row !== '---').map((row) => row.split(':')[0])
   assert.deepEqual(keys, written)
 })
 
 test('スキルの文の、リンクの中で % の形にする文字は、encodePathPart が包む文字と同じ', () => {
-  const line = lineOf('リンクの中では、')
-  const head = line.slice(0, line.indexOf('を % の形にします'))
+  const line = lineOf('In the link, ')
+  const head = line.slice(0, line.indexOf(' are percent-encoded'))
   const listed = new Set(ticked(head))
-  if (head.includes('空白')) listed.add(' ')
-  if (head.includes('かっこ')) { listed.add('('); listed.add(')') }
+  if (head.includes('spaces')) listed.add(' ')
+  if (head.includes('parentheses')) { listed.add('('); listed.add(')') }
   const encoded = new Set(printable.filter((ch) => encodePathPart(ch) !== ch))
   assert.deepEqual([...listed].sort(), [...encoded].sort())
   assert.equal(encodePathPart('会議の準備'), '会議の準備')
 })
 
 test('スキルの文の、goal や parent に書けない文字は、taskSourceOf が書かないとする文字と同じ', () => {
-  const line = lineOf('が入っているときは、そのノートを指せない')
-  const listed = ticked(line.slice(line.indexOf('名前に'))) [0].split(' ')
+  const line = lineOf("that note can't be linked")
+  const listed = ticked(line.slice(line.indexOf('name contains'))) [0].split(' ')
   const unlinkable = printable.filter((ch) => ch !== '/' && taskSourceOf({ path: 'メモ' + ch + 'x.md', text: '', periodicRoot: '90_Periodic' }).goal === '')
   assert.deepEqual([...listed].sort(), unlinkable.sort())
 })
