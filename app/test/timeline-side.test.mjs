@@ -275,7 +275,8 @@ test('22:50 に開いて 23:00、0:30、0:59、1:00、1:30 まで進める：0�
   await t.advance(60 * 60_000)
   assert.ok(bridged(t), '0:00 を過ぎたら、前の日の帯に今日の予定を続ける')
   assert.match(nodes(t, 'tl-prev')[0].textContent, /12\/5/)
-  assert.match(nodes(t, 'tl-day-start')[0]?.textContent ?? '', /12\/6/, '24時の線に、ここから今日のノートと出す')
+  assert.equal(nodes(t, 'tl-day-start')[0]?.textContent, '12/6', '24時の線の下の時刻の列に、ここから今日のノートだと今日の日付で出す')
+  assert.equal(nodes(t, 'tl-day-start')[0]?.title, 'この線から下は 12/6 のノート')
   // 今日の予定は、前の日の帯の24時より下（0:30 なら 24:30 の位置）に置く。帯の時刻の文字は今日の時刻のまま
   assert.equal(blockTop(t, '今日の夜の予定'), 24.5 * HOUR_PX)
   assert.equal(blockTime(t, '今日の夜の予定'), '0:30–1:00')
@@ -330,6 +331,12 @@ test('今日のノートがまだない日：0時を過ぎても前の日の帯�
   assert.equal(t.lineAt(), 24.5 * HOUR_PX)
   assert.match(nodes(t, 'tl-note')[0].textContent, /今日のデイリーノートはまだありません/)
   assert.match(summaryText(t), /次今日の予定はもうありません/)
+  assert.equal(nodes(t, 'tl-day-start').length, 0, '24時の線から下に今日のノートはないので、今日の日付の印を出さない')
+  // 今日のノートを作って読み直したら、印を出す
+  t.notes['2026-12-06'] = NIGHT['2026-12-06']
+  await t.side.refresh()
+  assert.ok(bridged(t))
+  assert.equal(nodes(t, 'tl-day-start').length, 1)
 })
 
 test('「23:00 - 7:00」の長い予定：4:30 の今日の予定を1本の帯で知らせ、7:00 の切り替えで二重に出さない', async () => {

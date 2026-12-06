@@ -200,8 +200,13 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
       const line = el(doc, 'div', h === 24 ? 'tl-hour tl-midnight' : 'tl-hour')
       line.style.top = `${px(h * 60)}px`
       line.append(el(doc, 'span', 'tl-hour-label', h > 0 && h % 24 === 0 ? '24:00' : formatMinute(h * 60)))
-      // 前の日の帯に続けているときは、24時の線から下が今日のノートだと、線の上に書く（線の下に書くと今日の 0:00 の予定の頭に重なるため）。
-      if (h === 24 && bridging) line.append(el(doc, 'span', 'tl-day-start', `この線から下は ${monthDay(day)} のノート`))
+      // 前の日の帯に続けているときは、24時の線から下が今日のノートだと、線のすぐ下の左の時刻の列に今日の日付で書く
+      // （帯の側に書くと、0時をまたぐ前の日の帯の文字や今日の 0:00 の予定の頭に重なるため）。今日のノートがなければ書かない。
+      if (h === 24 && bridging && state !== 'missing') {
+        const mark = el(doc, 'span', 'tl-day-start', monthDay(day))
+        mark.title = `この線から下は ${monthDay(day)} のノート`
+        line.append(mark)
+      }
       parts.push(line)
     }
     const currentSet = new Set(info.current.map(({ entry }) => entry))

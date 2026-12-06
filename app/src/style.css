@@ -1933,18 +1933,17 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   border-top: 1px dashed var(--muted);
 }
 
-/* 前の日の帯に続けているときの、24時の線の「この線から下は 12/6 のノート」。線のすぐ上の右端に、予定の帯より上に重ねる。 */
+/* 前の日の帯に続けているときの、24時の線から下が今日のノートだという印（「12/6」）。線のすぐ下の左の時刻の列に、
+   予定の帯にかからないように出す。今の時刻の線の丸（列の右端）を避けて左に寄せる。 */
 #timeline .tl-day-start {
   position: absolute;
-  z-index: 2;
-  bottom: 1px;
-  right: 0;
-  padding: 0 4px;
-  border-radius: 3px;
-  background: var(--bg);
+  top: 0.45em;
+  left: 0;
   color: var(--muted);
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 #timeline .tl-hour-label {
