@@ -2,7 +2,9 @@
 // 場所は Vault から見た場所。Mod が送るときに、その行を保存したファイルから読んで文に添える
 // （Mod が送る文では、エンジンは @ のファイルを読まないため）。
 
-export const SELECTION_WORD = '選んでいる行'
+import { t } from './i18n/index.mjs'
+
+export const selectionWord = () => t('mention.selection')
 const MAX_NOTES = 30
 const MAX_HEADINGS = 30
 
@@ -32,7 +34,7 @@ export function lineToken(path, from, to) {
 }
 
 function rangeText(from, to) {
-  return from === to ? `${from}行目` : `${from}〜${to}行目`
+  return from === to ? t('mention.line', { from }) : t('mention.lines', { from, to })
 }
 
 // 保存した本文から見出しを拾う（# で始まる見出しだけ。コードの囲みと先頭の YAML は除く）。
@@ -105,9 +107,8 @@ export function noteForName(notes, name) {
 // headings: 見出しを出すノートの { path, sections, dirty }（まだ読めていなければ null）
 export function mentionCandidates({ query, editor, notes, headings }) {
   const out = []
-  const dirtyNote = '保存していない変更があるので、行がずれることがあります'
   // 書式を整えた表示では、見出しの余白や隠した記号の分だけ、目で数えた行と番号がずれて見えるので、ファイルの行番号だと添える。
-  const fileLines = 'ファイルの行番号です'
+  const fileLines = t('mention.fileLines')
   const hash = query.indexOf('#')
   const namePart = hash < 0 ? query : query.slice(0, hash)
   const headPart = hash < 0 ? '' : query.slice(hash + 1)
@@ -118,11 +119,11 @@ export function mentionCandidates({ query, editor, notes, headings }) {
     if (current && lines) {
       const token = lineToken(current, lines.from, lines.to)
       const q = lower(query)
-      if (!q || lower(SELECTION_WORD).startsWith(q) || lower(token.slice(1)).startsWith(q) || lower(nameOf(current)).startsWith(q)) {
+      if (!q || lower(selectionWord()).startsWith(q) || lower(token.slice(1)).startsWith(q) || lower(nameOf(current)).startsWith(q)) {
         out.push({
           kind: 'selection',
-          label: `${SELECTION_WORD}：${current} の${rangeText(lines.from, lines.to)}`,
-          detail: editor.dirty ? `${fileLines}。${dirtyNote}` : fileLines,
+          label: t('mention.selection.label', { word: selectionWord(), note: current, range: rangeText(lines.from, lines.to) }),
+          detail: editor.dirty ? t('mention.fileLines.dirty') : fileLines,
           warn: Boolean(editor.dirty),
           insert: token,
         })
@@ -130,7 +131,7 @@ export function mentionCandidates({ query, editor, notes, headings }) {
     }
     const matched = matchNotes(notes, query)
     if (current && matched.includes(current)) {
-      out.push({ kind: 'current', label: nameOf(current), detail: `開いているノート · ${current}`, insert: `@${current}` })
+      out.push({ kind: 'current', label: nameOf(current), detail: t('mention.current', { path: current }), insert: `@${current}` })
     }
     let count = 0
     for (const note of matched) {
@@ -153,7 +154,7 @@ export function mentionCandidates({ query, editor, notes, headings }) {
         kind: 'heading',
         label: `${nameOf(headings.path)}#${section.text}`,
         // 見出しの行は保存した中身から数えるので、ずれない。入らないのは保存していない変更のほう。
-        detail: [`${headings.path} の${rangeText(section.line, section.to)}（ファイルの行番号）`, headings.dirty ? '保存した中身の行です（保存していない変更は入りません）' : ''].filter(Boolean).join(' · '),
+        detail: [t('mention.heading.lines', { path: headings.path, range: rangeText(section.line, section.to) }), headings.dirty ? t('mention.heading.saved') : ''].filter(Boolean).join(' · '),
         warn: Boolean(headings.dirty),
         insert: lineToken(headings.path, section.line, section.to),
       })

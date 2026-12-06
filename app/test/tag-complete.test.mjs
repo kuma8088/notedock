@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { CompletionContext } from '@codemirror/autocomplete'
 import { EditorSelection, EditorState } from '@codemirror/state'
 
-import { HEADING_NAMES, hashContext, mergeTags, nextHashMark, tagChoices, tagCompletion } from '../src/complete.mjs'
+import { hashContext, headingNames, mergeTags, nextHashMark, tagChoices, tagCompletion } from '../src/complete.mjs'
 import { noteMarkdown } from '../src/markdown-ext.mjs'
 
 // # の補完（M2）。候補の出し方は DOM に頼らないので、本物の CompletionContext で確かめる。
@@ -48,21 +48,21 @@ test('行の頭で # を打つと、見出し1〜4のあとにタグが件数の
   const { result } = complete('#')
   assert.equal(result.from, 0)
   assert.equal(result.filter, false)
-  assert.deepEqual(labels(result), [...HEADING_NAMES, ...TAGS_ALL])
-  assert.deepEqual(HEADING_NAMES, ['見出し1', '見出し2', '見出し3', '見出し4'])
+  assert.deepEqual(labels(result), [...headingNames(), ...TAGS_ALL])
+  assert.deepEqual(headingNames(), ['見出し1', '見出し2', '見出し3', '見出し4'])
   assert.deepEqual(result.options.slice(0, 4).map((option) => option.detail), ['#', '##', '###', '####'])
   assert.ok(result.options.every((option) => option.hashKind), '# の候補の印')
 })
 
 test('行の頭の ## 〜 #### では見出しだけ。##### では出さない', () => {
-  assert.deepEqual(labels(complete('##').result), HEADING_NAMES)
-  assert.deepEqual(labels(complete('前\n\n####').result), HEADING_NAMES)
+  assert.deepEqual(labels(complete('##').result), headingNames())
+  assert.deepEqual(labels(complete('前\n\n####').result), headingNames())
   assert.equal(complete('#####').result, null)
 })
 
 test('行の頭は、# の前に空白が3つまで。4つはコードの字下げなので出さない', () => {
   assert.equal(complete('   #').result.from, 3)
-  assert.deepEqual(labels(complete('   ##').result), HEADING_NAMES)
+  assert.deepEqual(labels(complete('   ##').result), headingNames())
   assert.equal(complete('前\n\n    #').result, null)
   assert.equal(complete('前\n\n\t#').result, null)
 })
@@ -97,7 +97,7 @@ test('コードの中と、先頭のプロパティの中では出さない', ()
   assert.equal(complete('前 `a #b` 後', { cursor: 6 }).result, null, '行内コード')
   assert.equal(complete('---\ntags: #\n---\n本文', { cursor: 11 }).result, null, 'プロパティ')
   assert.equal(complete('---\n#\n---\n', { cursor: 5 }).result, null, 'プロパティの行の頭')
-  assert.deepEqual(labels(complete('---\na: 1\n---\n#').result), [...HEADING_NAMES, ...TAGS_ALL], 'プロパティのあと')
+  assert.deepEqual(labels(complete('---\na: 1\n---\n#').result), [...headingNames(), ...TAGS_ALL], 'プロパティのあと')
   assert.deepEqual(labels(complete('```\nx\n```\n\n前 #').result), TAGS_ALL, 'コードの囲みのあと')
 })
 

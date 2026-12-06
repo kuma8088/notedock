@@ -1,5 +1,35 @@
-// app/src/task-write.mjs の文字。キーは「task-write.」で始める（test/i18n.test.mjs が確かめる）。
+// app/src/task-write.mjs の文字（タスクの完了を書き換えられなかったときの知らせ）。キーは「task-write.」で始める（test/i18n.test.mjs が確かめる）。
 export default {
-  en: {},
-  ja: {},
+  en: {
+    'task-write.failed.done': "Couldn't mark the task as done.",
+    'task-write.failed.undone': "Couldn't mark the task as not done.",
+    'task-write.failedBecause': '{failed} {reason}',
+    'task-write.reason.not-task': 'The note is no longer a task note.',
+    'task-write.reason.complex': "The task note's properties at the top have nested values or similar, so it wasn't changed.",
+    'task-write.reason.comment': "The status line of the task note has a comment at the end, so it wasn't changed.",
+    'task-write.reason.busy': "The task note can't be changed right now (it isn't editable, saving has stopped, or text is still being entered).",
+    'task-write.reason.readonly': "The task note can't be edited.",
+    'task-write.reason.kept': "The change to the task note hasn't been saved. Resolve the conflict.",
+    'task-write.reason.notSaved': "Couldn't save.",
+    'task-write.reason.unreadable': "Couldn't read the task note.",
+    'task-write.reason.raced': "The task note was just changed, or it couldn't be saved.",
+    'task-write.rightUnknown': 'Not sure whether the task note was changed in the right pane. Showing the list as it is now.',
+    'task-write.movedUnknown': "Another note was opened while saving, so it's not clear whether the task note was changed. Showing the list as it is now.",
+  },
+  ja: {
+    'task-write.failed.done': 'タスクを完了にできませんでした。',
+    'task-write.failed.undone': 'タスクの完了を外せませんでした。',
+    'task-write.failedBecause': '{failed}{reason}',
+    'task-write.reason.not-task': 'タスクのノートではなくなっていました。',
+    'task-write.reason.complex': 'タスクのノートの先頭のプロパティに入れ子などがあるので、書き換えませんでした。',
+    'task-write.reason.comment': 'タスクのノートの status に行末のコメントがあるので、書き換えませんでした。',
+    'task-write.reason.busy': 'タスクのノートが、今は書き換えられません（編集できない・保存が止まっている・入力の途中など）。',
+    'task-write.reason.readonly': 'タスクのノートは編集できません。',
+    'task-write.reason.kept': 'タスクのノートの変更が保存できていません。競合を解いてください。',
+    'task-write.reason.notSaved': '保存できませんでした。',
+    'task-write.reason.unreadable': 'タスクのノートを読めませんでした。',
+    'task-write.reason.raced': 'タスクのノートがちょうど書き換えられたか、保存できませんでした。',
+    'task-write.rightUnknown': '右の枠でタスクのノートを書き換えられたか分かりません。今の一覧の状態を出します。',
+    'task-write.movedUnknown': '保存の途中で別のノートを開いたので、タスクのノートを書き換えられたか分かりません。今の一覧の状態を出します。',
+  },
 }

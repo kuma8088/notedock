@@ -510,7 +510,8 @@ export function taskFromLine({ path, text, line, periodicRoot, periodicUnknown =
 const WIN_RESERVED = /^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(COM|LPT)[0-9¹²³])$/i
 const encoder = new TextEncoder()
 const bytesOf = (text) => encoder.encode(text).length
-const FALLBACK_NAME = 'タスク'
+// 題名が空のときのファイル名。NoteDock が書く値なので、表示の言語に関わらず英語（0.1.8、A-004 log-024）。
+const FALLBACK_NAME = 'Task'
 export const TASK_NAME_MAX_BYTES = 255
 export const TASK_NAME_MAX_GRAPHEMES = 60
 
@@ -576,7 +577,7 @@ export function cutBytes(text, max) {
 // 作成日-目標の文を縮めた名前.md。n が 2 以上なら -n を付ける（同じ名前が重なったとき）。
 // 目標の文の部分は60文字（書記素で数える）で切り、そのうえで拡張子と番号を含めて 255 バイトに収める。
 export function taskFileName(title, created, n = 1, { maxBytes = TASK_NAME_MAX_BYTES, maxGraphemes = TASK_NAME_MAX_GRAPHEMES } = {}) {
-  if (!isValidDate(created)) throw new Error('作成日の形が正しくありません：' + created)
+  if (!isValidDate(created)) throw new Error('Invalid created date: ' + created)
   const suffix = n > 1 ? '-' + n : ''
   const head = created + '-'
   const room = maxBytes - bytesOf(head) - bytesOf(suffix) - bytesOf('.md')

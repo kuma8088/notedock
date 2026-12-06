@@ -1,11 +1,13 @@
 // タグの色（0.1.5 M4、設計22）。色は決まった6色から選ぶ（今のハイライトと同じ名前）。自由な色は選ばせない。
 // 置き場は Vault ごとの settings.json の tags.colors（{ "仕事": "red" } の形。キーはタグの名前、値は色の名前）。
 // 画面とサーバーの両方で使う。DOM には触れない。
+import { t } from './i18n/index.mjs'
 import { tagKey } from './tags.mjs'
 
 // 並びは色のメニューの順。名前は style.css の cm-tag-<色> と、ハイライトの cm-highlight-<色> にそろえる。
 export const TAG_COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple']
-export const TAG_COLOR_LABELS = { red: '赤', orange: 'オレンジ', yellow: '黄', green: '緑', blue: '青', purple: '紫' }
+// 色のメニューに出す名前（表示の言語）。
+export const tagColorLabel = (color) => t(`tag-colors.${color}`)
 
 export function isTagColor(value) {
   return typeof value === 'string' && TAG_COLORS.includes(value)
@@ -19,12 +21,12 @@ const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && 
 export function checkTagColors(colors, errors) {
   if (colors === undefined) return
   if (!isPlainObject(colors)) {
-    errors.push('tags.colorsがオブジェクトではありません')
+    errors.push(t('tag-colors.error.notObject'))
     return
   }
   for (const [name, color] of Object.entries(colors)) {
-    if (!tagKey(name)) errors.push('tags.colorsに名前が空のタグがあります')
-    else if (!isTagColor(color)) errors.push(`tags.colorsの${name}の色が使えません（${TAG_COLORS.join('・')}のどれかにしてください）：${String(color)}`)
+    if (!tagKey(name)) errors.push(t('tag-colors.error.emptyName'))
+    else if (!isTagColor(color)) errors.push(t('tag-colors.error.badColor', { name, colors: TAG_COLORS.join(t('tag-colors.error.separator')), value: String(color) }))
   }
 }
 

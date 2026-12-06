@@ -517,16 +517,17 @@ test('ファイル名：取り除く文字・太字の記号・リンクの括�
 test('ファイル名：先頭の . と、末尾の . と空白・何も残らないとき・予約名', () => {
   assert.equal(taskNameSlug('...隠し.'), '隠し')
   assert.equal(taskNameSlug('  前後の空白 . . '), '前後の空白')
-  assert.equal(taskNameSlug('///'), 'タスク')
-  assert.equal(taskNameSlug('- / -'), 'タスク')
+  // 何も残らないときの名前は、NoteDock が書く値なので表示の言語に関わらず英語（0.1.8）。
+  assert.equal(taskNameSlug('///'), 'Task')
+  assert.equal(taskNameSlug('- / -'), 'Task')
   assert.equal(taskNameSlug('/x'), 'x')
-  assert.equal(taskNameSlug(''), 'タスク')
+  assert.equal(taskNameSlug(''), 'Task')
   assert.equal(taskNameSlug('CON'), 'CON_')
   assert.equal(taskNameSlug('nul.txt'), 'nul_.txt')
   assert.equal(taskNameSlug('com1'), 'com1_')
   assert.equal(taskNameSlug('LPT9 .md'), 'LPT9_.md')
   assert.equal(taskNameSlug('CONCERT'), 'CONCERT')
-  assert.equal(taskFileName('.', '2026-05-03'), '2026-05-03-タスク.md')
+  assert.equal(taskFileName('.', '2026-05-03'), '2026-05-03-Task.md')
 })
 
 const bytes = (text) => new TextEncoder().encode(text).length

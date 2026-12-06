@@ -4,8 +4,6 @@ import test from 'node:test'
 import { createReplyWaiters } from '../src/pane.mjs'
 import { buildTaskTable, TASK_DONE_STATUS } from '../src/task-check.mjs'
 import {
-  MOVED_UNKNOWN,
-  RIGHT_UNKNOWN,
   TASK_APPLY_MS,
   TASK_SAVE_MS,
   answerApplyRequest,
@@ -13,6 +11,8 @@ import {
   applyTaskDoneInEditor,
   chooseTaskWrite,
   createRightAsker,
+  movedUnknown,
+  rightUnknown,
   writeClosedTask,
 } from '../src/task-write.mjs'
 
@@ -187,7 +187,7 @@ test('右への頼みの期限切れ：サーバーを読み直し、入って�
 
   const open = fakeServer({ 'Tasks/a.md': OPEN })
   const b = route({ rightPath: 'Tasks/a.md', server: open })
-  assert.deepEqual(await chooseTaskWrite('Tasks/a.md', true, b.route), { ok: false, message: RIGHT_UNKNOWN })
+  assert.deepEqual(await chooseTaskWrite('Tasks/a.md', true, b.route), { ok: false, message: rightUnknown() })
   assert.equal(open.log.writes.length, 0)
   assert.deepEqual(open.log.reads, ['Tasks/a.md'])
 })
@@ -321,7 +321,7 @@ test('小2：保存の途中で別のノートに移ったら、サーバーを�
       state.path = 'Notes/b.md'
     },
   })
-  assert.deepEqual(await applyTaskDoneInEditor('Tasks/a.md', true, lost.editor), { result: 'failed', message: MOVED_UNKNOWN })
+  assert.deepEqual(await applyTaskDoneInEditor('Tasks/a.md', true, lost.editor), { result: 'failed', message: movedUnknown() })
   assert.equal(lost.state.reverts, 0)
   assert.equal(stale.log.writes.length, 0)
 })

@@ -29,7 +29,7 @@ export function isValidDate(date) {
 }
 
 function mustBeDate(date) {
-  if (!isValidDate(date)) throw new Error(`日付の形が正しくありません：${date}`)
+  if (!isValidDate(date)) throw new Error(`Invalid date: ${date}`)
 }
 
 // 月曜が先頭の曜日番号（月0〜日6）
@@ -80,7 +80,7 @@ export function periodInfo(period, date) {
   if (period === 'yearly') {
     return { name: Y, folder: Y, start: `${Y}-01-01`, parents: [] }
   }
-  throw new Error(`期間の種類が正しくありません：${period}`)
+  throw new Error(`Unknown period: ${period}`)
 }
 
 // 今日のノートのボタンを隠すか。置き場が決まっていない・まだ分からないときは隠す（決まったと分かってから出す）。
@@ -95,7 +95,7 @@ export function notePath(periodicRoot, period, date) {
 
 export function monthGrid(month) {
   if (typeof month !== 'string' || !/^\d{4}-\d{2}$/.test(month) || !isValidDate(`${month}-01`)) {
-    throw new Error(`月の形が正しくありません：${month}`)
+    throw new Error(`Invalid month: ${month}`)
   }
   const first = toMs(Number(month.slice(0, 4)), Number(month.slice(5)), 1)
   const start = first - weekdayIndex(first) * DAY_MS
@@ -211,7 +211,7 @@ export function periodEnd(period, date) {
   if (period === 'monthly') return fmt(toMs(y, m + 1, 0))
   if (period === 'quarterly') return fmt(toMs(y, quarterOf(m) * 3 + 1, 0))
   if (period === 'yearly') return `${pad(y, 4)}-12-31`
-  throw new Error(`期間の種類が正しくありません：${period}`)
+  throw new Error(`Unknown period: ${period}`)
 }
 
 // 週の名前（2026-W10）から、その週の月曜と日曜。その年にない週（W54、52週の年の W53）や形の違う名前は null。

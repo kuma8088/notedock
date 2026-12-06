@@ -3,6 +3,7 @@ import { runScopeHandlers, WidgetType } from '@codemirror/view'
 
 import { fileUrl } from './access.mjs'
 import { askText, showMessage } from './dialogs.mjs'
+import { t } from './i18n/index.mjs'
 import { iconElement } from './icons.mjs'
 import { historyKey, isCommandKey } from './keys.mjs'
 import { encodePathPart, isExternal, resolveHref, wikiLinkOf } from './links.mjs'
@@ -68,7 +69,7 @@ export function assetUrl(ctx, href) {
 
 function wikiElement({ label, href, missing }) {
   const missingClass = missing ? ' cm-link-missing' : ''
-  if (href === null) return element('span', { class: `cm-link${missingClass}`, title: 'このファイルはエディターでは開けません' }, [label])
+  if (href === null) return element('span', { class: `cm-link${missingClass}`, title: t('widgets.cantOpenFile') }, [label])
   return element('a', { class: `cm-link${missingClass}`, 'data-href': href }, [label])
 }
 
@@ -90,7 +91,7 @@ function loadedImage(url, alt, href, onLoad) {
   const image = element('img', { src: url, alt, class: 'cm-image', loading: 'lazy', referrerpolicy: 'no-referrer' })
   if (onLoad) image.addEventListener('load', onLoad)
   image.addEventListener('error', () => {
-    image.replaceWith(element('span', { class: 'cm-image-missing' }, [`画像を開けません: ${alt || href}`]))
+    image.replaceWith(element('span', { class: 'cm-image-missing' }, [t('widgets.imageMissing', { name: alt || href })]))
   })
   return image
 }
@@ -101,9 +102,9 @@ function imageElement(href, alt, ctx, onLoad) {
   const box = element('span', { class: 'cm-image-box' })
   const plan = imagePlan(assetUrl(ctx, href), ctx)
   if (plan.kind === 'missing') box.append(element('span', { class: 'cm-image-missing' }, [alt || href]))
-  else if (plan.kind === 'blocked') box.append(element('span', { class: 'cm-image-missing' }, [`外部の画像は表示しません: ${alt || href}`]))
+  else if (plan.kind === 'blocked') box.append(element('span', { class: 'cm-image-missing' }, [t('widgets.imageBlocked', { name: alt || href })]))
   else if (plan.kind === 'ask') {
-    const button = askButton(`外部の画像を表示：${alt || plan.url}`, () => {
+    const button = askButton(t('widgets.imageAsk', { name: alt || plan.url }), () => {
       ;(ctx.allowed ?? allowedImages).add(plan.url)
       box.replaceChildren(loadedImage(plan.url, alt, href, onLoad))
     })
@@ -300,7 +301,7 @@ export class CheckboxWidget extends WidgetType {
     return other.checked === this.checked && other.readOnly === this.readOnly
   }
   toDOM(view) {
-    const box = element('input', { type: 'checkbox', class: 'cm-task-box', 'aria-label': 'チェック項目' })
+    const box = element('input', { type: 'checkbox', class: 'cm-task-box', 'aria-label': t('widgets.checkItem') })
     box.checked = this.checked
     box.disabled = this.readOnly
     box.addEventListener('mousedown', (event) => event.preventDefault())
@@ -338,12 +339,12 @@ export class TaskAliasWidget extends WidgetType {
   }
   toDOM(view) {
     const name = this.title || this.path.replace(/\.md$/i, '').split('/').pop()
-    const label = this.done ? `タスク「${name}」の完了を外す` : `タスク「${name}」を完了にする`
+    const label = this.done ? t('widgets.task.uncheck', { name }) : t('widgets.task.check', { name })
     const box = element('input', {
       type: 'checkbox',
       class: this.inline ? 'cm-task-box cm-task-alias cm-task-alias-inline' : 'cm-task-box cm-task-alias',
       'aria-label': label,
-      title: this.locked ? `タスク「${name}」（${this.done ? '完了' : 'まだ終わっていません'}）` : label,
+      title: this.locked ? (this.done ? t('widgets.task.lockedDone', { name }) : t('widgets.task.lockedOpen', { name })) : label,
       'data-task-path': this.path,
     })
     box.checked = this.done
@@ -373,7 +374,7 @@ export class CodeCopyWidget extends WidgetType {
     return true
   }
   toDOM(view) {
-    const button = element('button', { type: 'button', class: 'cm-code-copy', 'aria-label': 'コードをコピー', title: 'コードをコピー' })
+    const button = element('button', { type: 'button', class: 'cm-code-copy', 'aria-label': t('widgets.copyCode'), title: t('widgets.copyCode') })
     button.append(iconElement('copy'))
     button.addEventListener('mousedown', (event) => event.preventDefault())
     button.addEventListener('click', (event) => {
@@ -482,23 +483,23 @@ export class MermaidWidget extends WidgetType {
     return other.source === this.source && other.dark === this.dark
   }
   toDOM(view) {
-    const node = element('div', { class: 'cm-mermaid' }, ['図を描いています…'])
+    const node = element('div', { class: 'cm-mermaid' }, [t('widgets.diagram.drawing')])
     const draw = () => {
-      node.replaceChildren('図を描いています…')
+      node.replaceChildren(t('widgets.diagram.drawing'))
       renderMermaid(this.source, this.dark, allowedImages.has(`mermaid:${this.source}`))
         .then((svg) => {
           node.innerHTML = svg
           view.requestMeasure()
         })
         .catch((error) => {
-          node.replaceChildren(element('pre', { class: 'cm-mermaid-error' }, [`図を描けません: ${error.message}\n\n${this.source}`]))
+          node.replaceChildren(element('pre', { class: 'cm-mermaid-error' }, [t('widgets.diagram.failed', { error: error.message, source: this.source })]))
           view.requestMeasure()
         })
     }
     // 外のURLを読みそうな図は、描く前にボタンで確かめる。許した図は、この先も描き直しで確認を求めない。
     const key = `mermaid:${this.source}`
     if (hasExternalRef(this.source) && !allowedImages.has(key)) {
-      node.replaceChildren(askButton('外部の画像などを読み込む：図', () => {
+      node.replaceChildren(askButton(t('widgets.diagram.ask'), () => {
         allowedImages.add(key)
         draw()
         view.requestMeasure()
@@ -517,7 +518,7 @@ export class MermaidWidget extends WidgetType {
 // 置き換える前に、その場所の文字が部品を作ったときのままか確かめる。違えば書き換えない。
 function replaceAt(view, from, source, next, annotations = []) {
   if (view.state.doc.sliceString(from, from + source.length) !== source) {
-    showMessage('内容が変わったので、この操作は行いませんでした。もう一度やり直してください。')
+    showMessage(t('widgets.changed'))
     return false
   }
   if (source !== next) view.dispatch({ changes: { from, to: from + source.length, insert: next }, annotations })
@@ -526,7 +527,7 @@ function replaceAt(view, from, source, next, annotations = []) {
 
 function replaceBlock(view, node, source, next, annotations = []) {
   if (!view.contentDOM.contains(node)) {
-    showMessage('内容が変わったので、この操作は行いませんでした。もう一度やり直してください。')
+    showMessage(t('widgets.changed'))
     return false
   }
   return replaceAt(view, view.posAtDOM(node), source, next, annotations)
@@ -744,12 +745,12 @@ export class TableWidget extends WidgetType {
     wrap.append(scroller)
     if (!this.readOnly) {
       wrap.append(
-        growButton(view, wrap, 'cm-table-add-col', '右に列を追加', (source) => {
+        growButton(view, wrap, 'cm-table-add-col', t('widgets.table.colRight'), (source) => {
           const parsed = parseTable(source)
           const count = Math.max(parsed.align.length, parsed.rows[0]?.cells.length ?? 0)
           return { next: addColumn(source, count - 1, true), row: 0, col: count }
         }),
-        growButton(view, wrap, 'cm-table-add-row', '下に行を追加', (source) => {
+        growButton(view, wrap, 'cm-table-add-row', t('widgets.table.rowBelow'), (source) => {
           const { rows } = parseTable(source)
           return { next: addRow(source, rows.length - 2, true), row: rows.length, col: 0 }
         }),
@@ -889,27 +890,27 @@ export class TableWidget extends WidgetType {
       const isBody = rowIndex >= 2
       const bodyIndex = isBody ? rowIndex - 1 : 0
       showMenu(event, [
-        { label: '上に行を追加', run: run(() => addRow(s, Math.max(bodyIndex, 1), false)) },
-        { label: '下に行を追加', run: run(() => addRow(s, bodyIndex, true)) },
+        { label: t('widgets.table.rowAbove'), run: run(() => addRow(s, Math.max(bodyIndex, 1), false)) },
+        { label: t('widgets.table.rowBelow'), run: run(() => addRow(s, bodyIndex, true)) },
         ...(isBody
           ? [
-              { label: 'この行を上へ', run: run(() => moveRow(s, bodyIndex, -1)) },
-              { label: 'この行を下へ', run: run(() => moveRow(s, bodyIndex, 1)) },
-              { label: 'この行を削除', run: run(() => deleteRow(s, bodyIndex)) },
+              { label: t('widgets.table.rowUp'), run: run(() => moveRow(s, bodyIndex, -1)) },
+              { label: t('widgets.table.rowDown'), run: run(() => moveRow(s, bodyIndex, 1)) },
+              { label: t('widgets.table.rowDelete'), run: run(() => deleteRow(s, bodyIndex)) },
             ]
           : []),
         '-',
-        { label: '左に列を追加', run: run(() => addColumn(s, col, false)) },
-        { label: '右に列を追加', run: run(() => addColumn(s, col, true)) },
-        { label: 'この列を左へ', run: run(() => moveColumn(s, col, -1)) },
-        { label: 'この列を右へ', run: run(() => moveColumn(s, col, 1)) },
-        { label: 'この列を削除', run: run(() => deleteColumn(s, col)) },
+        { label: t('widgets.table.colLeft'), run: run(() => addColumn(s, col, false)) },
+        { label: t('widgets.table.colRight'), run: run(() => addColumn(s, col, true)) },
+        { label: t('widgets.table.colToLeft'), run: run(() => moveColumn(s, col, -1)) },
+        { label: t('widgets.table.colToRight'), run: run(() => moveColumn(s, col, 1)) },
+        { label: t('widgets.table.colDelete'), run: run(() => deleteColumn(s, col)) },
         '-',
-        { label: '左寄せ', run: run(() => setAlign(s, col, 'left')) },
-        { label: '中央寄せ', run: run(() => setAlign(s, col, 'center')) },
-        { label: '右寄せ', run: run(() => setAlign(s, col, 'right')) },
-        { label: 'この列で昇順に並べ替え', run: run(() => sortRows(s, col, false)) },
-        { label: 'この列で降順に並べ替え', run: run(() => sortRows(s, col, true)) },
+        { label: t('widgets.table.alignLeft'), run: run(() => setAlign(s, col, 'left')) },
+        { label: t('widgets.table.alignCenter'), run: run(() => setAlign(s, col, 'center')) },
+        { label: t('widgets.table.alignRight'), run: run(() => setAlign(s, col, 'right')) },
+        { label: t('widgets.table.sortAsc'), run: run(() => sortRows(s, col, false)) },
+        { label: t('widgets.table.sortDesc'), run: run(() => sortRows(s, col, true)) },
       ])
     })
   }
@@ -969,11 +970,11 @@ export function samePropLinks(a, b) {
 // 値を直せるとき（editable）は横に「直す」を置き、押すと今までどおりの文字の欄（input）に入れ替える。確定のしかたは欄のまま（change）。
 function propLinkBox(view, { label, href, missing }, input, editable) {
   const target = missing
-    ? element('span', { class: 'cm-link cm-link-missing', title: 'このノートは見つかりません' }, [label])
+    ? element('span', { class: 'cm-link cm-link-missing', title: t('widgets.noteMissing') }, [label])
     : element('a', { class: 'cm-link', 'data-href': href, 'data-prop-link': '', title: label }, [label])
   const box = element('div', { class: 'cm-props-linkbox' }, [target])
   if (editable) {
-    const fix = element('button', { type: 'button', class: 'cm-props-fix', 'aria-label': `${input.getAttribute('aria-label')}を直す` }, ['直す'])
+    const fix = element('button', { type: 'button', class: 'cm-props-fix', 'aria-label': t('widgets.prop.fixLabel', { name: input.getAttribute('aria-label') }) }, [t('widgets.prop.fix')])
     fix.addEventListener('click', () => {
       box.replaceWith(input)
       bindFieldKeys(view, input)
@@ -1001,9 +1002,9 @@ export class TaskRelatedWidget extends WidgetType {
   toDOM() {
     const m = this.model
     const wrap = element('div', { class: 'cm-task-related' })
-    wrap.append(element('div', { class: 'cm-task-related-head' }, ['関連']))
+    wrap.append(element('div', { class: 'cm-task-related-head' }, [t('widgets.related.title')]))
     if (m.empty) {
-      wrap.append(element('p', { class: 'cm-task-related-note' }, ['関連するノートはありません']))
+      wrap.append(element('p', { class: 'cm-task-related-note' }, [t('widgets.related.none')]))
       return wrap
     }
     const link = ({ path, label, done }) => {
@@ -1017,18 +1018,18 @@ export class TaskRelatedWidget extends WidgetType {
     }
     const note = (text) => wrap.append(element('p', { class: 'cm-task-related-note' }, [text]))
     if (m.tasks === 'ok') {
-      if (m.parent?.missing) group('親のタスク', [element('li', {}, [element('span', { class: 'cm-link cm-link-missing', title: 'このノートは見つかりません' }, [m.parent.label])])])
-      else if (m.parent) group('親のタスク', [link(m.parent)])
-      if (m.children.length) group('サブタスク', m.children.map(link))
-      if (m.tasksTruncated) note('タスクが多すぎて一覧が途中までなので、親のタスクやサブタスクが欠けていることがあります。')
+      if (m.parent?.missing) group(t('widgets.related.parent'), [element('li', {}, [element('span', { class: 'cm-link cm-link-missing', title: t('widgets.noteMissing') }, [m.parent.label])])])
+      else if (m.parent) group(t('widgets.related.parent'), [link(m.parent)])
+      if (m.children.length) group(t('widgets.related.subtasks'), m.children.map(link))
+      if (m.tasksTruncated) note(t('widgets.related.tasksTruncated'))
     } else {
-      note(m.tasks === 'failed' ? 'タスクの一覧を読めませんでした。' : 'タスクの一覧を読み込み中です。')
+      note(m.tasks === 'failed' ? t('widgets.related.tasksFailed') : t('widgets.related.tasksLoading'))
     }
     if (m.links === 'ok') {
-      if (m.notes.length) group('このタスクがあるノート', m.notes.map(link))
-      if (m.linksTruncated) note('ノートが多すぎて、全部のノートは調べていません。')
+      if (m.notes.length) group(t('widgets.related.notes'), m.notes.map(link))
+      if (m.linksTruncated) note(t('widgets.related.linksTruncated'))
     } else {
-      group('このタスクがあるノート', [element('li', { class: 'cm-task-related-wait' }, [m.links === 'failed' ? '読めませんでした。' : '読み込み中です。'])])
+      group(t('widgets.related.notes'), [element('li', { class: 'cm-task-related-wait' }, [m.links === 'failed' ? t('widgets.related.linksFailed') : t('widgets.related.linksLoading')])])
     }
     return wrap
   }
@@ -1072,7 +1073,7 @@ export class FrontmatterWidget extends WidgetType {
     const { items, simple } = parseFrontmatter(this.source)
     const wrap = element('div', { class: 'cm-props' })
     const head = element('button', { type: 'button', class: 'cm-props-head' }, [
-      `${this.open ? '▾' : '▸'} ノートの情報（${items.length}）`,
+      t('widgets.props.head', { mark: this.open ? '▾' : '▸', count: items.length }),
     ])
     head.addEventListener('click', () => view.dom.dispatchEvent(new CustomEvent('note-toggle-props', { bubbles: true })))
     wrap.append(head)
@@ -1088,21 +1089,21 @@ export class FrontmatterWidget extends WidgetType {
     const task = isTaskItems(items)
     const editable = simple && this.viewEditable && !this.busy
     if (!simple) {
-      wrap.append(element('p', { class: 'cm-props-note' }, ['入れ子などがあるので、文字のまま編集します。']))
+      wrap.append(element('p', { class: 'cm-props-note' }, [t('widgets.props.complex')]))
     }
     for (const item of items) {
       const { full, value } = this.access(simple)
       wrap.append(this.row(view, item, full, apply, { task, valueEditable: value }))
     }
     if (editable) {
-      const add = element('button', { type: 'button', class: 'cm-props-add' }, ['＋ 項目を追加'])
+      const add = element('button', { type: 'button', class: 'cm-props-add' }, [t('widgets.props.add')])
       add.addEventListener('click', async () => {
-        const name = await askText('追加する項目の名前')
+        const name = await askText(t('widgets.props.addName'))
         if (name?.trim()) apply(setProperty(this.source, name.trim(), ''))
       })
       wrap.append(add)
     }
-    const source = element('button', { type: 'button', class: 'cm-props-source' }, ['文字で編集'])
+    const source = element('button', { type: 'button', class: 'cm-props-source' }, [t('widgets.props.source')])
     source.addEventListener('click', () => {
       const pos = view.posAtDOM(wrap)
       view.dispatch({ selection: { anchor: Math.min(view.state.doc.length, pos + 4) } })
@@ -1111,7 +1112,7 @@ export class FrontmatterWidget extends WidgetType {
     wrap.append(source)
     // タスクのノートは、ここにも「このタスクを削除」を置く（ノートの情報を見ながら消せるように）。
     if (task && this.noteEditable && !this.busy) {
-      const trash = element('button', { type: 'button', class: 'cm-props-trash' }, ['このタスクを削除'])
+      const trash = element('button', { type: 'button', class: 'cm-props-trash' }, [t('widgets.props.trash')])
       trash.addEventListener('click', () => view.dom.dispatchEvent(new CustomEvent('note-trash-task', { bubbles: true })))
       wrap.append(trash)
     }
@@ -1119,12 +1120,12 @@ export class FrontmatterWidget extends WidgetType {
   }
   row(view, item, editable, apply, { task = false, valueEditable = editable } = {}) {
     const row = element('div', { class: 'cm-props-row' })
-    const name = element('input', { class: 'cm-props-key', value: item.key, 'aria-label': '項目の名前' })
+    const name = element('input', { class: 'cm-props-key', value: item.key, 'aria-label': t('widgets.props.key') })
     name.disabled = !editable
     name.addEventListener('change', () => apply(renameProperty(this.source, item.key, name.value)))
     row.append(name, this.valueInput(view, item, valueEditable, apply, task))
     if (editable) {
-      const remove = element('button', { type: 'button', class: 'cm-props-del', 'aria-label': '項目を削除' }, ['×'])
+      const remove = element('button', { type: 'button', class: 'cm-props-del', 'aria-label': t('widgets.props.delete') }, ['×'])
       remove.addEventListener('click', () => apply(deleteProperty(this.source, item.key)))
       row.append(remove)
     }
@@ -1142,7 +1143,7 @@ export class FrontmatterWidget extends WidgetType {
       // 値は英語で書く（0.1.8）。見せる名前は表示の言語。0.1.7 までの日本語の値は、同じ状態の英語の選択肢を選んだ形で見せる（選び直すまで書き換えない）。
       const selected = selectedStatus(item.value)
       for (const value of statusOptions(item.value)) {
-        const option = element('option', { value }, [value === '' ? '（未設定）' : statusLabel(value)])
+        const option = element('option', { value }, [value === '' ? t('widgets.props.unset') : statusLabel(value)])
         if (value === selected) option.selected = true
         input.append(option)
       }
@@ -1169,7 +1170,7 @@ export class FrontmatterWidget extends WidgetType {
       input.checked = item.value === 'true'
       input.addEventListener('change', () => commit(String(input.checked)))
     } else if (item.type === 'list' || item.type === 'tags') {
-      input = element('input', { class: 'cm-props-value', value: item.value.join(', '), 'aria-label': item.key, title: 'カンマで区切ります' })
+      input = element('input', { class: 'cm-props-value', value: item.value.join(', '), 'aria-label': item.key, title: t('widgets.props.commas') })
       input.addEventListener('change', () => commit(input.value.split(',').map((v) => v.trim()).filter(Boolean)))
     } else {
       const type = { number: 'number', date: 'date', datetime: 'datetime-local' }[item.type] ?? 'text'
