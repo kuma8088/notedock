@@ -1,7 +1,7 @@
 {
   "name": "notedock",
   "version": "0.1.7",
-  "description": "ノートのフォルダーをブラウザパネルのエディターで開く",
+  "description": "Open your notes folder in an editor in the browser panel",
   "author": {
     "name": "kuma8088"
   },
