@@ -4399,6 +4399,7 @@ function applyTagColors(table) {
   tagColors = table
   view?.dispatch({ effects: setTagColors.of(table) })
   tagSide.setColors(table)
+  timelineSide.setColors(table)
 }
 
 // 色を読み直す。読めなかったときは前の色のまま。
