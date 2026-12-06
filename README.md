@@ -122,6 +122,22 @@ Some reasons that come from the editor server, such as why a shortcut key couldn
 
 Whichever language you choose, the values NoteDock writes into your notes are in English. Task statuses are written as Not started, In progress, Done, and On hold, and the link to a task that NoteDock adds to a line is labeled →Task. Japanese values written by version 0.1.7 and earlier (未着手, 進行中, 完了, 保留, and →タスク) are read as the same values. Opening a note doesn't rewrite them.
 
+## Daily notes and tasks
+
+The calendar, today's schedule, and the button that opens today's note all use daily notes. NoteDock doesn't know where your daily notes go until you tell it. To set it, ask Claude in the chat, for example "Put NoteDock's daily notes in the Journal folder." Claude changes the setting with a tool that NoteDock provides. Until it's set, the calendar shows "Ask Claude in the chat to choose where daily notes go".
+
+Inside that folder, NoteDock uses a fixed layout. This layout can't be changed.
+
+- Daily notes: `<folder>/2026/Daily/2026-12-07.md`
+- Weekly notes: `<folder>/2026/Weekly/2026-W50.md`
+- Monthly notes: `<folder>/2026/Monthly/2026-12.md`
+- Quarterly notes: `<folder>/2026/Quarterly/2026-Q4.md`
+- Yearly notes: `<folder>/2026/2026.md`
+
+Tasks are notes in the `Tasks` folder at the top of your notes folder. This location can't be changed either.
+
+If you don't use daily notes or tasks, hide the calendar, the schedule, and the task list with the "Calendar", "Schedule", and "Tasks" buttons. The rest of the editor works the same.
+
 ## Updating
 
 If you installed NoteDock from claude.ai, update it as follows.
@@ -500,6 +516,22 @@ Team や Enterprise のプランでは、管理者の設定によって、「Add
 うまくいかなかったときにエディターのサーバーが返す理由の説明は、日本語の表示でも英語で出ることがあります。たとえば、ショートカットのキーを保存できなかった理由や、settings.json が壊れているというメッセージです。
 
 どの言語を選んでも、NoteDock がノートに書き込む言葉（タスクのステータスとリンク）は英語です。タスクのステータスは Not started、In progress、Done、On hold と書きます。行に付けるタスクへのリンクは、→Task と書きます。0.1.7 までに書いた日本語の値（未着手、進行中、完了、保留と →タスク）も、英語の値と同じものとして読みます。ノートを開いただけでは、NoteDock が日本語の値を英語に書き換えることはありません。
+
+## デイリーノートとタスク
+
+カレンダー、今日の時間割、今日のノートを開くボタンは、デイリーノートを使います。デイリーノートの置き場は、あなたが決めるまで NoteDock には分かりません。決めるときは、チャットで Claude に「NoteDock のデイリーノートの置き場を Journal フォルダーにして」のように頼みます。Claude が、NoteDock の用意したツールで設定を書き換えます。決めるまでは、カレンダーに「Ask Claude in the chat to choose where daily notes go」（日本語の表示では「今日のノートの置き場は、チャットでClaudeに頼むと決められます」）と出ます。
+
+置き場のフォルダーの中は、決まった並び方で使います。この並び方は変えられません。
+
+- デイリーノート：`<置き場>/2026/Daily/2026-12-07.md`
+- 週のノート：`<置き場>/2026/Weekly/2026-W50.md`
+- 月のノート：`<置き場>/2026/Monthly/2026-12.md`
+- 四半期のノート：`<置き場>/2026/Quarterly/2026-Q4.md`
+- 年のノート：`<置き場>/2026/2026.md`
+
+タスクは、ノートのフォルダーのいちばん上にある `Tasks` フォルダーのノートです。この場所も変えられません。
+
+デイリーノートやタスクを使わないときは、「Calendar」「Schedule」「Tasks」（日本語の表示では「カレンダー」「時間割」「タスク」）のボタンで、カレンダー、時間割、タスクの一覧を隠せます。ほかの機能は、そのまま使えます。
 
 ## 更新のしかた
 
