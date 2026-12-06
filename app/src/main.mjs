@@ -28,7 +28,7 @@ import { periodInfo, todayButtonHidden } from './periodic.mjs'
 import { PRODUCT } from './product.mjs'
 import { askChoice, askConfirm, askNewNote, askNewTask, askPlace, askText, showCopyable, showMessage } from './dialogs.mjs'
 import { copyText } from './copy.mjs'
-import { IS_MAC, isBodyKey, keyLabel, localizeKeyHints } from './keys.mjs'
+import { IS_MAC, isBodyKey, isChatSendKey, keyLabel, localizeKeyHints } from './keys.mjs'
 import { HOTKEY_COMMANDS, applyHotkeyHints, builtinKeys, hotkeyProblem, resolveHotkeys, sameHotkeys, saveHotkey } from './hotkeys.mjs'
 import { openHotkeySettings } from './hotkey-settings.mjs'
 import { formatDateTime, languageSettingOf, saveLanguageSetting, t, tn } from './i18n/index.mjs'
@@ -1487,7 +1487,7 @@ function setupMentions(input, commandsOf) {
   input.addEventListener('compositionend', () => refresh())
   input.addEventListener('click', () => refresh())
   input.addEventListener('blur', () => close())
-  // チャット欄のほかの keydown（Cmd+Enter で送る）より先に呼ばれるよう、先に付ける。
+  // チャット欄のほかの keydown（Enter で送る）より先に呼ばれるよう、先に付ける。
   input.addEventListener('keydown', (event) => {
     if (event.isComposing || event.keyCode === 229) return
     if (list.hidden) {
@@ -1515,7 +1515,8 @@ function setupMentions(input, commandsOf) {
       close()
     }
   })
-  return { close }
+  // 候補が出ていて、Enter で選べるか（チャット欄の Enter で送る処理が見る）。
+  return { close, open: () => !list.hidden && items.length > 0 }
 }
 
 // 会話を広げる・たたむボタンのアイコン。会話の記録が開く向きを指す山形にする（枠が下にあれば上へ、上にあれば下へ開く）。
@@ -1995,7 +1996,8 @@ function setupChatBox() {
   })
   input.addEventListener('keydown', (event) => {
     event.stopPropagation()
-    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.isComposing) {
+    // Enter で送り、Shift+Enter は改行。送れないとき（つながっていない、返事を待っている、空）も改行は入れない（submit が何もしない）。
+    if (isChatSendKey(event, mentions.open())) {
       event.preventDefault()
       box.requestSubmit()
     }

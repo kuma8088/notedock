@@ -85,7 +85,7 @@ test('英語の表示では index.html のまま、日本語の表示では表�
   for (const [i, el] of ja.elements.entries()) assert.deepEqual([...el.attrs.keys()], [...plain.elements[i].attrs.keys()], el.tag)
   assert.equal(ja.byI18n('go-back').attrs.get('aria-label'), '戻る')
   assert.equal(ja.byI18n('title').textContent, 'ノート')
-  assert.equal(ja.byI18n('chat-input').attrs.get('placeholder'), 'Claudeに送る（Cmd+Enterで送信。@ でノートや選んでいる行を指せます）')
+  assert.equal(ja.byI18n('chat-input').attrs.get('placeholder'), 'Claudeに送る（Enterで送信、Shift+Enterで改行。@ でノートや選んでいる行を指せます）')
   // 表に文字のない要素は、中の文字（右の枠を閉じる ×、アイコンのボタンの中身）を変えない。
   assert.equal(ja.byI18n('pane-close').textContent, '×')
   assert.equal(ja.byI18n('pane-close').attrs.get('aria-label'), '右の枠を閉じる')

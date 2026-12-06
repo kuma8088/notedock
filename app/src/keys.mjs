@@ -20,6 +20,15 @@ export function historyKey(event, mac = IS_MAC) {
   return null
 }
 
+// エディターのチャット欄で押したキーが「送る」か。Enter と Cmd+Enter（Windows は Ctrl+Enter）で送り、Shift+Enter と Option+Enter は改行にする（Claude アプリや Slack と同じ）。
+// 日本語入力で変換を確定する Enter では送らない。Safari は確定の直後の keydown を isComposing が false・keyCode が 229 で送ってくるので、それも送らない。
+// suggesting は @ の候補が出ているとき。そのときの Enter は候補を選ぶので送らない（Cmd+Enter は候補を閉じて送る）。
+export function isChatSendKey(event, suggesting = false) {
+  if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return false
+  if (event.shiftKey || event.altKey) return false
+  return !suggesting || event.metaKey || event.ctrlKey
+}
+
 // 画面に出すキーの案内。Macは「Cmd」、それ以外（Windows）は「Ctrl」にする。
 export function keyLabel(text, mac = IS_MAC) {
   return mac ? text : text.replace(/\bCmd\+/g, 'Ctrl+')
