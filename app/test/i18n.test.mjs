@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { FIXED_KEYS, HOTKEY_COMMANDS, UNREACHABLE_KEYS, applyHotkeyHints, hotkeyProblem } from '../src/hotkeys.mjs'
-import { formatMonth, language, languageSettingOf, pickLanguage, saveLanguageSetting, setLanguage, t, tn } from '../src/i18n/index.mjs'
+import { formatDateTime, formatMonth, language, languageSettingOf, pickLanguage, saveLanguageSetting, setLanguage, t, tn } from '../src/i18n/index.mjs'
 import { TABLES, TABLE_FILES } from '../src/i18n/tables.mjs'
 
 const i18nDir = fileURLToPath(new URL('../src/i18n/', import.meta.url))
@@ -95,6 +95,19 @@ test('formatMonth：ja は 2026年11月、en は November 2026', () => {
   assert.equal(inLanguage('en', () => formatMonth(2026, 11)), 'November 2026')
   assert.equal(inLanguage('en', () => formatMonth(2027, 1)), 'January 2027')
   assert.equal(inLanguage('en', () => formatMonth(2026, 12)), 'December 2026')
+})
+
+test('formatDateTime：ja は ja-JP、en は en-US の書き方', () => {
+  const at = new Date(2026, 11, 6, 19, 5, 9)
+  assert.equal(formatDateTime(at), at.toLocaleString('ja-JP'))
+  assert.equal(inLanguage('en', () => formatDateTime(at)), at.toLocaleString('en-US'))
+  assert.notEqual(formatDateTime(at), inLanguage('en', () => formatDateTime(at)))
+})
+
+test('保存していないの知らせ：理由は句点のない複数の行（サーバーの理由）でも、別の行に分けて出す', () => {
+  const reason = 'hotkeysがオブジェクトではありません\nlanguageはauto・en・jaのどれかにしてください：fr'
+  assert.equal(t('hotkey-settings.notSaved', { reason }), reason + '\n保存していません。')
+  assert.equal(inLanguage('en', () => t('hotkey-settings.notSaved', { reason: 'x is wrong' })), 'x is wrong\nNot saved.')
 })
 
 test('キーの割り当ての名前と理由の文は、どちらの言語でも表にある', () => {
