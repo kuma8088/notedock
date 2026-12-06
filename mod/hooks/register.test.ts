@@ -48,6 +48,7 @@ function world(o: Opt = {}) {
   const vaultRoots: string[] = [] // vaultIdOf に渡されたフォルダー
   const bands: any[] = []
   const toolSpecs: any[] = []
+  const commandSpecs: { name: string; description?: string }[] = []
   const prompts: { text: string; rest: Record<string, unknown>; resolve: (r: any) => void; reject: (e: any) => void }[] = []
   const timers: { at: number; ms: number; fn: () => void; repeat: boolean; dead: boolean }[] = []
   const counts = { env: 0, sleep: 0, stat: 0, spawn: 0, root: 0 }
@@ -156,9 +157,10 @@ function world(o: Opt = {}) {
       sleep: async () => { counts.sleep++ },
     },
     command: {
-      register: async (spec: { name: string }) => {
+      register: async (spec: { name: string; description?: string }) => {
         if (o.registerFails?.includes(spec.name)) throw new Error('名前が重なっています')
         log.push(`command ${spec.name}`)
+        commandSpecs.push(spec)
         return { command: o.registerAs?.[spec.name] ?? spec.name }
       },
     },
@@ -251,7 +253,7 @@ function world(o: Opt = {}) {
   const nd = createNotedock({ version: mine })
 
   return {
-    $, nd, log, bands, toolSpecs, prompts, files, dirs, vaultRoots, counts, srv, w, advance,
+    $, nd, log, bands, toolSpecs, commandSpecs, prompts, files, dirs, vaultRoots, counts, srv, w, advance,
     band: () => (bands.length ? bands[bands.length - 1] : null),
     now: () => t,
     json: (p: string) => JSON.parse(files.get(p)!),
@@ -1706,4 +1708,33 @@ test('update.json に書けなければ、次の見回りで書き直す。読�
   refuse = false
   await x.advance(61_000)
   expect(x.json(UPDATE).version).toBe(NEWER)
+})
+
+test('フックのつなぎ：帯を描くときに、nd のそのときの言語を渡す', async () => {
+  const hooks: Record<string, (...a: any[]) => any> = {}
+  const on: any = (name: string, a: any, b?: any) => {
+    hooks[typeof a === 'function' ? name : `${name} ${JSON.stringify(a)}`] = typeof a === 'function' ? a : b
+    return { catch: () => {} }
+  }
+  let lang = 'ja'
+  wire(on, { lang: () => lang, press: async () => {} } as any)
+  const el = (tag: string) => (props: any) => ({ tag, props })
+  const ui = { Box: el('Box'), Button: el('Button'), Markdown: el('Markdown') }
+  const $: any = {
+    state: { get: async () => ({ value: { kind: 'button', today: false }, version: 1 }) },
+    ui: { resolve: () => ui },
+  }
+  const render = hooks['ui.render {"component":"AbovePrompt"}']
+  expect(JSON.stringify(await render($, { props: {} }, async () => null))).toContain('"label":"ノートを開く"')
+  lang = 'en'
+  expect(JSON.stringify(await render($, { props: {} }, async () => null))).toContain('"label":"Open note"')
+})
+
+test('/note のコマンドの説明は、始まったときの Claude Code の language で書く（Vault の設定はまだ読めない）', async () => {
+  const x = world()
+  await x.start()
+  expect(x.commandSpecs[0]).toEqual({ name: 'note', description: 'ノートをNoteDockで開くリンクを出す（例: /note Home.md）', argumentHint: '[ノートの場所]' })
+  const y = world({ claudeLanguage: undefined })
+  await y.start()
+  expect(y.commandSpecs[0]).toEqual({ name: 'note', description: 'Show a link that opens a note in NoteDock (e.g. /note Home.md)', argumentHint: '[note path]' })
 })

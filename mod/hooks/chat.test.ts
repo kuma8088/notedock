@@ -422,6 +422,7 @@ test('会話の記録を log.json に書き、10秒ごとに link.json の時刻
   x.w.messages = [
     { role: 'user', text: 'The notedock plugin sent a message: NoteDockを開いてください。ブラウザパネルで、preview_start に http://localhost:8801 を渡して開き…' },
     { role: 'user', text: '<system-reminder>見せない</system-reminder>表を足して' },
+    { role: 'assistant', text: '', toolUses: [{ tool: 'Read' }] },
     { role: 'assistant', text: '足しました。' },
   ]
   await x.say('表を足して')
@@ -430,8 +431,10 @@ test('会話の記録を log.json に書き、10秒ごとに link.json の時刻
   const log = x.json('log.json')
   expect(log.project).toBe('notes')
   expect(log.title).toBe('notes ·「表を足して」')
-  expect(log.items.slice(-2)).toEqual([
+  // 道具の種類は、表示の言語（ここでは日本語）で書く。
+  expect(log.items.slice(-3)).toEqual([
     { kind: 'user', text: '表を足して' },
+    { kind: 'tools', text: 'ファイルを読む' },
     { kind: 'assistant', text: '足しました。' },
   ])
   expect(log.working).toBe(0)

@@ -867,7 +867,6 @@ export function createNotedock(opts: { version?: string } = {}) {
   // 押したあとの処理。ボタンのフックの外（裏の処理）で動く。
   async function pressWork(pressedToday: boolean, r: number): Promise<void> {
     await refreshBase(true)
-    await editorLang()
     if (base?.kind !== 'ok') return fail(say('register.folderUnusable'), r)
     const host = base.host
     try {
@@ -1523,7 +1522,6 @@ export function createNotedock(opts: { version?: string } = {}) {
   async function noteText(args: string): Promise<{ text: string }> {
     if (!io) return { text: text('en', 'register.press') }
     await refreshBase(false)
-    await editorLang()
     const b = await getBase()
     if (b.kind === 'skip') return { text: say('register.noteSkip') }
     if (b.kind === 'problem') return { text: b.text }
