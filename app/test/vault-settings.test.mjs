@@ -29,7 +29,7 @@ async function setup({ settings, files = {} } = {}) {
     return { status: res.status, json: await res.json() }
   }
   const close = () => new Promise((r) => { server.closeAllConnections(); server.close(r) })
-  return { root, vaultDir, write, api, close }
+  return { root, vaultDir, stateDir: aux, write, api, close }
 }
 
 test('設定ファイルがなければ、すべて既定でエラーなし', () => {
@@ -423,32 +423,68 @@ test('GET /api/settings：hotkeys をそのまま返し、誤りは errors に�
   } finally { await t.close() }
 })
 
-// ---- 表示の言語（language。0.1.8） ----
+// ---- 表示の言語（0.1.8。NoteDock 全体で1つ。データフォルダーの language.json。本人の決定 A-004 log-026） ----
 
-test('表示の言語：auto・en・ja だけを受け付ける。ないときはエラーなし', () => {
+const putLanguage = (t, body) => t.api('/api/language', { method: 'PUT', body: typeof body === 'string' ? body : JSON.stringify(body) })
+
+test('表示の言語：Vault の settings.json の language は見ない。どんな値でもエラーにしない', () => {
   const dir = makeTempDir('vs-lang-')
-  for (const language of [undefined, 'auto', 'en', 'ja']) assert.deepEqual(checkVaultSettings({ language }, dir).errors, [], String(language))
-  for (const bad of ['fr', 'EN', 'japanese', '', null, 1, true, ['ja']]) {
-    const errors = checkVaultSettings({ language: bad }, dir).errors
-    assert.equal(errors.length, 1, JSON.stringify(bad))
-    assert.match(errors[0], /^languageはauto・en・jaのどれかにしてください/)
-  }
+  for (const language of [undefined, 'auto', 'en', 'ja', 'fr', '', null, 1, ['ja']]) assert.deepEqual(checkVaultSettings({ language }, dir).errors, [], JSON.stringify(language))
 })
 
-test('表示の言語の PUT：書く・null で消す・使えない値は400で書かない。ほかの項目は残す', async () => {
-  const start = { tasks: { soonDays: 5 }, hotkeys: { bold: 'Mod-i' }, other: 1 }
+test('表示の言語：GET・PUT /api/language はデータフォルダーの language.json を読み書きし、settings.json は読まず変えない', async () => {
+  const start = { tasks: { soonDays: 5 }, language: 'ja' }
   const t = await setup({ settings: start })
   try {
-    const read = () => JSON.parse(fs.readFileSync(path.join(t.vaultDir, 'settings.json'), 'utf8'))
-    let res = await putJson(t, { language: 'ja' })
+    const file = path.join(t.stateDir, 'language.json')
+    let res = await t.api('/api/language')
     assert.equal(res.status, 200)
-    assert.deepEqual(res.json, { settings: { ...start, language: 'ja' }, errors: [] })
-    assert.deepEqual(read(), { ...start, language: 'ja' })
-    res = await putJson(t, { language: 'fr' })
-    assert.equal(res.status, 400)
-    assert.equal(read().language, 'ja', '断ったら書かない')
-    res = await putJson(t, { language: null })
+    assert.deepEqual(res.json, { language: 'auto' }, 'settings.json の language は読まない')
+    res = await putLanguage(t, { language: 'en' })
+    assert.deepEqual([res.status, res.json], [200, { language: 'en' }])
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { language: 'en' })
+    assert.deepEqual((await t.api('/api/language')).json, { language: 'en' })
+    assert.deepEqual(readSettings(t), start, 'settings.json は変えない')
+    for (const bad of [{ language: 'fr' }, { language: 'EN' }, { language: null }, {}, [1], 'null', '{oops']) {
+      res = await putLanguage(t, bad)
+      assert.equal(res.status, 400, JSON.stringify(bad))
+      assert.ok(Array.isArray(res.json.errors) && res.json.errors.length === 1, JSON.stringify(bad))
+    }
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { language: 'en' }, '断ったら書かない')
+    res = await putLanguage(t, { language: 'auto' })
+    assert.deepEqual([res.status, res.json], [200, { language: 'auto' }])
+    assert.deepEqual((await t.api('/api/language')).json, { language: 'auto' })
+    // 壊れた・知らない値の language.json は auto として読む。
+    fs.writeFileSync(file, '{壊れた')
+    assert.deepEqual((await t.api('/api/language')).json, { language: 'auto' })
+    fs.writeFileSync(file, JSON.stringify({ language: 'fr' }))
+    assert.deepEqual((await t.api('/api/language')).json, { language: 'auto' })
+    // PUT /api/settings に language を送っても、settings.json にも language.json にも書かない。
+    fs.writeFileSync(file, JSON.stringify({ language: 'ja' }))
+    res = await putJson(t, { language: 'en' })
     assert.equal(res.status, 200)
-    assert.deepEqual(read(), start)
+    assert.deepEqual(readSettings(t), start)
+    assert.deepEqual((await t.api('/api/language')).json, { language: 'ja' })
   } finally { await t.close() }
+})
+
+test('表示の言語：同じデータフォルダーを使う別の Vault のサーバーでも、同じ値を読む', async () => {
+  const stateDir = makeTempDir('vs-lang-state-')
+  const apps = []
+  try {
+    for (const name of ['a', 'b']) {
+      const root = fs.realpathSync(makeTempDir(`vs-lang-${name}-`))
+      const vaultDir = path.join(stateDir, 'vaults', name)
+      const app = createApp({ root, port: 0, backupDir: path.join(stateDir, 'backups'), stateDir, vaultDir, noToken: true })
+      const server = await app.listen(0)
+      apps.push(server)
+    }
+    const call = (server, init = {}) => fetch(`http://127.0.0.1:${server.address().port}/api/language`, { ...init, headers: { 'x-note-editor': '1' } }).then((r) => r.json())
+    assert.deepEqual(await call(apps[0], { method: 'PUT', body: JSON.stringify({ language: 'ja' }) }), { language: 'ja' })
+    assert.deepEqual(await call(apps[1]), { language: 'ja' })
+    assert.deepEqual(await call(apps[1], { method: 'PUT', body: JSON.stringify({ language: 'en' }) }), { language: 'en' })
+    assert.deepEqual(await call(apps[0]), { language: 'en' })
+  } finally {
+    for (const server of apps) await new Promise((r) => { server.closeAllConnections(); server.close(r) })
+  }
 })

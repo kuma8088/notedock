@@ -307,7 +307,7 @@ export function createNotedock(opts: { version?: string } = {}) {
   let shown = 'null'
   let sent: Sent | null = null
   // 表示の言語（0.1.8）。帯・知らせ・/note の返事・エディターのチャット欄に書く文に使う。
-  // 始まったときは Claude Code の language だけで決め、Vault が分かってからは settings.json の language も読む（refreshLang）。
+  // 始まったときは Claude Code の language だけで決め、保存フォルダーが分かってからは language.json（NoteDock 全体の設定）も読む（refreshLang）。
   let lang: Lang = 'en'
   let lastLang = 0
   const say = (key: string, params?: Record<string, string | number>) => text(lang, key, params)
@@ -353,7 +353,7 @@ export function createNotedock(opts: { version?: string } = {}) {
     }
   }
 
-  // 表示の言語（0.1.8）。エディターを開くリンクを作るたびに、settings.json と Claude Code の language を読み直して決める。
+  // 表示の言語（0.1.8）。エディターを開くリンクを作るたびに、language.json と Claude Code の language を読み直して決める。
   // どちらも読めなければ en。
   async function editorLang(): Promise<Lang> {
     const next = await readLang()
@@ -370,9 +370,9 @@ export function createNotedock(opts: { version?: string } = {}) {
     if (lang !== before) await render()
   }
 
+  // language.json は保存フォルダーの一番上にあり、どの Vault でも同じ（本人の決定 A-004 log-026）。Vault ごとの settings.json の language は読まない。
   async function readLang(): Promise<Lang> {
-    const dir = vaultDir()
-    const settings = dir && base?.kind === 'ok' ? await readJson(joinPath(base.host.os, dir, 'settings.json')) : null
+    const settings = base?.kind === 'ok' ? await readJson(joinPath(base.host.os, base.host.stateDir, 'language.json')) : null
     let claude: unknown
     try {
       claude = await io.claudeLanguage()
@@ -1366,7 +1366,7 @@ export function createNotedock(opts: { version?: string } = {}) {
         }
       }
       // 同じ名前があると、例外にならずに置き換わることがある。返ってきた名前も確かめる。
-      // コマンドの説明の言語は、Claude Code の language だけで決める（Vault の settings.json はまだ読めない）。
+      // コマンドの説明の言語は、Claude Code の language だけで決める（保存フォルダーがまだ分からず、language.json を読めない）。
       const named = (r: any, name: string) => r?.command === name
       lang = await readLang()
       try {

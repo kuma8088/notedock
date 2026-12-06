@@ -546,7 +546,7 @@ test('頼み直しのリンクにも、そのときの表示の言語を付け�
   x.prompts[0].resolve({ text: x.prompts[0].text })
   await x.nd.turnStart({ text: x.prompts[0].text, turnId: 't1' })
   await x.advance(5000)
-  x.files.set(`${VDIR}/settings.json`, JSON.stringify({ language: 'en' }))
+  x.files.set(`${STATE}/language.json`, JSON.stringify({ language: 'en' }))
   x.setTicket('KEY9')
   x.files.set(`${VDIR}/need-ticket.json`, JSON.stringify({ at: x.now() }))
   await x.advance(1500)
@@ -714,18 +714,19 @@ test('/note の場所は、Windowsの区切りでも Vault の中の場所に直
   expect(x.log).toContain(`write ${vaultDirOf({ os: 'darwin', home: HOME, stateDir: STATE, target: 'aarch64-apple-darwin', systemRoot: null }, VID)}/chats/hash-L1/link.json`)
 })
 
-test('表示の言語：開くリンクの lang は、settings.json の language（en・ja）が先。auto なら Claude Code の language が日本語のときだけ ja', async () => {
+test('表示の言語：開くリンクの lang は、保存フォルダーの language.json（en・ja）が先。auto なら Claude Code の language が日本語のときだけ ja', async () => {
   const x = world({ opened: true, installed: true, running: true, claudeLanguage: 'Japanese' })
   x.dirs.add(VDIR)
   await x.start()
   await x.advance(6000)
   expect((await x.nd.note('')).text).toContain('http://localhost:8801/?lang=ja#c=KEY1')
-  x.files.set(`${VDIR}/settings.json`, JSON.stringify({ language: 'en' }))
+  x.files.set(`${STATE}/language.json`, JSON.stringify({ language: 'en' }))
   expect((await x.nd.note('')).text).toContain('http://localhost:8801/?lang=en#c=KEY1')
-  x.files.set(`${VDIR}/settings.json`, JSON.stringify({ language: 'auto' }))
+  x.files.set(`${STATE}/language.json`, JSON.stringify({ language: 'auto' }))
   expect((await x.nd.note('')).text).toContain('http://localhost:8801/?lang=ja#c=KEY1')
   // 「ノートを開く」で Claude に頼む文のリンクにも付ける。
-  x.files.set(`${VDIR}/settings.json`, JSON.stringify({ language: 'ja', periodic: { root: 'P' } }))
+  x.files.set(`${STATE}/language.json`, JSON.stringify({ language: 'ja' }))
+  x.files.set(`${VDIR}/settings.json`, JSON.stringify({ periodic: { root: 'P' } }))
   await pressAndSend(x)
   expect(x.prompts.at(-1)!.text).toContain('?lang=ja#c=')
 
@@ -733,11 +734,25 @@ test('表示の言語：開くリンクの lang は、settings.json の language
   await y.start()
   await y.advance(6000)
   expect((await y.nd.note('')).text).toContain('?lang=en#c=KEY1')
-  y.files.set(`${VDIR}/settings.json`, JSON.stringify({ language: 'ja' }))
+  y.files.set(`${STATE}/language.json`, JSON.stringify({ language: 'ja' }))
   expect((await y.nd.note('')).text).toContain('?lang=ja#c=KEY1')
-  y.files.set(`${VDIR}/settings.json`, '{壊れた')
-  // settings.json が読めなければ Claude Code の language だけで決める。
+  y.files.set(`${STATE}/language.json`, '{壊れた')
+  // language.json が読めなければ Claude Code の language だけで決める。
   expect((await y.nd.note('')).text).toContain('?lang=en#c=KEY1')
+})
+
+test('表示の言語：Vault ごとの settings.json の language は読まない（0.1.8 の途中の置き場所。NoteDock 全体の language.json だけを見る）', async () => {
+  const x = world({ opened: true, installed: true, running: true, claudeLanguage: 'Japanese' })
+  x.dirs.add(VDIR)
+  await x.start()
+  await x.advance(6000)
+  x.files.set(`${VDIR}/settings.json`, JSON.stringify({ language: 'en' }))
+  expect((await x.nd.note('')).text).toContain('?lang=ja#c=KEY1')
+  await x.advance(11_000)
+  expect(x.nd.lang()).toBe('ja')
+  x.files.set(`${STATE}/language.json`, JSON.stringify({ language: 'en' }))
+  x.files.set(`${VDIR}/settings.json`, JSON.stringify({ language: 'ja' }))
+  expect((await x.nd.note('')).text).toContain('?lang=en#c=KEY1')
 })
 
 test('表示の言語：Claude Code の設定を読めなくても en で開く', async () => {
@@ -805,7 +820,7 @@ test('帯：このModの行だけを返し、今日のノートがあればボ�
   expect(JSON.stringify(bandTree({ kind: 'starting' }, ui, () => {}, 'ja'))).toContain('NoteDockを起動しています…')
 })
 
-test('表示の言語：settings.json の language を変えると、10秒以内に帯を描き直し、/note の返事もその言語になる', async () => {
+test('表示の言語：language.json の language を変えると、10秒以内に帯を描き直し、/note の返事もその言語になる', async () => {
   const x = world({ opened: true, installed: true, running: true })
   x.dirs.add(VDIR)
   await x.start()
@@ -813,7 +828,7 @@ test('表示の言語：settings.json の language を変えると、10秒以内
   expect(x.nd.lang()).toBe('ja')
   expect((await x.nd.note('')).text).toContain('次のリンクを押してください')
   const drawn = x.bands.length
-  x.files.set(`${VDIR}/settings.json`, JSON.stringify({ language: 'en' }))
+  x.files.set(`${STATE}/language.json`, JSON.stringify({ language: 'en' }))
   await x.advance(11_000)
   expect(x.nd.lang()).toBe('en')
   // 帯の中身（ボタン）は同じでも、言語が変われば描き直す。
@@ -821,7 +836,7 @@ test('表示の言語：settings.json の language を変えると、10秒以内
   expect(x.band()).toEqual({ kind: 'button', today: false })
   expect((await x.nd.note('')).text).toContain('click the link below')
   // フックのつなぎ：帯を描くときに、そのときの言語を渡す。
-  x.files.set(`${VDIR}/settings.json`, JSON.stringify({ language: 'ja' }))
+  x.files.set(`${STATE}/language.json`, JSON.stringify({ language: 'ja' }))
   await x.advance(11_000)
   expect(x.nd.lang()).toBe('ja')
 })

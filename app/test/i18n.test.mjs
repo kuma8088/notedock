@@ -145,23 +145,23 @@ test('ボタンの札のキー：英語は「Bold (Cmd+B)」、日本語の札�
   assert.deepEqual(items.map((el) => el.dataset.hint), ['Bold（Ctrl+Shift+B）', '太字（Ctrl+Shift+B）'])
 })
 
-test('languageSettingOf：settings.json の language。ない・知らない値は auto', () => {
+test('languageSettingOf：GET /api/language の答えの language。ない・知らない値は auto', () => {
   assert.equal(languageSettingOf({ language: 'en' }), 'en')
   assert.equal(languageSettingOf({ language: 'ja' }), 'ja')
   for (const settings of [{}, { language: 'auto' }, { language: 'fr' }, { language: 1 }, null, undefined, 'x']) assert.equal(languageSettingOf(settings), 'auto', JSON.stringify(settings))
 })
 
-test('saveLanguageSetting：auto は消す、返事の中身で保存できたかを見る', async () => {
+test('saveLanguageSetting：PUT /api/language に送り、返事の中身で保存できたかを見る', async () => {
   const sent = []
-  const reply = (settings, ok = true, status = 200, errors = []) => async (url, init) => {
-    sent.push(JSON.parse(init.body))
-    return { ok, status, data: { settings, errors } }
+  const reply = (data, ok = true, status = 200) => async (url, init) => {
+    sent.push([url, init.method, JSON.parse(init.body)])
+    return { ok, status, data }
   }
   assert.deepEqual(await saveLanguageSetting(reply({ language: 'ja' }), 'ja'), { ok: true })
-  assert.deepEqual(await saveLanguageSetting(reply({}), 'auto'), { ok: true })
-  assert.deepEqual(sent, [{ language: 'ja' }, { language: null }])
+  assert.deepEqual(await saveLanguageSetting(reply({ language: 'auto' }), 'auto'), { ok: true })
+  assert.deepEqual(sent, [['/api/language', 'PUT', { language: 'ja' }], ['/api/language', 'PUT', { language: 'auto' }]])
   assert.equal((await saveLanguageSetting(reply({ language: 'en' }), 'ja')).ok, false, '返事が違う値なら失敗')
-  assert.deepEqual(await saveLanguageSetting(reply(null, false, 400, ['だめ']), 'en'), { ok: false, why: 'だめ' })
+  assert.deepEqual(await saveLanguageSetting(reply({ errors: ['だめ'] }, false, 400), 'en'), { ok: false, why: 'だめ' })
   assert.deepEqual(await saveLanguageSetting(reply(null, false, 500), 'en'), { ok: false, why: 'サーバーが受け付けませんでした（500）。' })
   assert.deepEqual(await saveLanguageSetting(async () => { throw new Error('x') }, 'en'), { ok: false, why: 'サーバーにつながりませんでした。' })
 })

@@ -6,7 +6,7 @@
 import { HOTKEY_COMMANDS, hotkeyLabel, keyFromEvent } from './hotkeys.mjs'
 import { language as shownLanguage, rememberLanguage, t } from './i18n/index.mjs'
 
-// 言語の選択肢。値は settings.json の language（auto は書かない）。English と日本語は、どちらの言語の画面でもその言語の名前で出す。
+// 言語の選択肢。値はデータフォルダーの language.json の language（NoteDock 全体で1つ）。English と日本語は、どちらの言語の画面でもその言語の名前で出す。
 const LANGUAGE_CHOICES = [
   { value: 'auto', label: () => t('hotkey-settings.language.auto') },
   { value: 'en', label: () => 'English' },

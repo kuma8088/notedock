@@ -11,7 +11,7 @@ test('isJapaneseName：Claude Code の language が日本語を指すか。境�
   }
 })
 
-test('langSettingOf：settings.json の language。en・ja 以外は auto', () => {
+test('langSettingOf：language.json の language。en・ja 以外は auto', () => {
   expect(langSettingOf({ language: 'en' })).toBe('en')
   expect(langSettingOf({ language: 'ja' })).toBe('ja')
   for (const settings of [{}, { language: 'auto' }, { language: 'japanese' }, { language: 'JA' }, null, undefined, 'ja', []]) {
@@ -19,7 +19,7 @@ test('langSettingOf：settings.json の language。en・ja 以外は auto', () =
   }
 })
 
-test('resolveLang：settings.json の en・ja が先。auto なら Claude Code の language が日本語のときだけ ja', () => {
+test('resolveLang：language.json の en・ja が先。auto なら Claude Code の language が日本語のときだけ ja', () => {
   expect(resolveLang({ language: 'en' }, 'japanese')).toBe('en')
   expect(resolveLang({ language: 'ja' }, 'english')).toBe('ja')
   expect(resolveLang({ language: 'ja' }, undefined)).toBe('ja')

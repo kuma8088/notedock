@@ -70,23 +70,23 @@ export function rememberLanguage(value) {
   }
 }
 
-// settings.json の language（auto・en・ja。書いていなければ auto）。Mod も同じ値を読んで、開くリンクの lang を決める。
-export function languageSettingOf(settings) {
-  const value = settings && typeof settings === 'object' ? settings.language : undefined
+// 表示の言語の設定（auto・en・ja。GET /api/language の答えの language。ないときは auto）。NoteDock 全体で1つで、
+// データフォルダーの language.json にある。Mod も同じファイルを読んで、開くリンクの lang を決める。
+export function languageSettingOf(answer) {
+  const value = answer && typeof answer === 'object' ? answer.language : undefined
   return isLanguage(value) ? value : 'auto'
 }
 
-// 設定画面で選んだ言語を保存する（PUT /api/settings。auto は settings.json から消す）。request は main.mjs の request と同じ形。
+// 設定画面で選んだ言語を保存する（PUT /api/language）。request は main.mjs の request と同じ形。
 // 保存できたかは返事の中身で見る。返り値：{ ok: true } か { ok: false, why }。
 export async function saveLanguageSetting(request, value) {
   let result = null
   try {
-    result = await request('/api/settings', { method: 'PUT', body: JSON.stringify({ language: value === 'auto' ? null : value }) })
+    result = await request('/api/language', { method: 'PUT', body: JSON.stringify({ language: value }) })
   } catch {
     result = null
   }
-  const settings = result?.ok ? result.data?.settings : null
-  if (settings && typeof settings === 'object' && languageSettingOf(settings) === value) return { ok: true }
+  if (result?.ok && languageSettingOf(result.data) === value) return { ok: true }
   const errors = Array.isArray(result?.data?.errors) ? result.data.errors.filter((e) => typeof e === 'string' && e) : []
   const why = errors.length ? errors.join('\n') : result ? t('hotkeys.save.refused', { status: result.status }) : t('hotkeys.save.offline')
   return { ok: false, why }

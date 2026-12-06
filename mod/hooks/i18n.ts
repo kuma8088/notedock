@@ -1,6 +1,6 @@
 // 表示の言語と、Modの文字の表（0.1.8。本人の決定 A-004 log-023・log-024）。
 // 言語は en と ja。決めるのはここ（resolveLang）だけで、エディターには開くリンクの ?lang= で渡す（open.ts の editorUrl）。
-// 1. Vault の settings.json の language が en か ja なら、それ（エディターの設定の画面で選ぶ）。
+// 1. 保存フォルダーの language.json の language が en か ja なら、それ（エディターの設定の画面で選ぶ。NoteDock 全体で1つ）。
 // 2. auto か書いていなければ、Claude Code の設定の language が日本語を指すときだけ ja、それ以外は en。
 //    Claude Code の language は自由に書ける文字なので、japanese・Japanese・ja・ja-JP・日本語 などを日本語とみなす。
 // Claude アプリの表示の言語は、Mod からは読めない（0.1.8 の調べ）。
@@ -20,13 +20,13 @@ export function isJapaneseName(value: unknown): boolean {
   return JAPANESE_NAMES.has(name) || /^ja[-_][a-z]{2}$/.test(name)
 }
 
-// settings.json の中身から language を読む。en・ja 以外（auto、書いていない、知らない値）は auto。
+// language.json の中身から language を読む。en・ja 以外（auto、書いていない、知らない値）は auto。
 export function langSettingOf(settings: unknown): LangSetting {
   const value = settings && typeof settings === 'object' ? (settings as Record<string, unknown>).language : undefined
   return value === 'en' || value === 'ja' ? value : 'auto'
 }
 
-// 表示の言語を決める。setting は settings.json の中身（読めなければ null）、claudeLanguage は Claude Code の設定の language。
+// 表示の言語を決める。settings は language.json の中身（読めなければ null）、claudeLanguage は Claude Code の設定の language。
 export function resolveLang(settings: unknown, claudeLanguage: unknown): Lang {
   const setting = langSettingOf(settings)
   if (setting !== 'auto') return setting

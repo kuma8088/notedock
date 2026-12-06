@@ -4473,8 +4473,6 @@ async function loadTagColors() {
   applyTagColors(tagColorTableOf(result.data?.settings))
   // キーの割り当ても同じ答えから読む（0.1.8 BL-044）。settings.json を読めないときは、既定のキーに戻して理由を出す。
   applyHotkeys(result.data?.settings?.hotkeys, result.data?.broken ? result.data.errors : [])
-  // 表示の言語の設定も（0.1.8。設定画面が今の値として出す）。
-  languageSetting = languageSettingOf(result.data?.settings)
 }
 
 // タグの欄のメニューで選んだ色を保存する。name はタグの名前、color は色の名前か null（色なし）。
@@ -4511,7 +4509,8 @@ async function changeTagColor(name, color) {
 let hotkeyNotice = ''
 // 開いているキーの設定画面（hotkey-settings.mjs。左の枠の上の段の #open-hotkeys で開く）。閉じていれば null。
 let hotkeySettings = null
-// settings.json の表示の言語（auto・en・ja）。画面の言語は開いたリンクで決まり、これを変えても読み込み直すまで変わらない。
+// 表示の言語の設定（auto・en・ja。NoteDock 全体で1つ）。画面の言語は開いたリンクで決まり、これを変えても読み込み直すまで変わらない。
+// ほかのフォルダーのエディターで変えることもあるので、設定の画面を開くたびに読み直す（openHotkeys）。
 let languageSetting = 'auto'
 const languageChoice = {
   current: () => languageSetting,
@@ -4537,7 +4536,14 @@ function applyHotkeys(value, fileErrors = []) {
   hotkeySettings?.refresh()
 }
 
-function openHotkeys() {
+async function openHotkeys() {
+  if (hotkeySettings) return
+  try {
+    const { ok, data } = await request('/api/language')
+    if (ok) languageSetting = languageSettingOf(data)
+  } catch {
+    // 読めなければ、前に読んだ値のまま開く。
+  }
   if (hotkeySettings) return
   hotkeySettings = openHotkeySettings({ current: currentHotkeys, check: checkHotkey, change: changeHotkey, mac: IS_MAC, language: languageChoice, onClose: () => { hotkeySettings = null } })
 }

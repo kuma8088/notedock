@@ -182,7 +182,7 @@ function world(o: Opt = {}) {
   }
 
   return {
-    $, nd, io, files, dirs, sends, fills, runs, w, advance, f, json, VDIR, ROOT, state, sep, debugLines,
+    $, nd, io, files, dirs, sends, fills, runs, w, advance, f, json, STATE, VDIR, ROOT, state, sep, debugLines,
     now: () => t,
     // 始めて、見張りとチャット欄の見回りが動くところまで進める。
     start: async () => {
@@ -1095,7 +1095,7 @@ test('@ の候補：日本語の「@選んでいる行」でも英語の「@sele
   expect(lineMention(state, 1000, '/v', 'darwin', '@', 'ja')?.label).toBe('選んでいる行：Home.md の3〜4行目')
 })
 
-test('表示の言語を settings.json で変えると、会話の記録（道具の種類）もその言語で書き直す', async () => {
+test('表示の言語を language.json で変えると、会話の記録（道具の種類）もその言語で書き直す', async () => {
   const x = await opened()
   x.w.messages = [
     { role: 'user', text: '表を足して' },
@@ -1104,7 +1104,7 @@ test('表示の言語を settings.json で変えると、会話の記録（道�
   await x.say('表を足して')
   await x.advance(3000)
   expect(x.json('log.json').items.at(-1)).toEqual({ kind: 'tools', text: 'ファイルを読む' })
-  x.files.set(x.f('settings.json'), JSON.stringify({ language: 'en' }))
+  x.files.set([x.STATE, 'language.json'].join(x.sep), JSON.stringify({ language: 'en' }))
   await x.advance(15_000)
   expect(x.json('log.json').items.at(-1)).toEqual({ kind: 'tools', text: 'Read files' })
 })

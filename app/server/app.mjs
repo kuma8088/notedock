@@ -99,6 +99,17 @@ function readBody(req, limit) {
   })
 }
 
+// 表示の言語の設定（language.json の language）。auto・en・ja のどれか。ファイルがない・読めない・知らない値なら auto。
+const LANGUAGE_SETTINGS = ['auto', 'en', 'ja']
+function readLanguage(stateDir) {
+  try {
+    const value = JSON.parse(fs.readFileSync(path.join(stateDir, 'language.json'), 'utf8'))?.language
+    return LANGUAGE_SETTINGS.includes(value) ? value : 'auto'
+  } catch {
+    return 'auto'
+  }
+}
+
 export function statusOf(error) {
   if (Number.isInteger(error.status) && error.status >= 400 && error.status <= 599) return error.status
   if (error.message === 'path not allowed') return 400
@@ -442,19 +453,14 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         else delete merged.hotkeys
       }
     }
-    // 表示の言語（0.1.8）。null は消す（auto と同じ）。値は下の checkVaultSettings が確かめる。
-    if (body.language !== undefined) {
-      if (body.language === null) delete merged.language
-      else merged.language = body.language
-    }
     const errors = [...typeErrors, ...(typeErrors.length ? [] : checkVaultSettings(merged, root).errors)]
     if (errors.length) return send(res, 400, { errors })
     fs.mkdirSync(vaultDir, { recursive: true, mode: 0o700 })
     replaceFile(path.join(vaultDir, 'settings.json'), `${JSON.stringify(merged, null, 2)}\n`, { mode: 0o600 })
     // 一覧に出さないフォルダーが変わると、タグに入れるノートも変わる。タグの色だけの変更は、タグに入れるノートを変えないので読み直させない
     // （大きい Vault で、色を変えるたびにタグの欄が「読み込んでいます」に戻らないように）。
-    // キーの割り当て（hotkey・hotkeys）と表示の言語（language）も同じく、タグに入れるノートを変えない。
-    if (Object.keys(body).some((key) => !['tagColor', 'hotkey', 'hotkeys', 'language'].includes(key))) tagIndex.invalidate()
+    // キーの割り当て（hotkey・hotkeys）も同じく、タグに入れるノートを変えない。
+    if (Object.keys(body).some((key) => !['tagColor', 'hotkey', 'hotkeys'].includes(key))) tagIndex.invalidate()
     return send(res, 200, { settings: merged, errors: [] })
   }
 
@@ -532,6 +538,21 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         return putSettings(req, res)
       case 'GET /api/appearance':
         return send(res, 200, readAppearance(stateDir))
+      // 表示の言語（0.1.8）。NoteDock 全体で1つ（本人の決定 A-004 log-026）なので、Vault ごとの settings.json ではなく、
+      // 見た目（appearance.json）と同じくデータフォルダーの一番上の language.json に置く。ほかの Vault のサーバーも書くので、毎回読む。
+      case 'GET /api/language':
+        return send(res, 200, { language: readLanguage(stateDir) })
+      case 'PUT /api/language': {
+        let body
+        try { body = JSON.parse(await readBody(req, 1024)) } catch (error) {
+          if (error.status) throw error
+          return send(res, 400, { errors: [t('server.request.notJson')] })
+        }
+        const value = body?.language
+        if (!LANGUAGE_SETTINGS.includes(value)) return send(res, 400, { errors: [t('server.language.invalid', { value: String(value) })] })
+        replaceFile(path.join(stateDir, 'language.json'), `${JSON.stringify({ language: value })}\n`, { mode: 0o600 })
+        return send(res, 200, { language: value })
+      }
       case 'GET /api/note':
         return send(res, 200, readNote(root, rel))
       case 'PUT /api/note': {
