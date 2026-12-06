@@ -567,13 +567,14 @@ body.paste-ready #editor::after {
   display: none;
 }
 
-/* カレンダーの下の欄（タスク・タグ・知らせ・ファイルの一覧）を入れる枠（0.1.5 M3）。カレンダーの下の残りの高さを、そのまま使う。
-   高さの決まり：カレンダーは縮めない。残りを、出ている欄（タスク・タグ・ファイルの一覧）で同じ割合に分ける。
+/* カレンダーの下の欄（時間割・タスク・タグ・知らせ・ファイルの一覧）を入れる枠（0.1.5 M3。時間割は 0.1.7 から）。カレンダーの下の残りの高さを、そのまま使う。
+   高さの決まり：カレンダーは縮めない。時間割は 18em（低い窓では 10em まで縮む。#timeline）を先に取る。
+   残りを、出ている欄（タスク・タグ・ファイルの一覧）で同じ割合に分ける。
    タスクとタグの欄は中身より大きくせず、余った分はほかの欄に回る。どの欄も中でスクロールする。
    いちばん小さい高さは、入るときは、ファイルの一覧が5行（9.75em）、タスクとタグの欄が見出しと2行ほど（5.5em）。
    入らない低い窓では、まずタスクとタグの欄を見出しだけまで縮め、それでも入らなければファイルの一覧を縮める（1行は残す）。
    こうして右の列がスクロールしないようにする（右の列ごとスクロールすると、ノートを開くたびに列が動いてカレンダーが隠れたり、
-   開いた行が窓の外に出たりしたため）。100cqh は、この枠の高さ（container-type: size）。
+   開いた行が窓の外に出たりしたため）。100cqh は、この枠の高さ（container-type: size）。--below は、そこから時間割の 18em を除いた高さ。
    見出しと1行も入らないほど低い窓でだけ、この枠の min-height の分だけ右の列がスクロールする。 */
 #side-panels {
   /* 見出しだけの高さ：上の余白 8px、見出しの行（1.45em）、見出しの下の間 4px、下の線 1px。次の行の頭がのぞかないように、下の余白は入れない。 */
@@ -586,13 +587,22 @@ body.paste-ready #editor::after {
   --files-on: 0;
   --panels: calc(var(--tasks-on) + var(--tags-on));
   --notice-room: 0px;
+  /* 時間割の高さ（#timeline の 18em と 10em。時間割の文字は 12.5px なので、ここでは px にして持つ）。 */
+  --timeline-on: 0;
+  --timeline-basis: calc(18 * 12.5px);
+  --timeline-floor: calc(10 * 12.5px);
+  --below: calc(100cqh - var(--timeline-on) * var(--timeline-basis));
   flex: 1 1 0;
-  min-height: calc(var(--panels) * var(--panel-head) + var(--files-on) * var(--files-floor));
+  min-height: calc(var(--panels) * var(--panel-head) + var(--files-on) * var(--files-floor) + var(--timeline-on) * var(--timeline-floor));
   display: flex;
   flex-direction: column;
   container: side-panels / size;
   /* 中身がはみ出しても、この枠も右の列もスクロールしない（clip はスクロールの枠を作らない）。 */
   overflow: clip;
+}
+
+#side-panels:has(> #timeline:not([hidden])) {
+  --timeline-on: 1;
 }
 
 #side-panels:has(> #tasks-side:not([hidden])) {
@@ -612,7 +622,7 @@ body.paste-ready #editor::after {
   --notice-room: calc(2 * 18px + 13px);
 }
 
-/* 欄の境目のつまみ（0.1.5 M3）。タスク・タグ・ファイルの一覧のうち、出ている欄どうしの間にだけ出す（main.mjs の applyPanelSplit）。
+/* 欄の境目のつまみ（0.1.5 M3）。時間割・タスク・タグ・ファイルの一覧のうち、出ている欄どうしの間にだけ出す（main.mjs の applyPanelSplit）。
    つまみ自体の高さは0で、上の欄の下の線に重ねて置く。だから、つまみがあっても欄の高さは変わらない。
    つかめる所は線の上下4〜5px（::before）。線の真ん中に短い印（::after）を出して、つまみの場所が分かるようにする。 */
 #side-panels > .panel-split {
@@ -687,6 +697,12 @@ body.panel-resizing {
 #side-panels.panels-sized > #files {
   flex: var(--share, 1000) 1 0;
   min-height: var(--files-floor);
+}
+
+/* 時間割は、境目を動かして割合を覚えたときだけ割合で決める（覚えるまでは 18em のまま。main.mjs の setPanelShares）。
+   いちばん小さい高さは今までどおり 10em。 */
+#side-panels.panels-sized > #timeline.panel-shared {
+  flex: var(--share, 1000) 1 0;
 }
 
 /* 右の列の左の端。カレンダーと一覧か、目次が出ているときだけ、つかめるようにする。 */
@@ -780,7 +796,7 @@ body.split-open #banner {
   flex: 1 1 0;
   /* 入るときは5行（1行 26px ほど）と上下の余白（9.75em）。タスクとタグの欄を見出しだけにしても入らない低い窓では、
      残りの高さまで縮める（1行は残す）。決め方は #side-panels の上のコメント。 */
-  min-height: clamp(var(--files-floor), calc(100cqh - var(--panels) * var(--panel-head) - var(--notice-room)), var(--files-min));
+  min-height: clamp(var(--files-floor), calc(var(--below) - var(--panels) * var(--panel-head) - var(--notice-room)), var(--files-min));
   overflow: auto;
   padding: 8px 6px;
   font-size: var(--list-size);
@@ -1153,6 +1169,30 @@ a.cm-link-missing {
 
 .cm-codeblock-first { border-radius: 6px 6px 0 0; }
 .cm-codeblock-last { border-radius: 0 0 6px 6px; }
+
+/* コードのかたまりの右上のコピーのボタン（0.1.7、BL-030）。いつも出す。最初の行（``` の行）の右上に重ねるので、行の高さは変えない。
+   高さはその行に収める（はみ出すと、中身の1行目が長いときに、その末尾の文字に重なる）。 */
+.cm-content .cm-line.cm-code-copy-line { position: relative; }
+.cm-code-copy {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  right: 4px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--code-bg);
+  color: var(--muted);
+  cursor: pointer;
+}
+.cm-code-copy:hover { color: var(--text); }
+.cm-code-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cm-code-copy .icon { width: 13px; height: 13px; max-height: 100%; }
 
 .cm-comment,
 .cm-comment-line,
@@ -1694,6 +1734,8 @@ body[data-locked] #chat-open {
 .chat-mention[aria-selected='true'] { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .chat-mention-label { color: var(--text); }
 .chat-mention-selection .chat-mention-label { font-weight: 600; }
+/* / の候補：長い説明は2行で切る（全部は Claude Code の説明の文）。 */
+.chat-mention-command .chat-mention-detail { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .chat-mention-detail { color: var(--muted); font-size: 11.5px; }
 .chat-mention-warn { color: var(--warning); }
 .chat-mention-hidden { margin: 4px 8px 2px; color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
@@ -1743,6 +1785,272 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   padding: 10px 8px 8px;
   border-bottom: 1px solid var(--line);
   font-size: var(--list-size);
+}
+
+/* ---- 右の列の「時間割」（0.1.7、BL-043）。カレンダーのすぐ下（#side-panels の先頭）。中の帯だけがスクロールする ----
+   高さは 18em を基本にし、低い窓では下の欄に場所を譲って、見出しと2時間ほど（10em）まで縮む。
+   下の境目をドラッグすると、ほかの欄を押し縮めて広げられる（#side-panels.panels-sized の決まり）。
+   18em と 10em を変えるときは、#side-panels の --timeline-basis と --timeline-floor も合わせる。 */
+#timeline {
+  flex: 0 1 18em;
+  min-height: 10em;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--ui);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+#timeline[hidden] {
+  display: none;
+}
+
+/* 下の欄（タスク・タグ・ファイルの一覧）をどれも出していないときは、残りの高さを全部使う。 */
+#side-panels:has(> #tasks-side[hidden]):has(> #tags-side[hidden]):has(> #files[hidden]) > #timeline {
+  flex-grow: 1;
+}
+
+#timeline .tl-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: var(--list-size);
+}
+
+#timeline .tl-title {
+  flex: 1;
+  font-weight: 700;
+}
+
+/* 0時を過ぎて前の日の帯に今日の予定を続けているときの印（「前日（12/5）から」）。 */
+#timeline .tl-prev {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--hover);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+#timeline .tl-prev[hidden] {
+  display: none;
+}
+
+#timeline .tl-clock {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+#timeline .tl-summary {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+
+#timeline .tl-summary[hidden],
+#timeline .tl-note[hidden],
+#timeline .tl-scroll[hidden] {
+  display: none;
+}
+
+#timeline .tl-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+#timeline .tl-label {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--hover);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+#timeline .tl-row:first-child .tl-label {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+#timeline .tl-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#timeline .tl-left {
+  flex: none;
+  color: var(--accent);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+#timeline .tl-note {
+  margin: 0 0 6px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+#timeline .tl-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  margin: 0 -10px;
+  padding: 0 10px;
+  border-top: 1px solid var(--line);
+}
+
+#timeline .tl-day {
+  position: relative;
+  margin: 8px 0;
+}
+
+/* 1時間ごとの線と、左の時刻。予定は時刻の右（--gutter から）に置く。 */
+#timeline .tl-day {
+  --gutter: 38px;
+}
+
+#timeline .tl-hour {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+
+#timeline .tl-hour.tl-midnight {
+  border-top: 1px dashed var(--muted);
+}
+
+/* 前の日の帯に続けているときの、24時の線から下が今日のノートだという印（「12/6」）。線のすぐ下の左の時刻の列に、
+   予定の帯にかからないように出す。今の時刻の線の丸（列の右端）を避けて左に寄せる。 */
+#timeline .tl-day-start {
+  position: absolute;
+  top: 0.45em;
+  left: 0;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#timeline .tl-hour-label {
+  position: absolute;
+  top: -0.7em;
+  left: 0;
+  width: calc(var(--gutter) - 6px);
+  padding-right: 4px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 10.5px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 予定の帯。重なる予定は列（--lane）に分けて横に並べる。今の時刻の線（.tl-now-line）より上に重ね、題名に線がかからないようにする。 */
+#timeline .tl-entry {
+  z-index: 1;
+  --col: calc((100% - var(--gutter)) / var(--lanes, 1));
+  position: absolute;
+  left: calc(var(--gutter) + var(--col) * var(--lane, 0));
+  width: calc(var(--col) - 2px);
+  box-sizing: border-box;
+  margin-top: 1px;
+  padding: 1px 5px;
+  overflow: hidden;
+  border-radius: 4px;
+  border-left: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+  color: var(--text);
+}
+
+#timeline .tl-entry.tl-current {
+  border-left-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, var(--bg));
+}
+
+#timeline .tl-entry.tl-done {
+  opacity: 0.55;
+}
+
+#timeline .tl-entry-head {
+  display: flex;
+  gap: 5px;
+  align-items: baseline;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+#timeline .tl-entry-time {
+  flex: none;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+#timeline .tl-entry-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+#timeline .tl-entry.tl-done .tl-entry-title,
+#timeline .tl-item.tl-done {
+  text-decoration: line-through;
+}
+
+/* 予定の下に字下げした行。帯の中に小さく並べ、入らない分は帯の下で切れる（マウスを乗せると全部出る）。 */
+#timeline .tl-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+#timeline .tl-item {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+#timeline .tl-item::before {
+  content: '・';
+}
+
+/* 今の時刻の線。帯のない所と、左の時刻の列で見える。 */
+#timeline .tl-now-line {
+  position: absolute;
+  left: calc(var(--gutter) - 6px);
+  right: 0;
+  height: 0;
+  border-top: 2px solid var(--accent);
+  pointer-events: none;
+}
+
+#timeline .tl-now-line::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: -5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 #calendar-notice {
@@ -2096,7 +2404,7 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   flex: 1 1 0;
   max-height: max-content;
   /* 入るときは見出しと2行ほど（5.5em）。入らない低い窓では、見出しだけ（--panel-head）まで縮める。決め方は #side-panels の上のコメント。 */
-  min-height: clamp(var(--panel-head), calc((100cqh - var(--files-on) * var(--files-min) - var(--notice-room)) / var(--panels)), var(--panel-min));
+  min-height: clamp(var(--panel-head), calc((var(--below) - var(--files-on) * var(--files-min) - var(--notice-room)) / var(--panels)), var(--panel-min));
   overflow: auto;
   padding: 8px 10px 8px;
   border-bottom: 1px solid var(--line);

@@ -1,6 +1,6 @@
 # Lucide のライセンスの文章（画面のボタンのアイコンに、Lucide の SVG の中身を app/src/icons.mjs へ写して使うため、THIRD_PARTY_LICENSES に足す）。
 # 出どころ: https://github.com/lucide-icons/lucide のタグ 1.84.0（コミット 44bfe3f3ba0ec3667e1d282aa639e9f1c9bfb975）の LICENSE を、そのまま写したもの（手を入れていない）。
-# 写したアイコン: arrow-left, search, file-plus, calendar-check, copy, message-square-share, calendar-days, clipboard-list, tag, folder-tree, table-of-contents, rotate-ccw-clock, columns-2, panel-right-close, pencil, file-code, sun, moon, letter-h, heading-1, heading-2, heading-3, heading-4, heading-5, heading-6, letter-b, italic, strikethrough, code, list, list-ordered, list-todo, text-quote, link, image, table, separator-horizontal, square-code, panel-top, clipboard-plus
+# 写したアイコン: arrow-left, search, file-plus, calendar-check, copy, message-square-share, calendar-days, calendar-clock, clipboard-list, tag, folder-tree, table-of-contents, rotate-ccw-clock, columns-2, panel-right-close, pencil, file-code, sun, moon, letter-h, heading-1, heading-2, heading-3, heading-4, heading-5, heading-6, letter-b, italic, strikethrough, code, list, list-ordered, list-todo, text-quote, link, image, table, separator-horizontal, square-code, panel-top, clipboard-plus
 # で始まるこの4行は出力に入れない。
 ISC License
 

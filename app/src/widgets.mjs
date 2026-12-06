@@ -3,6 +3,7 @@ import { runScopeHandlers, WidgetType } from '@codemirror/view'
 
 import { fileUrl } from './access.mjs'
 import { askText, showMessage } from './dialogs.mjs'
+import { iconElement } from './icons.mjs'
 import { historyKey, isCommandKey } from './keys.mjs'
 import { encodePathPart, isExternal, resolveHref, wikiLinkOf } from './links.mjs'
 import {
@@ -355,6 +356,31 @@ export class TaskAliasWidget extends WidgetType {
       this.onCheck(view, this.path, !this.done)
     })
     return box
+  }
+  ignoreEvent() {
+    return true
+  }
+}
+
+// コードのかたまりの右上のコピーのボタン（0.1.7、BL-030）。押すと onCopy(view, ボタンの位置) を呼ぶ（中身を決めてコピーするのは preview.mjs と main.mjs）。
+// 押してもカーソルを動かさない（動かすと、編集の表示でかたまりの ``` の行が出て、描き直しになる）。
+export class CodeCopyWidget extends WidgetType {
+  constructor(onCopy) {
+    super()
+    this.onCopy = onCopy
+  }
+  eq() {
+    return true
+  }
+  toDOM(view) {
+    const button = element('button', { type: 'button', class: 'cm-code-copy', 'aria-label': 'コードをコピー', title: 'コードをコピー' })
+    button.append(iconElement('copy'))
+    button.addEventListener('mousedown', (event) => event.preventDefault())
+    button.addEventListener('click', (event) => {
+      event.preventDefault()
+      if (typeof this.onCopy === 'function') this.onCopy(view, view.posAtDOM(button))
+    })
+    return button
   }
   ignoreEvent() {
     return true

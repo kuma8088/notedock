@@ -1,5 +1,5 @@
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, startCompletion } from '@codemirror/autocomplete'
-import { defaultKeymap, history, historyKeymap, indentWithTab, insertNewline, isolateHistory, undoDepth } from '@codemirror/commands'
+import { defaultKeymap, deleteLine, history, historyKeymap, indentWithTab, insertNewline, isolateHistory, toggleComment, undoDepth } from '@codemirror/commands'
 import { deleteMarkupBackward, insertNewlineContinueMarkup } from '@codemirror/lang-markdown'
 import {
   HighlightStyle,
@@ -14,7 +14,7 @@ import {
   unfoldAll,
 } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
-import { openSearchPanel, search, searchKeymap } from '@codemirror/search'
+import { openSearchPanel, search, searchKeymap, selectNextOccurrence } from '@codemirror/search'
 import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state'
 import { EditorView, placeholder, crosshairCursor, drawSelection, dropCursor, hoverTooltip, keymap, rectangularSelection } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
@@ -23,6 +23,7 @@ import { bindChatCode, CHAT_PARTNER_TEXT, chatImageUrl, chatLinkFromHash, fileUr
 import { appearanceVars } from './appearance.mjs'
 import { findHeading, hashKeys, hashMarkField, hashTooltipClass, headingsOf, linkCompletion, tagCompletion, wikiLinkCompletion } from './complete.mjs'
 import { calendarModel, shiftMonth } from './calendar.mjs'
+import { createTimelineSide } from './timeline-side.mjs'
 import { periodInfo, todayButtonHidden } from './periodic.mjs'
 import { PRODUCT } from './product.mjs'
 import { askChoice, askConfirm, askNewNote, askNewTask, askPlace, askText, showCopyable, showMessage } from './dialogs.mjs'
@@ -37,21 +38,22 @@ import { noteMarkdown } from './markdown-ext.mjs'
 import { MSG, createReplyWaiters, draftKey, isPaneMessage, pickDraft, targetPane } from './pane.mjs'
 import { minimalChange } from './merge.mjs'
 import { editableExtensions, endQuietAfterClick, focusEndsQuiet, frontmatterEnd, frontmatterGuard, frontmatterRepair, partCursor, partKind, pasteOpensNote, pastePlace, pressedPart, propsBlankAt, refocusesBody } from './modes.mjs'
-import { cursorQuiet, keyEndsQuiet, noteContext, noteMode, previewField, setComposing, setCursorQuiet, setMode, setNoteBusy, setTagColors, setTaskRelated, setTaskTable, tagColorsField, taskRelatedField, taskTableField, togglePropsPanel, typingStart } from './preview.mjs'
+import { cursorQuiet, keyEndsQuiet, hrefAt, madeTaskLine, noteContext, noteMode, previewField, setComposing, setCursorQuiet, setMode, setNoteBusy, setTagColors, setTaskRelated, setTaskTable, tagColorsField, taskRelatedField, taskTableField, togglePropsPanel, typingStart } from './preview.mjs'
 import { sameTagColors, tagColorOf, tagColorTableOf } from './tag-colors.mjs'
 import { createSaver } from './save.mjs'
 import { createSplit } from './split.mjs'
-import { calloutSpec, codeBlockSpec, currentFormat, headingSpec, horizontalRuleSpec, inlineSpec, lineKindSpec, linkSpec, tableSpec } from './toolbar.mjs'
+import { calloutSpec, checklistSpec, codeBlockSpec, commentSpec, currentFormat, headingSpec, horizontalRuleSpec, inlineSpec, lineKindSpec, linkSpec, tableSpec } from './toolbar.mjs'
 import { createConnectionWatch, createVersionWatch } from './connection.mjs'
 import { linesFrom, selectedLines } from './lines.mjs'
 import { applyMention, headingTarget, mentionCandidates, mentionQuery, sectionsOf, unwritableCount } from './mention.mjs'
+import { slashCandidates, slashQuery } from './slash.mjs'
 import { beginTableCell, historyStep, showMenu } from './widgets.mjs'
 import { TASK_FOLDER, frontmatterBlock, isTaskItems, isTaskNote } from './tasks.mjs'
 import { nextRelatedLinks, relatedView } from './task-related.mjs'
 import { checkNewTask, dailyDateOf } from './task-buckets.mjs'
 import { createTaskSide } from './task-side.mjs'
 import { createTagSide, tagsShownAtStart } from './tag-side.mjs'
-import { SPLIT_PANELS, dragPair, mergeSplit, parseSplit, sharesFor, sharesFromSizes } from './side-split.mjs'
+import { SPLIT_PANELS, dragCascade, dragPair, mergeSplit, parseSplit, sharesFor, sharesFromSizes, splitRange } from './side-split.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sameOpenNote, propLinkTarget, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
 import { keptLinesText } from './relink.mjs'
 import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, taskLinkCount, goneFromList, trashedWith, undoFailedText, undoneText } from './task-convert.mjs'
@@ -577,8 +579,11 @@ function softBreak(target) {
 function runSpec(make) {
   return (target) => {
     if (target.state.readOnly) return false
+    const spec = make(target.state)
+    // 何もしないとき（コードの中の Cmd+/）は、次の割り当てにキーを渡す。
+    if (!spec) return false
     // ボタン1回を、Cmd+Zの1回にする。
-    target.dispatch(make(target.state), { annotations: isolateHistory.of('full') })
+    target.dispatch(spec, { annotations: isolateHistory.of('full') })
     target.focus()
     return true
   }
@@ -629,7 +634,7 @@ const TOOLBAR_ACTIONS = {
   code: () => runSpec((state) => inlineSpec(state, 'code'))(view),
   bullet: () => runSpec((state) => lineKindSpec(state, 'bullet'))(view),
   number: () => runSpec((state) => lineKindSpec(state, 'number'))(view),
-  task: () => runSpec((state) => lineKindSpec(state, 'task'))(view),
+  task: () => toggleChecklist(view),
   quote: () => runSpec((state) => lineKindSpec(state, 'quote'))(view),
   link: () => insertLink(view),
   image: () => $('toolbar-image').click(),
@@ -705,6 +710,28 @@ function applyNewProperty(target, name) {
   target.dispatch({ effects: togglePropsPanel.of(true) })
 }
 
+// Cmd+L と書式の段のチェックのボタン（0.1.7、本人の決定 A-004 log-020）。Obsidian の Cmd+L と同じく、押すたびに空の箱と [x] を入れ替える（toolbar.mjs の checklistSpec）。
+// 「タスクにする」で作った行は書き換えない（タスクの完了は行の頭の箱を押して変える）。変えなかったときは、知らせで理由を出す。
+// ソースの表示では行の頭の箱が出ないので、編集の表示で押すように書く。
+const TASK_LINE_HINT = 'タスクの行は、箱を押して完了にします'
+const TASK_LINE_HINT_SOURCE = 'タスクの行は、編集の表示で箱を押して完了にします'
+function toggleChecklist(target) {
+  if (target.state.readOnly) return false
+  const { spec, skipped } = checklistSpec(target.state, (line) => madeTaskLine(target.state, line))
+  // ボタン1回を、Cmd+Zの1回にする（runSpec と同じ）。
+  if (spec) target.dispatch(spec, { annotations: isolateHistory.of('full') })
+  if (skipped > 0) hint(mode === 'source' ? TASK_LINE_HINT_SOURCE : TASK_LINE_HINT)
+  target.focus()
+  return true
+}
+
+// Option+Enter（WindowsはAlt+Enter）。カーソルのあるリンクを、押したときと同じ開き方で開く。リンクがなければ何もしない（改行も入れない）。
+function followLinkAtCursor(target) {
+  const href = hrefAt(target.state, target.state.selection.main.head)
+  if (href) openHref(href, false)
+  return true
+}
+
 function saveNow() {
   saver?.save()
   return true
@@ -730,6 +757,18 @@ const editorKeys = keymap.of([
   { key: 'Mod-Alt-[', run: (target) => foldAll(target), preventDefault: true },
   { key: 'Mod-Alt-]', run: (target) => unfoldAll(target), preventDefault: true },
   { key: 'Mod-Alt-t', run: () => makeTaskAtCursor(), preventDefault: true },
+  // Obsidian と同じキー（0.1.7）。CodeMirror の最初からの Mod-d（次の同じ語も選ぶ）と Mod-/（HTML のコメント）より先に置く。
+  { key: 'Mod-l', run: toggleChecklist, preventDefault: true },
+  { key: 'Mod-/', run: runSpec(commentSpec), preventDefault: true },
+  { key: 'Mod-d', run: deleteLine, preventDefault: true },
+  { key: 'Alt-Enter', run: followLinkAtCursor, preventDefault: true },
+  // 上の Mod-d と Mod-/ で使えなくなった CodeMirror の最初からの2つを、別のキーに移す（0.1.7、本人の決定 A-004 log-020）。
+  // Mod-/ のほうは、コードのかたまりの中身の行でだけ、今も Mod-/ で届く（toolbar.mjs の commentSpec が null を返し、下の defaultKeymap に渡る）。
+  // 次の同じ語も選ぶ：Cmd+Option+D は macOS の Dock を出す・隠すキーでページまで届かないので、Cmd+Option+X にする
+  // （O は下の「ノートを探す」の見張りが Windows の Ctrl+Alt+O でも動き、E は Mac の Option+E がアクセントの入力に使われるので避けた）。
+  // HTML のコメント（<!-- -->）：Cmd+Option+/。
+  { key: 'Mod-Alt-x', run: selectNextOccurrence, preventDefault: true },
+  { key: 'Mod-Alt-/', run: toggleComment, preventDefault: true },
   ...closeBracketsKeymap,
   ...searchKeymap,
   ...foldKeymap,
@@ -1039,8 +1078,9 @@ function extensionsFor(path, canEdit) {
 
 // リンクの解決などに使う、開いているノートの情報。作り直すとき（タスクを作ったあと）も同じ中身にする。
 // onTaskCheck：タスクへのリンクのチェックボックスを押したとき（K3）。小窓の noteContext には入れない（押せないまま）。
+// onCodeCopy：コードのかたまりのコピーのボタンを押したとき（0.1.7）。小窓には入れない（ボタンを出さない）。
 function noteContextFor(path, canEdit) {
-  return noteContext.of({ path, known, newNoteDir: defaultNoteDir(path, noteFolders(notes)), api, editable: canEdit, onTaskCheck: checkTask })
+  return noteContext.of({ path, known, newNoteDir: defaultNoteDir(path, noteFolders(notes)), api, editable: canEdit, onTaskCheck: checkTask, onCodeCopy: copyCode })
 }
 
 function onUpdate(update) {
@@ -1049,6 +1089,7 @@ function onUpdate(update) {
     if (!fromOutside) saver?.changed()
     scheduleOutline()
     if (PANE === 'right' && paneActive) schedulePaneOutline()
+    scheduleTimelineText()
   }
   if (update.docChanged || update.selectionSet) {
     scheduleState()
@@ -1207,7 +1248,8 @@ function noteIsDirty(path) {
   if (path === rightState.path && rightState.dirty) return true
   return path === currentPath && Boolean(view) && !CLEAN_STATES.has($('status').dataset.state)
 }
-function setupMentions(input) {
+// commandsOf は、Mod が渡したスラッシュコマンドの一覧を返す（文の先頭で / を打ったときの候補）。
+function setupMentions(input, commandsOf) {
   const list = $('chat-mentions')
   const saved = new Map() // 場所 → { at, sections }。見出しの行は保存した中身から数える。
   let items = []
@@ -1248,7 +1290,7 @@ function setupMentions(input) {
   const choose = (index) => {
     const item = items[index]
     // 打ち進めたあとでも合うよう、語の場所はその場で取り直す。
-    const here = mentionQuery(input.value, input.selectionStart ?? 0) ?? at
+    const here = slashQuery(input.value, input.selectionStart ?? 0) ?? mentionQuery(input.value, input.selectionStart ?? 0) ?? at
     if (!item || !here) return
     const next = applyMention(input.value, here, item.insert)
     input.focus()
@@ -1328,6 +1370,18 @@ function setupMentions(input) {
   }
   const refresh = async () => {
     const mine = ++seq
+    const slash = slashQuery(input.value, input.selectionStart ?? 0)
+    if (slash && input.selectionStart === input.selectionEnd) {
+      // 打った文字が変わったら、いちばん合うもの（先頭）を選ぶ。変わらなければ（一覧の読み直し）選んでいたものを残す。
+      const before = at?.query === slash.query ? items[active]?.insert : null
+      at = slash
+      items = slashCandidates(slash.query, commandsOf())
+      hidden = 0
+      const keep = items.findIndex((item) => item.insert === before)
+      active = keep >= 0 ? keep : 0
+      render()
+      return
+    }
     const found = mentionQuery(input.value, input.selectionStart ?? 0)
     if (!found || input.selectionStart !== input.selectionEnd) {
       close()
@@ -1439,7 +1493,8 @@ function setupChatBox() {
     inputWidth = input.clientWidth
     sizeInput()
   }).observe(input)
-  const mentions = setupMentions(input)
+  let commands = [] // Mod が log.json に入れたスラッシュコマンドの一覧（古い Mod なら空）
+  const mentions = setupMentions(input, () => commands)
   let waiting = 0
   let timer = 0
   let lastFor = 0
@@ -1690,6 +1745,7 @@ function setupChatBox() {
       const { data } = await request('/api/chat-log')
       // 遅れて届いた古い応答で、新しい表示を上書きしない。
       if (!data || seq !== logSeq) return
+      commands = Array.isArray(data.commands) ? data.commands : []
       working = data.working && Date.now() - (data.at ?? 0) < CHAT_STALE_MS ? data.working : 0
       showWorking()
       // つながっているチャットの名前を出す（Modが分かる範囲で書いたもの）。まだ読めていなければ、プロジェクトの名前を出す。
@@ -2012,6 +2068,7 @@ function renderOutline() {
 // 開く前の状態に戻すためなので、次回の表示の設定は変えない。
 let filesUnderOutline = false
 let calendarUnderOutline = false
+let timelineUnderOutline = false
 let tasksUnderOutline = false
 let tagsUnderOutline = false
 function closeOutline() {
@@ -2021,6 +2078,10 @@ function closeOutline() {
   if (calendarUnderOutline) {
     $('calendar').hidden = false
     drawCalendar()
+  }
+  if (timelineUnderOutline) {
+    $('timeline').hidden = false
+    timelineSide.shown()
   }
   if (tasksUnderOutline) {
     $('tasks-side').hidden = false
@@ -2035,6 +2096,7 @@ function closeOutline() {
     drawFiles()
   }
   calendarUnderOutline = false
+  timelineUnderOutline = false
   tasksUnderOutline = false
   tagsUnderOutline = false
   filesUnderOutline = false
@@ -2045,10 +2107,12 @@ function toggleOutline() {
   if (box.hidden) {
     filesUnderOutline = !$('files').hidden
     calendarUnderOutline = !$('calendar').hidden
+    timelineUnderOutline = !$('timeline').hidden
     tasksUnderOutline = !$('tasks-side').hidden
     tagsUnderOutline = !$('tags-side').hidden
     $('files').hidden = true
     $('calendar').hidden = true
+    $('timeline').hidden = true
     $('tasks-side').hidden = true
     $('tags-side').hidden = true
     box.hidden = false
@@ -2110,6 +2174,7 @@ function setupSideResize() {
 function closeSideIfNarrow() {
   if (!isNarrow()) return
   $('calendar').hidden = true
+  $('timeline').hidden = true
   $('tasks-side').hidden = true
   $('tags-side').hidden = true
   $('files').hidden = true
@@ -2117,16 +2182,17 @@ function closeSideIfNarrow() {
 
 // 一覧もカレンダーもタスクもタグも隠れたら、右の列ごと隠す。欄を出し隠ししたら、欄の境目と高さの割合も合わせ直す。
 function syncSide() {
-  $('side').hidden = $('calendar').hidden && $('tasks-side').hidden && $('tags-side').hidden && $('files').hidden
+  $('side').hidden = $('calendar').hidden && $('timeline').hidden && $('tasks-side').hidden && $('tags-side').hidden && $('files').hidden
   applyPanelSplit()
 }
 
 // ---- 右の列の欄の境目（0.1.5 M3） ----
 // タスク・タグ・ファイルの一覧の間の境目をドラッグして、欄の高さを変える。カレンダーは変えない。
+// 0.1.7 から時間割の下の境目も動かせる。時間割を広げるときは、下の欄を近い順にいちばん小さい高さ（タスクとタグの欄は見出しだけ、ファイルの一覧は1行）まで押し縮める（本人「時間割は広げるようにしたいです。縦に広げる。他のものを閉じてでも開きたい人はいるはず。」、A-004 log-018）。
 // 覚えるのは欄どうしの割合で、Vault ごとにブラウザーの保存領域に置く（side-split:<Vault>）。計算は side-split.mjs。
 // 覚えた割合がないときは何も足さず、欄の高さは今までどおり style.css の決め方で決まる。
-const PANEL_IDS = { tasks: 'tasks-side', tags: 'tags-side', files: 'files' }
-const PANEL_NAMES = { tasks: 'タスクの欄', tags: 'タグの欄', files: 'ファイルの一覧' }
+const PANEL_IDS = { timeline: 'timeline', tasks: 'tasks-side', tags: 'tags-side', files: 'files' }
+const PANEL_NAMES = { timeline: '時間割', tasks: 'タスクの欄', tags: 'タグの欄', files: 'ファイルの一覧' }
 const SPLIT_STEP = 24
 
 const splitKey = () => `side-split:${vaultName}`
@@ -2137,8 +2203,11 @@ function setPanelShares(shares) {
   $('side-panels').classList.toggle('panels-sized', Boolean(shares))
   for (const key of SPLIT_PANELS) {
     const el = $(PANEL_IDS[key])
-    if (shares && shares[key] !== undefined) el.style.setProperty('--share', String(shares[key] * 1000))
+    const shared = Boolean(shares) && shares[key] !== undefined
+    if (shared) el.style.setProperty('--share', String(shares[key] * 1000))
     else el.style.removeProperty('--share')
+    // 時間割は、割合を当てたときだけ割合で高さを決める（style.css の .panel-shared）。
+    el.classList.toggle('panel-shared', shared)
   }
 }
 
@@ -2157,7 +2226,7 @@ function applyPanelSplit() {
   const visible = SPLIT_PANELS.filter(panelShown)
   for (const grip of document.querySelectorAll('#side-panels > .panel-split')) {
     const pair = splitPair(grip)
-    // つまみの後ろの欄（タスクの欄・タグの欄）が出ていて、その下にも出ている欄があるときだけ出す。
+    // つまみの上の欄（時間割・タスクの欄・タグの欄）が出ていて、その下にも出ている欄があるときだけ出す。
     const show = Boolean(pair) && pair.upper === grip.dataset.split
     if (grip.hidden !== !show) grip.hidden = !show
     if (show) grip.setAttribute('aria-label', `${PANEL_NAMES[pair.upper]}と${PANEL_NAMES[pair.lower]}の境目`)
@@ -2166,12 +2235,13 @@ function applyPanelSplit() {
   scheduleSplitValues()
 }
 
-function measurePanels() {
+// skip：測らない欄（割合に入れない欄）。
+function measurePanels(skip = null) {
   const sizes = {}
   const fixed = {}
   const mins = {}
   for (const key of SPLIT_PANELS) {
-    if (!panelShown(key)) continue
+    if (!panelShown(key) || key === skip) continue
     const el = $(PANEL_IDS[key])
     const style = getComputedStyle(el)
     sizes[key] = el.getBoundingClientRect().height
@@ -2182,7 +2252,7 @@ function measurePanels() {
 }
 
 // 読み上げの値（aria-valuenow・valuemin・valuemax）を、出ている全部の境目で今の高さに合わせる。単位は、上下2つの欄の合計に対する
-// 上の欄の割合（%）。min・max は、実際に動かせる範囲（どちらの欄も見出しだけの高さまで）。
+// 上の欄の割合（%。時間割の境目は、時間割と下の欄全部の合計に対する割合）。min・max は、実際に動かせる範囲（どちらの欄も見出しだけの高さまで）。
 function splitMins() {
   const box = $('side-panels')
   const sized = box.classList.contains('panels-sized')
@@ -2197,16 +2267,17 @@ function updateSplitValues() {
   const grips = [...document.querySelectorAll('#side-panels > .panel-split')].filter((grip) => !grip.hidden)
   if (grips.length === 0) return
   const mins = splitMins()
+  const order = SPLIT_PANELS.filter(panelShown)
+  const sizes = Object.fromEntries(order.map((key) => [key, $(PANEL_IDS[key]).getBoundingClientRect().height]))
   for (const grip of grips) {
     const pair = splitPair(grip)
     if (!pair) continue
-    const a = $(PANEL_IDS[pair.upper]).getBoundingClientRect().height
-    const b = $(PANEL_IDS[pair.lower]).getBoundingClientRect().height
-    if (!(a + b > 0)) continue
-    const pct = (value) => String(Math.max(0, Math.min(100, Math.round((value / (a + b)) * 100))))
-    grip.setAttribute('aria-valuenow', pct(a))
-    grip.setAttribute('aria-valuemin', pct(Math.min(a, mins[pair.upper] ?? 0)))
-    grip.setAttribute('aria-valuemax', pct(Math.max(a, a + b - (mins[pair.lower] ?? 0))))
+    // 時間割の境目は、時間割と下の欄全部の合計に対する割合（下の欄を順に押し縮めるため。splitRange）。
+    const range = splitRange(sizes, mins, order, pair.upper, pair.lower)
+    if (!range) continue
+    grip.setAttribute('aria-valuenow', String(range.now))
+    grip.setAttribute('aria-valuemin', String(range.min))
+    grip.setAttribute('aria-valuemax', String(range.max))
   }
 }
 
@@ -2225,7 +2296,9 @@ function scheduleSplitValues() {
 function beginPanelSplit(grip) {
   const pair = splitPair(grip)
   if (!pair) return null
-  const start = measurePanels()
+  // 時間割の割合をまだ覚えていないときは、ほかの境目を動かしても時間割は割合に入れない（時間割は今までどおりの高さのまま。sharesFor と同じ決まり）。
+  const skip = pair.upper !== 'timeline' && !(savedSplit()?.timeline > 0) ? 'timeline' : null
+  const start = measurePanels(skip)
   // 今までどおりの決め方では、タスクとタグの欄は中身より大きくならないので、ファイルの一覧を隠していると、
   // 欄の下が空いていることがある。覚えた割合の決め方では欄が下まで広がるので、空いている分をいちばん下の欄に足してから
   // 割合にする（足さないと、押した瞬間に欄が広がり、つまみがポインターから離れる）。
@@ -2235,13 +2308,16 @@ function beginPanelSplit(grip) {
   const last = SPLIT_PANELS.filter((key) => key in start.sizes).at(-1)
   if (gap > 0.5 && last) start.sizes[last] += gap
   setPanelShares(sharesFromSizes(start.sizes, start.fixed))
-  const { mins } = measurePanels()
+  const { mins } = measurePanels(skip)
   return { pair, sizes: start.sizes, fixed: start.fixed, mins }
 }
 
 // delta 動かしたあとの割合。上の欄の高さが変わらない（最小で止まっている）ときは null。
+// 時間割の下の境目は、下の欄を近い順に押し縮める（dragCascade）。ほかの境目は、上下の2つの欄だけを入れ替える（dragPair）。
 function movePanelSplit(drag, delta) {
-  const sizes = dragPair(drag.sizes, drag.mins, drag.pair.upper, drag.pair.lower, delta)
+  const sizes = drag.pair.upper === 'timeline'
+    ? dragCascade(drag.sizes, drag.mins, Object.keys(drag.sizes), 'timeline', delta)
+    : dragPair(drag.sizes, drag.mins, drag.pair.upper, drag.pair.lower, delta)
   const shares = sharesFromSizes(sizes, drag.fixed)
   if (shares) setPanelShares(shares)
   return Math.abs(sizes[drag.pair.upper] - drag.sizes[drag.pair.upper]) > 0.5 ? shares : null
@@ -2330,6 +2406,7 @@ function setupPanelSplit() {
   window.addEventListener('resize', scheduleSplitValues)
 }
 new MutationObserver(syncSide).observe($('calendar'), { attributes: true, attributeFilter: ['hidden'] })
+new MutationObserver(syncSide).observe($('timeline'), { attributes: true, attributeFilter: ['hidden'] })
 new MutationObserver(syncSide).observe($('tasks-side'), { attributes: true, attributeFilter: ['hidden'] })
 // タグの欄を隠したら（どの道で隠しても）、loading の間の読み直しの予約も消す。
 new MutationObserver(() => {
@@ -4397,6 +4474,7 @@ function noteSaved() {
   noteSavedTimer = setTimeout(() => {
     refreshTaskSide()
     refreshTagSide()
+    if (timelineOn()) timelineSide.refresh()
     if (split?.isOpen()) split.post({ type: MSG.NOTE_SAVED })
   }, 500)
 }
@@ -4591,6 +4669,54 @@ function renderCalendar() {
     }
   }
   box.replaceChildren(head, grid)
+}
+
+// ---- 時間割（0.1.7、BL-043） ----
+// 今日のデイリーノートの「Today」の下の時刻の行を、右の列に縦の帯で出す。描くのは timeline-side.mjs、計算は timeline.mjs。
+// 出す・隠すの設定はブラウザーが覚える（timeline-shown。覚えた値がなければ、カレンダーと同じく広い窓だけ出す）。
+// 予定が始まったときの知らせは、この設定が「出す」のときに出す。狭い窓でノートを開いて欄が閉じたときや、目次を出している間も出す。
+let timelineDefault = true
+const timelineOn = () => storage.get('timeline-shown', timelineDefault) === true
+
+// 今日のノートを読む。置き場は POST /api/periodic/open の dryRun で調べるだけで、ノートは作らない。
+// 左の枠で開いていれば、保存の前の打ちかけの文字を使う。
+async function loadTimeline(day) {
+  const probe = await request('/api/periodic/open', { method: 'POST', body: JSON.stringify({ period: 'daily', date: day, now: nowText(), dryRun: true }) })
+  if (!probe.ok) return { state: probe.status === 409 ? 'disabled' : 'error' }
+  if (!probe.data?.exists) return { state: 'missing' }
+  const path = probe.data.path
+  if (view && currentPath === path) return { state: 'ok', path, text: view.state.doc.toString() }
+  const note = await api.read(path)
+  return { state: 'ok', path, text: note.text }
+}
+
+const timelineSide = createTimelineSide({
+  box: $('timeline'),
+  load: loadTimeline,
+  notify: (text) => toast?.show(text),
+  notifying: timelineOn,
+})
+
+// 時間割に出しているノート（今日のノート、0時を過ぎて前の日の帯に続けているあいだは前の日のノートも）を左の枠で打っている間は、
+// 少し待ってから打ちかけの文字で描き直す。
+let timelineTextTimer = 0
+function scheduleTimelineText() {
+  if (PANE === 'right' || !timelineSide.shows(currentPath)) return
+  clearTimeout(timelineTextTimer)
+  timelineTextTimer = setTimeout(() => {
+    if (view && timelineSide.shows(currentPath)) timelineSide.setText(view.state.doc.toString(), currentPath)
+  }, 400)
+}
+
+function showTimeline(show, { remember = true } = {}) {
+  $('timeline').hidden = !show
+  if (remember) storage.set('timeline-shown', show)
+  if (show) {
+    closeOutline()
+    $('timeline').hidden = false
+    timelineSide.shown()
+    timelineSide.refresh()
+  }
 }
 
 function showCalendar(show, { remember = true } = {}) {
@@ -4977,6 +5103,7 @@ function bindLeftChrome() {
   })
   $('toggle-outline').addEventListener('click', toggleOutline)
   $('toggle-calendar').addEventListener('click', () => showCalendar($('calendar').hidden))
+  $('toggle-timeline').addEventListener('click', () => showTimeline($('timeline').hidden))
   $('toggle-tasks').addEventListener('click', () => showTasksSide($('tasks-side').hidden))
   $('toggle-tags').addEventListener('click', () => showTagsSide($('tags-side').hidden))
   $('today-note').addEventListener('click', () => openPeriodicNote('daily', todayText(), { ask: false }))
@@ -5072,6 +5199,7 @@ function receiveFromRight(data) {
   } else if (data.type === MSG.NOTE_SAVED) {
     refreshTaskSide()
     refreshTagSide()
+    if (timelineOn()) timelineSide.refresh()
   } else if (data.type === MSG.TRASHED) {
     trashedElsewhere(data)
   } else if (data.type === MSG.SAVE_LEFT) {
@@ -5221,6 +5349,13 @@ function execCopy(text) {
   } finally {
     area.remove()
   }
+}
+
+// コードのかたまりの右上のボタンで、中身をコピーする（0.1.7、BL-030。中身を決めるのは preview.mjs の codeBlockText）。
+// 編集できないノートでも使える。押したボタンにフォーカスは移らない（ボタンの mousedown で止めている）。
+async function copyCode(text) {
+  if (await copyText(text, { clipboard: navigator.clipboard, execCopy })) hint('コピーしました')
+  else showMessage(keyLabel('コピーできませんでした。コードの中身を選んで、Cmd+C でコピーしてください。'))
 }
 
 // 今開いているノートの絶対パスをコピーする。編集できないノートでも使える。
@@ -5384,6 +5519,9 @@ async function start() {
   await refreshNotes()
   const narrow = isNarrow()
   showCalendar(storage.get('calendar-shown', !narrow), { remember: false })
+  timelineDefault = !narrow
+  showTimeline(timelineOn(), { remember: false })
+  timelineSide.start()
   const tasksShown = storage.get('tasks-shown', !narrow)
   const tasksLoad = showTasksSide(tasksShown, { remember: false })
   // サイドバーを隠していても、タスクへのリンクのチェックボックスの表のために一覧を読む（K3）。
@@ -5413,6 +5551,7 @@ async function start() {
   setInterval(() => {
     refreshNotes()
     drawCalendar().catch(() => {})
+    if (timelineOn()) timelineSide.refresh()
     refreshTaskSide()
     refreshTagSide()
   }, 60_000)
@@ -5432,6 +5571,7 @@ function watchTaskSideVisibility() {
 async function startRight() {
   // カレンダーとファイルの一覧は出さないので、描く処理が動かないよう隠しておく。
   $('calendar').hidden = true
+  $('timeline').hidden = true
   $('tasks-side').hidden = true
   $('tags-side').hidden = true
   $('files').hidden = true

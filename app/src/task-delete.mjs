@@ -4,6 +4,7 @@ import { parser as markdownParser } from '@lezer/markdown'
 
 import { isExternal, parseWikiLink, resolveHref, resolveWikiTarget } from './links.mjs'
 import { noteSyntaxExtensions, ObsidianComment } from './markdown-syntax.mjs'
+import { plainTitle } from './task-buckets.mjs'
 import { buildTaskTable, taskInTable, taskOfList } from './task-check.mjs'
 import { TASK_FOLDER } from './tasks.mjs'
 
@@ -389,7 +390,8 @@ export function unsavedBlockText(stuck, { paths = [], task = null, known, split 
 // ---- 知らせの文 ----
 
 const nameOf = (path) => String(path ?? '').split('/').at(-1).replace(/\.md$/i, '')
-export const taskTitleOf = (task) => (task?.title || nameOf(task?.path)).replace(/\*\*|__/g, '')
+// 題名はサイドバーのタスクの欄と同じ見せ方にする（0.1.7、BL-040。Markdown のリンクは文字だけ）。
+export const taskTitleOf = (task) => plainTitle(task?.title) || nameOf(task?.path)
 
 // リンク元のノート（parent か goal）について、外すか・外さない理由の1文。
 function sourceSentence(unlink, sourceName, linkCount) {
