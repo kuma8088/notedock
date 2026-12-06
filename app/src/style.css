@@ -1933,11 +1933,11 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   border-top: 1px dashed var(--muted);
 }
 
-/* 前の日の帯に続けているときの、24時の線の「ここから 12/6 のノート」。線の下、予定の帯より上に重ねる。 */
+/* 前の日の帯に続けているときの、24時の線の「この線から下は 12/6 のノート」。線のすぐ上の右端に、予定の帯より上に重ねる。 */
 #timeline .tl-day-start {
   position: absolute;
   z-index: 2;
-  top: 1px;
+  bottom: 1px;
   right: 0;
   padding: 0 4px;
   border-radius: 3px;
