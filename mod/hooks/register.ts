@@ -969,7 +969,7 @@ export function createNotedock(opts: { version?: string } = {}) {
     if (!link) {
       linkP ??= (async () => {
         const raw = io.randomLink()
-        if (!LINK_RE.test(raw)) throw new Error('番号を作れませんでした')
+        if (!LINK_RE.test(raw)) throw new Error(say('register.linkFailed'))
         const hash = await io.hashLink(raw)
         try {
           await io.saveLink(hash)
