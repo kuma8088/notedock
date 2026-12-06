@@ -397,6 +397,9 @@ test('手で書いた hotkeys に誤りがあると、ほかの PUT は400で理
     assert.deepEqual(read(), { hotkeys: 'x' })
     assert.equal((await putJson(t, { hotkeys: null })).status, 200)
     assert.deepEqual(read(), {})
+    // command の名前は100文字まで（消す頼みでも）。
+    assert.equal((await putJson(t, { hotkey: { command: 'n'.repeat(101), key: null } })).status, 400)
+    assert.equal((await putJson(t, { hotkey: { command: 'n'.repeat(100), key: null } })).status, 200)
     // 誤りが知らないコマンドの名前だけなら、その名前を消す頼みで直る。
     t.write({ hotkeys: { nope: 'Mod-j', bold: 'Mod-Shift-b' } })
     res = await putJson(t, { hotkey: { command: 'nope', key: null } })

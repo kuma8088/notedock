@@ -64,7 +64,7 @@ const MODIFIERS = { mod: 'Mod', alt: 'Alt', shift: 'Shift' }
 
 // settings.json に書くキーを、決まった書き方にする。使えないキーなら null。
 export function normalizeHotkey(raw) {
-  if (typeof raw !== 'string' || !raw || raw.length > 40) return null
+  if (typeof raw !== 'string' || !raw) return null
   // 最後の - はキーの名前（Mod-- は Mod と -）。CodeMirror の読み方と同じ。
   const parts = raw.split(/-(?!$)/)
   let name = parts.pop()
@@ -188,11 +188,12 @@ export function resolveHotkeys(value, { mac = true, builtins = null } = {}) {
 }
 
 // 画面から1つのコマンドに key を選んだときに、選べるかを調べる。keys は今のキー（resolveHotkeys の keys）。
+// raw が null なら、そのコマンドを既定のキーに戻すとき（既定のキーをほかのコマンドに移していれば、ぶつかる）。
 // 返り値：null（問題なし）、{ kind: 'invalid', text }（使えない）、{ kind: 'conflict', text, with }（ぶつかるので保存しない）、
 // { kind: 'unreachable', text }（保存はできるが、届かないと知らせる）。今と同じキーを選んだときも、届かなければ知らせる。
 export function hotkeyProblem(keys, id, raw, { mac = true, builtins = null } = {}) {
   if (!COMMANDS.has(id)) return { kind: 'invalid', text: `知らないコマンドです：${id}` }
-  const key = normalizeHotkey(raw)
+  const key = raw === null ? COMMANDS.get(id).key : normalizeHotkey(raw)
   if (!key) return { kind: 'invalid', text: 'このキーは使えません。Cmd（Windows は Ctrl）か Option（Windows は Alt）と一緒に押すキーにしてください' }
   const other = clashOf(id, key, keys, builtins)
   if (other) return { kind: 'conflict', with: other, text: `${hotkeyLabel(key, mac)} は「${other}」で使っています` }

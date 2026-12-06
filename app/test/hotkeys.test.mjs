@@ -31,7 +31,7 @@ test('キーの書き方：Mod・Alt・Shift の順にそろえ、英字は小�
 })
 
 test('キーの書き方：Mod も Alt もないキー、知らない修飾キー・キーの名前、同じ修飾キーの重なりは読めない', () => {
-  for (const bad of ['b', 'Enter', 'Shift-a', 'Shift-Enter', 'F1', 'Cmd-b', 'Ctrl-b', 'Meta-b', 'Option-b', 'Mod-Mod-b', 'Mod-F13', 'Mod-ArrowUp', 'Mod-Space', 'Mod-あ', 'Mod-bb', 'Mod-', '', 'Mod-+', 'x'.repeat(41), null, 1, ['Mod-b'], { key: 'Mod-b' }]) {
+  for (const bad of ['b', 'Enter', 'Shift-a', 'Shift-Enter', 'F1', 'Cmd-b', 'Ctrl-b', 'Meta-b', 'Option-b', 'Mod-Mod-b', 'Mod-F13', 'Mod-ArrowUp', 'Mod-Space', 'Mod-あ', 'Mod-bb', 'Mod-', '', 'Mod-+', 'Mod-Alt-Shift-Mod-b', null, 1, ['Mod-b'], { key: 'Mod-b' }]) {
     assert.equal(normalizeHotkey(bad), null, JSON.stringify(bad))
   }
 })
@@ -161,6 +161,17 @@ test('画面で選んだキーを調べる：使えない、ぶつかる（保�
   assert.equal(hotkeyProblem(keys, 'bold', 'Mod-Alt-d', MAC)?.kind, 'unreachable')
   assert.equal(hotkeyProblem(keys, 'bold', 'Mod-Alt-d', WIN), null)
   assert.equal(hotkeyProblem(keys, 'bold', 'Mod-Alt-Shift-x', MAC), null, '届かないキーに Shift を足したものは別のキー')
+})
+
+test('既定に戻す（null）ときも調べる：既定のキーをほかのコマンドに移していればぶつかる', () => {
+  // 斜体を Cmd+J に移し、空いた Cmd+I を太字にしたあとで、斜体だけを既定に戻そうとしたとき。
+  const keys = new Map(defaults()).set('italic', 'Mod-j').set('bold', 'Mod-i')
+  const p = hotkeyProblem(keys, 'italic', null, MAC)
+  assert.deepEqual([p.kind, p.with], ['conflict', '太字'])
+  assert.equal(hotkeyProblem(keys, 'bold', null, MAC), null, '太字を戻すのはぶつからない')
+  assert.equal(hotkeyProblem(defaults(), 'italic', null, MAC), null)
+  assert.equal(hotkeyProblem(defaults(), 'checklist', null, MAC)?.kind, 'unreachable', '既定が届かないキーなら知らせる')
+  assert.equal(hotkeyProblem(keys, 'nope', null, MAC).kind, 'invalid')
 })
 
 test('画面に出すキーの名前：Mac は Cmd と Option、Windows は Ctrl と Alt', () => {

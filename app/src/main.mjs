@@ -4507,9 +4507,10 @@ function checkHotkey(id, key) {
 }
 
 // 1つのコマンドのキーを保存して、すぐ効かせる。key が null なら既定に戻す。id が null なら全部を既定に戻す。
-// 使えないキー・ぶつかるキーは送らない。返り値：{ ok: true, warning }（warning は届かないキーの知らせ、なければ null）か { ok: false, why }。
+// 使えないキー・ぶつかるキーは送らない。既定に戻すときも、既定のキーをほかのコマンドに移していればぶつかるので送らない。
+// 返り値：{ ok: true, warning }（warning は届かないキーの知らせ、なければ null）か { ok: false, why }。
 async function changeHotkey(id, key) {
-  const problem = id !== null && key !== null ? checkHotkey(id, key) : null
+  const problem = id !== null ? checkHotkey(id, key) : null
   if (problem && problem.kind !== 'unreachable') return { ok: false, why: problem.text }
   tagColorEpoch += 1
   tagColorWrites += 1
