@@ -451,6 +451,9 @@ button[aria-pressed='true'] > .tool-caret { color: inherit; }
 }
 
 #banner[hidden],
+/* キーの設定の知らせ（0.1.8 BL-044）は、使えなかった理由を1行ずつ出す。 */
+#port-moved-notice { white-space: pre-line; }
+
 #port-moved-notice[hidden],
 #task-notice[hidden],
 #outline[hidden] {

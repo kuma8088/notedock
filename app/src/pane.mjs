@@ -24,6 +24,8 @@ export const MSG = {
   NOTE_SAVED: 'pane:note-saved',
   // 左のタグの欄でタグの色を変えた（左から右へ。0.1.5 M4）。右は GET /api/settings で色を読み直す。
   TAG_COLORS: 'pane:tag-colors',
+  // キーの割り当てを変えた（左右どちらからも。0.1.8 BL-044）。受けた枠は GET /api/settings でキーを読み直す。
+  HOTKEYS: 'pane:hotkeys',
   // 右の枠でタスクのノートをゴミ箱へ移した（右から左へ）。{ paths, open }。左でそのどれかを開いていれば、open（リンク元のノート。なければ null）を開き直す。
   TRASHED: 'pane:trashed',
   // 右の枠でタスクのノートをゴミ箱へ移す前に、左で同じノートを開いていれば保存してもらう（右から左へ）。{ id, paths }。

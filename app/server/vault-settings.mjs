@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
+import { checkHotkeys } from '../src/hotkeys.mjs'
 import { PERIODS } from '../src/periodic.mjs'
 import { checkTagColors, tagColorTable } from '../src/tag-colors.mjs'
 import { TASK_SOON_DAYS, TASK_SOON_DAYS_MAX, TASK_SOON_DAYS_MIN, isSoonDays } from '../src/task-buckets.mjs'
@@ -121,5 +122,7 @@ export function checkVaultSettings(json, root) {
       result.tagColors = tagColorTable(t.colors)
     }
   }
+  // キーの割り当て（hotkeys。0.1.8 BL-044）。サーバーが見るのは形とコマンドの名前だけ。ぶつかりは OS で変わるので画面が見る（hotkeys.mjs の resolveHotkeys）。
+  checkHotkeys(json.hotkeys, result.errors)
   return result
 }

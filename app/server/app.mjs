@@ -16,6 +16,7 @@ import { createBacklinkIndex } from './backlinks.mjs'
 import { TAG_NAME_MAX, createTagIndex } from './tags.mjs'
 import { TASK_FOLDER } from '../src/tasks.mjs'
 import { TAG_COLORS, isTagColor, tagColorName, withTagColor } from '../src/tag-colors.mjs'
+import { HOTKEY_COMMANDS, normalizeHotkey, withHotkey } from '../src/hotkeys.mjs'
 import { openPeriodic, periodicMonth } from './periodic.mjs'
 import { replaceFile } from './durable.mjs'
 import { checkVaultSettings, readVaultSettings } from './vault-settings.mjs'
@@ -410,13 +411,35 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         }
       }
     }
+    // キーの割り当て（0.1.8 BL-044）。1つのコマンドのキーだけを送る（{ command, key }。key が null なら既定に戻す）。settings.json では hotkeys。
+    // hotkeys: null は全部を既定に戻す。消すほう（null）は、知らないコマンドの名前でも受け付ける（手で書いた誤りを画面から消せるように）。
+    // hotkeys が手で壊されている（オブジェクトでない）ときは、1つずつの変更では書き換えず、下の checkVaultSettings で理由を返す。
+    if (body.hotkeys !== undefined) {
+      if (body.hotkeys === null) delete merged.hotkeys
+      else typeErrors.push('hotkeysはnullだけを送れます（全部を既定に戻すとき）')
+    }
+    if (body.hotkey !== undefined) {
+      const ask = body.hotkey
+      const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
+      const command = isObject(ask) && typeof ask.command === 'string' && ask.command && ask.command.length <= 100 ? ask.command : null
+      const key = isObject(ask) && ask.key !== null ? normalizeHotkey(ask.key) : null
+      if (!command) typeErrors.push('hotkeyのcommandが使えません')
+      else if (ask.key !== null && !HOTKEY_COMMANDS.some((item) => item.id === command)) typeErrors.push(`hotkeyのcommandを知りません：${command}`)
+      else if (ask.key !== null && !key) typeErrors.push(`hotkeyのkeyが読めません：${String(ask.key)}`)
+      else if (merged.hotkeys === undefined || isObject(merged.hotkeys)) {
+        const hotkeys = withHotkey(merged.hotkeys, command, key)
+        if (Object.keys(hotkeys).length) merged.hotkeys = hotkeys
+        else delete merged.hotkeys
+      }
+    }
     const errors = [...typeErrors, ...(typeErrors.length ? [] : checkVaultSettings(merged, root).errors)]
     if (errors.length) return send(res, 400, { errors })
     fs.mkdirSync(vaultDir, { recursive: true, mode: 0o700 })
     replaceFile(path.join(vaultDir, 'settings.json'), `${JSON.stringify(merged, null, 2)}\n`, { mode: 0o600 })
     // 一覧に出さないフォルダーが変わると、タグに入れるノートも変わる。タグの色だけの変更は、タグに入れるノートを変えないので読み直させない
     // （大きい Vault で、色を変えるたびにタグの欄が「読み込んでいます」に戻らないように）。
-    if (Object.keys(body).some((key) => key !== 'tagColor')) tagIndex.invalidate()
+    // キーの割り当て（hotkey・hotkeys）も同じく、タグに入れるノートを変えない。
+    if (Object.keys(body).some((key) => !['tagColor', 'hotkey', 'hotkeys'].includes(key))) tagIndex.invalidate()
     return send(res, 200, { settings: merged, errors: [] })
   }
 
@@ -499,7 +522,8 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       }
       case 'GET /api/settings': {
         const current = loadSettingsFile()
-        if (!current.ok) return send(res, 200, { settings: {}, errors: current.errors })
+        // broken：settings.json を読めない（JSON が壊れているなど）。画面は、キーを既定に戻した理由として出す（0.1.8 BL-044）。
+        if (!current.ok) return send(res, 200, { settings: {}, errors: current.errors, broken: true })
         return send(res, 200, { settings: current.json, errors: checkVaultSettings(current.json, root).errors })
       }
       case 'PUT /api/settings':

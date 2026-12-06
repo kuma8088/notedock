@@ -318,3 +318,104 @@ test('Mod の set_vault_settings と同じ PUT（3項目だけ）で書いても
     assert.deepEqual((await t.api('/api/settings')).json.settings.tags, { colors: { 仕事: 'red' } })
   } finally { await t.close() }
 })
+
+// ---- キーの割り当て（hotkeys。0.1.8 BL-044） ----
+
+test('キーの PUT：1つのコマンドだけを書き、ほかの項目とほかのコマンドのキーは残す。null と既定と同じキーで消す', async () => {
+  const start = { tasks: { soonDays: 5 }, tags: { colors: { 仕事: 'red' } }, hotkeys: { bold: 'Mod-i', italic: 'Mod-b' }, other: 1 }
+  const t = await setup({ settings: start })
+  try {
+    const read = () => JSON.parse(fs.readFileSync(path.join(t.vaultDir, 'settings.json'), 'utf8'))
+    let res = await putJson(t, { hotkey: { command: 'checklist', key: 'Mod-Shift-J' } })
+    assert.equal(res.status, 200)
+    let want = { ...start, hotkeys: { bold: 'Mod-i', italic: 'Mod-b', checklist: 'Mod-Shift-j' } }
+    assert.deepEqual(res.json, { settings: want, errors: [] })
+    assert.deepEqual(read(), want)
+    res = await putJson(t, { hotkey: { command: 'bold', key: null } })
+    assert.equal(res.status, 200)
+    assert.deepEqual(read().hotkeys, { italic: 'Mod-b', checklist: 'Mod-Shift-j' })
+    res = await putJson(t, { hotkey: { command: 'italic', key: 'Mod-i' } })
+    assert.deepEqual(read().hotkeys, { checklist: 'Mod-Shift-j' }, '既定と同じキーは書かない')
+    await putJson(t, { hotkey: { command: 'checklist', key: null } })
+    assert.equal('hotkeys' in read(), false, '空になれば hotkeys ごと消す')
+    assert.deepEqual(read().tasks, { soonDays: 5 })
+    assert.deepEqual(read().tags, { colors: { 仕事: 'red' } })
+    // 全部を既定に戻す。
+    await putJson(t, { hotkey: { command: 'checklist', key: 'Mod-j' } })
+    res = await putJson(t, { hotkeys: null })
+    assert.equal(res.status, 200)
+    assert.equal('hotkeys' in read(), false)
+    assert.equal(read().other, 1)
+  } finally { await t.close() }
+})
+
+test('キーの PUT：知らないコマンド・読めないキー・形の違う頼みは400で書かない', async () => {
+  const start = { hotkeys: { bold: 'Mod-i' } }
+  const t = await setup({ settings: start })
+  try {
+    for (const bad of [
+      { hotkey: { command: 'nope', key: 'Mod-j' } },
+      { hotkey: { command: 'checklist', key: 'j' } },
+      { hotkey: { command: 'checklist', key: 'Cmd-j' } },
+      { hotkey: { command: 'checklist' } },
+      { hotkey: { command: '', key: null } },
+      { hotkey: { key: 'Mod-j' } },
+      { hotkey: 'checklist' },
+      { hotkey: null },
+      { hotkeys: {} },
+      { hotkeys: { bold: 'Mod-j' } },
+    ]) {
+      const res = await putJson(t, bad)
+      assert.equal(res.status, 400, JSON.stringify(bad))
+      assert.equal(res.json.errors.length, 1, JSON.stringify(bad))
+      assert.deepEqual(JSON.parse(fs.readFileSync(path.join(t.vaultDir, 'settings.json'), 'utf8')), start, JSON.stringify(bad))
+    }
+  } finally { await t.close() }
+})
+
+test('手で書いた hotkeys に誤りがあると、ほかの PUT は400で理由を返す。消す頼み（1つずつ・全部）で直せる', async () => {
+  const t = await setup({ settings: { hotkeys: { nope: 'Mod-j', checklist: 'l' } } })
+  try {
+    const read = () => JSON.parse(fs.readFileSync(path.join(t.vaultDir, 'settings.json'), 'utf8'))
+    let res = await putJson(t, { tagColor: { name: 'a', color: 'red' } })
+    assert.equal(res.status, 400)
+    assert.equal(res.json.errors.length, 2)
+    assert.equal((await t.api('/api/health')).json.settingsErrors.length, 2)
+    // 知らないコマンドの名前でも、消す頼みは受け付ける。
+    res = await putJson(t, { hotkey: { command: 'nope', key: null } })
+    assert.equal(res.status, 400, 'checklist の誤りが残る')
+    res = await putJson(t, { hotkey: { command: 'checklist', key: null }, tagColor: { name: 'a', color: 'red' } })
+    assert.equal(res.status, 400, 'nope の誤りが残る（1つずつでは書かない）')
+    assert.deepEqual(read(), { hotkeys: { nope: 'Mod-j', checklist: 'l' } })
+    res = await putJson(t, { hotkeys: null, tagColor: { name: 'a', color: 'red' } })
+    assert.equal(res.status, 200)
+    assert.deepEqual(read(), { tags: { colors: { a: 'red' } } })
+    // hotkeys がオブジェクトでないときは、1つずつの変更では書き換えずに理由を返し、全部を戻す頼みで直る。
+    t.write({ hotkeys: 'x' })
+    res = await putJson(t, { hotkey: { command: 'checklist', key: 'Mod-j' } })
+    assert.equal(res.status, 400)
+    assert.deepEqual(read(), { hotkeys: 'x' })
+    assert.equal((await putJson(t, { hotkeys: null })).status, 200)
+    assert.deepEqual(read(), {})
+    // 誤りが知らないコマンドの名前だけなら、その名前を消す頼みで直る。
+    t.write({ hotkeys: { nope: 'Mod-j', bold: 'Mod-Shift-b' } })
+    res = await putJson(t, { hotkey: { command: 'nope', key: null } })
+    assert.equal(res.status, 200)
+    assert.deepEqual(read(), { hotkeys: { bold: 'Mod-Shift-b' } })
+  } finally { await t.close() }
+})
+
+test('GET /api/settings：hotkeys をそのまま返し、誤りは errors に入れる。読めない settings.json には broken を付ける', async () => {
+  const t = await setup({ settings: { hotkeys: { checklist: 'Mod-Shift-j', bold: 'Mod-i' } } })
+  try {
+    let res = await t.api('/api/settings')
+    assert.deepEqual(res.json, { settings: { hotkeys: { checklist: 'Mod-Shift-j', bold: 'Mod-i' } }, errors: [] })
+    t.write({ hotkeys: { checklist: 'l' } })
+    res = await t.api('/api/settings')
+    assert.equal(res.json.errors.length, 1)
+    assert.equal(res.json.broken, undefined)
+    t.write('{oops')
+    res = await t.api('/api/settings')
+    assert.deepEqual(res.json, { settings: {}, errors: ['settings.jsonのJSONが壊れています'], broken: true })
+  } finally { await t.close() }
+})
