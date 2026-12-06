@@ -2235,12 +2235,13 @@ function applyPanelSplit() {
   scheduleSplitValues()
 }
 
-function measurePanels() {
+// skip：測らない欄（割合に入れない欄）。
+function measurePanels(skip = null) {
   const sizes = {}
   const fixed = {}
   const mins = {}
   for (const key of SPLIT_PANELS) {
-    if (!panelShown(key)) continue
+    if (!panelShown(key) || key === skip) continue
     const el = $(PANEL_IDS[key])
     const style = getComputedStyle(el)
     sizes[key] = el.getBoundingClientRect().height
@@ -2294,7 +2295,9 @@ function scheduleSplitValues() {
 function beginPanelSplit(grip) {
   const pair = splitPair(grip)
   if (!pair) return null
-  const start = measurePanels()
+  // 時間割の割合をまだ覚えていないときは、ほかの境目を動かしても時間割は割合に入れない（時間割は今までどおりの高さのまま。sharesFor と同じ決まり）。
+  const skip = pair.upper !== 'timeline' && !(savedSplit()?.timeline > 0) ? 'timeline' : null
+  const start = measurePanels(skip)
   // 今までどおりの決め方では、タスクとタグの欄は中身より大きくならないので、ファイルの一覧を隠していると、
   // 欄の下が空いていることがある。覚えた割合の決め方では欄が下まで広がるので、空いている分をいちばん下の欄に足してから
   // 割合にする（足さないと、押した瞬間に欄が広がり、つまみがポインターから離れる）。
@@ -2304,7 +2307,7 @@ function beginPanelSplit(grip) {
   const last = SPLIT_PANELS.filter((key) => key in start.sizes).at(-1)
   if (gap > 0.5 && last) start.sizes[last] += gap
   setPanelShares(sharesFromSizes(start.sizes, start.fixed))
-  const { mins } = measurePanels()
+  const { mins } = measurePanels(skip)
   return { pair, sizes: start.sizes, fixed: start.fixed, mins }
 }
 
