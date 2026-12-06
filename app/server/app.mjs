@@ -705,6 +705,8 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       case 'PUT /api/state': {
         const state = JSON.parse(await readBody(req, MAX_JSON))
         if (!state || typeof state !== 'object' || Array.isArray(state)) return send(res, 400, { error: 'state' })
+        // 選んでいる文字は書かない（0.1.8。読むものがない）。0.1.7 の画面のタブが送ってきても捨てる。
+        delete state.selection
         const chat = chatOf(req)
         const asks = Boolean(state.askChat || state.sendChat)
         if (!chat.registered) return asks ? send(res, 409, { error: 'no-chat' }) : send(res, 200, { ok: true, linked: false })
@@ -790,6 +792,9 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
     } catch {
       return send(res, 404, { error: 'not found' })
     }
+    // 全体の表示の言語を、画面が文字を書く前に読めるように渡す（src/i18n/index.mjs の startInBrowser。リンクに lang がないときに使う）。
+    // 値は auto・en・ja のどれかなので、そのまま属性に書ける。
+    if (file === path.join(publicDir, 'index.html')) bytes = String(bytes).replace('<html', `<html data-language-setting="${readLanguage(stateDir)}"`)
     res.writeHead(200, {
       'content-type': MIME[path.extname(file)] ?? 'application/octet-stream',
       'content-security-policy': CSP,

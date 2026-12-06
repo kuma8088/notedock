@@ -1,7 +1,9 @@
 // 画面の文字の表と、表示の言語（0.1.8。本人の決定 A-004 log-023・log-024）。
 // 表示の言語は en と ja の2つ。決めるのは Mod で、エディターを開くリンクの ?lang= で渡される（mod/hooks/i18n.ts の resolveLang）。
 // 画面は、リンクの lang をこのタブの sessionStorage に覚えて、アドレスからは外す（読み込み直し・ノートの移動・右の枠でも同じ言語にするため）。
-// リンクにも sessionStorage にもなければ navigator.language（ja で始まれば ja、ほかは en）。
+// リンクに lang がないとき（0.1.7 の Mod から開いた、読み込み直した）は、全体の設定（language.json）が English か日本語ならそれを使う。
+// 全体の設定は、サーバーが index.html を返すときに <html data-language-setting> に書く（画面の文字を書く前に、鍵なしで同期で読めるように）。
+// 全体の設定が Auto なら、sessionStorage、それもなければ navigator.language（ja で始まれば ja、ほかは en）。
 // ブラウザーの外（node のテスト、サーバー）では en。テストは test/lang-ja.mjs で ja にしてから流す。
 //
 // 文字は t('ファイル名.名前', { 差し込み }) で引く。表は i18n/<ファイル名>.mjs に分けて置き、tables.mjs で1つにまとめる。
@@ -28,9 +30,10 @@ export function setLanguage(value) {
   return current
 }
 
-// 言語を決める（DOM に頼らない）。url はリンクの lang、stored は sessionStorage の値、browser は navigator.language。
-export function pickLanguage({ url = null, stored = null, browser = '' } = {}) {
+// 言語を決める（DOM に頼らない）。url はリンクの lang、setting は全体の設定（auto・en・ja）、stored は sessionStorage の値、browser は navigator.language。
+export function pickLanguage({ url = null, setting = null, stored = null, browser = '' } = {}) {
   if (isLanguage(url)) return url
+  if (isLanguage(setting)) return setting
   if (isLanguage(stored)) return stored
   return /^ja(?:$|[-_])/i.test(String(browser ?? '')) ? 'ja' : 'en'
 }
@@ -104,7 +107,8 @@ function startInBrowser() {
   } catch {
     stored = null
   }
-  setLanguage(pickLanguage({ url, stored, browser: globalThis.navigator?.language }))
+  const setting = globalThis.document.documentElement.dataset?.languageSetting
+  setLanguage(pickLanguage({ url, setting, stored, browser: globalThis.navigator?.language }))
   if (params.has('lang')) {
     rememberLanguage(url)
     // アドレスから外す。残すと、設定画面で言語を変えたあとに読み込み直しても、リンクの古い言語に戻ってしまう。

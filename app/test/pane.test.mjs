@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { MSG, createReplyWaiters, draftKey, isPaneMessage, pickDraft, targetPane } from '../src/pane.mjs'
+import { MSG, createReplyWaiters, draftKey, isPaneMessage, pickDraft, rightPaneUrl, targetPane } from '../src/pane.mjs'
+
+test('右の枠は、左と同じ言語をリンクの lang で渡して開く（開いたあとに全体の設定が変わっても左右で割れない）', () => {
+  assert.equal(rightPaneUrl('ja'), '/?pane=right&lang=ja')
+  assert.equal(rightPaneUrl('en'), '/?pane=right&lang=en')
+})
 
 test('同じアドレスから来た pane: の連絡だけを受け付ける', () => {
   const ok = { origin: 'http://localhost:8795', data: { type: 'pane:open', path: 'a.md' }, source: 'R' }

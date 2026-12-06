@@ -1,8 +1,8 @@
 // 左（親のページ）で、ノートを表示している部分を左右に分ける。右の枠は同じページを /?pane=right で開いた iframe。
 // main.mjs を読み込まない（main.mjs のほうから createSplit で作る）。
 
-import { t } from './i18n/index.mjs'
-import { MSG, createReplyWaiters, isPaneMessage } from './pane.mjs'
+import { language, t } from './i18n/index.mjs'
+import { MSG, createReplyWaiters, isPaneMessage, rightPaneUrl } from './pane.mjs'
 
 export const SPLIT_LEFT_MIN = 320
 export const SPLIT_RIGHT_MIN = 420
@@ -137,7 +137,7 @@ export function createSplit({ layout, editor, onMessage, onActiveChange }) {
     frame = document.createElement('iframe')
     frame.id = 'split-right'
     frame.title = t('split.rightPane')
-    frame.src = '/?pane=right'
+    frame.src = rightPaneUrl(language())
     layout.style.setProperty('--split', '0.5')
     editor.after(divider, frame)
     document.body.classList.add('split-open')

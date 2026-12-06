@@ -253,6 +253,45 @@ test('状態のファイルにVaultの場所を入れ、チャットへ送る文
   assert.deepEqual(state.askChat, { text: '質問', at: 5 })
 })
 
+test('index.html を返すときに、全体の表示の言語（language.json）を <html data-language-setting> に書く。毎回読み直す', async () => {
+  const file = path.join(backupDir, 'language.json')
+  const shown = async (url = '/') => (await (await fetch(`${base}${url}`)).text()).match(/<html[^>]*>/)[0]
+  try {
+    fs.rmSync(file, { force: true })
+    assert.equal(await shown(), '<html data-language-setting="auto" lang="en">')
+    fs.writeFileSync(file, JSON.stringify({ language: 'ja' }))
+    assert.equal(await shown('/?pane=right'), '<html data-language-setting="ja" lang="en">')
+    fs.writeFileSync(file, JSON.stringify({ language: 'en' }))
+    assert.equal(await shown('/index.html'), '<html data-language-setting="en" lang="en">')
+    fs.writeFileSync(file, JSON.stringify({ language: '"><script>' }))
+    assert.equal(await shown(), '<html data-language-setting="auto" lang="en">', '知らない値は auto')
+  } finally {
+    fs.rmSync(file, { force: true })
+  }
+})
+
+test('状態のファイルに、選んでいる文字（selection）を書かない。0.1.7 の画面から送られても', async () => {
+  const code = 'S'.repeat(43)
+  const dir = path.join(backupDir, 'vault', 'chats', 'e'.repeat(64))
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(path.join(dir, 'link.json'), JSON.stringify({ at: Date.now(), binds: [{ h: chatHashOf(code), until: Date.now() + 60_000 }] }))
+  const { cred: link } = await (await fetch(`${base}/api/chat-bind`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-note-editor': '1' },
+    body: JSON.stringify({ bind: code }),
+  })).json()
+  const res = await fetch(`${base}/api/state`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', 'x-note-editor': '1', [CHAT_HEADER]: link },
+    body: JSON.stringify({ path: 'a.md', selection: '秘密の文', dirty: false }),
+  })
+  assert.equal(res.status, 200)
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8'))
+  assert.equal(saved.path, 'a.md')
+  assert.equal(Object.hasOwn(saved, 'selection'), false)
+  assert.ok(!fs.readFileSync(path.join(dir, 'state.json'), 'utf8').includes('秘密の文'))
+})
+
 test('履歴の一覧には本文を入れず、選んだものだけ読む', async () => {
   put('hist.md', 'first\n')
   writeNote(root, 'hist.md', 'second\n', hashText('first\n'), createBackups(backupDir, { vaultId: vaultIdOf(root) }))

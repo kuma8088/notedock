@@ -47,6 +47,11 @@ export const MSG = {
 }
 
 // 同じアドレスから、pane: の連絡として来たものだけを受け付ける。source を渡したときは、その枠からのものだけ。
+// 右の枠を開くアドレス。左と同じ言語を lang で渡す（左を開いたあとに全体の設定が変わっても、左右で言語が割れないように）。
+export function rightPaneUrl(lang) {
+  return `/?pane=right&lang=${lang}`
+}
+
 export function isPaneMessage(event, { origin, source = null }) {
   if (event.origin !== origin) return false
   if (source && event.source !== source) return false
