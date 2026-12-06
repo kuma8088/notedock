@@ -95,7 +95,7 @@ export default {
     'html.chat-mentions.label': '@ suggestions',
     'html.chat-send': 'Send',
     'html.switcher.label': 'Find note',
-    'html.switcher-input.placeholder': 'Search note names. Type a new name to create a note, or paste a file path to open it',
+    'html.switcher-input.placeholder': 'Find or create a note, or paste a file path',
     'html.history.label': 'Restore from backup',
     'html.history-restore': 'Restore this version',
     'html.close': 'Close',
