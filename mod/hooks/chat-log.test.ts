@@ -3,25 +3,27 @@ import { expect, test } from 'claude-code/testing'
 import { summarizeTranscript } from './chat-log'
 
 test('会話の表示は、隠す差し込みを外し、続いた道具の使用を1行にまとめる', async () => {
-  const items = summarizeTranscript([
-    { role: 'user', text: '<system-reminder>見せない</system-reminder>表を足して' },
-    { role: 'assistant', text: '', toolUses: [{ tool: 'Read' }, { tool: 'mcp__ccd_turn__update_plan' }] },
-    { role: 'user', text: '' },
-    { role: 'assistant', text: '', toolUses: [{ tool: 'Read' }, { tool: 'Bash' }] },
-    { role: 'assistant', text: '足しました。' },
-  ])
-  expect(items).toEqual([
+  const said = [
+    { role: 'user' as const, text: '<system-reminder>見せない</system-reminder>表を足して' },
+    { role: 'assistant' as const, text: '', toolUses: [{ tool: 'Read' }, { tool: 'mcp__ccd_turn__update_plan' }] },
+    { role: 'user' as const, text: '' },
+    { role: 'assistant' as const, text: '', toolUses: [{ tool: 'Read' }, { tool: 'Bash' }] },
+    { role: 'assistant' as const, text: '足しました。' },
+  ]
+  expect(summarizeTranscript(said, undefined, [], 'ja')).toEqual([
     { kind: 'user', text: '表を足して' },
     { kind: 'tools', text: 'ファイルを読む 2回・コマンド' },
     { kind: 'assistant', text: '足しました。' },
   ])
+  // 表示の言語が英語（既定）なら、道具の種類と数も英語で出す。
+  expect(summarizeTranscript(said)[1]).toEqual({ kind: 'tools', text: 'Read files ×2 · Commands' })
+  expect(summarizeTranscript([{ role: 'assistant', text: '', toolUses: [{ tool: 'Grep' }, { tool: 'mystery' }] }], undefined, [], 'en')).toEqual([{ kind: 'tools', text: 'Search · Tool' }])
 })
 
 test('画面の注釈の説明は隠し、貼り付けた画像は「（画像）」と出す', async () => {
-  const items = summarizeTranscript([
-    { role: 'user', text: '<preview-annotation-context>説明</preview-annotation-context>\n\nここを直して\n[Image: source: /tmp/a.png]' },
-  ])
-  expect(items).toEqual([{ kind: 'user', text: 'ここを直して\n（画像）' }])
+  const said = [{ role: 'user' as const, text: '<preview-annotation-context>説明</preview-annotation-context>\n\nここを直して\n[Image: source: /tmp/a.png]' }]
+  expect(summarizeTranscript(said, undefined, [], 'ja')).toEqual([{ kind: 'user', text: 'ここを直して\n（画像）' }])
+  expect(summarizeTranscript(said)).toEqual([{ kind: 'user', text: 'ここを直して\n(image)' }])
 })
 
 test('NoteDock のチャット欄から送ったコマンドの発言だけを「/名前 引数」の1行にして出す', async () => {

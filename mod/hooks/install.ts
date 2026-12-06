@@ -1,5 +1,6 @@
 // サーバーのファイルを用意する。ダウンロードするのは、帯のボタンを押したときだけ（ensureBinary）。
 // 大きさと指紋（SHA-256）が合ったものだけを置き場に置く。同時に2つのチャットが取りに行かないよう、ロックで守る。
+import { text, type Lang } from './i18n'
 import { ASSETS, BASE_URL, VERSION } from './release'
 import {
   binaryName, downloadCmd, joinPath, makeDirsCmd, makeExecutableCmd, mkdirExclusiveCmd, moveCmd, parseSha256, removeDirCmd,
@@ -19,13 +20,7 @@ const BEAT_EVERY_MS = 5000 // ロックを持つ側が、生きている印を�
 const POLL_MS = 3000 // 待つ側が、置き場とロックを見る間隔
 const STALE_MS = 30_000 // これだけ書き直されなければ、残ったロックとみなす
 
-const MSG_UNSUPPORTED = 'このOSにはまだ対応していません。'
-const MSG_CORRUPT = 'サーバーのファイルが壊れているか、差し替えられていたので消しました。「ノートを開く」を押すと、ダウンロードし直します。'
-const MSG_RETRY = 'もう一度「ノートを開く」を押してください。'
-const MSG_UNCHECKED = 'サーバーのファイルを確かめられませんでした。もう一度「ノートを開く」を押してください。'
-const MSG_NO_SHA = 'このパソコンでファイルの指紋を調べられません。READMEの「困ったとき」を見てください'
-const MSG_CANT_WRITE = `置き場に書けませんでした。${MSG_RETRY}`
-const MSG_MISMATCH = `ダウンロードしたサーバーのファイルの大きさか指紋が合わなかったので、使わずに消しました。${MSG_RETRY}`
+// 知らせの文は i18n.ts の表（install.〜）。lang は帯に出す言語。
 
 // Modが読み込まれてから、大きさと指紋を確かめ終えた場所。2回目からは確かめ直さない。
 const verified = new Set<string>()
@@ -37,7 +32,7 @@ export function resetVerifiedForTest(): void {
 // 指紋を調べるコマンドそのものが失敗した回数（続けて）。1回でも調べられれば0に戻す。ファイルの中身が違う場合は数えない。
 const SHA_FAIL_LIMIT = 3
 let shaFailStreak = 0
-const unchecked = () => (shaFailStreak >= SHA_FAIL_LIMIT ? MSG_NO_SHA : MSG_UNCHECKED)
+const unchecked = (lang: Lang) => text(lang, shaFailStreak >= SHA_FAIL_LIMIT ? 'install.noSha' : 'install.unchecked')
 
 function binRoot(host: HostInfo): string {
   return joinPath(host.os, host.stateDir, 'bin')
@@ -84,7 +79,7 @@ async function matches($: Host, host: HostInfo, file: string, size: number, sha2
 }
 
 // 置き場にあるファイルを返す。無ければ null。あっても合わなければ、消して problem を返す（ダウンロードはしない）。
-export async function installedBinary($: Host, host: HostInfo, release: ReleaseInfo = REAL): Promise<string | { problem: string } | null> {
+export async function installedBinary($: Host, host: HostInfo, release: ReleaseInfo = REAL, lang: Lang = 'en'): Promise<string | { problem: string } | null> {
   const asset = release.ASSETS[host.target]
   if (!asset) return null
   const bin = binPath(host, release.VERSION)
@@ -95,9 +90,9 @@ export async function installedBinary($: Host, host: HostInfo, release: ReleaseI
     verified.add(bin)
     return bin
   }
-  if (m === 'unknown') return { problem: unchecked() }
+  if (m === 'unknown') return { problem: unchecked(lang) }
   await runCmd($, removeDirCmd(host, bin))
-  return { problem: MSG_CORRUPT }
+  return { problem: text(lang, 'install.corrupt') }
 }
 
 // ロックの持ち主が最後に書き直した時刻。beat.json があれば、読めなくてもそのファイルの更新時刻。
@@ -158,7 +153,7 @@ function waitForOther($: Host, host: HostInfo, bin: string, lock: string): Promi
   })
 }
 
-async function download($: Host, host: HostInfo, url: string, part: string, asset: { size: number; sha256: string }, onStage: (s: Stage) => void, bin: string): Promise<Installed> {
+async function download($: Host, host: HostInfo, url: string, part: string, asset: { size: number; sha256: string }, onStage: (s: Stage) => void, bin: string, lang: Lang): Promise<Installed> {
   stage(onStage, 'downloading')
   let code: number | null
   try {
@@ -173,30 +168,30 @@ async function download($: Host, host: HostInfo, url: string, part: string, asse
     code = (await stream.result).code
   } catch (e) {
     await runCmd($, removeDirCmd(host, part))
-    return { problem: `サーバーのファイルをダウンロードできませんでした（curl を起動できません）。${MSG_RETRY}` }
+    return { problem: text(lang, 'install.curlSpawn') }
   }
   if (code !== 0) {
     await runCmd($, removeDirCmd(host, part))
-    return { problem: `サーバーのファイルをダウンロードできませんでした（curl の終了コード ${code ?? '不明'}）。${MSG_RETRY}` }
+    return { problem: text(lang, 'install.curlExit', { code: code ?? text(lang, 'install.unknownCode') }) }
   }
   stage(onStage, 'verifying')
   const m = await matches($, host, part, asset.size, asset.sha256)
   if (m !== 'ok') {
     await runCmd($, removeDirCmd(host, part))
     // 指紋を調べられなかっただけなら、「合わなかった」とは言わない（3回続けば READMEの案内）。
-    return { problem: m === 'unknown' ? unchecked() : MSG_MISMATCH }
+    return { problem: m === 'unknown' ? unchecked(lang) : text(lang, 'install.mismatch') }
   }
   const chmod = makeExecutableCmd(host, part)
   if (chmod && (await runCmd($, chmod)).exitCode !== 0) {
     await runCmd($, removeDirCmd(host, part))
-    return { problem: MSG_CANT_WRITE }
+    return { problem: text(lang, 'install.cantWrite') }
   }
   if ((await runCmd($, moveCmd(host, part, bin))).exitCode !== 0) {
     // Windowsでは、ほかのチャットやウイルス対策が先に同じファイルを置くと移せないことがある。
     // 置き場に指紋の合うファイルがあれば、それを使う。
     const ok = host.os === 'win32' && (await $.fs.exists(bin)) && (await matches($, host, bin, asset.size, asset.sha256)) === 'ok'
     await runCmd($, removeDirCmd(host, part))
-    if (!ok) return { problem: MSG_CANT_WRITE }
+    if (!ok) return { problem: text(lang, 'install.cantWrite') }
   }
   verified.add(bin)
   return { bin }
@@ -213,20 +208,20 @@ async function removeLeftoverParts($: Host, host: HostInfo, dir: string): Promis
 }
 
 // ボタンを押したときだけ呼ぶ。置き場に無ければダウンロードして、指紋を確かめてから置く。
-export async function ensureBinary($: Host, host: HostInfo, onStage: (stage: Stage) => void, release: ReleaseInfo = REAL): Promise<Installed> {
+export async function ensureBinary($: Host, host: HostInfo, onStage: (stage: Stage) => void, release: ReleaseInfo = REAL, lang: Lang = 'en'): Promise<Installed> {
   const asset = release.ASSETS[host.target]
-  if (!asset) return { problem: MSG_UNSUPPORTED }
+  if (!asset) return { problem: text(lang, 'install.unsupported') }
   stage(onStage, 'checking')
-  const have = await installedBinary($, host, release)
+  const have = await installedBinary($, host, release, lang)
   if (typeof have === 'string') return { bin: have }
   // 確かめられなかったときは、ファイルを残したまま、ダウンロードもしない（もう一度押してもらう）。
-  if (have && (have.problem === MSG_UNCHECKED || have.problem === MSG_NO_SHA)) return have
+  if (have && (have.problem === text(lang, 'install.unchecked') || have.problem === text(lang, 'install.noSha'))) return have
   // 壊れていて消した場合は、そのままダウンロードし直す。
 
   const dir = binDir(host, release.VERSION)
   const bin = binPath(host, release.VERSION)
   const lock = lockDir(host)
-  if ((await runCmd($, makeDirsCmd(host, dir))).exitCode !== 0) return { problem: MSG_CANT_WRITE }
+  if ((await runCmd($, makeDirsCmd(host, dir))).exitCode !== 0) return { problem: text(lang, 'install.cantWrite') }
 
   for (let attempt = 0; attempt < 20; attempt++) {
     let made = (await runCmd($, mkdirExclusiveCmd(host, lock))).exitCode === 0
@@ -257,7 +252,7 @@ export async function ensureBinary($: Host, host: HostInfo, onStage: (stage: Sta
       try {
         await removeLeftoverParts($, host, dir)
         const part = joinPath(host.os, dir, `.part-${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`)
-        return await download($, host, release.BASE_URL + asset.file, part, asset, onStage, bin)
+        return await download($, host, release.BASE_URL + asset.file, part, asset, onStage, bin, lang)
       } finally {
         stopped = true
         timer.cancel()
@@ -265,11 +260,11 @@ export async function ensureBinary($: Host, host: HostInfo, onStage: (stage: Sta
         await runCmd($, removeDirCmd(host, lock))
       }
     }
-    if (!(await $.fs.exists(lock))) return { problem: MSG_CANT_WRITE }
+    if (!(await $.fs.exists(lock))) return { problem: text(lang, 'install.cantWrite') }
     // ほかのチャットがダウンロード中。
     const w = await waitForOther($, host, bin, lock)
     if (w === 'ready') {
-      const got = await installedBinary($, host, release)
+      const got = await installedBinary($, host, release, lang)
       if (typeof got === 'string') return { bin: got }
       if (got) return got
     } else if (w === 'stale') {
@@ -277,7 +272,7 @@ export async function ensureBinary($: Host, host: HostInfo, onStage: (stage: Sta
     }
     // gone か、取り損ねたときは、もう一度ロックを取りに行く。
   }
-  return { problem: `サーバーのファイルを用意できませんでした。${MSG_RETRY}` }
+  return { problem: text(lang, 'install.notReady') }
 }
 
 // 2つの版の名前を比べる（semver の順。-dev などの付いた版は、付いていない同じ番号の版より古い）。
@@ -325,6 +320,37 @@ export async function removeOldVersions($: Host, host: HostInfo, release: Releas
     }
   }
   return all
+}
+
+// 同じ名前のModの、自分より新しい版が届いていれば、その中で一番新しい版の名前を返す。無い・読めないときは null。
+// 届いたModは、自分のフォルダー（$.plugin.root）の隣に別のフォルダーとして置かれる（デスクトップアプリの synced でも、
+// CLI の cache でも同じ）。隣のフォルダーの .claude-plugin/plugin.json の name と version を読んで比べる。
+export async function newerMod($: Host, version: string = VERSION): Promise<string | null> {
+  try {
+    const root = String($.plugin.root).replace(/[\\/]+$/, '')
+    const cut = Math.max(root.lastIndexOf('/'), root.lastIndexOf('\\'))
+    if (cut <= 0) return null
+    const parent = root.slice(0, cut)
+    const self = root.slice(cut + 1)
+    const sep = root[cut]
+    const name = JSON.parse(await $.fs.read(root + sep + '.claude-plugin' + sep + 'plugin.json'))?.name
+    if (typeof name !== 'string') return null
+    let best: string | null = null
+    for (const e of await $.fs.list(parent)) {
+      if (e.kind !== 'dir' || e.name === self) continue
+      try {
+        const j = JSON.parse(await $.fs.read(parent + sep + e.name + sep + '.claude-plugin' + sep + 'plugin.json'))
+        const v = j?.version
+        if (j?.name !== name || typeof v !== 'string' || !VERSION_RE.test(v) || compareVersions(v, version) <= 0) continue
+        if (best === null || compareVersions(v, best) > 0) best = v
+      } catch {
+        // 読めないフォルダー（ほかのものや、置いている途中のもの）は飛ばす。
+      }
+    }
+    return best
+  } catch {
+    return null
+  }
 }
 
 // 自分のバージョンのファイルが置き場に無く、自分より新しいバージョンのフォルダーがあれば true。

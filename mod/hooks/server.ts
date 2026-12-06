@@ -3,6 +3,7 @@
 // 起動する：--root と --watch-parent だけを付けて、Modの中の裏の処理から動かし続ける。
 // 見張る：createWatcher は $ を使わない純粋な処理。呼ぶ側が find / start と時刻を渡す。
 // 入れ替える：動いているサーバーが自分（Mod）より古いバージョンなら、止める指示を送り、止まってから自分のバージョンを起動する。
+import { text, type Lang } from './i18n'
 import { compareVersions } from './install'
 import { joinPath, runCmd, type HostInfo } from './platform'
 import { VERSION_RE } from './target'
@@ -44,8 +45,9 @@ const VERSION_HEADER = 'x-notedock-version'
 const STOP_WAIT_MS = 20_000 // 止める指示のあと、古いバージョンが止まるのを待つ上限
 const SHUTDOWN_LIMIT_MS = 10_000 // 止める指示の返事を待つ上限
 
-function failMessage(reason: string): string {
-  return `NoteDockのサーバーを起動できませんでした（${reason}）`
+// 起動できなかった理由の文（帯に出す）。lang は帯の言語。
+function failMessage(lang: Lang, reason: string): string {
+  return text(lang, 'server.startFailed', { reason })
 }
 
 // bin --root <root> --print-vault-id。16文字の16進だけを受け取る。
@@ -142,7 +144,7 @@ export function handoverHolds(h: { to: string; at: number } | null, myVersion: s
 // サーバーを起動し、動き出すか、2分たつか、終わるまで待つ。
 // 起動したサーバーの命は、裏の for await の中にある（この関数が終わっても続く）。
 // ただし、あきらめて problem を返すときは、自分の子プロセスを止める（return で for await を抜ける）。
-export function startServer($: Host, host: HostInfo, bin: string, root: string, vaultId: string): Promise<Started> {
+export function startServer($: Host, host: HostInfo, bin: string, root: string, vaultId: string, lang: Lang = 'en'): Promise<Started> {
   return new Promise<Started>(resolve => {
     let lastLine = ''
     let exitCode: number | null = null // null＝まだ動いている
@@ -171,11 +173,11 @@ export function startServer($: Host, host: HostInfo, bin: string, root: string, 
       }
       resolve(s)
     }
-    const detail = () => (lastLine ? `${lastLine}` : '理由は出ませんでした')
+    const detail = () => (lastLine ? `${lastLine}` : text(lang, 'server.noReason'))
 
     // 2分の上限は、見に行く処理とは別のタイマーで守る（見に行く処理が返ってこなくても止まる）。
     limit = $.clock.after(START_LIMIT_MS, () => {
-      finish({ problem: failMessage(`2分たっても答えませんでした。${exitCode === ALREADY_RUNNING ? 'ほかのチャットのサーバーが見つかりません。' : detail()}`) })
+      finish({ problem: failMessage(lang, exitCode === ALREADY_RUNNING ? text(lang, 'server.noAnswerOther') : text(lang, 'server.noAnswer', { detail: detail() })) })
     })
 
     // 裏の処理。標準エラーの最後の1行を覚え、読み終えたら終わり方を受け取る。
@@ -195,7 +197,7 @@ export function startServer($: Host, host: HostInfo, bin: string, root: string, 
         const end = await stream.result
         exitCode = typeof end?.code === 'number' ? end.code : -1
       } catch (e) {
-        spawnFailed = e instanceof Error && e.message ? e.message : 'プログラムを起動できません'
+        spawnFailed = e instanceof Error && e.message ? e.message : text(lang, 'server.cannotSpawn')
       }
     })()
 
@@ -203,18 +205,18 @@ export function startServer($: Host, host: HostInfo, bin: string, root: string, 
       if (busy || done) return
       busy = true
       try {
-        if (spawnFailed !== null) return finish({ problem: failMessage(spawnFailed) })
+        if (spawnFailed !== null) return finish({ problem: failMessage(lang, spawnFailed) })
         // 新しいバージョンに譲ったあとなので起動しなかった。失敗ではない（見張りが、新しいサーバーを探し続ける）。
         if (exitCode === HANDED_OVER) return finish({ held: true })
         if (exitCode !== null && exitCode !== ALREADY_RUNNING) {
-          const why = exitCode === BAD_ARGS ? `Vaultの場所が使えません。${detail()}` : `終了コード ${exitCode}。${detail()}`
-          return finish({ problem: failMessage(why) })
+          const why = exitCode === BAD_ARGS ? text(lang, 'server.badRoot', { detail: detail() }) : text(lang, 'server.exitCode', { code: exitCode, detail: detail() })
+          return finish({ problem: failMessage(lang, why) })
         }
         const running = await findRunning($, host, vaultId)
         // まだ自分の子が動いていれば、自分が起動したもの。75 で終わっていれば、ほかのチャットのもの。
         if (running) return finish({ running, own: exitCode === null })
       } catch (e) {
-        finish({ problem: failMessage(e instanceof Error && e.message ? e.message : '状態を確かめられません') })
+        finish({ problem: failMessage(lang, e instanceof Error && e.message ? e.message : text(lang, 'server.cannotCheck')) })
       } finally {
         busy = false
       }
@@ -225,7 +227,7 @@ export function startServer($: Host, host: HostInfo, bin: string, root: string, 
 // 見張りの頭脳。find で動いているかを見て、止まっていれば start で起動し直す。
 // now は、start が終わった時刻を取り直すのに使う（起動に時間がかかるため）。
 // after を渡すと、find・start が返ってこないときも一定時間で打ち切る（find は10秒、start は130秒）。
-// version（自分のバージョン）と shutdown を渡すと、古いバージョンのサーバーを入れ替える。
+// version（自分のバージョン）と shutdown を渡すと、古いバージョンのサーバーを入れ替える。lang は、起動できなかった理由の言語（呼ぶたびに読む）。
 //   自分が起動したサーバー（own）は、バージョンにかかわらず止めない。
 //   止める指示が通ったら、最長20秒、見張りの回ごとに見る。答えなくなるか、自分と同じか新しいバージョンが答えたら、止まったとみなす。
 //   pid が変わっただけでは、止まったとみなさない（古いバージョンが起動し直したときにも変わるため）。
@@ -241,10 +243,12 @@ export function createWatcher(deps: {
   version?: string
   shutdown?: () => Promise<ShutdownResult>
   onReplace?: (e: ReplaceEvent) => void
+  lang?: () => Lang
 }): {
   tick(now: number): Promise<WatchState>
   reset(): void
 } {
+  const lang = (): Lang => deps.lang?.() ?? 'en'
   const FIND_LIMIT_MS = 10_000
   const START_CALL_LIMIT_MS = 130_000
   let failures = 0
@@ -375,7 +379,7 @@ export function createWatcher(deps: {
         }
         if (stopped !== null) return set({ kind: 'stopped', problem: stopped })
         if (early) {
-          const s = fail(now, failMessage('起動してすぐ止まりました'))
+          const s = fail(now, failMessage(lang(), text(lang(), 'server.stoppedEarly')))
           if (s.kind === 'stopped') return set(s)
         }
         if (now < until) return set({ kind: 'waiting', until })
@@ -383,9 +387,9 @@ export function createWatcher(deps: {
         busy = 'start'
         let started: Started
         try {
-          started = await bound(deps.start(), START_CALL_LIMIT_MS, { problem: failMessage('起動の処理が終わりませんでした') } as Started)
+          started = await bound(deps.start(), START_CALL_LIMIT_MS, { problem: failMessage(lang(), text(lang(), 'server.startHung')) } as Started)
         } catch (e) {
-          started = { problem: failMessage(e instanceof Error && e.message ? e.message : '起動の処理が失敗しました') }
+          started = { problem: failMessage(lang(), e instanceof Error && e.message ? e.message : text(lang(), 'server.startCrashed')) }
         }
         const after = await clock(now) // 起動にかかった時間のあとの時刻
         if ('held' in started) {
