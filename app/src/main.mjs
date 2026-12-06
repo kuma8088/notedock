@@ -30,6 +30,7 @@ import { askChoice, askConfirm, askNewNote, askNewTask, askPlace, askText, showC
 import { copyText } from './copy.mjs'
 import { IS_MAC, isBodyKey, keyLabel, localizeKeyHints } from './keys.mjs'
 import { HOTKEY_COMMANDS, applyHotkeyHints, builtinKeys, hotkeyProblem, resolveHotkeys, sameHotkeys, saveHotkey } from './hotkeys.mjs'
+import { openHotkeySettings } from './hotkey-settings.mjs'
 import { isExternal, normalizeKey, relativeHref, resolveHref, wikiLinkOf } from './links.mjs'
 import { absolutePath, ancestorsOf, buildTree, checkNewNote, childFolders, defaultNoteDir, newNotePath, noteFolders, planFailure, rememberPlace, resolvePasted, searchFolders } from './files.mjs'
 import { alphaChildEnter, alphaListEnter } from './alpha-list.mjs'
@@ -4468,6 +4469,8 @@ async function changeTagColor(name, color) {
 
 // 最後に出した、キーを既定に戻した理由（60秒ごとの読み直しで、同じ知らせを出し直さないため）。
 let hotkeyNotice = ''
+// 開いているキーの設定画面（hotkey-settings.mjs。左の枠の上の段の #open-hotkeys で開く）。閉じていれば null。
+let hotkeySettings = null
 
 // settings.json の hotkeys（value）を読んで、開いているエディターのキーと、ボタンの札のキーを差し替える。fileErrors は settings.json を読めなかった理由。
 function applyHotkeys(value, fileErrors = []) {
@@ -4481,6 +4484,12 @@ function applyHotkeys(value, fileErrors = []) {
   hotkeys = { keys: next.keys, errors }
   view?.dispatch({ effects: keysSlot.reconfigure(editorKeysFor(hotkeys.keys)) })
   applyHotkeyHints(document, hotkeys.keys, IS_MAC)
+  hotkeySettings?.refresh()
+}
+
+function openHotkeys() {
+  if (hotkeySettings) return
+  hotkeySettings = openHotkeySettings({ current: currentHotkeys, check: checkHotkey, change: changeHotkey, mac: IS_MAC, onClose: () => { hotkeySettings = null } })
 }
 
 // 使えなかったキーの理由を、閉じるボタン付きのお知らせで出す。文が前と同じなら出し直さない。右の枠では出さない（左が同じ設定を読んで出す）。
@@ -4495,7 +4504,7 @@ function showHotkeyErrors(errors) {
   else if ($('port-moved-notice').textContent.startsWith(HOTKEY_NOTICE_HEAD)) $('port-moved-notice').hidden = true
 }
 
-// 設定画面が呼ぶもの（画面は別に作る）。
+// 設定画面（hotkey-settings.mjs）が呼ぶもの。
 // 今のキー：コマンド → キーの Map と、使えなかった理由。
 function currentHotkeys() {
   return { keys: new Map(hotkeys.keys), errors: [...hotkeys.errors] }
@@ -5169,6 +5178,8 @@ function bindLeftChrome() {
   bindFilesPanel()
   // 右の枠が操作中なら、履歴は右の枠の中に出してもらう（前の版に戻すのは、そのノートを開いている枠でしかできない）。
   $('open-history').addEventListener('click', () => (rightActive() ? split.post({ type: MSG.HISTORY }) : openHistory()))
+  // キーの設定は Vault で1つなので、右の枠が操作中でも左に出す（左右の枠の札は changeHotkey が両方とも書き換える）。
+  $('open-hotkeys').addEventListener('click', openHotkeys)
   bindSplit()
   $('switcher-input').addEventListener('input', (event) => renderSwitcher(event.target.value))
   $('switcher-input').addEventListener('keydown', (event) => {

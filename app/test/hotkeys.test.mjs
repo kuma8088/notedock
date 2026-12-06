@@ -5,9 +5,10 @@ import { closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete'
 import { defaultKeymap, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { foldKeymap } from '@codemirror/language'
 import { searchKeymap } from '@codemirror/search'
+import { base } from 'w3c-keyname'
 
 import {
-  FIXED_KEYS, HOTKEY_COMMANDS, applyHotkeyHints, builtinKeys, checkHotkeys, hotkeyLabel, hotkeyProblem, normalizeHotkey,
+  FIXED_KEYS, HOTKEY_COMMANDS, applyHotkeyHints, builtinKeys, checkHotkeys, hotkeyLabel, hotkeyProblem, keyFromEvent, normalizeHotkey,
   resolveHotkeys, sameHotkeys, saveHotkey, withHotkey,
 } from '../src/hotkeys.mjs'
 
@@ -244,4 +245,63 @@ test('ボタンの札のキーを、今のキーに書き換える（括弧の�
   assert.deepEqual(items.map((el) => el.dataset.hint), ['太字（Cmd+B）', 'カーソルの行をタスクにする（Cmd+Option+T）', 'x（Cmd+Q）'])
   applyHotkeyHints(root, new Map(defaults()).set('bold', 'Mod-Shift-b'), false)
   assert.deepEqual(items.map((el) => el.dataset.hint), ['太字（Ctrl+Shift+B）', 'カーソルの行をタスクにする（Ctrl+Alt+T）', 'x（Cmd+Q）'])
+})
+
+// 0.1.8 BL-044 の設定画面：押したキーを読み取る。CodeMirror が照合するもとのキー（keyCode から引く US 配列の名前）にそろえる。
+const press = (keyCode, key, mods = {}) => ({ keyCode, key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, isComposing: false, ...mods })
+
+test('押したキーの読み取り：Mac は Cmd を Mod、Option を Alt にし、名前は event.key でなく keyCode から作る', () => {
+  assert.deepEqual(keyFromEvent(press(66, 'b', { metaKey: true }), true), { key: 'Mod-b' })
+  assert.deepEqual(keyFromEvent(press(84, 'T', { metaKey: true, shiftKey: true }), true), { key: 'Mod-Shift-t' })
+  // Option を押すと event.key は別の文字（∆）になる。
+  assert.deepEqual(keyFromEvent(press(74, '∆', { metaKey: true, altKey: true }), true), { key: 'Mod-Alt-j' })
+  assert.deepEqual(keyFromEvent(press(49, '!', { metaKey: true, shiftKey: true }), true), { key: 'Mod-Shift-1' })
+  assert.deepEqual(keyFromEvent(press(186, ';', { metaKey: true }), true), { key: 'Mod-;' })
+  assert.deepEqual(keyFromEvent(press(59, ';', { metaKey: true }), true), { key: 'Mod-;' })
+  assert.deepEqual(keyFromEvent(press(219, '“', { metaKey: true, altKey: true }), true), { key: 'Mod-Alt-[' })
+  assert.deepEqual(keyFromEvent(press(13, 'Enter', { altKey: true }), true), { key: 'Alt-Enter' })
+  assert.deepEqual(keyFromEvent(press(116, 'F5', { metaKey: true }), true), { key: 'Mod-F5' })
+  // 修飾キーがなくても読み取りはそのまま返し、hotkeyProblem が「使えない」と断る。
+  assert.deepEqual(keyFromEvent(press(74, 'j'), true), { key: 'j' })
+  assert.equal(hotkeyProblem(defaults(), 'checklist', 'j', MAC).kind, 'invalid')
+})
+
+test('押したキーの読み取り：Windows は Ctrl を Mod にし、Option だけの組み合わせも使える', () => {
+  assert.deepEqual(keyFromEvent(press(74, 'j', { ctrlKey: true }), false), { key: 'Mod-j' })
+  assert.deepEqual(keyFromEvent(press(74, 'j', { altKey: true }), false), { key: 'Alt-j' })
+  assert.deepEqual(keyFromEvent(press(74, 'J', { ctrlKey: true, altKey: true, shiftKey: true }), false), { key: 'Mod-Alt-Shift-j' })
+  // Windows キー（metaKey）は選べない。
+  assert.deepEqual(keyFromEvent(press(74, 'j', { metaKey: true }), false), { error: 'key' })
+})
+
+test('押したキーの読み取り：選べないキー、Esc、修飾キーだけ、変換中', () => {
+  // Mac の Option と文字のキーだけは、文字の入力になり CodeMirror がもとのキーで引き直さないので断る。Enter と F キーは選べる。
+  assert.deepEqual(keyFromEvent(press(74, '∆', { altKey: true }), true), { error: 'option' })
+  assert.deepEqual(keyFromEvent(press(49, '¡', { altKey: true, shiftKey: true }), true), { error: 'option' })
+  assert.deepEqual(keyFromEvent(press(116, 'F5', { altKey: true }), true), { key: 'Alt-F5' })
+  // Mac の Ctrl は選べない（CodeMirror では Mod でなく Ctrl になる）。
+  assert.deepEqual(keyFromEvent(press(74, 'j', { ctrlKey: true }), true), { error: 'key' })
+  assert.deepEqual(keyFromEvent(press(74, 'j', { metaKey: true, ctrlKey: true }), true), { error: 'key' })
+  // 表にないキー（空白、矢印、Tab、JIS の ¥）。
+  for (const code of [32, 37, 9, 220 + 1000]) assert.deepEqual(keyFromEvent(press(code, 'x', { metaKey: true }), true), { error: 'key' }, String(code))
+  assert.deepEqual(keyFromEvent(press(27, 'Escape'), true), { cancel: true })
+  assert.deepEqual(keyFromEvent(press(27, 'Escape', { metaKey: true }), true), { error: 'key' })
+  assert.deepEqual(keyFromEvent(press(27, 'Escape', { shiftKey: true }), true), { error: 'key' })
+  assert.equal(keyFromEvent(press(91, 'Meta', { metaKey: true }), true), null)
+  assert.equal(keyFromEvent(press(16, 'Shift', { shiftKey: true }), true), null)
+  assert.equal(keyFromEvent(press(229, 'Process', { metaKey: true }), true), null)
+  assert.equal(keyFromEvent(press(74, 'j', { metaKey: true, isComposing: true }), true), null)
+})
+
+test('押したキーの読み取り：名前は CodeMirror が引く w3c-keyname の base と同じで、読み取ったキーはそのまま保存の書き方になる', () => {
+  const codes = [...Array.from({ length: 26 }, (_, i) => 65 + i), ...Array.from({ length: 10 }, (_, i) => 48 + i), ...Array.from({ length: 12 }, (_, i) => 112 + i), 13, 59, 61, 173, 186, 187, 188, 189, 190, 191, 192, 219, 220, 221, 222]
+  for (const code of codes) {
+    for (const mods of [{ metaKey: true }, { metaKey: true, altKey: true, shiftKey: true }]) {
+      const got = keyFromEvent(press(code, 'x', mods), true)
+      assert.ok(got?.key, String(code))
+      const name = got.key.split(/-(?!$)/).pop()
+      assert.equal(name, base[code], String(code))
+      assert.equal(normalizeHotkey(got.key), got.key, got.key)
+    }
+  }
 })

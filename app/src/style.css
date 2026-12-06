@@ -450,10 +450,10 @@ button[aria-pressed='true'] > .tool-caret { color: inherit; }
   border-bottom: 1px solid var(--line);
 }
 
-#banner[hidden],
 /* キーの設定の知らせ（0.1.8 BL-044）は、使えなかった理由を1行ずつ出す。 */
 #port-moved-notice { white-space: pre-line; }
 
+#banner[hidden],
 #port-moved-notice[hidden],
 #task-notice[hidden],
 #outline[hidden] {
@@ -1397,6 +1397,25 @@ dialog::backdrop { background: rgb(0 0 0 / 30%); }
 .note-ask select { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; }
 .note-ask .dialog-error { color: #c0392b; }
 .note-ask.note-ask-wide { width: min(520px, calc(100vw - 32px)); }
+/* キーの設定（0.1.8 BL-044。hotkey-settings.mjs）。一覧だけをスクロールさせ、上の知らせと下のボタンはいつも見せる。 */
+.note-ask.hotkey-settings { width: min(600px, calc(100vw - 32px)); max-height: calc(100vh - 32px); display: flex; flex-direction: column; }
+.note-ask.hotkey-settings:not([open]) { display: none; }
+.hotkey-settings .hotkey-message { min-height: 1.5em; white-space: pre-line; }
+.hotkey-settings .hotkey-message[data-kind='error'] { color: var(--caution); }
+.hotkey-settings .hotkey-message[data-kind='warn'] { background: var(--warn-bg); color: var(--warn-text); border-radius: 6px; padding: 4px 8px; }
+.hotkey-settings .hotkey-list { overflow: auto; min-height: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.hotkey-settings .hotkey-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 8px; padding: 5px 2px; }
+.hotkey-settings .hotkey-row + .hotkey-row { border-top: 1px solid var(--line); }
+.hotkey-settings .hotkey-key { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.hotkey-settings .hotkey-key kbd { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
+.hotkey-settings .hotkey-key small { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.hotkey-settings .hotkey-key[data-waiting] { color: var(--accent); font-weight: 600; }
+.hotkey-settings .hotkey-row button { white-space: nowrap; }
+.hotkey-settings .hotkey-row button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+.hotkey-settings .hotkey-row button:disabled,
+.hotkey-settings .dialog-actions button:disabled { opacity: 0.4; cursor: default; }
+.hotkey-settings .hotkey-foot { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; }
+.hotkey-settings .dialog-actions { justify-content: space-between; }
 
 /* 置き場所を選ぶ部品 */
 .note-ask .place-label { margin: 0 0 4px; }

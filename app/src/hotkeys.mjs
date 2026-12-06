@@ -202,6 +202,31 @@ export function hotkeyProblem(keys, id, raw, { mac = true, builtins = null } = {
   return null
 }
 
+// 押したキー（keydown のイベント）を、上の書き方のキーにする（設定画面でキーを読み取るとき）。
+// CodeMirror は Cmd・Ctrl・Alt を押したとき、event.key が合わなければ keyCode から引いたもとのキー（US 配列。w3c-keyname の base）でも照合する。
+// event.key は Option や Shift で別の文字（∆、! など）になるので、同じ keyCode の表から名前を作る。
+// 返り値：null（修飾キーだけ、変換中。続きを待つ）、{ cancel: true }（Esc だけ）、{ key }（修飾キーが足りないときもそのまま返し、hotkeyProblem が断る）、
+// { error: 'key' }（選べないキー。Mac の Ctrl、Windows の Windows キーも）、
+// { error: 'option' }（Mac で Option と文字のキーだけ。文字の入力になり、CodeMirror はもとのキーで引き直さないので、保存しても動かない）。
+const KEY_CODES = new Map([
+  ...Array.from({ length: 26 }, (_, i) => [65 + i, String.fromCharCode(97 + i)]),
+  ...Array.from({ length: 10 }, (_, i) => [48 + i, String(i)]),
+  ...Array.from({ length: 12 }, (_, i) => [112 + i, `F${i + 1}`]),
+  [13, 'Enter'], [59, ';'], [61, '='], [173, '-'], [186, ';'], [187, '='], [188, ','], [189, '-'], [190, '.'], [191, '/'], [192, '`'], [219, '['], [220, '\\'], [221, ']'], [222, "'"],
+])
+const MODIFIER_NAMES = new Set(['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock', 'Fn', 'OS'])
+
+export function keyFromEvent(event, mac = true) {
+  if (event.isComposing || event.keyCode === 229 || MODIFIER_NAMES.has(event.key)) return null
+  const other = mac ? event.ctrlKey : event.metaKey
+  const mod = mac ? event.metaKey : event.ctrlKey
+  if (event.key === 'Escape' && !mod && !other && !event.altKey && !event.shiftKey) return { cancel: true }
+  const name = KEY_CODES.get(event.keyCode)
+  if (!name || other) return { error: 'key' }
+  if (mac && event.altKey && !mod && name.length === 1) return { error: 'option' }
+  return { key: [mod && 'Mod', event.altKey && 'Alt', event.shiftKey && 'Shift', name].filter(Boolean).join('-') }
+}
+
 // 画面に出すキーの名前。Mac は Cmd・Option、Windows は Ctrl・Alt。英字は大文字。
 export function hotkeyLabel(key, mac = true) {
   const parts = key.split(/-(?!$)/)
