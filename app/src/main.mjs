@@ -763,6 +763,7 @@ const editorKeys = keymap.of([
   { key: 'Mod-d', run: deleteLine, preventDefault: true },
   { key: 'Alt-Enter', run: followLinkAtCursor, preventDefault: true },
   // 上の Mod-d と Mod-/ で使えなくなった CodeMirror の最初からの2つを、別のキーに移す（0.1.7、本人の決定 A-004 log-020）。
+  // Mod-/ のほうは、コードのかたまりの中身の行でだけ、今も Mod-/ で届く（toolbar.mjs の commentSpec が null を返し、下の defaultKeymap に渡る）。
   // 次の同じ語も選ぶ：Cmd+Option+D は macOS の Dock を出す・隠すキーでページまで届かないので、Cmd+Option+X にする
   // （O は下の「ノートを探す」の見張りが Windows の Ctrl+Alt+O でも動き、E は Mac の Option+E がアクセントの入力に使われるので避けた）。
   // HTML のコメント（<!-- -->）：Cmd+Option+/。

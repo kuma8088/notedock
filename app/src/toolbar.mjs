@@ -146,18 +146,22 @@ function inTable(tree, line) {
 // コメントの範囲は、文書の頭から %% を順に2つずつ組にして決める（閉じていない最後の %% は文書の終わりまで）。コードの中の %% は数えない。
 // 選択が全部コメントの中にあれば、そのコメントの %% を外す。そうでなければ、選択（何も選んでいなければカーソルの語、語もなければその位置）を %% で囲む。
 // 選択の端がほかのコメントにかかるときは、そのコメントまで広げ、中の %% を外してから囲む。
-// 選択の端かカーソルがコードのかたまり（囲みと字下げ）の中なら、何もせず null を返す（main.mjs の runSpec が次の割り当て、0.1.6 までの Cmd+/ に渡す。
-// かたまりの言語のコメントになり、もう一度押すと外れる）。インラインのコードの中なら、何もせず、キーも渡さない
-// （渡すと行の全体が <!-- --> で囲まれ、中が HTML のコメントになってコードでなくなるので、もう一度押しても外れない）。
+// 選択の端かカーソルがコードの中なら、%% では囲まない。
+// - 全部の端が同じコードのかたまり（囲みと字下げ）の中身の行なら、何もせず null を返す（main.mjs の runSpec が次の割り当て、
+//   0.1.6 までの Cmd+/ に渡す。かたまりの言語のコメントになり、もう一度押すと外れる）。
+// - それ以外（囲みの ``` の行、インラインのコード、コードの外からコードの中までの選択）は、何もせず、キーも渡さない。
+//   渡すと <!-- --> で囲まれた所がコードでなくなり（囲みの行ならかたまりが閉じなくなり）、もう一度押しても外れないため。
 const COMMENT_MARK = '%%'
 const CODE_NODES = new Set(['FencedCode', 'CodeBlock', 'InlineCode'])
-// pos がコードの中なら 'block'（コードのかたまり。囲みの行の両端も含める）か 'inline'（インラインのコード。両端の ` の外は含めない）。外なら null。
-function codeAt(tree, pos) {
-  for (const side of [-1, 1]) {
-    for (let node = tree.resolveInner(pos, side); node; node = node.parent) {
-      if (node.name === 'InlineCode' && node.from < pos && pos < node.to) return 'inline'
-      if (node.name !== 'InlineCode' && CODE_NODES.has(node.name) && node.from <= pos && pos <= node.to) return 'block'
-    }
+// pos の居場所。'inline'（インラインのコードの中。両端の ` の外は含めない）、'fence'（囲みの ``` の行）、
+// 数（コードのかたまりの中身の行。かたまりの始まりの位置）、null（コードの外）。かたまりは行の単位で見る。
+function codeAt(state, tree, pos) {
+  for (let node = tree.resolveInner(pos, 1); node; node = node.parent) if (node.name === 'InlineCode' && node.from < pos && pos < node.to) return 'inline'
+  const line = state.doc.lineAt(pos)
+  for (let node = tree.resolveInner(line.from + line.text.search(/\S|$/), 1); node; node = node.parent) {
+    if (node.name !== 'FencedCode' && node.name !== 'CodeBlock') continue
+    for (let mark = node.firstChild; mark; mark = mark.nextSibling) if (mark.name === 'CodeMark' && state.doc.lineAt(mark.from).number === line.number) return 'fence'
+    return node.from
   }
   return null
 }
@@ -180,9 +184,8 @@ function commentSpans(state) {
 
 export function commentSpec(state) {
   const tree = ensureSyntaxTree(state, state.doc.length, 200) ?? syntaxTree(state)
-  const code = state.selection.ranges.flatMap((range) => [codeAt(tree, range.from), codeAt(tree, range.to)])
-  if (code.includes('block')) return null
-  if (code.includes('inline')) return {}
+  const code = state.selection.ranges.flatMap((range) => [codeAt(state, tree, range.from), codeAt(state, tree, range.to)])
+  if (code.some((at) => at !== null)) return typeof code[0] === 'number' && code.every((at) => at === code[0]) ? null : {}
   const spans = commentSpans(state)
   const around = (from, to) => spans.find((span) => span.from <= from && to <= span.to)
   const ranges = state.selection.ranges

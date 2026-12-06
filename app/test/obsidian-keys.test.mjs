@@ -230,33 +230,56 @@ test('Cmd+/ はコードの中の %% を数えない', () => {
   assert.equal(text(apply(state, commentSpec(state))), '`a %% b` %%テキスト%%')
 })
 
-test('Cmd+/ はコードのかたまりの中では何もせず、次の割り当て（0.1.6 までの Cmd+/）にキーを渡す。インラインのコードの中では何もしない', () => {
-  const none = (doc, from, to = from) => assert.equal(commentSpec(make(doc, from, to)), null, `${JSON.stringify(doc)} の ${from}-${to}`)
-  // インラインのコードは、キーを渡すと行の全体が <!-- --> で囲まれ、中がコードでなくなって、もう一度押しても外れない。
+test('Cmd+/ はコードのかたまりの中身の行では何もせず、次の割り当て（0.1.6 までの Cmd+/）にキーを渡し、もう一度押すと元に戻る', () => {
+  // 次の割り当て（defaultKeymap の Mod-/）を、キーと同じ順に動かす。
+  const press = (state) => {
+    const spec = commentSpec(state)
+    if (spec !== null) return apply(state, spec)
+    let next = null
+    assert.equal(toggleComment({ state, dispatch: (tr) => { next = tr.state } }), true)
+    ensureSyntaxTree(next, next.doc.length, 5000)
+    return next
+  }
+  const pass = (doc, from, to = from) => {
+    const state = make(doc, from, to)
+    assert.equal(commentSpec(state), null, `${JSON.stringify(doc)} の ${from}-${to}`)
+    const once = press(state)
+    assert.notEqual(text(once), doc)
+    assert.equal(text(press(once)), doc, `${JSON.stringify(doc)} の ${from}-${to} は2回で元に戻る`)
+  }
+  const fenced = '前\n\n```js\nfoo\nbar\n```\n後'
+  const foo = fenced.indexOf('foo')
+  for (const at of [foo, foo + 1, foo + 3]) pass(fenced, at)
+  pass(fenced, foo, fenced.indexOf('bar') + 3)
+  const indented = '前\n\n    foo\n\n後'
+  for (const at of [indented.indexOf('    foo'), indented.indexOf('foo'), indented.indexOf('foo') + 3]) pass(indented, at)
+  pass('前\n\n    foo', '前\n\n    foo'.length)
+  const body = main.slice(main.indexOf('function runSpec('), main.indexOf('\n}\n', main.indexOf('function runSpec(')))
+  assert.match(body, /if \(!spec\) return false/, '何もしないときは false を返し、次の割り当てに渡す')
+})
+
+test('Cmd+/ は囲みの ``` の行、インラインのコードの中、コードの外から中までの選択では何もしない（キーも渡さない）', () => {
+  // 渡すと <!-- --> で囲まれた所がコードでなくなり（囲みの行ならかたまりが閉じなくなり）、もう一度押しても外れない。
   const nothing = (doc, from, to = from) => assert.deepEqual(commentSpec(make(doc, from, to)), {}, `${JSON.stringify(doc)} の ${from}-${to}`)
   const fenced = '前\n\n```js\nfoo\n```\n後'
   const open = fenced.indexOf('```')
   const close = fenced.lastIndexOf('```')
-  for (const at of [open, open + 3, open + 5, fenced.indexOf('foo') + 1, fenced.indexOf('foo') + 3, close, close + 3]) none(fenced, at)
-  none(fenced, fenced.indexOf('foo'), fenced.indexOf('foo') + 3)
+  for (const at of [open, open + 3, open + 5, close, close + 3]) nothing(fenced, at)
+  nothing(fenced, 0, fenced.indexOf('foo') + 1)
+  nothing(fenced, fenced.indexOf('foo'), fenced.length)
   const inline = 'a `foo` b'
   for (const at of [inline.indexOf('`') + 1, inline.indexOf('foo') + 1, inline.lastIndexOf('`')]) nothing(inline, at)
-  const indented = '前\n\n    foo\n\n後'
-  for (const at of [indented.indexOf('foo'), indented.indexOf('foo') + 1, indented.indexOf('foo') + 3]) none(indented, at)
-  none('前\n\n    foo', '前\n\n    foo'.length)
   nothing(inline, 0, inline.indexOf('foo') + 1)
   nothing(inline, inline.indexOf('foo') + 1, inline.length)
-  none(fenced + ' `x`', fenced.indexOf('foo'), fenced.length + 2) // かたまりとインラインにかかるときは、かたまりのほう
+  const two = '```\na\n```\n\n```\nb\n```'
+  nothing(two, two.indexOf('a'), two.indexOf('b'))
   // コードのすぐ外では、今までどおり囲む。
   for (const at of [inline.indexOf('`'), inline.lastIndexOf('`') + 1]) {
     const state = make(inline, at)
     assert.equal(text(apply(state, commentSpec(state))), inline.slice(0, at) + '%%%%' + inline.slice(at), `位置 ${at}`)
   }
-  assert.equal(text(apply(make(inline, inline.length), commentSpec(make(inline, inline.length)))), 'a `foo` %%b%%')
   const after = make(fenced, fenced.length)
   assert.equal(text(apply(after, commentSpec(after))), fenced.replace(/後$/, '%%後%%'))
-  const body = main.slice(main.indexOf('function runSpec('), main.indexOf('\n}\n', main.indexOf('function runSpec(')))
-  assert.match(body, /if \(!spec\) return false/, '何もしないときは false を返し、次の割り当てに渡す')
 })
 
 // ---- Option+Enter（editor:follow-link） ----
