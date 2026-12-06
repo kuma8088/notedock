@@ -292,7 +292,7 @@ NoteDock connects to the internet only to download the server executable from Gi
 
 ### Lines you point to with @
 
-Messages sent from the editor's chat box don't include which note is open or the text you have selected. Only the lines you point to with `@` are attached to the message. Those lines are sent to Anthropic just like the messages you write in the chat.
+Messages sent from the editor's chat box don't include which note is open or the text you have selected. Lines you point to with `@` are attached to the message and sent to Anthropic just like the messages you write in the chat.
 
 Notes you get from other people may contain hidden instructions for Claude. Don't point to lines in such notes with `@`.
 
@@ -671,7 +671,7 @@ OS に標準で入っているコマンドは、次のことに使います。
 
 ### `@` で参照した行
 
-エディターのチャット欄から送るメッセージには、開いているノートの名前や、選んでいる文字は付きません。付くのは、`@` で参照した行だけです。その行は、チャットに書いたメッセージと同じように Anthropic に送られます。
+エディターのチャット欄から送るメッセージには、開いているノートの名前や、選んでいる文字は付きません。`@` で参照した行はメッセージに付き、チャットに書いたメッセージと同じように Anthropic に送られます。
 
 人からもらったノートには、Claude への指示がこっそり書かれている場合があります。そういうノートの行は、`@` で参照しないでください。
 
