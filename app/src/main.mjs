@@ -1,5 +1,5 @@
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, startCompletion } from '@codemirror/autocomplete'
-import { defaultKeymap, history, historyKeymap, indentWithTab, insertNewline, isolateHistory, undoDepth } from '@codemirror/commands'
+import { defaultKeymap, deleteLine, history, historyKeymap, indentWithTab, insertNewline, isolateHistory, undoDepth } from '@codemirror/commands'
 import { deleteMarkupBackward, insertNewlineContinueMarkup } from '@codemirror/lang-markdown'
 import {
   HighlightStyle,
@@ -38,11 +38,11 @@ import { noteMarkdown } from './markdown-ext.mjs'
 import { MSG, createReplyWaiters, draftKey, isPaneMessage, pickDraft, targetPane } from './pane.mjs'
 import { minimalChange } from './merge.mjs'
 import { editableExtensions, endQuietAfterClick, focusEndsQuiet, frontmatterEnd, frontmatterGuard, frontmatterRepair, partCursor, partKind, pasteOpensNote, pastePlace, pressedPart, propsBlankAt, refocusesBody } from './modes.mjs'
-import { cursorQuiet, keyEndsQuiet, noteContext, noteMode, previewField, setComposing, setCursorQuiet, setMode, setNoteBusy, setTagColors, setTaskRelated, setTaskTable, tagColorsField, taskRelatedField, taskTableField, togglePropsPanel, typingStart } from './preview.mjs'
+import { cursorQuiet, keyEndsQuiet, hrefAt, noteContext, noteMode, previewField, setComposing, setCursorQuiet, setMode, setNoteBusy, setTagColors, setTaskRelated, setTaskTable, tagColorsField, taskRelatedField, taskTableField, togglePropsPanel, typingStart } from './preview.mjs'
 import { sameTagColors, tagColorOf, tagColorTableOf } from './tag-colors.mjs'
 import { createSaver } from './save.mjs'
 import { createSplit } from './split.mjs'
-import { calloutSpec, codeBlockSpec, currentFormat, headingSpec, horizontalRuleSpec, inlineSpec, lineKindSpec, linkSpec, tableSpec } from './toolbar.mjs'
+import { calloutSpec, checklistSpec, codeBlockSpec, commentSpec, currentFormat, headingSpec, horizontalRuleSpec, inlineSpec, lineKindSpec, linkSpec, tableSpec } from './toolbar.mjs'
 import { createConnectionWatch, createVersionWatch } from './connection.mjs'
 import { linesFrom, selectedLines } from './lines.mjs'
 import { applyMention, headingTarget, mentionCandidates, mentionQuery, sectionsOf, unwritableCount } from './mention.mjs'
@@ -707,6 +707,13 @@ function applyNewProperty(target, name) {
   target.dispatch({ effects: togglePropsPanel.of(true) })
 }
 
+// Option+Enter（WindowsはAlt+Enter）。カーソルのあるリンクを、押したときと同じ開き方で開く。リンクがなければ何もしない（改行も入れない。Obsidian と同じ）。
+function followLinkAtCursor(target) {
+  const href = hrefAt(target.state, target.state.selection.main.head)
+  if (href) openHref(href, false)
+  return true
+}
+
 function saveNow() {
   saver?.save()
   return true
@@ -732,6 +739,11 @@ const editorKeys = keymap.of([
   { key: 'Mod-Alt-[', run: (target) => foldAll(target), preventDefault: true },
   { key: 'Mod-Alt-]', run: (target) => unfoldAll(target), preventDefault: true },
   { key: 'Mod-Alt-t', run: () => makeTaskAtCursor(), preventDefault: true },
+  // Obsidian と同じキー（0.1.7）。CodeMirror の最初からの Mod-d（次の同じ語も選ぶ）と Mod-/（HTML のコメント）より先に置く。
+  { key: 'Mod-l', run: runSpec(checklistSpec), preventDefault: true },
+  { key: 'Mod-/', run: runSpec(commentSpec), preventDefault: true },
+  { key: 'Mod-d', run: deleteLine, preventDefault: true },
+  { key: 'Alt-Enter', run: followLinkAtCursor, preventDefault: true },
   ...closeBracketsKeymap,
   ...searchKeymap,
   ...foldKeymap,

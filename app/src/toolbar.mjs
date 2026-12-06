@@ -1,4 +1,4 @@
-import { syntaxTree } from '@codemirror/language'
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import { EditorSelection } from '@codemirror/state'
 
 import { EMPTY_TABLE } from './table-model.mjs'
@@ -100,6 +100,87 @@ function inlineNodeAt(state, kind, from, to) {
     node = node.parent
   }
   return null
+}
+
+// Cmd+L（Obsidian の editor:toggle-checklist-status、1.15.1 の toggleCheckList と同じ決まり）。チェックのボタン（lineKindSpec の 'task'）とは別。
+// 選んだ行に箱のない行が1つでもあれば：箱のない行に「[ ] 」を足す。箱のある行は箱を外す（Obsidian のコードのまま）。
+// 全部に箱があり、空の箱が1つでもあれば：全部を [x] にする。全部が埋まった箱（x のほか / や - も）なら：全部を空の箱にする。
+// 箇条書きでない行は「- 」を足し、番号（1. ）と引用の > と字下げはそのまま残す。2回押しても箱は外れない（ボタンは2回目で外す）。
+const CHECKLIST_HEAD = /^([>\s]*)(([*+-] |(\d+)([.)] ))(?:\[(.)\] )?)?/
+export function checklistSpec(state) {
+  const lines = targetLines(state)
+  const found = lines.map((line) => line.text.match(CHECKLIST_HEAD))
+  let step = 3
+  for (const match of found) {
+    if (step > 2 && match[6] === ' ') step = 2
+    if (step > 1 && !match[6]) step = 1
+  }
+  return withChanges(
+    state,
+    lines.map((line, i) => {
+      const match = found[i]
+      const head = match[1] + (match[3] || '- ')
+      let insert = head + '[ ] '
+      if (step === 1 && match[6]) insert = head
+      if (step === 2) insert = head + '[x] '
+      return { from: line.from, to: line.from + match[0].length, insert }
+    }),
+  )
+}
+
+// Cmd+/（Obsidian の editor:toggle-comments、1.15.1 の toggleComment と同じ決まり）。%%…%% のコメントにする・外す。
+// コメントの範囲は、文書の頭から %% を順に2つずつ組にして決める（閉じていない最後の %% は文書の終わりまで）。コードの中の %% は数えない。
+// 選択が全部コメントの中にあれば、そのコメントの %% を外す。そうでなければ、選択（何も選んでいなければカーソルの語、語もなければその位置）を %% で囲む。
+// 選択の端がほかのコメントにかかるときは、そのコメントまで広げ、中の %% を外してから囲む。
+const COMMENT_MARK = '%%'
+const CODE_NODES = new Set(['FencedCode', 'CodeBlock', 'InlineCode'])
+function commentSpans(state) {
+  const text = state.doc.toString()
+  const tree = ensureSyntaxTree(state, state.doc.length, 200) ?? syntaxTree(state)
+  const marks = []
+  for (let at = text.indexOf(COMMENT_MARK); at >= 0; at = text.indexOf(COMMENT_MARK, at + 2)) {
+    let inCode = false
+    for (let node = tree.resolveInner(at, 1); node; node = node.parent) if (CODE_NODES.has(node.name)) inCode = true
+    if (!inCode) marks.push(at)
+  }
+  const spans = []
+  for (let i = 0; i < marks.length; i += 2) {
+    const close = marks[i + 1]
+    spans.push({ from: marks[i], to: close === undefined ? text.length : close + 2, marks: close === undefined ? [marks[i]] : [marks[i], close] })
+  }
+  return spans
+}
+
+export function commentSpec(state) {
+  const spans = commentSpans(state)
+  const around = (from, to) => spans.find((span) => span.from <= from && to <= span.to)
+  const ranges = state.selection.ranges
+  const remove = (from, to) => ({ from, to, insert: '' })
+  if (ranges.every((range) => around(range.from, range.to))) {
+    const marks = new Set(ranges.flatMap((range) => around(range.from, range.to).marks))
+    const changes = state.changes([...marks].map((at) => remove(at, at + 2)))
+    return { changes, selection: state.selection.map(changes), scrollIntoView: true }
+  }
+  const list = []
+  const removed = new Set()
+  const wrapped = ranges.map((range) => {
+    if (around(range.from, range.to)) return { range, added: false }
+    const target = range.empty ? (state.wordAt(range.from) ?? range) : range
+    const from = range.empty ? target.from : (spans.find((span) => span.from <= target.from && target.from < span.to)?.from ?? target.from)
+    const to = range.empty ? target.to : (spans.find((span) => span.from < target.to && target.to <= span.to)?.to ?? target.to)
+    for (const span of spans) for (const at of span.marks) if (from <= at && at + 2 <= to) removed.add(at)
+    list.push({ from, insert: COMMENT_MARK }, { from: to, insert: COMMENT_MARK })
+    return { range: target, added: true }
+  })
+  const changes = state.changes([...[...removed].map((at) => remove(at, at + 2)), ...list])
+  const selection = EditorSelection.create(
+    wrapped.map(({ range, added }) => {
+      if (added && range.empty) return EditorSelection.cursor(changes.mapPos(range.from, -1) + COMMENT_MARK.length)
+      return range.map(changes)
+    }),
+    state.selection.mainIndex,
+  )
+  return { changes, selection, scrollIntoView: true }
 }
 
 export function inlineSpec(state, kind) {

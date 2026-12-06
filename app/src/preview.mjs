@@ -607,6 +607,35 @@ function sourceDecorations(state, ctx) {
   return Decoration.set(ranges, true)
 }
 
+// Option+Enter（Obsidian の editor:follow-link）で開くリンク。pos（カーソル）のあるリンクの行き先を、編集の表示で押せるリンク（上の Link・WikiLink・Autolink・URL）と同じ決め方で返す。
+// 開けない（Vault の外の [[ ]]、エディターで開けないファイル）・リンクがないときは null。
+export function hrefAt(state, pos) {
+  const doc = state.doc
+  const tree = ensureSyntaxTree(state, Math.min(doc.length, pos + 1), 200) ?? syntaxTree(state)
+  for (const side of [1, -1]) {
+    for (let node = tree.resolveInner(pos, side); node; node = node.parent) {
+      if (node.name === 'Link') {
+        const url = node.getChild('URL')
+        if (!url || node.getChildren('LinkMark').length < 2) return null
+        return doc.sliceString(url.from, url.to)
+      }
+      if (node.name === 'WikiLink') return wikiLinkOf(doc.sliceString(node.from + 2, node.to - 2), state.facet(noteContext))?.href ?? null
+      if (node.name === 'Autolink') {
+        const url = node.getChild('URL')
+        return url ? doc.sliceString(url.from, url.to) : null
+      }
+      if (node.name === 'URL') {
+        const parent = node.parent?.name
+        if (parent === 'Link' || parent === 'Autolink') continue
+        if (parent === 'Image' || parent === 'LinkReference') return null
+        return doc.sliceString(node.from, node.to)
+      }
+      if (node.name === 'Image') return null
+    }
+  }
+  return null
+}
+
 // pos の行で始まるコードのかたまりの中身。囲みの ``` の行は入れない。引用の > や箇条書きの字下げは外す（Markdown の読み取りが外した中身をつなぐ）。
 // 一番外のかたまりの ``` の前に空白があれば、中の各行の頭から、その数までの空白を外す（CommonMark と同じ）。見つからなければ null。
 export function codeBlockText(state, pos) {
