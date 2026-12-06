@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { dragPair, layoutHeights, mergeSplit, parseSplit, sharesFor, sharesFromSizes } from '../src/side-split.mjs'
+import { dragCascade, dragPair, layoutHeights, mergeSplit, parseSplit, sharesFor, sharesFromSizes } from '../src/side-split.mjs'
 
 const near = (actual, expected, eps = 1e-6) => {
   for (const key of Object.keys(expected)) assert.ok(Math.abs(actual[key] - expected[key]) < eps, `${key}: ${actual[key]} ≠ ${expected[key]}`)
@@ -118,4 +118,52 @@ test('layoutHeights：低い窓では、最小に当たった欄で止め、残�
   assert.equal(h.files, 160)
   // どの欄も最小に足りないほど低いときは、全部最小
   assert.deepEqual(layoutHeights({ tasks: 0.5, files: 0.5 }, 20, { tasks: 30, files: 30 }), { tasks: 30, files: 30 })
+})
+
+test('時間割：割合を覚えるまでは割合に入れない（0.1.6 までに覚えた割合を持つ人の時間割の高さを変えない）', () => {
+  // 時間割の値のない保存の値。時間割は外し、残りの欄で分ける
+  near(sharesFor({ tasks: 0.25, files: 0.75 }, ['timeline', 'tasks', 'files']), { tasks: 0.25, files: 0.75 })
+  // 時間割と、もう1つの欄だけのときは、今までどおり（null）
+  assert.equal(sharesFor({ tasks: 0.25, files: 0.75 }, ['timeline', 'tasks']), null)
+  // 時間割の値を覚えたあとは、ほかの欄と同じく割合に入れる
+  near(sharesFor({ timeline: 0.5, tasks: 0.25, files: 0.25 }, ['timeline', 'tasks', 'files']), { timeline: 0.5, tasks: 0.25, files: 0.25 })
+  near(sharesFor({ timeline: 0.6, files: 0.4 }, ['timeline', 'tasks', 'files']), { timeline: 0.6 / 1.5, tasks: 0.5 / 1.5, files: 0.4 / 1.5 })
+  // 保存の値の読み直しでも、時間割の値を捨てない
+  assert.deepEqual(parseSplit({ timeline: 0.6, tasks: 0.4 }), { timeline: 0.6, tasks: 0.4 })
+})
+
+test('dragCascade：時間割を広げると、下の欄を近い順にいちばん小さい高さまで押し縮める', () => {
+  const sizes = { timeline: 225, tasks: 150, tags: 100, files: 200 }
+  const mins = { timeline: 125, tasks: 35, tags: 35, files: 42 }
+  const order = ['timeline', 'tasks', 'tags', 'files']
+  const sum = (s) => Object.values(s).reduce((a, b) => a + b, 0)
+  // すぐ下の欄だけで足りるとき
+  assert.deepEqual(dragCascade(sizes, mins, order, 'timeline', 50), { timeline: 275, tasks: 100, tags: 100, files: 200 })
+  // すぐ下の欄が最小になったら、その次の欄から取る
+  assert.deepEqual(dragCascade(sizes, mins, order, 'timeline', 150), { timeline: 375, tasks: 35, tags: 65, files: 200 })
+  // 下の欄が全部最小になる1px 手前と、ちょうど、その先（それ以上は広がらない）
+  const room = (150 - 35) + (100 - 35) + (200 - 42)
+  assert.deepEqual(dragCascade(sizes, mins, order, 'timeline', room - 1), { timeline: 225 + room - 1, tasks: 35, tags: 35, files: 43 })
+  assert.deepEqual(dragCascade(sizes, mins, order, 'timeline', room), { timeline: 225 + room, tasks: 35, tags: 35, files: 42 })
+  assert.deepEqual(dragCascade(sizes, mins, order, 'timeline', room + 500), { timeline: 225 + room, tasks: 35, tags: 35, files: 42 })
+  for (const delta of [-500, -100, -1, 0, 1, 50, 150, room, room + 500]) assert.equal(sum(dragCascade(sizes, mins, order, 'timeline', delta)), sum(sizes), String(delta))
+  // 狭めるときは、時間割の最小まで。空いた分はすぐ下の欄に回す
+  assert.deepEqual(dragCascade(sizes, mins, order, 'timeline', -60), { timeline: 165, tasks: 210, tags: 100, files: 200 })
+  assert.deepEqual(dragCascade(sizes, mins, order, 'timeline', -500), { timeline: 125, tasks: 250, tags: 100, files: 200 })
+  // 動かし始めの高さから毎回計算するので、戻すと下の欄も元の高さに戻る
+  assert.deepEqual(dragCascade(sizes, mins, order, 'timeline', 0), sizes)
+  // 下に欄がない・動きが数でないときは動かさない
+  assert.deepEqual(dragCascade({ timeline: 300 }, mins, ['timeline'], 'timeline', 50), { timeline: 300 })
+  assert.deepEqual(dragCascade(sizes, mins, order, 'timeline', NaN), sizes)
+})
+
+test('時間割を広げて覚えて読み直すと、同じ高さになる（測った高さ → 割合 → 同じ部屋で並べ直す）', () => {
+  const fixed = { timeline: 9, tasks: 17, files: 16 }
+  const mins = { timeline: 125, tasks: 35, files: 42 }
+  const start = { timeline: 225, tasks: 120, files: 180 }
+  const moved = dragCascade(start, mins, ['timeline', 'tasks', 'files'], 'timeline', 200)
+  const shares = sharesFromSizes(moved, fixed)
+  const room = Object.keys(moved).reduce((sum, key) => sum + moved[key] - fixed[key], 0)
+  const content = layoutHeights(shares, room)
+  for (const key of Object.keys(moved)) assert.ok(Math.abs(content[key] + fixed[key] - moved[key]) < 1e-6, key)
 })

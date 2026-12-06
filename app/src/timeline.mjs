@@ -2,6 +2,7 @@
 // 元にするのは、その日のデイリーノートの「Today」の見出しの下にある、時刻で始まる箇条書きの行（「- [ ] 4:30 - 5:30 Morning Routine」）。
 // 時刻の行の下に字下げした行（時刻のないもの）は、その予定の中の小さな項目として持つ。
 // 終わりの時刻がない予定は、その日の24時まで（本人の決定）。終わりが始まりより前なら、次の日の終わりの時刻まで（本人「b」）。
+// 0時を過ぎて続く予定（「23:00 - 1:00」）があるうちは、前の日のノートを出し続ける（本人「基本的に23時から1時に作業したいと思ってる人は、ノートが分かれることを望んでないと思うよ。」、A-004 log-018）。
 import { plainTitle } from './task-buckets.mjs'
 
 export const DAY_MINUTES = 1440
@@ -123,6 +124,18 @@ export function clockOf(date) {
     day: `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`,
     minute: date.getHours() * 60 + date.getMinutes() + date.getSeconds() / 60,
   }
+}
+
+// 前の日（YYYY-MM-DD）。その土地の暦で1日戻す（夏時間の変わる日も、24時間を引かずに日付で戻す）。
+export function previousDay(day) {
+  const [y, m, d] = day.split('-').map(Number)
+  return clockOf(new Date(y, m - 1, d - 1)).day
+}
+
+// 前の日のノートの予定（entries）のうち、今（今日の0時からの分）もまだ続いている予定があるか。
+// 当たるのは0時を過ぎて続く予定だけ。終わりのない予定は24時までなので当たらない。終わりの時刻ちょうど（1:00 に終わる予定の 1:00）は続いていない。
+export function carriesOver(entries, minute) {
+  return entries.some((e) => e.end > DAY_MINUTES && minute + DAY_MINUTES < e.end)
 }
 
 // 今やっている予定（いくつでも）と次の予定（始まりがいちばん近いもの。同じ時刻に始まるものは全部）。

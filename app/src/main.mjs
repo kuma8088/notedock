@@ -53,7 +53,7 @@ import { nextRelatedLinks, relatedView } from './task-related.mjs'
 import { checkNewTask, dailyDateOf } from './task-buckets.mjs'
 import { createTaskSide } from './task-side.mjs'
 import { createTagSide, tagsShownAtStart } from './tag-side.mjs'
-import { SPLIT_PANELS, dragPair, mergeSplit, parseSplit, sharesFor, sharesFromSizes } from './side-split.mjs'
+import { SPLIT_PANELS, dragCascade, dragPair, mergeSplit, parseSplit, sharesFor, sharesFromSizes } from './side-split.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sameOpenNote, propLinkTarget, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
 import { keptLinesText } from './relink.mjs'
 import { MENU_HINT, canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, taskLinkCount, goneFromList, trashedWith, undoFailedText, undoneText } from './task-convert.mjs'
@@ -2188,10 +2188,11 @@ function syncSide() {
 
 // ---- 右の列の欄の境目（0.1.5 M3） ----
 // タスク・タグ・ファイルの一覧の間の境目をドラッグして、欄の高さを変える。カレンダーは変えない。
+// 0.1.7 から時間割の下の境目も動かせる。時間割を広げるときは、下の欄を近い順に見出しだけまで押し縮める（本人「時間割は広げるようにしたいです。縦に広げる。他のものを閉じてでも開きたい人はいるはず。」、A-004 log-018）。
 // 覚えるのは欄どうしの割合で、Vault ごとにブラウザーの保存領域に置く（side-split:<Vault>）。計算は side-split.mjs。
 // 覚えた割合がないときは何も足さず、欄の高さは今までどおり style.css の決め方で決まる。
-const PANEL_IDS = { tasks: 'tasks-side', tags: 'tags-side', files: 'files' }
-const PANEL_NAMES = { tasks: 'タスクの欄', tags: 'タグの欄', files: 'ファイルの一覧' }
+const PANEL_IDS = { timeline: 'timeline', tasks: 'tasks-side', tags: 'tags-side', files: 'files' }
+const PANEL_NAMES = { timeline: '時間割', tasks: 'タスクの欄', tags: 'タグの欄', files: 'ファイルの一覧' }
 const SPLIT_STEP = 24
 
 const splitKey = () => `side-split:${vaultName}`
@@ -2202,8 +2203,11 @@ function setPanelShares(shares) {
   $('side-panels').classList.toggle('panels-sized', Boolean(shares))
   for (const key of SPLIT_PANELS) {
     const el = $(PANEL_IDS[key])
-    if (shares && shares[key] !== undefined) el.style.setProperty('--share', String(shares[key] * 1000))
+    const shared = Boolean(shares) && shares[key] !== undefined
+    if (shared) el.style.setProperty('--share', String(shares[key] * 1000))
     else el.style.removeProperty('--share')
+    // 時間割は、割合を当てたときだけ割合で高さを決める（style.css の .panel-shared）。
+    el.classList.toggle('panel-shared', shared)
   }
 }
 
@@ -2222,7 +2226,7 @@ function applyPanelSplit() {
   const visible = SPLIT_PANELS.filter(panelShown)
   for (const grip of document.querySelectorAll('#side-panels > .panel-split')) {
     const pair = splitPair(grip)
-    // つまみの後ろの欄（タスクの欄・タグの欄）が出ていて、その下にも出ている欄があるときだけ出す。
+    // つまみの上の欄（時間割・タスクの欄・タグの欄）が出ていて、その下にも出ている欄があるときだけ出す。
     const show = Boolean(pair) && pair.upper === grip.dataset.split
     if (grip.hidden !== !show) grip.hidden = !show
     if (show) grip.setAttribute('aria-label', `${PANEL_NAMES[pair.upper]}と${PANEL_NAMES[pair.lower]}の境目`)
@@ -2305,8 +2309,11 @@ function beginPanelSplit(grip) {
 }
 
 // delta 動かしたあとの割合。上の欄の高さが変わらない（最小で止まっている）ときは null。
+// 時間割の下の境目は、下の欄を近い順に押し縮める（dragCascade）。ほかの境目は、上下の2つの欄だけを入れ替える（dragPair）。
 function movePanelSplit(drag, delta) {
-  const sizes = dragPair(drag.sizes, drag.mins, drag.pair.upper, drag.pair.lower, delta)
+  const sizes = drag.pair.upper === 'timeline'
+    ? dragCascade(drag.sizes, drag.mins, Object.keys(drag.sizes), 'timeline', delta)
+    : dragPair(drag.sizes, drag.mins, drag.pair.upper, drag.pair.lower, delta)
   const shares = sharesFromSizes(sizes, drag.fixed)
   if (shares) setPanelShares(shares)
   return Math.abs(sizes[drag.pair.upper] - drag.sizes[drag.pair.upper]) > 0.5 ? shares : null

@@ -1,6 +1,6 @@
 // 右のサイドバーの「時間割」の欄（0.1.7、BL-043）を描き、時計を進め、予定が始まったら知らせる。計算は timeline.mjs、ここは描くだけ。
 // 時刻（now）と時計の予約（schedule・cancel）は差し替えられる（試験のため）。
-import { DAY_MINUTES, clockOf, formatMinute, formatSpan, parseTimeline, startedBetween, startedText, timelineLanes, timelineNow } from './timeline.mjs'
+import { DAY_MINUTES, carriesOver, clockOf, formatMinute, formatSpan, parseTimeline, previousDay, startedBetween, startedText, timelineLanes, timelineNow } from './timeline.mjs'
 
 // 1時間の高さ（px）。30分の予定で1行（12px の文字）が読める高さ。
 export const HOUR_PX = 48
@@ -71,19 +71,49 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
     draw()
   }
 
-  // 読み直す。日付が変わっていれば、新しい日のノートを読む。
+  // 出しているノートの日付（day）と時計の日付から、時計の分に足す分。今日のノートなら0。
+  // 前の日のノートに0時を過ぎて続く予定がまだあるあいだは、前の日の0時から数えるので1440（帯の24時より下を進む）。
+  // どちらでもない（日付が変わって、前の日の予定も終わった）ときは null（読み直して今日のノートに切り替える）。
+  function offsetAt(today, minute) {
+    if (day === today) return 0
+    if (day === previousDay(today) && carriesOver(entries, minute)) return DAY_MINUTES
+    return null
+  }
+
+  const read = async (date) => {
+    try {
+      return await load(date)
+    } catch {
+      return { state: 'error' }
+    }
+  }
+
+  // 読み直す。今日のノートに切り替えるまでは、先に前の日のノートを読み、0時を過ぎて続く予定がまだあれば前の日のノートを出す。
+  // 今日のノートに切り替えたあとは、前の日のノートは読まない。
   async function refresh() {
     const mine = ++asked
-    const today = clockOf(now()).day
-    let result
-    try {
-      result = await load(today)
-    } catch {
-      result = { state: 'error' }
+    const { day: today, minute } = clockOf(now())
+    let shownDay = today
+    let result = null
+    if (day !== today) {
+      const yesterday = previousDay(today)
+      const before = await read(yesterday)
+      if (mine !== asked) return
+      if (before?.state === 'ok' && carriesOver(parseTimeline(before.text).entries, minute)) {
+        result = before
+        shownDay = yesterday
+      } else if (before?.state === 'error' && day === yesterday && carriesOver(entries, minute)) {
+        // 前の日のノートを出している途中で読めなかったときは、今日に切り替えず、持っている予定のまま描く。
+        draw()
+        return
+      }
     }
-    if (mine !== asked) return
-    if (today !== day) wantScroll = true
-    day = today
+    if (!result) {
+      result = await read(today)
+      if (mine !== asked) return
+    }
+    if (shownDay !== day) wantScroll = true
+    day = shownDay
     path = result?.state === 'ok' ? result.path : null
     state = result?.state ?? 'error'
     if (state === 'ok') entries = parseTimeline(result.text).entries
@@ -110,6 +140,7 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
   function draw() {
     if (box.hidden) return
     const { day: today, minute } = clockOf(now())
+    const offset = offsetAt(today, minute)
     clock.textContent = formatMinute(Math.floor(minute))
     const message = state === 'disabled' ? '日付のノートの置き場が決まっていません'
       : state === 'missing' ? '今日のデイリーノートはまだありません'
@@ -120,7 +151,7 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
     note.hidden = !message
     summary.hidden = entries.length === 0
     scroller.hidden = entries.length === 0
-    const shownMinute = today === day ? minute : null
+    const shownMinute = offset === null ? null : minute + offset
     const info = timelineNow(entries, shownMinute ?? -1)
     if (entries.length) drawSummary(info)
     const lanes = timelineLanes(entries)
@@ -188,6 +219,8 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
 
   // 時計：分が進んだら描き直し、その間に始まった予定を知らせる。日付が変わったら読み直す。
   // 日付が変わった回は、新しい日のノートを読み終えてから知らせる（0:00 に始まる予定を落とさないため）。
+  // 前の日のノートに0時を過ぎて続く予定があるあいだは読み直さず、前の日のノートのまま進める。その予定が終わった回に読み直し、
+  // 今日のノートに切り替えてから知らせる。前の日の予定の始まりは前の日のうちに知らせてあり、今日の予定はこの回に始まったものだけを知らせる。
   function tick() {
     const date = now()
     const { day: today, minute } = clockOf(date)
@@ -196,11 +229,12 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
     const from = lastMs === null ? null : minute - (ms - lastMs) / 60000
     lastMs = ms
     const announce = () => {
-      if (from === null || state !== 'ok' || today !== day || !notifying()) return
-      const started = startedBetween(entries, from, minute)
+      const offset = offsetAt(today, minute)
+      if (from === null || state !== 'ok' || offset === null || !notifying()) return
+      const started = startedBetween(entries, from + offset, minute + offset)
       if (started.length) notify(startedText(started))
     }
-    if (today !== day) {
+    if (offsetAt(today, minute) === null) {
       if (!box.hidden || notifying()) return refresh().then(announce)
       return
     }
@@ -210,9 +244,11 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
 
   function start() {
     if (timer) return
+    // 読み直しの promise を返す（試験で、時計の回ごとに読み終わりまで待てるように）。
     const loop = () => {
-      tick()
+      const done = tick()
       timer = schedule(loop, TICK_MS)
+      return done
     }
     lastMs = now().getTime()
     timer = schedule(loop, TICK_MS)

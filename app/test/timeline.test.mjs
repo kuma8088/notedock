@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { DAY_MINUTES, clockOf, formatMinute, formatSpan, parseTimeRange, parseTimeline, startedBetween, startedText, timelineLanes, timelineNow } from '../src/timeline.mjs'
+import { DAY_MINUTES, carriesOver, clockOf, formatMinute, formatSpan, parseTimeRange, parseTimeline, previousDay, startedBetween, startedText, timelineLanes, timelineNow } from '../src/timeline.mjs'
 
 // 本人のデイリーノート（2026-12-06）の「Today」の書き方。
 const OWNER = [
@@ -178,4 +178,34 @@ test('時刻と長さの見せ方', () => {
   assert.equal(formatSpan(90), '1時間30分')
   assert.equal(formatSpan(120), '2時間')
   assert.equal(startedText([]), '')
+})
+
+test('前の日：その土地の暦で1日戻す（月・年の変わり目、夏時間の変わる日）', () => {
+  assert.equal(previousDay('2026-12-06'), '2026-12-05')
+  assert.equal(previousDay('2026-12-01'), '2026-11-30')
+  assert.equal(previousDay('2027-01-01'), '2026-12-31')
+  assert.equal(previousDay('2028-03-01'), '2028-02-29')
+  // アメリカの夏時間の始まり（2026-03-08）と終わり（2026-11-01）の次の日
+  assert.equal(previousDay('2026-03-09'), '2026-03-08')
+  assert.equal(previousDay('2026-03-08'), '2026-03-07')
+  assert.equal(previousDay('2026-11-02'), '2026-11-01')
+  assert.equal(previousDay('2026-11-01'), '2026-10-31')
+})
+
+test('0時を過ぎて続く予定：終わりの時刻の前までは続いている。終わりの時刻ちょうどからは続いていない', () => {
+  const { entries } = parseTimeline('#### Today\n- [ ] 9:00 - 12:00 昼\n- [ ] 23:00 - 1:00 夜の作業')
+  assert.equal(carriesOver(entries, 0), true)
+  assert.equal(carriesOver(entries, 30), true)
+  assert.equal(carriesOver(entries, 59), true)
+  assert.equal(carriesOver(entries, 59.99), true)
+  assert.equal(carriesOver(entries, 60), false)
+  assert.equal(carriesOver(entries, 61), false)
+  // 終わりのない予定は24時まで。24時ちょうどに終わる予定、24時より前に終わる予定も続かない
+  for (const text of ['- [ ] 19:00 就寝', '- [ ] 22:00 - 24:00 夜', '- [ ] 22:00 - 23:30 夜', '- [ ] 23:00 - 0:00 夜']) {
+    assert.equal(carriesOver(parseTimeline(text).entries, 0), false, text)
+  }
+  // 0:00 ちょうどに始まって続いているのは、前の日の予定が 0:00 より後に終わるときだけ
+  assert.equal(carriesOver(parseTimeline('- [ ] 22:00 - 0:01 夜').entries, 0), true)
+  assert.equal(carriesOver(parseTimeline('- [ ] 22:00 - 0:01 夜').entries, 1), false)
+  assert.equal(carriesOver([], 0), false)
 })

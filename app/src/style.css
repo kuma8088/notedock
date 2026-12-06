@@ -567,13 +567,14 @@ body.paste-ready #editor::after {
   display: none;
 }
 
-/* カレンダーの下の欄（タスク・タグ・知らせ・ファイルの一覧）を入れる枠（0.1.5 M3）。カレンダーの下の残りの高さを、そのまま使う。
-   高さの決まり：カレンダーは縮めない。残りを、出ている欄（タスク・タグ・ファイルの一覧）で同じ割合に分ける。
+/* カレンダーの下の欄（時間割・タスク・タグ・知らせ・ファイルの一覧）を入れる枠（0.1.5 M3。時間割は 0.1.7 から）。カレンダーの下の残りの高さを、そのまま使う。
+   高さの決まり：カレンダーは縮めない。時間割は 18em（低い窓では 10em まで縮む。#timeline）を先に取る。
+   残りを、出ている欄（タスク・タグ・ファイルの一覧）で同じ割合に分ける。
    タスクとタグの欄は中身より大きくせず、余った分はほかの欄に回る。どの欄も中でスクロールする。
    いちばん小さい高さは、入るときは、ファイルの一覧が5行（9.75em）、タスクとタグの欄が見出しと2行ほど（5.5em）。
    入らない低い窓では、まずタスクとタグの欄を見出しだけまで縮め、それでも入らなければファイルの一覧を縮める（1行は残す）。
    こうして右の列がスクロールしないようにする（右の列ごとスクロールすると、ノートを開くたびに列が動いてカレンダーが隠れたり、
-   開いた行が窓の外に出たりしたため）。100cqh は、この枠の高さ（container-type: size）。
+   開いた行が窓の外に出たりしたため）。100cqh は、この枠の高さ（container-type: size）。--below は、そこから時間割の 18em を除いた高さ。
    見出しと1行も入らないほど低い窓でだけ、この枠の min-height の分だけ右の列がスクロールする。 */
 #side-panels {
   /* 見出しだけの高さ：上の余白 8px、見出しの行（1.45em）、見出しの下の間 4px、下の線 1px。次の行の頭がのぞかないように、下の余白は入れない。 */
@@ -586,13 +587,22 @@ body.paste-ready #editor::after {
   --files-on: 0;
   --panels: calc(var(--tasks-on) + var(--tags-on));
   --notice-room: 0px;
+  /* 時間割の高さ（#timeline の 18em と 10em。時間割の文字は 12.5px なので、ここでは px にして持つ）。 */
+  --timeline-on: 0;
+  --timeline-basis: calc(18 * 12.5px);
+  --timeline-floor: calc(10 * 12.5px);
+  --below: calc(100cqh - var(--timeline-on) * var(--timeline-basis));
   flex: 1 1 0;
-  min-height: calc(var(--panels) * var(--panel-head) + var(--files-on) * var(--files-floor));
+  min-height: calc(var(--panels) * var(--panel-head) + var(--files-on) * var(--files-floor) + var(--timeline-on) * var(--timeline-floor));
   display: flex;
   flex-direction: column;
   container: side-panels / size;
   /* 中身がはみ出しても、この枠も右の列もスクロールしない（clip はスクロールの枠を作らない）。 */
   overflow: clip;
+}
+
+#side-panels:has(> #timeline:not([hidden])) {
+  --timeline-on: 1;
 }
 
 #side-panels:has(> #tasks-side:not([hidden])) {
@@ -612,7 +622,7 @@ body.paste-ready #editor::after {
   --notice-room: calc(2 * 18px + 13px);
 }
 
-/* 欄の境目のつまみ（0.1.5 M3）。タスク・タグ・ファイルの一覧のうち、出ている欄どうしの間にだけ出す（main.mjs の applyPanelSplit）。
+/* 欄の境目のつまみ（0.1.5 M3）。時間割・タスク・タグ・ファイルの一覧のうち、出ている欄どうしの間にだけ出す（main.mjs の applyPanelSplit）。
    つまみ自体の高さは0で、上の欄の下の線に重ねて置く。だから、つまみがあっても欄の高さは変わらない。
    つかめる所は線の上下4〜5px（::before）。線の真ん中に短い印（::after）を出して、つまみの場所が分かるようにする。 */
 #side-panels > .panel-split {
@@ -687,6 +697,12 @@ body.panel-resizing {
 #side-panels.panels-sized > #files {
   flex: var(--share, 1000) 1 0;
   min-height: var(--files-floor);
+}
+
+/* 時間割は、境目を動かして割合を覚えたときだけ割合で決める（覚えるまでは 18em のまま。main.mjs の setPanelShares）。
+   いちばん小さい高さは今までどおり 10em。 */
+#side-panels.panels-sized > #timeline.panel-shared {
+  flex: var(--share, 1000) 1 0;
 }
 
 /* 右の列の左の端。カレンダーと一覧か、目次が出ているときだけ、つかめるようにする。 */
@@ -780,7 +796,7 @@ body.split-open #banner {
   flex: 1 1 0;
   /* 入るときは5行（1行 26px ほど）と上下の余白（9.75em）。タスクとタグの欄を見出しだけにしても入らない低い窓では、
      残りの高さまで縮める（1行は残す）。決め方は #side-panels の上のコメント。 */
-  min-height: clamp(var(--files-floor), calc(100cqh - var(--panels) * var(--panel-head) - var(--notice-room)), var(--files-min));
+  min-height: clamp(var(--files-floor), calc(var(--below) - var(--panels) * var(--panel-head) - var(--notice-room)), var(--files-min));
   overflow: auto;
   padding: 8px 6px;
   font-size: var(--list-size);
@@ -1771,8 +1787,10 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   font-size: var(--list-size);
 }
 
-/* ---- 右の列の「時間割」（0.1.7、BL-043）。カレンダーのすぐ下。中の帯だけがスクロールする ----
-   高さは 18em を基本にし、低い窓では下の欄（#side-panels）に場所を譲って、見出しと2時間ほど（10em）まで縮む。 */
+/* ---- 右の列の「時間割」（0.1.7、BL-043）。カレンダーのすぐ下（#side-panels の先頭）。中の帯だけがスクロールする ----
+   高さは 18em を基本にし、低い窓では下の欄に場所を譲って、見出しと2時間ほど（10em）まで縮む。
+   下の境目をドラッグすると、ほかの欄を押し縮めて広げられる（#side-panels.panels-sized の決まり）。
+   18em と 10em を変えるときは、#side-panels の --timeline-basis と --timeline-floor も合わせる。 */
 #timeline {
   flex: 0 1 18em;
   min-height: 10em;
@@ -1790,7 +1808,7 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
 }
 
 /* 下の欄（タスク・タグ・ファイルの一覧）をどれも出していないときは、残りの高さを全部使う。 */
-#side:has(#tasks-side[hidden]):has(#tags-side[hidden]):has(#files[hidden]) > #timeline {
+#side-panels:has(> #tasks-side[hidden]):has(> #tags-side[hidden]):has(> #files[hidden]) > #timeline {
   flex-grow: 1;
 }
 
@@ -2358,7 +2376,7 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   flex: 1 1 0;
   max-height: max-content;
   /* 入るときは見出しと2行ほど（5.5em）。入らない低い窓では、見出しだけ（--panel-head）まで縮める。決め方は #side-panels の上のコメント。 */
-  min-height: clamp(var(--panel-head), calc((100cqh - var(--files-on) * var(--files-min) - var(--notice-room)) / var(--panels)), var(--panel-min));
+  min-height: clamp(var(--panel-head), calc((var(--below) - var(--files-on) * var(--files-min) - var(--notice-room)) / var(--panels)), var(--panel-min));
   overflow: auto;
   padding: 8px 10px 8px;
   border-bottom: 1px solid var(--line);
