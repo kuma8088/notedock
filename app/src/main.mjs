@@ -43,7 +43,7 @@ import { sameTagColors, tagColorOf, tagColorTableOf } from './tag-colors.mjs'
 import { createSaver } from './save.mjs'
 import { createSplit } from './split.mjs'
 import { calloutSpec, checklistSpec, codeBlockSpec, commentSpec, currentFormat, headingSpec, horizontalRuleSpec, inlineSpec, lineKindSpec, linkSpec, tableSpec } from './toolbar.mjs'
-import { createConnectionWatch, createVersionWatch } from './connection.mjs'
+import { createConnectionWatch, createVersionWatch, newerToShow } from './connection.mjs'
 import { linesFrom, selectedLines } from './lines.mjs'
 import { applyMention, headingTarget, mentionCandidates, mentionQuery, sectionsOf, unwritableCount } from './mention.mjs'
 import { slashCandidates, slashQuery } from './slash.mjs'
@@ -407,8 +407,9 @@ async function checkConnection() {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), CHECK_TIMEOUT_MS)
   try {
-    const { version } = await request('/api/health', { signal: controller.signal })
+    const { version, data } = await request('/api/health', { signal: controller.signal })
     if (versionWatch && version) setTimeout(() => versionWatch.seen(version).catch(() => {}), 0)
+    if (data) showUpdateNotice(data)
     return 'up'
   } catch {
     return 'down'
@@ -482,6 +483,38 @@ function startConnectionWatch() {
 
 // タブを開いている間に1回だけ出すための印。中身は今までどおり notedock.portMovedShown。
 const PORT_MOVED_KEY = `${PRODUCT.toLowerCase()}.portMovedShown`
+
+// 新しい版のModが届いたのに、古い版のサーバーと画面を使っているときの知らせ（上の段のすぐ下）。
+// 閉じた版は、このタブではもう出さない（sessionStorage に覚える）。右の枠には出さない。
+const UPDATE_DISMISSED_KEY = `${PRODUCT.toLowerCase()}.updateDismissed`
+const updateText = (version) => `新しい版 ${version} が届いています。新しいチャットを開いて『ノートを開く』を押すと切り替わります。`
+
+function showUpdateNotice(health) {
+  if (PANE === 'right') return
+  let dismissed = null
+  try {
+    dismissed = sessionStorage.getItem(UPDATE_DISMISSED_KEY)
+  } catch {
+    // 覚えられないときは、閉じるまで出す。
+  }
+  const version = newerToShow(health, dismissed)
+  const notice = $('update-notice')
+  if (!version) {
+    notice.hidden = true
+    return
+  }
+  if (!notice.hidden && notice.dataset.version === version) return
+  notice.dataset.version = version
+  notice.replaceChildren(document.createTextNode(updateText(version)), bannerButton('閉じる', () => {
+    notice.hidden = true
+    try {
+      sessionStorage.setItem(UPDATE_DISMISSED_KEY, version)
+    } catch {
+      // 覚えられなくても、今は閉じる。
+    }
+  }))
+  notice.hidden = false
+}
 
 function showPortMovedOnce(health) {
   if (!health.portMoved) return
@@ -5549,6 +5582,7 @@ async function start() {
     if ($('files').hidden) showFiles(true)
   }
   showPortMovedOnce(health)
+  showUpdateNotice(health)
   setInterval(() => {
     refreshNotes()
     drawCalendar().catch(() => {})

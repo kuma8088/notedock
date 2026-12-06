@@ -7,7 +7,7 @@ import type { Band } from '../types'
 import { chatFile, coversSelection, describeNote, hexOf, hideKeys, isSentText, lineMention, linkDir, MAX_TEXT, newLinkText, noteForSend, quoteForPrompt, readMentions, shareIsOn, titleFrom, TYPED_ORIGINS, withNote, type EditorState } from './chat'
 import { summarizeTranscript } from './chat-log'
 import { builtinNames, chatCommands, commandOfTurn, findCommand, parseSlash, sameCommand, type ChatCommand } from './commands'
-import { compareVersions, ensureBinary, installedBinary, onlyNewerInstalled, removeOldVersions } from './install'
+import { compareVersions, ensureBinary, installedBinary, newerMod, onlyNewerInstalled, removeOldVersions } from './install'
 import { editorUrl, openPrompt, retryPrompt } from './open'
 import { markOpened, readOpened, saveRefresh, type OpenedEntry, type RefreshEntry } from './opened'
 import { baseName, canonicalRoot, hostInfo, joinPath, makeStateDirCmd, moveCmd, PRODUCT, refusedReason, rootKey, runCmd, type HostInfo, type Os } from './platform'
@@ -38,6 +38,7 @@ const LOG_BEAT_MS = 5000 // Claudeの作業中は、5秒ごとに書き直して
 const CHAT_RECENT_MS = 30 * 60_000 // 送った文の番を待つ上限
 const SEND_STALE_MS = 2 * 60_000 // エディターが書いてから、これより時間がたった送る文は送らない（AIの判断）
 const PLUGIN_NAME = 'notedock' // plugin.json の name。Modが動かしたコマンドの prompt.submit では、origin の name になる
+const NEWER_MS = 60_000 // 新しい版のModが届いたかを見る間隔（AIの判断）
 const COMMANDS_MS = 60_000 // チャット欄に出すスラッシュコマンドの一覧を読み直す間（AIの判断）
 const MAX_SENT_COMMANDS = 50 // 会話の記録で「/名前 引数」と出すために覚える、チャット欄から送ったコマンドの数（AIの判断）
 const TOOLS_RETRY_MS = 30_000 // ツールを登録できなかったとき、登録し直す間隔
@@ -88,6 +89,7 @@ export type Io = {
   ensureBinary: (host: HostInfo) => Promise<{ bin: string } | { problem: string }>
   removeOldVersions: (host: HostInfo) => Promise<boolean | void> // false＝消せないフォルダーがあった
   superseded: (host: HostInfo) => Promise<boolean> // 自分のファイルが無く、新しいバージョンのフォルダーがある
+  newerMod: () => Promise<string | null> // 隣に届いた、このModより新しい版の名前（無ければ null）
   requestShutdown: (host: HostInfo, vaultId: string, version: string) => Promise<ShutdownResult>
   readHandover: (host: HostInfo, vaultId: string) => Promise<{ to: string; at: number } | null>
   vaultIdOf: (bin: string, root: string) => Promise<string | null>
@@ -145,6 +147,7 @@ export function ioFor($: Host, over: Partial<Io> = {}): Io {
     ensureBinary: host => ensureBinary($, host, () => {}),
     removeOldVersions: host => removeOldVersions($, host),
     superseded: host => onlyNewerInstalled($, host),
+    newerMod: () => newerMod($),
     requestShutdown: (host, id, version) => requestShutdown($, host, id, version),
     readHandover: (host, id) => readHandover($, host, id),
     vaultIdOf: (bin, root) => vaultIdOf($, bin, root),
@@ -280,6 +283,12 @@ export function createNotedock(opts: { version?: string } = {}) {
   // 古いModに戻した（作業場所の開発用のModも同じ）とみなし、このチャットでは案内を出さず、いつもどおりダウンロードして使う。
   // 始まったチャットには入れてあるModが読み込まれ、開いているチャットは、読み込み直すまで前のModのまま（公式の説明）。
   let startedSuperseded = false
+  // 新しい版のModが届いた知らせ（update.json）。startNewer はチャットが始まったときにもう隣にあった一番新しい版で、
+  // それより新しい版だけを知らせる（古い版に戻したとき、残っている新しい版のフォルダーで知らせを出さないため）。
+  let startNewer: string | null = null
+  let newerWritten: string | null | undefined = undefined // 最後に update.json に書いた版。undefined は、まだ書いていない
+  let newerBusy = false
+  let lastNewer = 0
   let watcher: ReturnType<typeof createWatcher> | null = null
   let watchState: WatchState | null = null
   let tickBusy = false
@@ -491,6 +500,11 @@ export function createNotedock(opts: { version?: string } = {}) {
     } catch {
       startedSuperseded = false
     }
+    try {
+      startNewer = await io.newerMod()
+    } catch {
+      startNewer = null
+    }
     const opened = await io.readOpened(b.host)
     if (opened[b.key]) {
       const have = await io.installedBinary(b.host)
@@ -544,8 +558,9 @@ export function createNotedock(opts: { version?: string } = {}) {
       })
       needSeen = Number((await readJson(joinPath(host.os, vaultDirOf(host, id), 'need-ticket.json')))?.at) || 0
       active = true
-      lastTick = lastSettings = await now()
+      lastTick = lastSettings = lastNewer = await now()
       void tick()
+      void checkNewer()
       void readToday()
       return true
     }
@@ -584,6 +599,36 @@ export function createNotedock(opts: { version?: string } = {}) {
       await render()
     } finally {
       tickBusy = false
+    }
+  }
+
+  // 新しい版のModが届いたかを見て、前に書いた版と違うときだけ update.json に書く。サーバーがこれを読み、
+  // 自分より新しい版のときだけ health に載せ、エディターが上の段の下に知らせを出す。
+  // 見張りを始めて最初の1回は、見つからなくても、前のチャットが書いた update.json が残っていれば消す（version を null にする）。
+  async function checkNewer(): Promise<void> {
+    const dir = vaultDir()
+    if (newerBusy || !dir || base?.kind !== 'ok') return
+    const os = base.host.os
+    newerBusy = true
+    try {
+      let found: string | null
+      try {
+        found = await io.newerMod()
+      } catch {
+        found = null
+      }
+      if (found !== null && startNewer !== null && compareVersions(found, startNewer) <= 0) found = null
+      if (found === newerWritten) return
+      // Vault別フォルダーはサーバーが作る。まだ無ければ書かず、次の見回りで見直す。
+      if (!(await io.exists(dir))) return
+      const file = joinPath(os, dir, 'update.json')
+      // 消すものが無ければ、知らせの無いファイルを新しく作らない。
+      if (found !== null || (await io.exists(file))) await io.write(file, JSON.stringify({ version: found, at: await now() }))
+      newerWritten = found
+    } catch {
+      // 書けなければ、次の見回りで書き直す。
+    } finally {
+      newerBusy = false
     }
   }
 
@@ -1225,6 +1270,10 @@ export function createNotedock(opts: { version?: string } = {}) {
     }
     if (active && toolCtx && !toolsDone && !toolsBusy && t - lastToolTry >= TOOLS_RETRY_MS) {
       void tryTools().catch(() => {})
+    }
+    if (active && !newerBusy && t - lastNewer >= NEWER_MS) {
+      lastNewer = t
+      void checkNewer().catch(() => {})
     }
     if (active && t - lastSettings >= SETTINGS_MS) {
       lastSettings = t

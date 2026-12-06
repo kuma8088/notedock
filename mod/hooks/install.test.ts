@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { binDir, compareVersions, ensureBinary, installedBinary, onlyNewerInstalled, removeOldVersions, resetVerifiedForTest, type Stage } from './install'
+import { binDir, compareVersions, ensureBinary, installedBinary, newerMod, onlyNewerInstalled, removeOldVersions, resetVerifiedForTest, type Stage } from './install'
 import type { HostInfo } from './platform'
 
 const SHA = 'a'.repeat(64)
@@ -605,4 +605,73 @@ test('onlyNewerInstalled は、自分のファイルが無く、自分より新�
   const g = fake()
   g.$.fs.list = async () => { throw new Error('ENOENT') }
   expect(await onlyNewerInstalled(g.$, mac, RELEASE)).toBe(false)
+})
+
+
+// 隣のフォルダーに届いたModの代役。root は自分のフォルダー、mods は親フォルダーの中身（null は plugin.json が無い・壊れている）。
+function plugins(root: string, mods: Record<string, { name?: string; version?: unknown } | null | 'file'>, mine = { name: 'notedock', version: '0.1.8' }) {
+  const sep = root.includes('\\') ? '\\' : '/'
+  const parent = root.slice(0, root.lastIndexOf(sep))
+  const self = root.slice(root.lastIndexOf(sep) + 1)
+  const json = (d: string) => [parent, d, '.claude-plugin', 'plugin.json'].join(sep)
+  const files = new Map<string, string>([[json(self), JSON.stringify(mine)]])
+  for (const [d, m] of Object.entries(mods)) if (m && m !== 'file') files.set(json(d), JSON.stringify(m))
+  const all = { [self]: 'dir', ...Object.fromEntries(Object.entries(mods).map(([d, m]) => [d, m === 'file' ? 'file' : 'dir'])) }
+  const broken = Object.entries(mods).filter(([, m]) => m === null).map(([d]) => json(d))
+  return {
+    plugin: { root, name: 'notedock' },
+    fs: {
+      read: async (p: string) => {
+        if (broken.includes(p)) return '{壊れている'
+        if (!files.has(p)) throw new Error('ENOENT')
+        return files.get(p)!
+      },
+      list: async (p: string) => {
+        if (p !== parent) throw new Error('ENOENT')
+        return Object.entries(all).map(([name, kind]) => ({ name, kind }))
+      },
+    },
+  }
+}
+
+test('newerMod は、隣のフォルダーの同じ名前のModで、自分より新しい中の一番新しい版を返す', async () => {
+  const root = '/U/.claude/plugins/synced/acct/notedock~g2'
+  const $ = plugins(root, {
+    notedock: { name: 'notedock', version: '0.1.10' },
+    'notedock~g3': { name: 'notedock', version: '0.1.9' },
+    'notedock~g4': { name: 'notedock', version: '0.1.7' },
+    'notedock~g5': null,
+    'notedock~g6': { name: 'notedock', version: '0.2.0x' },
+    'notedock~g7': { name: 'notedock', version: 9 },
+    'other-plugin': { name: 'other-plugin', version: '9.9.9' },
+    'notes.txt': 'file',
+  })
+  expect(await newerMod($, '0.1.8')).toBe('0.1.10')
+})
+
+test('newerMod は、同じ版・古い版・-dev の付いた同じ番号の版だけなら null', async () => {
+  const root = '/U/.claude/plugins/cache/m/notedock/0.1.8'
+  expect(await newerMod(plugins(root, { '0.1.7': { name: 'notedock', version: '0.1.7' } }), '0.1.8')).toBe(null)
+  expect(await newerMod(plugins(root, { other: { name: 'notedock', version: '0.1.8' } }), '0.1.8')).toBe(null)
+  expect(await newerMod(plugins(root, { other: { name: 'notedock', version: '0.1.8-dev' } }), '0.1.8')).toBe(null)
+  // 境目のすぐ外：一つ上の版と、-dev の付いていない同じ番号（-dev の自分より新しい）
+  expect(await newerMod(plugins(root, { '0.1.9': { name: 'notedock', version: '0.1.9' } }), '0.1.8')).toBe('0.1.9')
+  expect(await newerMod(plugins(root, { other: { name: 'notedock', version: '0.1.8' } }), '0.1.8-dev')).toBe('0.1.8')
+})
+
+test('newerMod は、Windows の区切りでも探し、自分のフォルダーは数えない', async () => {
+  const root = 'C:\\Users\\u\\.claude\\plugins\\synced\\acct\\notedock'
+  expect(await newerMod(plugins(root, { 'notedock~g2': { name: 'notedock', version: '0.2.0' } }), '0.1.8')).toBe('0.2.0')
+  // 自分の plugin.json の版が新しくても、自分のフォルダーは比べない
+  expect(await newerMod(plugins(root, {}, { name: 'notedock', version: '0.9.0' }), '0.1.8')).toBe(null)
+})
+
+test('newerMod は、自分の名前が読めない・親フォルダーを読めないときは null', async () => {
+  const root = '/U/p/notedock'
+  const noName = plugins(root, { x: { name: 'notedock', version: '0.2.0' } }, { version: '0.1.8' } as any)
+  expect(await newerMod(noName, '0.1.8')).toBe(null)
+  const noList = plugins(root, { x: { name: 'notedock', version: '0.2.0' } })
+  noList.fs.list = async () => { throw new Error('ENOENT') }
+  expect(await newerMod(noList, '0.1.8')).toBe(null)
+  expect(await newerMod({ plugin: { root: 'notedock' }, fs: noList.fs }, '0.1.8')).toBe(null)
 })

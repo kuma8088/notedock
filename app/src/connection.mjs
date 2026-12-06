@@ -123,3 +123,10 @@ export function createVersionWatch({ loaded, save, reload, notify }) {
     },
   }
 }
+
+// health の newer（Modが見つけた、このサーバーより新しい版）を、上の段の下の知らせに出すかを決める。
+// このタブで閉じた版（dismissed）は出さない。出さないときは null。
+export function newerToShow(health, dismissed) {
+  const version = health?.newer
+  return typeof version === 'string' && version !== '' && version !== dismissed ? version : null
+}

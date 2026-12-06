@@ -820,3 +820,28 @@ describe('Modとのやり取り', () => {
     fs.rmSync(path.join(mdir, 'open-pending.json'), { force: true })
   })
 })
+
+test('health は、update.json の版がこのサーバー（0.0.0-dev）より新しいときだけ newer を返す', async () => {
+  const file = path.join(backupDir, 'vault', 'update.json')
+  const newer = async () => (await (await fetch(`${base}/api/health`)).json()).newer
+  try {
+    fs.rmSync(file, { force: true })
+    assert.equal(await newer(), undefined)
+    for (const [version, want] of [
+      ['0.0.1', '0.0.1'],
+      ['0.0.0', '0.0.0'], // 境目のすぐ外：-dev の付かない同じ番号は新しい
+      ['0.0.0-dev', undefined], // 境目：同じ版
+      ['0.0.0-alpha', undefined],
+      ['0.1.9x', undefined],
+      [9, undefined],
+      [null, undefined],
+    ]) {
+      fs.writeFileSync(file, JSON.stringify({ version, at: 1 }))
+      assert.equal(await newer(), want, String(version))
+    }
+    fs.writeFileSync(file, '{壊れている')
+    assert.equal(await newer(), undefined)
+  } finally {
+    fs.rmSync(file, { force: true })
+  }
+})

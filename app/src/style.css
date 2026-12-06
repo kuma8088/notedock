@@ -178,6 +178,7 @@ input {
 #bar button,
 #banner button,
 #port-moved-notice button,
+#update-notice button,
 #task-notice button,
 dialog button {
   border: 1px solid var(--line);
@@ -189,6 +190,7 @@ dialog button {
 
 #bar button:hover,
 #port-moved-notice button:hover,
+#update-notice button:hover,
 #task-notice button:hover,
 #banner button:hover {
   background: var(--hover);
@@ -422,6 +424,7 @@ button[aria-pressed='true'] > .tool-caret { color: inherit; }
 
 #banner,
 #port-moved-notice,
+#update-notice,
 #task-notice {
   padding: 8px 14px;
   background: var(--warn-bg);
@@ -452,6 +455,7 @@ button[aria-pressed='true'] > .tool-caret { color: inherit; }
 
 #banner[hidden],
 #port-moved-notice[hidden],
+#update-notice[hidden],
 #task-notice[hidden],
 #outline[hidden] {
   display: none;
@@ -1449,6 +1453,7 @@ body[data-locked] #bar,
 body[data-locked] #toolbar,
 body[data-locked] #banner,
 body[data-locked] #port-moved-notice,
+body[data-locked] #update-notice,
 body[data-locked] #layout,
 body[data-locked] #chat-panel,
 body[data-locked] #chat-open {
