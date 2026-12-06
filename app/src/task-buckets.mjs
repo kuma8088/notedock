@@ -1,7 +1,7 @@
 // サイドバーの「タスク」で使う、区分けと見せ方。DOM にもサーバーにも頼らない。
 // 日付は 'YYYY-MM-DD' の文字だけで扱う（同じ形なら文字の大小がそのまま日付の前後になる）。
 import { isValidDate, periodInfo } from './periodic.mjs'
-import { isTaskDone } from './tasks.mjs'
+import { TASK_STATUSES, isTaskDone, statusKind, statusLabel } from './tasks.mjs'
 
 // 「直近」の日数の初期値と、設定で受け付ける範囲（整数）。Vault の settings.json の tasks.soonDays に持つ（段階1-F）。
 // 0 は「その日と期日を過ぎたものだけ」。上は31：今月の区分が長くて31日なので、それより先を「直近」と呼ぶのは無理がある。
@@ -17,7 +17,7 @@ export function isSoonDays(value) {
 export function soonDaysOf(value) {
   return isSoonDays(value) ? value : TASK_SOON_DAYS
 }
-export const TASK_HOLD_STATUS = '保留'
+export const TASK_HOLD_STATUS = TASK_STATUSES[3]
 // サイドバーの区分の並び。later は期日が来月以降の未完了、done は完了したもの（どちらも始めはたたんで件数だけ）。
 export const TASK_SECTIONS = Object.freeze(['soon', 'week', 'month', 'later', 'none', 'done'])
 export const TASK_SECTION_LABELS = Object.freeze({ soon: '直近', week: '今週', month: '今月', later: '来月以降', none: '期日なし', done: '完了' })
@@ -229,12 +229,12 @@ export function taskLabel(task) {
 }
 
 // ステータスの見せ方。kind は表示の種類：todo（未着手）・doing（進行中）・hold（保留）・done（完了）・other（知らない値。値をそのまま見せる）。
+// 英語の値も、0.1.7 までの日本語の値も同じに見せる。label は今の表示の言語の名前（todo は出さない）。
 export function statusView(status) {
   const value = String(status ?? '').trim()
-  if (value === '' || value === '未着手') return { kind: 'todo', label: '' }
-  if (value === '進行中') return { kind: 'doing', label: '進行中' }
-  if (value === TASK_HOLD_STATUS) return { kind: 'hold', label: '保留' }
-  if (isTaskDone(value)) return { kind: 'done', label: '完了' }
+  const kind = value === '' ? 'todo' : statusKind(value)
+  if (kind === 'todo') return { kind, label: '' }
+  if (kind) return { kind, label: statusLabel(value) }
   return { kind: 'other', label: value }
 }
 

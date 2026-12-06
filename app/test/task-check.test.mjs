@@ -25,54 +25,54 @@ const note = (lines, body = '本文\n') => `---\n${lines.join('\n')}\n---\n${bod
 const apply = (text, change) => text.slice(0, change.from) + change.insert + text.slice(change.to)
 
 test('完了にすると、今の状態を status_before に覚え、status のすぐ下に書く', () => {
-  const text = note(['title: "a"', 'type: task', 'status: 進行中', 'start:', 'due: 2026-11-30'])
+  const text = note(['title: "a"', 'type: task', 'status: In progress', 'start:', 'due: 2026-11-30'])
   const result = taskDoneChange(text, true)
   assert.equal(result.ok, true)
   assert.equal(result.status, TASK_DONE_STATUS)
-  assert.equal(result.text, note(['title: "a"', 'type: task', 'status: 完了', 'status_before: 進行中', 'start:', 'due: 2026-11-30']))
+  assert.equal(result.text, note(['title: "a"', 'type: task', 'status: Done', 'status_before: In progress', 'start:', 'due: 2026-11-30']))
   // 変更は1つで、入れると text と同じになる。本文には触らない
   assert.equal(apply(text, result.change), result.text)
   assert.ok(result.change.to <= text.indexOf('本文'))
-  assert.equal(readTaskProps(result.text).status_before, '進行中')
+  assert.equal(readTaskProps(result.text).status_before, 'In progress')
 })
 
 test('完了から外すと、覚えた状態に戻し、覚えを消す', () => {
-  const text = note(['title: "a"', 'type: task', 'status: 完了', 'status_before: 保留', 'due:'])
+  const text = note(['title: "a"', 'type: task', 'status: Done', 'status_before: On hold', 'due:'])
   const result = taskDoneChange(text, false)
-  assert.equal(result.status, '保留')
-  assert.equal(result.text, note(['title: "a"', 'type: task', 'status: 保留', 'due:']))
+  assert.equal(result.status, 'On hold')
+  assert.equal(result.text, note(['title: "a"', 'type: task', 'status: On hold', 'due:']))
   assert.equal(apply(text, result.change), result.text)
 })
 
 test('覚えがない・覚えが空・覚えが完了のときに外すと、未着手に戻す', () => {
   for (const lines of [
-    ['type: task', 'status: 完了'],
-    ['type: task', 'status: 完了', 'status_before:'],
-    ['type: task', 'status: 完了', 'status_before: 完了'],
+    ['type: task', 'status: Done'],
+    ['type: task', 'status: Done', 'status_before:'],
+    ['type: task', 'status: Done', 'status_before: Done'],
   ]) {
     const result = taskDoneChange(note(lines), false)
-    assert.equal(result.status, '未着手', lines.join(' / '))
-    assert.equal(result.text, note(['type: task', 'status: 未着手']), lines.join(' / '))
+    assert.equal(result.status, 'Not started', lines.join(' / '))
+    assert.equal(result.text, note(['type: task', 'status: Not started']), lines.join(' / '))
   }
 })
 
 test('知らない値も、そのまま覚えて戻す', () => {
   const done = taskDoneChange(note(['type: task', 'status: doing']), true)
-  assert.equal(done.text, note(['type: task', 'status: 完了', 'status_before: doing']))
+  assert.equal(done.text, note(['type: task', 'status: Done', 'status_before: doing']))
   const back = taskDoneChange(done.text, false)
   assert.equal(back.status, 'doing')
   assert.equal(back.text, note(['type: task', 'status: doing']))
 })
 
 test('status が空・ないときに完了にすると、前の状態は覚えない（古い覚えがあれば消す）', () => {
-  assert.equal(taskDoneChange(note(['type: task', 'status:']), true).text, note(['type: task', 'status: 完了']))
-  assert.equal(taskDoneChange(note(['type: task']), true).text, note(['type: task', 'status: 完了']))
-  assert.equal(taskDoneChange(note(['type: task', 'status:', 'status_before: 進行中']), true).text, note(['type: task', 'status: 完了']))
+  assert.equal(taskDoneChange(note(['type: task', 'status:']), true).text, note(['type: task', 'status: Done']))
+  assert.equal(taskDoneChange(note(['type: task']), true).text, note(['type: task', 'status: Done']))
+  assert.equal(taskDoneChange(note(['type: task', 'status:', 'status_before: In progress']), true).text, note(['type: task', 'status: Done']))
 })
 
 test('前の状態の行がもうあれば、その行の値を入れ替える', () => {
-  const result = taskDoneChange(note(['type: task', 'status_before: 保留', 'status: 進行中']), true)
-  assert.equal(result.text, note(['type: task', 'status_before: 進行中', 'status: 完了']))
+  const result = taskDoneChange(note(['type: task', 'status_before: On hold', 'status: In progress']), true)
+  assert.equal(result.text, note(['type: task', 'status_before: In progress', 'status: Done']))
 })
 
 test('もう目当ての状態なら何もしない（完了から完了、未完了から外す）', () => {
@@ -95,23 +95,23 @@ test('行末のコメント・入れ子・タスクでないノートは書き�
 })
 
 test('完了にして外すと、もとの文字に戻る', () => {
-  const text = note(['title: "題名: x"', 'type: task', 'status: 進行中', 'due: 2026-12-01', 'goal: "[[Notes/a]]"'], '- 子\n')
+  const text = note(['title: "題名: x"', 'type: task', 'status: In progress', 'due: 2026-12-01', 'goal: "[[Notes/a]]"'], '- 子\n')
   const done = taskDoneChange(text, true)
   assert.equal(taskDoneChange(done.text, false).text, text)
 })
 
 const ACUTE = String.fromCharCode(0x301)
 const tasks = [
-  { path: 'Tasks/a.md', title: 'A', status: '進行中' },
-  { path: 'Tasks/sub/b.md', title: 'B', status: '完了' },
-  { path: 'Tasks/Café.md'.normalize('NFC'), title: 'C', status: '未着手' },
+  { path: 'Tasks/a.md', title: 'A', status: 'In progress' },
+  { path: 'Tasks/sub/b.md', title: 'B', status: 'Done' },
+  { path: 'Tasks/Café.md'.normalize('NFC'), title: 'C', status: 'Not started' },
 ]
 const known = new Set(['Tasks/a.md', 'Tasks/sub/b.md', 'Tasks/Café.md'.normalize('NFC'), 'Notes/x.md', 'Notes/a.md'])
 
 test('照合の表は、一覧のタスクの状態を持つ。一覧がなければ null', () => {
   const table = buildTaskTable(tasks)
   assert.equal(table.size, 3)
-  assert.deepEqual(taskInTable(table, 'Tasks/a.md'), { path: 'Tasks/a.md', title: 'A', status: '進行中', done: false })
+  assert.deepEqual(taskInTable(table, 'Tasks/a.md'), { path: 'Tasks/a.md', title: 'A', status: 'In progress', done: false })
   assert.equal(taskInTable(table, 'Tasks/sub/b').done, true)
   assert.equal(taskInTable(table, 'Notes/x.md'), null)
   assert.equal(buildTaskTable(null), null)
@@ -260,22 +260,22 @@ test('overlayTaskStatus：押したタスクだけ状態を入れ替え、ほか
 })
 
 test('optimisticStatus：完了にするなら完了、外すなら一覧の前の状態（完了でなければ）か未着手', () => {
-  assert.equal(optimisticStatus({ status: '進行中' }, true), '完了')
-  assert.equal(optimisticStatus({ status: '完了', status_before: '進行中' }, false), '進行中')
-  assert.equal(optimisticStatus({ status: '完了', status_before: '完了' }, false), '未着手')
-  assert.equal(optimisticStatus({ status: '完了' }, false), '未着手')
-  assert.equal(optimisticStatus(undefined, false), '未着手')
+  assert.equal(optimisticStatus({ status: 'In progress' }, true), 'Done')
+  assert.equal(optimisticStatus({ status: 'Done', status_before: 'In progress' }, false), 'In progress')
+  assert.equal(optimisticStatus({ status: 'Done', status_before: 'Done' }, false), 'Not started')
+  assert.equal(optimisticStatus({ status: 'Done' }, false), 'Not started')
+  assert.equal(optimisticStatus(undefined, false), 'Not started')
 })
 
 test('statusChangeSource：プルダウンで完了にしたら前の状態を status のすぐ下に書き、外したら消す', () => {
-  const front = '---\ntitle: "a"\ntype: task\nstatus: 保留\ndue: 2026-12-01\n---'
-  const done = statusChangeSource(front, '完了')
-  assert.equal(done, '---\ntitle: "a"\ntype: task\nstatus: 完了\nstatus_before: 保留\ndue: 2026-12-01\n---')
+  const front = '---\ntitle: "a"\ntype: task\nstatus: On hold\ndue: 2026-12-01\n---'
+  const done = statusChangeSource(front, 'Done')
+  assert.equal(done, '---\ntitle: "a"\ntype: task\nstatus: Done\nstatus_before: On hold\ndue: 2026-12-01\n---')
   // チェックボックスで外したときと同じ答えになる（前の状態に戻り、覚えを消す）。
   const back = taskDoneChange(done + '\n本文\n', false)
   assert.equal(back.text, front + '\n本文\n')
   // プルダウンで完了から別の値へ：選んだ値にして、覚えを消す。
-  assert.equal(statusChangeSource(done, '進行中'), '---\ntitle: "a"\ntype: task\nstatus: 進行中\ndue: 2026-12-01\n---')
+  assert.equal(statusChangeSource(done, 'In progress'), '---\ntitle: "a"\ntype: task\nstatus: In progress\ndue: 2026-12-01\n---')
 })
 
 test('中1：大文字小文字だけ違う2つのタスクは、別のノートとみる（開いているかの判定）', () => {
@@ -329,11 +329,11 @@ test('中1：1つしかないタスクは、押したときの綴りが大文字
 test('小1：コメント付きの status をプルダウンで完了にすると、コメントを外した値を覚え、チェックで外せる', () => {
   const front = (status) => ['---', 'title: "a"', 'type: task', 'status: ' + status, '---'].join('\n')
   const cases = [
-    ['進行中 # メモ', '進行中'],
-    ['進行中\t# メモ', '進行中'],
-    ['完了 # メモ', null],
+    ['In progress # メモ', 'In progress'],
+    ['In progress\t# メモ', 'In progress'],
+    ['Done # メモ', null],
     ['"a # b"', null],
-    ['"進行中" # メモ', '進行中'],
+    ['"In progress" # メモ', 'In progress'],
   ]
   for (const [status, remembered] of cases) {
     const next = statusChangeSource(front(status), TASK_DONE_STATUS)
@@ -342,17 +342,17 @@ test('小1：コメント付きの status をプルダウンで完了にする�
     // 往復：完了にしたあとは、いつでもチェックで外せる
     const back = taskDoneChange(next + '\n本文\n', false)
     assert.equal(back.ok, true, status)
-    assert.equal(back.status, remembered ?? '未着手', status)
+    assert.equal(back.status, remembered ?? 'Not started', status)
   }
 })
 
 test('中1：押した直後の見た目は、一覧の生の1件の status_before から決める（外すと前の状態に見える）', () => {
   const tasks = [
-    { path: 'Tasks/A.md', status: '完了', status_before: '待ち' },
-    { path: 'Tasks/a.md', status: '完了', status_before: '進行中' },
+    { path: 'Tasks/A.md', status: 'Done', status_before: '待ち' },
+    { path: 'Tasks/a.md', status: 'Done', status_before: 'In progress' },
   ]
   assert.equal(taskOfList(tasks, 'Tasks/a.md'), tasks[1])
-  assert.equal(optimisticStatus(taskOfList(tasks, 'Tasks/a.md'), false), '進行中')
+  assert.equal(optimisticStatus(taskOfList(tasks, 'Tasks/a.md'), false), 'In progress')
   assert.equal(optimisticStatus(taskOfList(tasks, 'Tasks/A.md'), false), '待ち')
   // 1つしかなければ、大文字小文字だけ違う綴りでも引ける。2つあって綴りが合わなければ引かない
   assert.equal(taskOfList([tasks[0]], 'tasks/a.md'), tasks[0])
@@ -364,11 +364,11 @@ test('小1：引用符で囲んだ値に行末のコメントがあるとき、�
   const front = (status) => '---\ntype: task\nstatus: ' + status + '\n---'
   const remembered = (status) => parseBefore(statusChangeSource(front(status), TASK_DONE_STATUS))
   // 閉じた値にコメント：囲みを外して覚える
-  assert.equal(remembered('"進行中" # メモ'), '進行中')
-  assert.equal(remembered("'進行中' # メモ"), '進行中')
+  assert.equal(remembered('"In progress" # メモ'), 'In progress')
+  assert.equal(remembered("'In progress' # メモ"), 'In progress')
   assert.equal(remembered('"a\\\\" # メモ'), 'a\\')
   // 囲みの中に「 #」がある・囲みが閉じない・閉じたあとに文字が続く・\" で閉じたように見える：覚えない
-  for (const broken of ['"進行中 # x" # メモ', '"進行中 # メモ', '"a" b # c', '"a\\" # c" # d', '"a\\" # c']) {
+  for (const broken of ['"In progress # x" # メモ', '"In progress # メモ', '"a" b # c', '"a\\" # c" # d', '"a\\" # c']) {
     assert.equal(remembered(broken), null, broken)
   }
 })

@@ -18,7 +18,7 @@ import {
 
 const note = (status) => `---\ntitle: "a"\ntype: task\nstatus: ${status}\n---\n本文\n`
 const OPEN = note('進行中')
-const DONE = `---\ntitle: "a"\ntype: task\nstatus: ${TASK_DONE_STATUS}\nstatus_before: 進行中\n---\n本文\n`
+const DONE = `---\ntitle: "a"\ntype: task\nstatus: ${TASK_DONE_STATUS}\nstatus_before: In progress\n---\n本文\n`
 const apply = (text, change) => text.slice(0, change.from) + change.insert + text.slice(change.to)
 
 // エディターの受け口のにせもの。onFlush(state) で保存の結果（state.clean）や、保存の間の本人の操作を決める。

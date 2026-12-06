@@ -20,7 +20,7 @@ import {
   sortRows,
 } from './table-model.mjs'
 import { statusChangeSource } from './task-check.mjs'
-import { DATE_FIELD_IDLE, dateFieldStep, isTaskItems, propsRowAccess, statusOptions, taskFieldKind } from './tasks.mjs'
+import { DATE_FIELD_IDLE, dateFieldStep, isTaskItems, propsRowAccess, selectedStatus, statusLabel, statusOptions, taskFieldKind } from './tasks.mjs'
 import { deleteProperty, parseFrontmatter, renameProperty, setProperty } from './yaml-lite.mjs'
 
 const CALLOUT_LABEL = {
@@ -1139,9 +1139,11 @@ export class FrontmatterWidget extends WidgetType {
     const kind = task ? taskFieldKind(item.key, item.value) : null
     if (kind === 'status') {
       input = element('select', { class: 'cm-props-value cm-props-select', 'aria-label': item.key })
+      // 値は英語で書く（0.1.8）。見せる名前は表示の言語。0.1.7 までの日本語の値は、同じ状態の英語の選択肢を選んだ形で見せる（選び直すまで書き換えない）。
+      const selected = selectedStatus(item.value)
       for (const value of statusOptions(item.value)) {
-        const option = element('option', { value }, [value === '' ? '（未設定）' : value])
-        if (value === item.value) option.selected = true
+        const option = element('option', { value }, [value === '' ? '（未設定）' : statusLabel(value)])
+        if (value === selected) option.selected = true
         input.append(option)
       }
       input.addEventListener('change', () => commit(input.value, true))

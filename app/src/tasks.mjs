@@ -1,9 +1,33 @@
 // タスクのノート（1つのタスクを1つのノートにしたもの）の決まりごと。DOM に頼らない。
+import { t } from './i18n/index.mjs'
 import { parseFrontmatter, setProperty } from './yaml-lite.mjs'
 
 // ステータスの値。並びはプルダウンの順。値を変えるときはここだけを直す。
-export const TASK_STATUSES = Object.freeze(['未着手', '進行中', '完了', '保留'])
+// 0.1.8 から、NoteDock がノートに書く値は表示の言語に関わらず英語（本人の決定 A-004 log-024）。
+export const TASK_STATUSES = Object.freeze(['Not started', 'In progress', 'Done', 'On hold'])
 export const TASK_DEFAULT_STATUS = TASK_STATUSES[0]
+// 状態の種類（todo・doing・done・hold）。画面の名前は表の tasks.status.<種類>。
+const STATUS_KINDS = Object.freeze({ 'Not started': 'todo', 'In progress': 'doing', Done: 'done', 'On hold': 'hold' })
+// 0.1.7 までに書いた日本語の値。読むときは同じ状態として扱う。今あるノートの値は書き換えない。
+const LEGACY_STATUSES = Object.freeze({ 未着手: 'Not started', 進行中: 'In progress', 完了: 'Done', 保留: 'On hold' })
+
+// 読んだ値を、今の値（TASK_STATUSES のどれか）にそろえる。前後の空白は外す。0.1.7 までの日本語の値は英語にする。
+// 知らない値はそのまま（前後の空白だけ外す）。英語の値の大文字小文字は区別する（done は知らない値）。
+export function canonicalStatus(value) {
+  const text = typeof value === 'string' ? value.trim() : ''
+  return LEGACY_STATUSES[text] ?? text
+}
+
+// 状態の種類（todo・doing・done・hold）。知らない値と空は null。
+export function statusKind(value) {
+  return STATUS_KINDS[canonicalStatus(value)] ?? null
+}
+
+// 画面に出す状態の名前（今の表示の言語）。知らない値はそのまま。
+export function statusLabel(value) {
+  const kind = statusKind(value)
+  return kind ? t(`tasks.status.${kind}`) : String(value ?? '')
+}
 export const TASK_TYPE = 'task'
 // タスクのノートを置くフォルダー（Vault の直下）。この下（サブフォルダーを含む）の type: task だけを集める。
 export const TASK_FOLDER = 'Tasks'
@@ -60,17 +84,24 @@ export function taskFieldKind(key, value) {
 }
 
 // プルダウンの選択肢。今の値が4つのどれでもなければ（空も含む）、先頭にそのまま足す。
+// 0.1.7 までの日本語の値（未着手など）は4つのどれかとみなし、足さない（選ばれているのは selectedStatus）。
 export function statusOptions(current) {
   const value = typeof current === 'string' ? current : ''
-  return TASK_STATUSES.includes(value) ? [...TASK_STATUSES] : [value, ...TASK_STATUSES]
+  return statusKind(value) ? [...TASK_STATUSES] : [value, ...TASK_STATUSES]
+}
+
+// プルダウンで選ばれている選択肢の値。日本語の値なら英語の値。開いただけではノートを書き換えない（選び直したときだけ書く）。
+export function selectedStatus(current) {
+  const value = typeof current === 'string' ? current : ''
+  return statusKind(value) ? canonicalStatus(value) : value
 }
 
 // 完了を表す値。値を変えるときは TASK_STATUSES も直す（ここ1か所。task-check.mjs はこれを使う）。
-export const TASK_DONE_STATUS = '完了'
+export const TASK_DONE_STATUS = 'Done'
 
-// 終わっているものとして扱うか。知らない値は終わっていないとみなす。
+// 終わっているものとして扱うか。0.1.7 までの「完了」も終わっている。知らない値は終わっていないとみなす。
 export function isTaskDone(status) {
-  return status === TASK_DONE_STATUS
+  return statusKind(status) === 'done'
 }
 
 // goal・parent の値。[[…]] で送られた値（0.1.4 までの形）はそのまま書き、それ以外（"Tasks/a.md" のようなパス）は

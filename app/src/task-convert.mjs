@@ -5,7 +5,14 @@ import { compileMoves, relinkText } from './relink.mjs'
 import { TASK_FOLDER } from './tasks.mjs'
 import { checkboxOf, childrenOf, taskFileName, taskFromLine } from './task-line.mjs'
 
-export const TASK_LINK_LABEL = '→タスク'
+// 行に付けるタスクへのリンクの表示名。0.1.8 から英語（本人の決定 A-004 log-024）。表示の言語に関わらずこれを書く。
+export const TASK_LINK_LABEL = '→Task'
+// 読むときに、作った形の行の印とみなす表示名。0.1.7 までに書いた「→タスク」も同じに扱う（今あるノートは書き換えない）。
+export const TASK_LINK_LABELS = Object.freeze([TASK_LINK_LABEL, '→タスク'])
+
+export function isTaskLinkLabel(text) {
+  return TASK_LINK_LABELS.includes(String(text ?? '').trim())
+}
 
 // 選べない理由を、短い知らせにする（ボタンやキーで選んだとき）。
 const REASON_TEXT = {
@@ -111,7 +118,7 @@ function embedsOnly(text) {
 }
 
 // 返った path（Tasks/2026-11-24-….md）から、行末に足すリンクを作る。notePath はリンクを足すノート（元のノート）。
-// どの Markdown でも動くように、そのノートからの相対パスの Markdown のリンクにする（[→タスク](../../../Tasks/….md)）。
+// どの Markdown でも動くように、そのノートからの相対パスの Markdown のリンクにする（[→Task](../../../Tasks/….md)）。
 // 区切りごとに、空白・かっこ・# などを % で包む（relativeHref。ノートを動かしたときに relinkText が書き直す形と同じ）。
 // notePath を渡し忘れたときは、ここで分かるエラーを投げる（取り消しの部品が、別の文字を探して黙って失敗しないように）。
 export function taskLinkText(path, notePath) {

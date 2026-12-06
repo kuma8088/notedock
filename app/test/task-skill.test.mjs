@@ -56,15 +56,20 @@ test('スキルの文の、作ったばかりのタスクのノートの例は�
 
 test('スキルの文の、完了にする・外すときの書き方は、taskDoneChange の計算と同じ', () => {
   const note = (lines) => '---\ntitle: "x"\ntype: task\n' + lines + 'start:\ndue:\n---\n'
-  const done = taskDoneChange(note('status: 進行中\n'), true)
-  assert.ok(done.text.includes('status: 完了\nstatus_before: 進行中\n'))
-  has('status: 完了\nstatus_before: 進行中\n')
-  assert.ok(taskDoneChange(note('status: 未着手\n'), true).text.includes('status_before: 未着手'))
-  has('status_before: 未着手')
+  const done = taskDoneChange(note('status: In progress\n'), true)
+  assert.ok(done.text.includes('status: Done\nstatus_before: In progress\n'))
+  has('status: Done\nstatus_before: In progress\n')
+  assert.ok(taskDoneChange(note('status: Not started\n'), true).text.includes('status_before: Not started'))
+  has('status_before: Not started')
+  // 0.1.7 までの日本語の値は、英語にそろえて書く（スキルの文の「同じ意味の英語の値にして書きます」）
+  has('同じ意味の英語の値にして書きます')
+  assert.ok(taskDoneChange(note('status: 進行中\n'), true).text.includes('status: Done\nstatus_before: In progress\n'))
   // 外すとき：覚えた値に戻して消す。覚えがない・覚えも完了なら未着手
-  assert.equal(taskDoneChange(done.text, false).text, note('status: 進行中\n'))
-  assert.equal(taskDoneChange(note('status: 完了\n'), false).text, note('status: 未着手\n'))
-  assert.equal(taskDoneChange(note('status: 完了\nstatus_before: 完了\n'), false).text, note('status: 未着手\n'))
+  assert.equal(taskDoneChange(done.text, false).text, note('status: In progress\n'))
+  assert.equal(taskDoneChange(note('status: Done\n'), false).text, note('status: Not started\n'))
+  assert.equal(taskDoneChange(note('status: Done\nstatus_before: Done\n'), false).text, note('status: Not started\n'))
+  assert.equal(taskDoneChange(note('status: 完了\nstatus_before: 完了\n'), false).text, note('status: Not started\n'))
+  assert.equal(taskDoneChange(note('status: 完了\nstatus_before: 保留\n'), false).text, note('status: On hold\n'))
   // もう完了なら何もしない。行末のコメントがあると書き換えない
   assert.equal(taskDoneChange(note('status: 完了\nstatus_before: 進行中\n'), true).change, null)
   assert.equal(taskDoneChange(note('status: 進行中 # メモ\n'), true).reason, 'comment')
@@ -94,7 +99,7 @@ test('スキルの文のとおり、サブタスクは親の goal を [[ ]] の�
 
 test('スキルの文の、チェックボックスの記号と status の対応は、statusOfCheckbox と同じ', () => {
   const line = lineOf('`[ ]` の中の記号で、作るタスクの')
-  const pairs = [...line.matchAll(/(空白|`(.)` )なら([^、。]+?)(?:です)?[、。]/g)].map((m) => [m[1] === '空白' ? ' ' : m[2], m[3]])
+  const pairs = [...line.matchAll(/(空白|`(.)` )なら ?`?([^、。`]+?)`? ?(?:です)?[、。]/g)].map((m) => [m[1] === '空白' ? ' ' : m[2], m[3]])
   assert.ok(pairs.length >= 4, line)
   for (const [symbol, status] of pairs) assert.equal(statusOfCheckbox(symbol), status, '記号 ' + JSON.stringify(symbol))
   // コードが status を決める記号は、どれもスキルの文にある（大文字の X は x と同じ扱い）

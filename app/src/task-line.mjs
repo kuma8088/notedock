@@ -6,7 +6,7 @@ import { isValidDate, periodRange, periodicNoteOf, weekRange } from './periodic.
 import { parser as markdownParser } from '@lezer/markdown'
 
 import { noteSyntaxExtensions } from './markdown-syntax.mjs'
-import { TASK_FOLDER, readTaskProps } from './tasks.mjs'
+import { TASK_FOLDER, TASK_STATUSES, readTaskProps } from './tasks.mjs'
 
 // ---- 行を読む ----
 
@@ -123,7 +123,9 @@ export function checkboxOf(lineText) {
 
 // 外したチェックボックスの記号から、作るタスクの status を決める（設計4）。
 // [-] は「やめた・見送った」の意味で使われることが多いので、未着手ではなく保留にする。
-const CHECKBOX_STATUS = { ' ': '未着手', x: '完了', X: '完了', '/': '進行中', '-': '保留' }
+// 値は tasks.mjs の TASK_STATUSES（英語。0.1.8 から）。並びは 未着手・進行中・完了・保留。
+const [TODO, DOING, DONE, HOLD] = TASK_STATUSES
+const CHECKBOX_STATUS = { ' ': TODO, x: DONE, X: DONE, '/': DOING, '-': HOLD }
 export function statusOfCheckbox(symbol) {
   return CHECKBOX_STATUS[symbol] ?? ''
 }

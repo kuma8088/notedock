@@ -402,14 +402,14 @@ test('チェックボックスの位置と記号ごとの status（作るとき�
   const path = 'Notes/a.md'
   const box = (text) => at(path, text, '目標')
   const cases = [
-    ['- [ ] 目標', ' ', '未着手', 2],
-    ['* [x] 目標', 'x', '完了', 2],
-    ['- [X] 目標', 'X', '完了', 2],
-    ['1. [/] 目標', '/', '進行中', 3],
-    ['+ [-] 目標', '-', '保留', 2],
-    ['> - [ ] 目標', ' ', '未着手', 4],
-    ['- 親\n\t- 子\n\t\t- [x] 目標', 'x', '完了', 4],
-    ['  > 10) [ ]\t目標', ' ', '未着手', 8],
+    ['- [ ] 目標', ' ', 'Not started', 2],
+    ['* [x] 目標', 'x', 'Done', 2],
+    ['- [X] 目標', 'X', 'Done', 2],
+    ['1. [/] 目標', '/', 'In progress', 3],
+    ['+ [-] 目標', '-', 'On hold', 2],
+    ['> - [ ] 目標', ' ', 'Not started', 4],
+    ['- 親\n\t- 子\n\t\t- [x] 目標', 'x', 'Done', 4],
+    ['  > 10) [ ]\t目標', ' ', 'Not started', 8],
   ]
   for (const [text, symbol, status, from] of cases) {
     const found = box(text)
