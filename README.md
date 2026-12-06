@@ -110,9 +110,13 @@ In Claude Code in the terminal, typing `@` in Claude's message box also shows yo
 
 NoteDock's screens are in English by default. To change the language, press the keyboard button in the top row of the editor to open the settings screen. The button is named "Settings". Under "Language" on the settings screen, you can choose one of three options:
 
-- "Auto (follow Claude Code)": shows Japanese only when Claude Code's `language` setting is Japanese, and English otherwise. If you haven't chosen anything, NoteDock behaves the same as this option
+- "Auto (follow Claude Code)": shows Japanese only when the `language` value in Claude Code's settings file (such as `~/.claude/settings.json`) is Japanese, and English otherwise. The Claude app's own display language isn't used. If you haven't chosen anything, NoteDock behaves the same as this option
 - "English": shows English
 - "日本語": shows Japanese
+
+The language is saved for each notes folder. Choosing 日本語 in one folder doesn't change the other folders. If you choose English or 日本語, the editor switches when you reload it. If you go back to Auto, it switches the next time you open NoteDock from Claude.
+
+Some reasons that come from the editor server, such as why a shortcut key couldn't be saved or that a settings.json file is broken, are shown in English even when the display language is Japanese.
 
 Whichever language you choose, the values NoteDock writes into your notes are in English. Task statuses are written as Not started, In progress, Done, and On hold, and the link to a task that NoteDock adds to a line is labeled →Task. Japanese values written by version 0.1.7 and earlier (未着手, 進行中, 完了, 保留, and →タスク) are read as the same values. Opening a note doesn't rewrite them.
 
@@ -487,9 +491,13 @@ Team や Enterprise のプランでは、管理者の設定によって、「Add
 
 NoteDock の画面は、英語で出るのが基本です。言語を変えるときは、エディターの上の段にあるキーボードの形のボタンを押して、設定の画面を開きます。このボタンの名前は「Settings」（日本語の表示では「設定」）です。設定の画面の「Language」（日本語の表示では「表示の言語」）で、次の3つから選べます。
 
-- 「Auto (follow Claude Code)」（日本語の表示では「自動（Claude Code に合わせる）」）：Claude Code の設定の `language` が日本語のときだけ日本語で出し、それ以外は英語で出します。何も選んでいないときは、これと同じ動きです
+- 「Auto (follow Claude Code)」（日本語の表示では「自動（Claude Code に合わせる）」）：Claude Code の設定ファイル（`~/.claude/settings.json` など）の `language` が日本語のときだけ日本語で出し、それ以外は英語で出します。Claude アプリの画面の言語は見ません。何も選んでいないときは、これと同じ動きです
 - 「English」：英語で出します
 - 「日本語」：日本語で出します
+
+言語の設定は、ノートのフォルダーごとに覚えます。あるフォルダーで「日本語」を選んでも、ほかのフォルダーの表示は変わりません。「English」か「日本語」を選んだときは、エディターを読み込み直したときから切り替わります。Auto に戻したときは、次に Claude から NoteDock を開いたときから切り替わります。
+
+エディターのサーバーが返す理由の文は、日本語の表示でも英語で出ることがあります。たとえば、ショートカットのキーを保存できなかった理由や、settings.json が壊れているという知らせです。
 
 どの言語を選んでも、NoteDock がノートに書く値は英語です。タスクの状態は Not started、In progress、Done、On hold と書き、行に付けるタスクへのリンクの表示名は →Task と書きます。0.1.7 までに書いた日本語の値（未着手、進行中、完了、保留と →タスク）も同じ値として読みます。ノートを開いただけでは、書き換えません。
 
