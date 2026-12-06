@@ -39,7 +39,7 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
   let path = null
   let state = 'loading'
   let entries = []
-  // 前の日のノート { day, path, entries }。0時を過ぎて続く予定があるあいだだけ持ち、終わったら外す（戻さない）。
+  // 前の日のノート { day, path, entries }。0時を過ぎて続く予定があるあいだだけ持ち、時計の回で終わったと分かったら外す（戻さない）。
   let prev = null
   // いちばん新しい読み直しの promise。
   let latest = Promise.resolve()
@@ -90,14 +90,21 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
     draw()
   }
 
-  // 出す予定（list）と、時計の分に足す分（offset）。
+  // 出す予定（list）と、時計の分に足す分（offset）と、前の日の帯に続けているか（bridging）。
   // 前の日のノートに0時を過ぎて続く予定があるあいだは、前の日の予定のあとに、今日の予定を24時より下へずらして続ける（1本の帯。本人「a」）。
-  // 前の日の0時から数えるので offset は1440。その予定が終わったら前の日のノートを外し、今日の予定だけにする（offset は0）。
+  // 前の日の0時から数えるので offset は1440。続いていなければ今日の予定だけ（offset は0）。
   // 日付が変わってまだ今日のノートを読んでいないときは、offset は null（読み直す）。
   function viewAt(today, minute) {
+    const bridging = Boolean(prev) && day === today && carriesOver(prev.entries, minute)
+    const list = bridging ? [...prev.entries, ...entries.map(shifted)] : entries
+    return { list, offset: day !== today ? null : bridging ? DAY_MINUTES : 0, bridging }
+  }
+
+  // 前の日の予定が終わったら、前の日のノートを外す（戻さない）。外すのは時計の回だけにする。
+  // 打っている途中の文字（「23:00 - 1:0」は終わりのない予定と読む）や、その文字を読んだ読み直しで外すと、
+  // 終わりの時刻を延ばしている間に帯が今日だけになって戻らないため。
+  function settle(today, minute) {
     if (prev && day === today && !carriesOver(prev.entries, minute)) prev = null
-    const list = prev ? [...prev.entries, ...entries.map(shifted)] : entries
-    return { list, offset: day !== today ? null : prev ? DAY_MINUTES : 0 }
   }
 
   const read = async (date) => {
@@ -130,7 +137,8 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
     if (mine !== asked) return latest
     if (before) {
       const list = before.state === 'ok' ? parseTimeline(before.text).entries : null
-      if (list && carriesOver(list, minute)) prev = { day: yesterday, path: before.path, entries: list }
+      // 前の日の帯を続けている途中なら、続いていない文字を読んでも外さない（外すのは時計の回。settle）。
+      if (list && (carriesOver(list, minute) || prev?.day === yesterday)) prev = { day: yesterday, path: before.path, entries: list }
       else if (!(before.state === 'error' && prev?.day === yesterday)) {
         // 前の日の帯を続けている途中で読めなかったときだけ、持っている前の日の予定のまま。
         prev = null
@@ -165,11 +173,11 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
   function draw() {
     if (box.hidden) return
     const { day: today, minute } = clockOf(now())
-    const { list, offset } = viewAt(today, minute)
+    const { list, offset, bridging } = viewAt(today, minute)
     clock.textContent = formatMinute(Math.floor(minute))
-    prevMark.hidden = !prev
-    prevMark.textContent = prev ? `前日（${monthDay(prev.day)}）から` : ''
-    prevMark.title = prev ? `${monthDay(prev.day)} のノートの予定が0時を過ぎて続いているので、${monthDay(prev.day)} と ${monthDay(day)} のノートを続けて出しています` : ''
+    prevMark.hidden = !bridging
+    prevMark.textContent = bridging ? `前日（${monthDay(prev.day)}）から` : ''
+    prevMark.title = bridging ? `${monthDay(prev.day)} のノートの予定が0時を過ぎて続いているので、${monthDay(prev.day)} と ${monthDay(day)} のノートを続けて出しています` : ''
     const message = state === 'disabled' ? '日付のノートの置き場が決まっていません'
       : state === 'missing' ? '今日のデイリーノートはまだありません'
       : state === 'error' && entries.length === 0 ? '今日のデイリーノートを読めませんでした'
@@ -193,7 +201,7 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
       line.style.top = `${px(h * 60)}px`
       line.append(el(doc, 'span', 'tl-hour-label', h > 0 && h % 24 === 0 ? '24:00' : formatMinute(h * 60)))
       // 前の日の帯に続けているときは、24時の線から下が今日のノートだと、線の上に書く（線の下に書くと今日の 0:00 の予定の頭に重なるため）。
-      if (h === 24 && prev && day) line.append(el(doc, 'span', 'tl-day-start', `この線から下は ${monthDay(day)} のノート`))
+      if (h === 24 && bridging) line.append(el(doc, 'span', 'tl-day-start', `この線から下は ${monthDay(day)} のノート`))
       parts.push(line)
     }
     const currentSet = new Set(info.current.map(({ entry }) => entry))
@@ -269,6 +277,7 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
       if (!box.hidden || notifying()) return refresh().then(announce)
       return
     }
+    settle(today, minute)
     announce()
     draw()
   }

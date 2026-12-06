@@ -487,6 +487,25 @@ test('前の日の帯を続けているあいだの読み直しでは、前の�
   assert.equal(bridged(t), false)
 })
 
+test('0時を過ぎてから前の日の予定の終わりを延ばす：打ちかけの文字（「23:00 - 1:0」）で帯を今日だけにしない', async () => {
+  const t = make({ notes: { ...NIGHT }, start: '2026-12-06T00:50:00' })
+  await open(t)
+  assert.ok(bridged(t))
+  const typing = (text) => {
+    t.notes['2026-12-05'] = text
+    t.side.setText(text, 'Daily/2026-12-05.md')
+  }
+  const base = NIGHT['2026-12-05'].replace('- [ ] 23:00 - 1:00 夜の作業', '- [ ] 23:00 - %END% 夜の作業')
+  typing(base.replace('%END%', '1:0'))
+  // 保存のあとの読み直しも、同じ打ちかけの文字を読む
+  await t.side.refresh()
+  typing(base.replace('%END%', '2:00'))
+  await t.advance(TICK_MS)
+  assert.ok(bridged(t), '打ち終えたあとも前の日の帯に続けている')
+  assert.ok(t.side.shows('Daily/2026-12-05.md'))
+  assert.match(summaryText(t), /夜の作業あと1時間/)
+})
+
 test('左の枠で書き換えている途中で0時を過ぎる：前の日のノートに書いた予定で帯を続け、終わりを早めたら今日だけに切り替える', async () => {
   const notes = { '2026-12-05': '#### Today\n- [ ] 22:00 - 23:30 夜', '2026-12-06': NIGHT['2026-12-06'] }
   const t = make({ notes, start: '2026-12-05T23:40:00' })
