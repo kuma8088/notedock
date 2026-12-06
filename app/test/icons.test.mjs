@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { test } from 'node:test'
 
+import mainTable from '../src/i18n/main.mjs'
 import { ICONS, labelButton, setIcon, showHeadingButton, showSplitButton, showThemeButton } from '../src/icons.mjs'
 import { tipLines, tipPlace } from '../src/tip.mjs'
 
@@ -17,7 +18,7 @@ const buttonsOf = (part) => [...part.matchAll(/<button [^>]*>[\s\S]*?<\/button>/
 
 test('上の2段のボタンは、パンくずと右の枠の × を除いて、どれもアイコンと名前（aria-label）を持ち、文字と title を持たない', () => {
   const buttons = [...buttonsOf(bar), ...buttonsOf(toolbar)].filter((b) => !b.includes('id="pane-close"'))
-  assert.equal(buttons.length, 33)
+  assert.equal(buttons.length, 34)
   for (const button of buttons) {
     const icon = button.match(/data-icon="([^"]+)"/)
     assert.ok(icon && ICONS[icon[1]], button)
@@ -32,7 +33,7 @@ test('上の2段のボタンは、パンくずと右の枠の × を除いて、
     assert.match(toolbar, new RegExp(`data-action="${action}"[^>]*aria-haspopup="menu"><span class="tool-caret" aria-hidden="true">▾</span></button>`))
   }
   // ショートカットの案内は消さない。
-  for (const hint of ['ノートを探す（Cmd+O）', '太字（Cmd+B）', '斜体（Cmd+I）', 'リンク（Cmd+K）', '表を入れる（Cmd+Shift+T）', 'カーソルの行をタスクにする（Cmd+Alt+T）', 'Cmd+E で本文へ移って書き始められます']) {
+  for (const hint of ['Find note (Cmd+O)', 'Bold (Cmd+B)', 'Italic (Cmd+I)', 'Link (Cmd+K)', 'Insert table (Cmd+Shift+T)', 'Turn line into task (Cmd+Alt+T)', 'Cmd+E takes you into the note to start writing']) {
     assert.ok(html.includes(hint), hint)
   }
 })
@@ -232,11 +233,14 @@ test('上の段が1段に収まらないか、パンくずが切れるときだ�
   assert.match(main, /selector: '#bar button\[aria-label\], #toolbar button\[aria-label\], #note-path \.crumb-note'/)
 })
 
-test('保存の状態：ふだん出る短い状態は短く、何かをしてほしい知らせは日本語のまま', () => {
+test('保存の状態：ふだん出る短い状態は短く、何かをしてほしい知らせは表示の言語で出す（0.1.8 から文字は i18n/main.mjs）', () => {
   const table = main.slice(main.indexOf('const STATUS_TEXT = {'), main.indexOf('}', main.indexOf('const STATUS_TEXT = {')))
-  assert.match(table, /saved: 'saved',/)
-  assert.match(table, /dirty: '未保存',/)
-  assert.match(table, /saving: 'saving',/)
-  assert.match(table, /'save-failed': '保存できませんでした',/)
-  assert.match(table, /conflict: '保存を止めています',/)
+  assert.match(table, /saved: 'main\.status\.saved',/)
+  assert.match(table, /dirty: 'main\.status\.dirty',/)
+  assert.match(table, /saving: 'main\.status\.saving',/)
+  assert.match(table, /'save-failed': 'main\.status\.saveFailed',/)
+  assert.match(table, /conflict: 'main\.status\.paused',/)
+  const { en, ja } = mainTable
+  assert.deepEqual([ja['main.status.saved'], ja['main.status.dirty'], ja['main.status.saving'], ja['main.status.saveFailed'], ja['main.status.paused']], ['saved', '未保存', 'saving', '保存できませんでした', '保存を止めています'])
+  assert.deepEqual([en['main.status.saved'], en['main.status.dirty'], en['main.status.saving']], ['saved', 'unsaved', 'saving'])
 })

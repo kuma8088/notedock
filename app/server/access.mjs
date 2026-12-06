@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
+import { t } from '../src/i18n/index.mjs'
 import { renameWithRetry } from './durable.mjs'
 import { ownerOnly } from './platform.mjs'
 
@@ -72,7 +73,7 @@ export function createAccess(vaultDir, port, root, ticketMs, lockNonce = null) {
     try {
       save()
     } catch (error) {
-      console.error(`起動情報のファイルを書けませんでした: ${error.message}`)
+      console.error(t('server.cli.ticketWriteFailed', { message: error.message }))
     }
   }
   save()

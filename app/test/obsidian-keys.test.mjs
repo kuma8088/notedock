@@ -7,6 +7,8 @@ import { ensureSyntaxTree } from '@codemirror/language'
 import { searchKeymap, selectNextOccurrence } from '@codemirror/search'
 import { EditorSelection, EditorState } from '@codemirror/state'
 
+import { HOTKEY_COMMANDS } from '../src/hotkeys.mjs'
+import { t } from '../src/i18n/index.mjs'
 import { keyLabel } from '../src/keys.mjs'
 import { noteMarkdown } from '../src/markdown-ext.mjs'
 import { hrefAt, madeTaskLine, noteContext, taskTableField } from '../src/preview.mjs'
@@ -162,9 +164,9 @@ test('Cmd+L とチェックのボタンは同じ処理を通り、作った形�
   const body = main.slice(main.indexOf('function toggleChecklist('), main.indexOf('\n}\n', main.indexOf('function toggleChecklist(')))
   assert.match(body, /checklistSpec\(target\.state, \(line\) => madeTaskLine\(target\.state, line\)\)/)
   assert.match(body, /if \(spec\) target\.dispatch\(spec/)
-  assert.match(body, /if \(skipped > 0\) hint\(mode === 'source' \? TASK_LINE_HINT_SOURCE : TASK_LINE_HINT\)/, 'ソースの表示では箱が出ないので、別の文')
-  assert.match(main, /const TASK_LINE_HINT = 'タスクの行は、箱を押して完了にします'/)
-  assert.match(main, /const TASK_LINE_HINT_SOURCE = 'タスクの行は、編集の表示で箱を押して完了にします'/)
+  assert.match(body, /if \(skipped > 0\) hint\(t\(mode === 'source' \? 'main\.taskLine\.hintSource' : 'main\.taskLine\.hint'\)\)/, 'ソースの表示では箱が出ないので、別の文')
+  assert.equal(t('main.taskLine.hint'), 'タスクの行は、箱を押して完了にします')
+  assert.equal(t('main.taskLine.hintSource'), 'タスクの行は、編集の表示で箱を押して完了にします')
   assert.match(main, /\n  task: \(\) => toggleChecklist\(view\),\n/, 'チェックのボタン')
 })
 
@@ -341,24 +343,27 @@ const main = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8'
 const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')
 
 test('4つのキーと移した2つのキーは、CodeMirror の最初からのキー（Mod-d、Mod-/）より先に割り当てる', () => {
-  const keys = main.slice(main.indexOf('const editorKeys = keymap.of(['), main.indexOf('])', main.indexOf('const editorKeys = keymap.of([')))
-  const first = Math.min(keys.indexOf('...searchKeymap'), keys.indexOf('...defaultKeymap'))
+  // 0.1.8 からキーは settings.json の hotkeys で変えられる（hotkeys.mjs）。既定のキーと、押したときの動き、並びを見る。
+  const body = main.slice(main.indexOf('function editorKeysFor('), main.indexOf('\n}\n', main.indexOf('function editorKeysFor(')))
+  const ours = body.indexOf('...HOTKEY_COMMANDS.map(')
+  assert.ok(ours >= 0, '変えられるコマンドのキーを入れる')
+  assert.ok(ours < body.indexOf('...searchKeymap') && ours < body.indexOf('...defaultKeymap'), '最初からのキーより先')
+  const runs = main.slice(main.indexOf('const HOTKEY_RUNS = {'), main.indexOf('\n}\n', main.indexOf('const HOTKEY_RUNS = {')))
   const pairs = [
-    ['Mod-l', 'toggleChecklist'],
-    ['Mod-/', 'runSpec(commentSpec)'],
-    ['Mod-d', 'deleteLine'],
-    ['Alt-Enter', 'followLinkAtCursor'],
-    ['Mod-Alt-x', 'selectNextOccurrence'],
-    ['Mod-Alt-/', 'toggleComment'],
+    ['checklist', 'Mod-l', 'checklist: toggleChecklist,'],
+    ['comment', 'Mod-/', 'comment: runSpec(commentSpec),'],
+    ['deleteLine', 'Mod-d', '  deleteLine,'],
+    ['followLink', 'Alt-Enter', 'followLink: followLinkAtCursor,'],
+    ['selectNext', 'Mod-Alt-x', 'selectNext: selectNextOccurrence,'],
+    ['htmlComment', 'Mod-Alt-/', 'htmlComment: toggleComment,'],
   ]
-  for (const [key, run] of pairs) {
-    const at = keys.indexOf(`{ key: '${key}', run: ${run}, preventDefault: true }`)
-    assert.ok(at >= 0, `${key} がある`)
-    assert.ok(at < first, `${key} が最初からのキーより先`)
+  for (const [id, key, run] of pairs) {
+    assert.equal(HOTKEY_COMMANDS.find((command) => command.id === id)?.key, key, `${id} の既定は ${key}`)
+    assert.ok(runs.includes(run), `${id} の動き`)
   }
 })
 
 test('チェックのボタンの名前にキーを書き、Windows では Ctrl+L と出す', () => {
-  assert.match(html, /aria-label="チェック" data-hint="チェック項目（Cmd\+L）"/)
+  assert.match(html, /aria-label="Checklist" data-hint="Checklist item \(Cmd\+L\)"/)
   assert.equal(keyLabel('チェック項目（Cmd+L）', false), 'チェック項目（Ctrl+L）')
 })

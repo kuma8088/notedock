@@ -8,7 +8,7 @@ import { plainTitle } from './task-buckets.mjs'
 import { sameTaskTable, taskOfLink } from './task-check.mjs'
 import { sameRelated } from './task-related.mjs'
 import { sameTagColors, tagColorOf } from './tag-colors.mjs'
-import { TASK_LINK_LABEL } from './task-convert.mjs'
+import { TASK_LINK_LABELS, isTaskLinkLabel } from './task-convert.mjs'
 import { propLinkTarget } from './task-delete.mjs'
 import { isTaskItems } from './tasks.mjs'
 import { parseFrontmatter } from './yaml-lite.mjs'
@@ -659,7 +659,7 @@ export function askCodeCopy(view, pos) {
   if (text !== null) handler(text)
 }
 
-// Link か WikiLink の node が、チェックの連動で見るリンク（行き先が表のタスクか、表示名が →タスク）なら、その中身。そうでなければ null。
+// Link か WikiLink の node が、チェックの連動で見るリンク（行き先が表のタスクか、表示名が →Task か →タスク）なら、その中身。そうでなければ null。
 // 外への URL、読めない [[ ]]、埋め込み（![[…]]）、表のマスの中（引用や箇条書きの中の表は、文字のまま見せるので木をたどる）は見ない。
 function taskLinkOf(doc, node, taskTable, ctx) {
   let ref = null
@@ -687,12 +687,12 @@ function taskLinkOf(doc, node, taskTable, ctx) {
     if (/^(?:ATX|Setext)Heading/.test(up.name)) heading = true
   }
   const task = taskOfLink(taskTable, ctx.path, ref, ctx.known ?? null)
-  const alias = String(label ?? '').trim() === TASK_LINK_LABEL
+  const alias = isTaskLinkLabel(label)
   if (!task && !alias) return null
   return { from: node.from, to: node.to, lineFrom: doc.lineAt(node.from).from, task, alias, heading }
 }
 
-// 作った形の行の決め方（下の decorateTaskChecks）。行のリンクのうち、表示名が →タスク のものがちょうど1つで、見出しでなく、行き先が表のタスク。
+// 作った形の行の決め方（下の decorateTaskChecks）。行のリンクのうち、表示名が →Task か →タスク のものがちょうど1つで、見出しでなく、行き先が表のタスク。
 function lineTaskLink(links, tableLoaded = true) {
   const aliases = links.filter((link) => link.alias)
   if (aliases.length !== 1 || aliases[0].heading) return null
@@ -701,14 +701,14 @@ function lineTaskLink(links, tableLoaded = true) {
 
 // line（state.doc.line の行）が「タスクにする」で作った形の行か。編集の表示で、行の頭にタスクの箱を出す行（decorateTaskChecks と同じ決め方）。
 // Cmd+L とチェックのボタンは、この行を書き換えない。タスクの完了は、行の頭の箱を押して変える（0.1.7、本人の決定 A-004 log-020）。
-// 照合の表をまだ読めていないときは、行き先がタスクかを確かめられないので、→タスク のリンクが1つある行を作った形の行とみなす（書き換えないほうに倒す）。
-// 構文の木を行まで読めていないときも、リンクを見分けられないので、→タスク の文字がある行を作った形の行とみなす。
+// 照合の表をまだ読めていないときは、行き先がタスクかを確かめられないので、→Task か →タスク のリンクが1つある行を作った形の行とみなす（書き換えないほうに倒す）。
+// 構文の木を行まで読めていないときも、リンクを見分けられないので、→Task か →タスク の文字がある行を作った形の行とみなす。
 export function madeTaskLine(state, line) {
   const doc = state.doc
   const taskTable = state.field(taskTableField, false) ?? null
   const ctx = state.facet(noteContext)
   const tree = ensureSyntaxTree(state, line.to, 200)
-  if (!tree) return line.text.includes(TASK_LINK_LABEL)
+  if (!tree) return TASK_LINK_LABELS.some((text) => line.text.includes(text))
   const links = []
   tree.iterate({
     from: line.from,
@@ -724,7 +724,7 @@ export function madeTaskLine(state, line) {
 }
 
 // チェックの連動（エイリアス型、K2・L）。行き先がタスクのリンクを、タスクの状態どおりのチェックボックスとして出す。出し方は2つ（設計13）。
-// - 作った形の行（表示名が →タスク のリンクがちょうど1つあり、その行き先が表のタスク。見出しは除く）：行の頭に出し、完了なら行に取り消し線。
+// - 作った形の行（表示名が →Task か →タスク のリンクがちょうど1つあり、その行き先が表のタスク。見出しは除く）：行の頭に出し、完了なら行に取り消し線。
 //   行の本物のチェックボックス（0.1.4 の行）は隠し、その [x] による取り消し線も付けない。カーソルが本物の [ ] に触れているときは、
 //   [ ] の文字を見せたまま、その前にタスクのチェックボックスを出す。
 // - それ以外のタスクへのリンク：リンクの前に小さなチェックボックスを出すだけ。行の取り消し線も本物のチェックボックスも、今のまま。

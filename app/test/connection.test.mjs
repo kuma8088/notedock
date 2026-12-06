@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { createConnectionWatch, createVersionWatch } from '../src/connection.mjs'
+import { createConnectionWatch, createVersionWatch, newerToShow } from '../src/connection.mjs'
 
 const settle = () => new Promise((resolve) => setImmediate(resolve))
 
@@ -231,4 +231,12 @@ test('エディターの画面は、つながり直したときにサーバー�
   // 画面を読み込んだときのサーバーに見出しがなく（古い開発用）、今は付いているなら、変わったとみなす。
   const legacy = createVersionWatch({ loaded: null, save: async () => 'saved', reload: () => log.push('reload-legacy'), notify: () => {} })
   assert.equal(await legacy.seen('0.2.0'), 'reloaded')
+})
+
+test('newerToShow は、health に届いた版があり、このタブで閉じた版でなければ、その版を返す', () => {
+  assert.equal(newerToShow({ newer: '0.1.9' }, null), '0.1.9')
+  assert.equal(newerToShow({ newer: '0.1.9' }, '0.1.9'), null)
+  // 閉じたあとに、もっと新しい版が届けば、また出す。
+  assert.equal(newerToShow({ newer: '0.2.0' }, '0.1.9'), '0.2.0')
+  for (const health of [{}, { newer: '' }, { newer: 9 }, null, undefined]) assert.equal(newerToShow(health, null), null)
 })

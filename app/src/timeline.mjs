@@ -3,6 +3,9 @@
 // 時刻の行の下に字下げした行（時刻のないもの）は、その予定の中の小さな項目として持つ。
 // 終わりの時刻がない予定は、その日の24時まで（本人の決定）。終わりが始まりより前なら、次の日の終わりの時刻まで（本人「b」）。
 // 0時を過ぎて続く予定（「23:00 - 1:00」）があるうちは、前の日のノートの帯の24時より下に今日のノートの予定を続けて、1本の帯で出す（本人「基本的に23時から1時に作業したいと思ってる人は、ノートが分かれることを望んでないと思うよ。」「a」、A-004 log-018）。
+import { t } from './i18n/index.mjs'
+import { tagColorOf } from './tag-colors.mjs'
+import { tagsIn } from './tags.mjs'
 import { plainTitle } from './task-buckets.mjs'
 
 export const DAY_MINUTES = 1440
@@ -77,7 +80,8 @@ function todayLines(lines) {
 }
 
 // ノートの文字から、時間割の予定の一覧（始まりの早い順。同じなら書いた順）。
-// 予定：{ start, end（分。次の日にかかれば1440より大きい）, open（終わりの時刻を書いていない）, title, done, line（0から数えた行）, items }
+// 予定：{ start, end（分。次の日にかかれば1440より大きい）, open（終わりの時刻を書いていない）, title, done, line（0から数えた行）, tags, items }
+// tags：時刻の行に書いたタグの名前（行の中の順。字下げした行のタグは入れない。0.1.8 BL-047）。
 // items：予定の下に字下げした、時刻のない行 { title, done（[x]）, task（チェックボックスの行か） }。
 export function parseTimeline(text) {
   const lines = String(text ?? '').split(/\r?\n/)
@@ -105,7 +109,7 @@ export function parseTimeline(text) {
     while (owners.length && owners.at(-1).indent >= indent) owners.pop()
     const range = parseTimeRange(body)
     if (range) {
-      const entry = { start: range.start, end: range.end, open: range.open, title: plainTitle(range.rest), done: box === 'x' || box === 'X', line: i, items: [] }
+      const entry = { start: range.start, end: range.end, open: range.open, title: plainTitle(range.rest), done: box === 'x' || box === 'X', line: i, tags: tagsIn(range.rest), items: [] }
       owners.push({ indent, entry })
       entries.push(entry)
       continue
@@ -115,6 +119,16 @@ export function parseTimeline(text) {
   }
   entries.sort((a, b) => a.start - b.start || a.line - b.line)
   return { entries, found }
+}
+
+// 予定の帯の色（0.1.8 BL-047）：時刻の行のタグのうち、色を付けたタグで行の中でいちばん先に出てくるものの色（本人「A」）。
+// 色を付けたタグがなければ null（帯は今の色のまま）。table は tag-colors.mjs の tagColorTable。
+export function entryTagColor(entry, table) {
+  for (const name of entry.tags ?? []) {
+    const color = tagColorOf(table, name)
+    if (color) return color
+  }
+  return null
 }
 
 // 時計：Date から、その土地の日付（YYYY-MM-DD）と0時からの分（秒の分も小数で持つ）。
@@ -201,14 +215,17 @@ export function formatMinute(minute) {
 // 残りの分を「45分」「1時間30分」「2時間」の形に。
 export function formatSpan(minutes) {
   const m = Math.max(0, Math.round(minutes))
-  if (m < 60) return `${m}分`
+  if (m < 60) return t('timeline.minutes', { m })
   const h = Math.floor(m / 60)
-  return m % 60 ? `${h}時間${m % 60}分` : `${h}時間`
+  return m % 60 ? t('timeline.hoursMinutes', { h, m: m % 60 }) : t('timeline.hours', { h })
 }
+
+// 題名のない予定の見せ方。
+export const untitledEntry = () => t('timeline.untitled')
 
 // 予定が始まったときの知らせの文。
 export function startedText(entries) {
   if (entries.length === 0) return ''
-  const names = entries.map((e) => e.title || '（名前のない予定）').join('、')
-  return `${formatMinute(entries[0].start)} ${names} の時間です`
+  const names = entries.map((e) => e.title || untitledEntry()).join(t('timeline.separator'))
+  return t('timeline.started', { time: formatMinute(entries[0].start), names })
 }

@@ -1,4 +1,5 @@
 // フォルダーの一覧と、貼り付けたパスの解釈。画面には触らない。
+import { t } from './i18n/index.mjs'
 
 const compareNames = (a, b) => a.name.localeCompare(b.name, 'ja', { numeric: true })
 
@@ -49,12 +50,12 @@ const sameNote = (note) => note.normalize('NFC').toLowerCase()
 // dir は '' なら一番上のフォルダー。
 export function checkNewNote(name, dir, notes = []) {
   const fresh = name.trim()
-  if (fresh.includes('/')) return { error: '名前に「/」は使えません。場所は下で選んでください。' }
+  if (fresh.includes('/')) return { error: t('files.slash') }
   const base = fresh.replace(/[\\:]/g, '-').replace(/\.md$/i, '')
-  if (!base) return { error: '名前を入れてください。' }
-  if (base.startsWith('.')) return { error: '点で始まる名前は使えません。' }
+  if (!base) return { error: t('files.empty') }
+  if (base.startsWith('.')) return { error: t('files.dot') }
   const path = dir ? `${dir}/${base}.md` : `${base}.md`
-  if (notes.some((note) => sameNote(note) === sameNote(path))) return { error: 'この場所には同じ名前のノートがあります。' }
+  if (notes.some((note) => sameNote(note) === sameNote(path))) return { error: t('files.exists') }
   return { path }
 }
 

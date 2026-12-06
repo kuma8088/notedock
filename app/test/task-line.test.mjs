@@ -402,14 +402,14 @@ test('チェックボックスの位置と記号ごとの status（作るとき�
   const path = 'Notes/a.md'
   const box = (text) => at(path, text, '目標')
   const cases = [
-    ['- [ ] 目標', ' ', '未着手', 2],
-    ['* [x] 目標', 'x', '完了', 2],
-    ['- [X] 目標', 'X', '完了', 2],
-    ['1. [/] 目標', '/', '進行中', 3],
-    ['+ [-] 目標', '-', '保留', 2],
-    ['> - [ ] 目標', ' ', '未着手', 4],
-    ['- 親\n\t- 子\n\t\t- [x] 目標', 'x', '完了', 4],
-    ['  > 10) [ ]\t目標', ' ', '未着手', 8],
+    ['- [ ] 目標', ' ', 'Not started', 2],
+    ['* [x] 目標', 'x', 'Done', 2],
+    ['- [X] 目標', 'X', 'Done', 2],
+    ['1. [/] 目標', '/', 'In progress', 3],
+    ['+ [-] 目標', '-', 'On hold', 2],
+    ['> - [ ] 目標', ' ', 'Not started', 4],
+    ['- 親\n\t- 子\n\t\t- [x] 目標', 'x', 'Done', 4],
+    ['  > 10) [ ]\t目標', ' ', 'Not started', 8],
   ]
   for (const [text, symbol, status, from] of cases) {
     const found = box(text)
@@ -517,16 +517,17 @@ test('ファイル名：取り除く文字・太字の記号・リンクの括�
 test('ファイル名：先頭の . と、末尾の . と空白・何も残らないとき・予約名', () => {
   assert.equal(taskNameSlug('...隠し.'), '隠し')
   assert.equal(taskNameSlug('  前後の空白 . . '), '前後の空白')
-  assert.equal(taskNameSlug('///'), 'タスク')
-  assert.equal(taskNameSlug('- / -'), 'タスク')
+  // 何も残らないときの名前は、NoteDock が書く値なので表示の言語に関わらず英語（0.1.8）。
+  assert.equal(taskNameSlug('///'), 'Task')
+  assert.equal(taskNameSlug('- / -'), 'Task')
   assert.equal(taskNameSlug('/x'), 'x')
-  assert.equal(taskNameSlug(''), 'タスク')
+  assert.equal(taskNameSlug(''), 'Task')
   assert.equal(taskNameSlug('CON'), 'CON_')
   assert.equal(taskNameSlug('nul.txt'), 'nul_.txt')
   assert.equal(taskNameSlug('com1'), 'com1_')
   assert.equal(taskNameSlug('LPT9 .md'), 'LPT9_.md')
   assert.equal(taskNameSlug('CONCERT'), 'CONCERT')
-  assert.equal(taskFileName('.', '2026-05-03'), '2026-05-03-タスク.md')
+  assert.equal(taskFileName('.', '2026-05-03'), '2026-05-03-Task.md')
 })
 
 const bytes = (text) => new TextEncoder().encode(text).length

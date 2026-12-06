@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
+import { tagColorTable } from '../src/tag-colors.mjs'
 import { FOLLOW_PAUSE_MS, HOUR_PX, TICK_MS, createTimelineSide } from '../src/timeline-side.mjs'
 
 // timeline-side.mjs が使う分だけの、小さな DOM のまね。スクロールの欄（tl-scroll）は、中身の高さで scrollTop を詰める。
@@ -543,4 +544,48 @@ test('左の枠で書き換えている途中で0時を過ぎる：前の日の�
   assert.equal(t.side.shows('Daily/2026-12-05.md'), false)
   assert.equal(blockTop(t, 'メモ'), (20 / 60) * HOUR_PX)
   assert.deepEqual(t.told, ['0:20 メモ の時間です'])
+})
+
+// 0.1.8 BL-047：帯の色。タグの色が変わったら、ノートを読み直さずに帯の色だけ変わる。
+const colorOf = (block) => block.className.split(' ').find((name) => name.startsWith('tl-tag-')) ?? null
+
+test('帯の色：色付きのタグの行はそのタグの色、色のないタグの行・タグのない行は今の色。色を変えたら読み直さずに描き直す', async () => {
+  const text = '#### Today\n- [ ] 4:30 - 5:30 朝 #メモ #Training\n  - [ ] 走る #仕事\n- [ ] 7:00 - 10:30 作業 #メモ\n- [ ] 12:00 - 14:00 昼の作業'
+  const t = make({ notes: { '2026-12-05': text }, start: '2026-12-05T08:00:00' })
+  await open(t)
+  const blocks = () => nodes(t, 'tl-entry')
+  assert.deepEqual(blocks().map(colorOf), [null, null, null])
+  const loaded = t.loads.length
+  t.side.setColors(tagColorTable({ Training: 'green', 仕事: 'blue' }))
+  assert.deepEqual(blocks().map(colorOf), ['tl-tag-green', null, null])
+  // 今の予定（7:00 - 10:30）の見せ方は、色を付けても残る。
+  t.side.setColors(tagColorTable({ Training: 'green', メモ: 'red' }))
+  assert.deepEqual(blocks().map(colorOf), ['tl-tag-red', 'tl-tag-red', null])
+  assert.ok(blocks()[1].className.split(' ').includes('tl-current'))
+  t.side.setColors(null)
+  assert.deepEqual(blocks().map(colorOf), [null, null, null])
+  assert.equal(t.loads.length, loaded)
+  t.side.stop()
+})
+
+test('帯の色：欄を隠している間に色を変えても、出したときにその色で描く', async () => {
+  const t = make({ notes: { '2026-12-05': '#### Today\n- [ ] 7:00 - 10:30 作業 #Training' }, start: '2026-12-05T08:00:00' })
+  await open(t)
+  t.box.hidden = true
+  t.side.setColors(tagColorTable({ Training: 'purple' }))
+  t.box.hidden = false
+  t.side.shown()
+  assert.deepEqual(nodes(t, 'tl-entry').map(colorOf), ['tl-tag-purple'])
+  t.side.stop()
+})
+
+test('帯の色：0時をまたいで前の日の帯に続けているときも、前の日と今日の予定のそれぞれのタグの色', async () => {
+  const t = make({
+    notes: { '2026-12-05': '#### Today\n- [ ] 23:00 - 1:00 夜の作業 #仕事', '2026-12-06': '#### Today\n- [ ] 0:30 - 0:45 片付け #Training\n- [ ] 4:30 - 5:30 朝 #メモ' },
+    start: '2026-12-06T00:10:00',
+  })
+  t.side.setColors(tagColorTable({ Training: 'green', 仕事: 'blue' }))
+  await open(t)
+  assert.deepEqual(nodes(t, 'tl-entry').map(colorOf), ['tl-tag-blue', 'tl-tag-green', null])
+  t.side.stop()
 })

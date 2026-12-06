@@ -1,9 +1,38 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { historyKey, isBodyKey, isCommandKey, keyLabel, localizeKeyHints } from '../src/keys.mjs'
+import { historyKey, isBodyKey, isChatSendKey, isCommandKey, keyLabel, localizeKeyHints } from '../src/keys.mjs'
 
 const press = (key, mods = {}) => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...mods })
+
+test('チャット欄：Enter と Cmd+Enter・Ctrl+Enter で送り、Shift+Enter と Option+Enter は送らない（改行）', () => {
+  assert.equal(isChatSendKey(press('Enter', { keyCode: 13 })), true)
+  assert.equal(isChatSendKey(press('Enter', { keyCode: 13, metaKey: true })), true)
+  assert.equal(isChatSendKey(press('Enter', { keyCode: 13, ctrlKey: true })), true)
+  assert.equal(isChatSendKey(press('Enter', { keyCode: 13, shiftKey: true })), false)
+  assert.equal(isChatSendKey(press('Enter', { keyCode: 13, altKey: true })), false)
+  assert.equal(isChatSendKey(press('Enter', { keyCode: 13, metaKey: true, shiftKey: true })), false)
+  // Enter 以外は送らない。
+  assert.equal(isChatSendKey(press('a', { keyCode: 65 })), false)
+  assert.equal(isChatSendKey(press('Tab', { keyCode: 9 })), false)
+})
+
+test('チャット欄：日本語入力で変換を確定する Enter では送らない（Safari の isComposing が false・keyCode 229 も）', () => {
+  assert.equal(isChatSendKey(press('Enter', { keyCode: 229, isComposing: true })), false)
+  assert.equal(isChatSendKey(press('Enter', { keyCode: 13, isComposing: true })), false)
+  assert.equal(isChatSendKey(press('Enter', { keyCode: 229, isComposing: false })), false)
+  assert.equal(isChatSendKey(press('Enter', { keyCode: 229, metaKey: true })), false)
+  // 確定のあとのふつうの Enter は送る（境目の外）。
+  assert.equal(isChatSendKey(press('Enter', { keyCode: 13, isComposing: false })), true)
+})
+
+test('チャット欄：@ の候補が出ているときの Enter は送らない（候補を選ぶ）。Cmd+Enter・Ctrl+Enter は送る', () => {
+  assert.equal(isChatSendKey(press('Enter', { keyCode: 13 }), true), false)
+  assert.equal(isChatSendKey(press('Enter', { keyCode: 13, metaKey: true }), true), true)
+  assert.equal(isChatSendKey(press('Enter', { keyCode: 13, ctrlKey: true }), true), true)
+  assert.equal(isChatSendKey(press('Enter', { keyCode: 13, shiftKey: true }), true), false)
+  assert.equal(isChatSendKey(press('Enter', { keyCode: 13 }), false), true)
+})
 
 test('MacではCmdだけをコマンドのキーとして扱う', () => {
   assert.equal(isCommandKey(press('e', { metaKey: true }), true), true)

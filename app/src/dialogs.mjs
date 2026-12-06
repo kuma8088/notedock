@@ -1,4 +1,5 @@
 // ブラウザパネルでは標準の入力ダイアログが使えない場合があるので、自前の小さな画面で聞く。
+import { t } from './i18n/index.mjs'
 
 function open(build) {
   return new Promise((resolve) => {
@@ -50,7 +51,7 @@ export function askText(message, initial = '') {
         finish(input.value)
       }
     })
-    dialog.append(label, input, actions(button('やめる', () => finish(null)), button('決定', () => finish(input.value), true)))
+    dialog.append(label, input, actions(button(t('dialogs.cancel'), () => finish(null)), button(t('dialogs.ok'), () => finish(input.value), true)))
   })
 }
 
@@ -59,16 +60,16 @@ export function askText(message, initial = '') {
 export function askNewTask(check) {
   return open((dialog, finish) => {
     const heading = document.createElement('p')
-    heading.textContent = '新しいタスク'
+    heading.textContent = t('dialogs.newTask')
     heading.className = 'dialog-title'
     const titleLabel = document.createElement('label')
-    titleLabel.textContent = '題名'
+    titleLabel.textContent = t('dialogs.taskTitle')
     const title = document.createElement('input')
     title.type = 'text'
     title.autocomplete = 'off'
     titleLabel.append(title)
     const dueLabel = document.createElement('label')
-    dueLabel.textContent = '期日（空のままでもよい）'
+    dueLabel.textContent = t('dialogs.due')
     const due = document.createElement('input')
     due.type = 'date'
     dueLabel.append(due)
@@ -78,7 +79,7 @@ export function askNewTask(check) {
     const submit = () => {
       const result = check({ title: title.value, due: due.value })
       if (result.ok) return finish({ title: result.title, due: result.due })
-      error.textContent = result.error === 'due' ? '期日の形が正しくありません。' : '題名を入れてください。'
+      error.textContent = result.error === 'due' ? t('dialogs.badDue') : t('dialogs.noTitle')
       error.hidden = false
       ;(result.error === 'due' ? due : title).focus()
     }
@@ -92,15 +93,15 @@ export function askNewTask(check) {
       })
     }
     setTimeout(() => title.focus(), 0)
-    dialog.append(heading, titleLabel, dueLabel, error, actions(button('やめる', () => finish(null)), button('作る', submit, true)))
+    dialog.append(heading, titleLabel, dueLabel, error, actions(button(t('dialogs.cancel'), () => finish(null)), button(t('dialogs.create'), submit, true)))
   })
 }
 
-export function askConfirm(message, yes = 'はい') {
+export function askConfirm(message, yes = t('dialogs.yes')) {
   return open((dialog, finish) => {
     const label = document.createElement('p')
     label.textContent = message
-    dialog.append(label, actions(button('やめる', () => finish(false)), button(yes, () => finish(true), true)))
+    dialog.append(label, actions(button(t('dialogs.cancel'), () => finish(false)), button(yes, () => finish(true), true)))
   }).then(Boolean)
 }
 
@@ -114,7 +115,7 @@ function placePicker({ folders, start, topLabel, recent = [], onChange, childFol
   crumbs.className = 'place-crumbs'
   const search = document.createElement('input')
   search.type = 'search'
-  search.placeholder = 'フォルダーを名前で探す'
+  search.placeholder = t('dialogs.searchFolders')
   search.autocomplete = 'off'
   const list = document.createElement('div')
   list.className = 'place-list'
@@ -136,7 +137,7 @@ function placePicker({ folders, start, topLabel, recent = [], onChange, childFol
   const draw = () => {
     const parts = dir ? dir.split('/') : []
     crumbs.replaceChildren(
-      item(topLabel, '一番上', () => go(''), 'place-crumb'),
+      item(topLabel, t('dialogs.top'), () => go(''), 'place-crumb'),
       ...parts.flatMap((part, index) => {
         const sep = document.createElement('span')
         sep.className = 'place-sep'
@@ -149,17 +150,17 @@ function placePicker({ folders, start, topLabel, recent = [], onChange, childFol
     const rows = []
     if (query) {
       const hits = searchFolders(folders, query).filter((folder) => !exclude(folder))
-      if (!hits.length) rows.push(note('この名前のフォルダーは見つかりません。'))
+      if (!hits.length) rows.push(note(t('dialogs.noMatch')))
       for (const folder of hits) rows.push(item(`${folder}/`, folder, () => go(folder)))
     } else {
       const places = recent.filter((place) => place !== dir && (place === '' || folders.includes(place)) && !exclude(place))
       if (places.length) {
-        rows.push(note('最近ノートを作った場所', 'place-head'))
-        for (const place of places) rows.push(item(place ? `${place}/` : `${topLabel}（一番上）`, place, () => go(place), 'place-recent'))
-        rows.push(note('この中のフォルダー', 'place-head'))
+        rows.push(note(t('dialogs.recent'), 'place-head'))
+        for (const place of places) rows.push(item(place ? `${place}/` : t('dialogs.topPlace', { name: topLabel }), place, () => go(place), 'place-recent'))
+        rows.push(note(t('dialogs.inside'), 'place-head'))
       }
       const children = childFolders(folders, dir).filter((folder) => !exclude(folder))
-      if (!children.length) rows.push(note('この下にフォルダーはありません。'))
+      if (!children.length) rows.push(note(t('dialogs.noChildren')))
       for (const child of children) rows.push(item(`${child.slice(child.lastIndexOf('/') + 1)} ›`, child, () => go(child)))
     }
     list.replaceChildren(...rows)
@@ -182,7 +183,7 @@ function placePicker({ folders, start, topLabel, recent = [], onChange, childFol
 }
 
 function placeText(dir, topLabel) {
-  return dir ? `${dir}/` : `${topLabel}（一番上）`
+  return dir ? `${dir}/` : t('dialogs.topPlace', { name: topLabel })
 }
 
 // 新しいノートの名前と場所を聞く。作るノートのパスか、やめたら null を返す。
@@ -192,16 +193,16 @@ export function askNewNote({ folders, selected, topLabel, check, recent, childFo
     dialog.classList.add('note-ask-wide')
     const title = document.createElement('p')
     title.className = 'dialog-title'
-    title.textContent = '新しいノート'
+    title.textContent = t('dialogs.newNote')
     const nameLabel = document.createElement('label')
-    nameLabel.textContent = '名前'
+    nameLabel.textContent = t('dialogs.name')
     const input = document.createElement('input')
     input.type = 'text'
     input.autocomplete = 'off'
     nameLabel.append(input)
     const placeLabel = document.createElement('p')
     placeLabel.className = 'place-label'
-    placeLabel.textContent = '場所'
+    placeLabel.textContent = t('dialogs.place')
     const where = document.createElement('p')
     where.className = 'place-where'
     const error = document.createElement('p')
@@ -209,8 +210,8 @@ export function askNewNote({ folders, selected, topLabel, check, recent, childFo
     error.setAttribute('role', 'alert')
     error.hidden = true
     const showWhere = () => {
-      const result = check(input.value || '（名前）', picker.value())
-      where.textContent = `作る場所：${result.path ?? `${placeText(picker.value(), topLabel)}`}`
+      const result = check(input.value || t('dialogs.namePlaceholder'), picker.value())
+      where.textContent = t('dialogs.createIn', { place: result.path ?? placeText(picker.value(), topLabel) })
     }
     const picker = placePicker({
       folders,
@@ -244,13 +245,13 @@ export function askNewNote({ folders, selected, topLabel, check, recent, childFo
       showWhere()
     })
     showWhere()
-    dialog.append(title, nameLabel, placeLabel, picker.element, where, error, actions(button('やめる', () => finish(null)), button('作る', submit, true)))
+    dialog.append(title, nameLabel, placeLabel, picker.element, where, error, actions(button(t('dialogs.cancel'), () => finish(null)), button(t('dialogs.create'), submit, true)))
     setTimeout(() => input.focus(), 0)
   })
 }
 
 // ノートやフォルダーを動かす先を聞く。選んだフォルダー（'' は一番上）か、やめたら null を返す。
-export function askPlace({ title: heading, folders, start, topLabel, recent, childFolders, searchFolders, exclude, confirm = 'ここへ動かす' }) {
+export function askPlace({ title: heading, folders, start, topLabel, recent, childFolders, searchFolders, exclude, confirm = t('dialogs.moveHere') }) {
   return open((dialog, finish) => {
     dialog.classList.add('note-ask-wide')
     const title = document.createElement('p')
@@ -267,11 +268,11 @@ export function askPlace({ title: heading, folders, start, topLabel, recent, chi
       searchFolders,
       exclude,
       onChange: (dir) => {
-        where.textContent = `動かす先：${placeText(dir, topLabel)}`
+        where.textContent = t('dialogs.moveTo', { place: placeText(dir, topLabel) })
       },
     })
-    where.textContent = `動かす先：${placeText(start, topLabel)}`
-    dialog.append(title, picker.element, where, actions(button('やめる', () => finish(null)), button(confirm, () => finish(picker.value()), true)))
+    where.textContent = t('dialogs.moveTo', { place: placeText(start, topLabel) })
+    dialog.append(title, picker.element, where, actions(button(t('dialogs.cancel'), () => finish(null)), button(confirm, () => finish(picker.value()), true)))
   })
 }
 
@@ -281,7 +282,7 @@ export function askChoice(message, choices) {
     const label = document.createElement('p')
     label.textContent = message
     label.style.whiteSpace = 'pre-wrap'
-    dialog.append(label, actions(button('やめる', () => finish(null)), ...choices.map(({ label: text, value, primary }) => button(text, () => finish(value), primary))))
+    dialog.append(label, actions(button(t('dialogs.cancel'), () => finish(null)), ...choices.map(({ label: text, value, primary }) => button(text, () => finish(value), primary))))
   })
 }
 
@@ -297,7 +298,7 @@ export function showCopyable(message, text) {
     input.setAttribute('aria-labelledby', label.id)
     input.value = text
     input.addEventListener('keydown', (event) => event.stopPropagation())
-    dialog.append(label, input, actions(button('閉じる', () => finish(true), true)))
+    dialog.append(label, input, actions(button(t('dialogs.close'), () => finish(true), true)))
     setTimeout(() => input.select(), 0)
   })
 }
@@ -306,6 +307,6 @@ export function showMessage(message) {
   return open((dialog, finish) => {
     const label = document.createElement('p')
     label.textContent = message
-    dialog.append(label, actions(button('閉じる', () => finish(true), true)))
+    dialog.append(label, actions(button(t('dialogs.close'), () => finish(true), true)))
   })
 }

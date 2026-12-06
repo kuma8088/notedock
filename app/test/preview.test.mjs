@@ -312,29 +312,29 @@ test('読み取り専用でも、historyStep で履歴を1つ戻して進めら�
 
 test('プロパティ欄で直した値：タスクのノートの title だけ、いつも二重引用符で書く', async () => {
   const { propsValueSource } = await import('../src/widgets.mjs')
-  const source = '---\ntitle: "x"\ntype: task\nstatus: 未着手\n---'
-  assert.equal(propsValueSource(source, 'title', 'yes', true), '---\ntitle: "yes"\ntype: task\nstatus: 未着手\n---')
-  assert.equal(propsValueSource(source, 'title', 'a"b', true), '---\ntitle: "a\\"b"\ntype: task\nstatus: 未着手\n---')
+  const source = '---\ntitle: "x"\ntype: task\nstatus: Not started\n---'
+  assert.equal(propsValueSource(source, 'title', 'yes', true), '---\ntitle: "yes"\ntype: task\nstatus: Not started\n---')
+  assert.equal(propsValueSource(source, 'title', 'a"b', true), '---\ntitle: "a\\"b"\ntype: task\nstatus: Not started\n---')
   // 完了にしたら、前の状態も同じ変更で書く（K3）。
-  assert.equal(propsValueSource(source, 'status', '完了', true), '---\ntitle: "x"\ntype: task\nstatus: 完了\nstatus_before: 未着手\n---')
+  assert.equal(propsValueSource(source, 'status', 'Done', true), '---\ntitle: "x"\ntype: task\nstatus: Done\nstatus_before: Not started\n---')
   // タスクでないノートは今までどおり（必要なときだけ囲む）。
   assert.equal(propsValueSource('---\ntitle: x\n---', 'title', 'yes', false), '---\ntitle: yes\n---')
 })
 
 test('プロパティ欄のステータス：完了にしたら前の状態を書き、外したら覚えを消す。完了でないものどうしでは前の状態に触らない', async () => {
   const { propsValueSource } = await import('../src/widgets.mjs')
-  const doing = '---\ntitle: "x"\ntype: task\nstatus: 進行中\ndue: 2026-12-01\n---'
-  const done = propsValueSource(doing, 'status', '完了', true)
-  assert.equal(done, '---\ntitle: "x"\ntype: task\nstatus: 完了\nstatus_before: 進行中\ndue: 2026-12-01\n---')
+  const doing = '---\ntitle: "x"\ntype: task\nstatus: In progress\ndue: 2026-12-01\n---'
+  const done = propsValueSource(doing, 'status', 'Done', true)
+  assert.equal(done, '---\ntitle: "x"\ntype: task\nstatus: Done\nstatus_before: In progress\ndue: 2026-12-01\n---')
   // 外したら（どの値へでも）覚えを消す。プルダウンで選んだ値をそのまま書く。
-  assert.equal(propsValueSource(done, 'status', '保留', true), '---\ntitle: "x"\ntype: task\nstatus: 保留\ndue: 2026-12-01\n---')
+  assert.equal(propsValueSource(done, 'status', 'On hold', true), '---\ntitle: "x"\ntype: task\nstatus: On hold\ndue: 2026-12-01\n---')
   // 完了でないものどうし：前の状態の行はそのまま。
-  const kept = '---\ntitle: "x"\ntype: task\nstatus: 未着手\nstatus_before: 進行中\n---'
-  assert.equal(propsValueSource(kept, 'status', '保留', true), '---\ntitle: "x"\ntype: task\nstatus: 保留\nstatus_before: 進行中\n---')
+  const kept = '---\ntitle: "x"\ntype: task\nstatus: Not started\nstatus_before: In progress\n---'
+  assert.equal(propsValueSource(kept, 'status', 'On hold', true), '---\ntitle: "x"\ntype: task\nstatus: On hold\nstatus_before: In progress\n---')
   // 空（未設定）から完了：覚えない。古い覚えがあれば消す。
-  assert.equal(propsValueSource('---\ntype: task\nstatus: ""\nstatus_before: 保留\n---', 'status', '完了', true), '---\ntype: task\nstatus: 完了\n---')
+  assert.equal(propsValueSource('---\ntype: task\nstatus: ""\nstatus_before: On hold\n---', 'status', 'Done', true), '---\ntype: task\nstatus: Done\n---')
   // 完了から完了：何も変えない。
-  assert.equal(propsValueSource(done, 'status', '完了', true), done)
+  assert.equal(propsValueSource(done, 'status', 'Done', true), done)
 })
 
 test('閉じていないYAMLや数式の枠があっても、その先の文書を読める', () => {
@@ -528,6 +528,17 @@ test('作った形の行の頭：番号・引用の中・字下げ・ただの�
   assert.deepEqual(head('- 親\n\t- 目標 [[Tasks/a|→タスク]]'), ['- 親\n\t- '.length])
   assert.deepEqual(head('買い物 [[Tasks/a|→タスク]]'), [0])
   assert.deepEqual(head('- 目標 [→タスク](../Tasks/a.md)'), [2])
+})
+
+test('作った形の行：0.1.8 の →Task も、0.1.7 までの →タスク も同じに読む。両方あれば1つでないので作った形にしない', () => {
+  const head = (text) => taskDecos(makeTasks(text + '\n\n次')).alias.map((item) => item.from)
+  assert.deepEqual(head('- 目標 [→Task](../Tasks/a.md)'), [2])
+  assert.deepEqual(head('- 目標 [[Tasks/a|→Task]]'), [2])
+  assert.deepEqual(head('- 目標 [→タスク](../Tasks/a.md)'), [2])
+  // 2つあるときは、0.1.7 の2つの →タスク と同じく、行の頭ではなくリンクごとに出す。
+  assert.deepEqual(head('- 目標 [→Task](../Tasks/a.md) [→タスク](../Tasks/d.md)'), [5, 28])
+  assert.deepEqual(head('- 目標 [→タスク](../Tasks/a.md) [→タスク](../Tasks/d.md)'), [5, 27])
+  assert.deepEqual(head('- 目標 [→task](../Tasks/a.md)'), [5], '大文字小文字の違う表示名は印にしない（行き先がタスクなので、リンクの位置に出す）')
 })
 
 test('作った形の行のタスクが完了なら、行に取り消し線を付ける', () => {

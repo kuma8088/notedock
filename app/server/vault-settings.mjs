@@ -1,6 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
+import { checkHotkeys } from '../src/hotkeys.mjs'
+import { t as say } from '../src/i18n/index.mjs'
 import { PERIODS } from '../src/periodic.mjs'
 import { checkTagColors, tagColorTable } from '../src/tag-colors.mjs'
 import { TASK_SOON_DAYS, TASK_SOON_DAYS_MAX, TASK_SOON_DAYS_MIN, isSoonDays } from '../src/task-buckets.mjs'
@@ -14,14 +16,14 @@ export function readVaultSettings(vaultDir, root) {
   try {
     text = fs.readFileSync(path.join(vaultDir, 'settings.json'), 'utf8')
   } catch (error) {
-    if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') result.errors.push(`settings.jsonを読めません：${error.message}`)
+    if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') result.errors.push(say('server.settings.unreadable', { message: error.message }))
     return result
   }
   let json
   try {
     json = JSON.parse(text)
   } catch {
-    result.errors.push('settings.jsonのJSONが壊れています')
+    result.errors.push(say('server.settings.brokenJson'))
     return result
   }
   return checkVaultSettings(json, root)
@@ -31,7 +33,7 @@ export function readVaultSettings(vaultDir, root) {
 export function checkVaultSettings(json, root) {
   const result = { attachmentDir: null, periodic: null, unlisted: new Set(), taskSoonDays: TASK_SOON_DAYS, tagColors: new Map(), errors: [] }
   if (!json || typeof json !== 'object' || Array.isArray(json)) {
-    result.errors.push('settings.jsonの中身がオブジェクトではありません')
+    result.errors.push(say('server.settings.notObject'))
     return result
   }
   const templateOk = (value) => {
@@ -65,26 +67,26 @@ export function checkVaultSettings(json, root) {
   if (json.attachmentDir !== undefined) {
     const rel = folder(json.attachmentDir)
     if (rel) result.attachmentDir = rel
-    else result.errors.push(`attachmentDirの場所が使えません：${String(json.attachmentDir)}`)
+    else result.errors.push(say('server.attachmentDir.unusable', { value: String(json.attachmentDir) }))
   }
   if (json.periodic !== undefined) {
     const p = json.periodic
     const rel = p && typeof p === 'object' && !Array.isArray(p) ? folder(p.root) : null
     if (!rel) {
-      result.errors.push('periodic.rootの場所が使えません')
+      result.errors.push(say('server.periodic.rootUnusable'))
     } else {
       const templates = {}
       const t = p.templates
       if (t !== undefined) {
         if (!t || typeof t !== 'object' || Array.isArray(t)) {
-          result.errors.push('periodic.templatesがオブジェクトではありません')
+          result.errors.push(say('server.periodic.templatesNotObject'))
         } else {
           for (const [key, value] of Object.entries(t)) {
             if (PERIODS.includes(key) && typeof value === 'string' && value) {
               // 使えない場所のひな形も残す。ノートを作るときに読めず、止める（ひな形なしでは作らない）。
               templates[key] = value
-              if (!templateOk(value)) result.errors.push(`periodic.templatesの${key}の場所が使えません：${value}`)
-            } else result.errors.push(`periodic.templatesの${key}が正しくありません`)
+              if (!templateOk(value)) result.errors.push(say('server.periodic.templateUnusable', { period: key, value }))
+            } else result.errors.push(say('server.periodic.templateInvalid', { period: key }))
           }
         }
       }
@@ -93,11 +95,11 @@ export function checkVaultSettings(json, root) {
   }
   if (json.unlisted !== undefined) {
     if (!Array.isArray(json.unlisted)) {
-      result.errors.push('unlistedが配列ではありません')
+      result.errors.push(say('server.unlisted.notArray'))
     } else {
       for (const name of json.unlisted) {
         if (segmentOk(name)) result.unlisted.add(name)
-        else result.errors.push(`unlistedに使えない名前があります：${String(name)}`)
+        else result.errors.push(say('server.unlisted.badName', { name: String(name) }))
       }
     }
   }
@@ -105,21 +107,23 @@ export function checkVaultSettings(json, root) {
   if (json.tasks !== undefined) {
     const t = json.tasks
     if (!t || typeof t !== 'object' || Array.isArray(t)) {
-      result.errors.push('tasksがオブジェクトではありません')
+      result.errors.push(say('server.tasks.notObject'))
     } else if (t.soonDays !== undefined) {
       if (isSoonDays(t.soonDays)) result.taskSoonDays = t.soonDays
-      else result.errors.push(`tasks.soonDaysは${TASK_SOON_DAYS_MIN}から${TASK_SOON_DAYS_MAX}までの整数にしてください：${String(t.soonDays)}`)
+      else result.errors.push(say('server.tasks.soonDaysRange', { min: TASK_SOON_DAYS_MIN, max: TASK_SOON_DAYS_MAX, value: String(t.soonDays) }))
     }
   }
   // タグの色（tags.colors。0.1.5 M4）。tagColors は tagKey → 色の名前 の Map（使えない項目は入れない）。
   if (json.tags !== undefined) {
     const t = json.tags
     if (!t || typeof t !== 'object' || Array.isArray(t)) {
-      result.errors.push('tagsがオブジェクトではありません')
+      result.errors.push(say('server.tags.notObject'))
     } else {
       checkTagColors(t.colors, result.errors)
       result.tagColors = tagColorTable(t.colors)
     }
   }
+  // キーの割り当て（hotkeys。0.1.8 BL-044）。サーバーが見るのは形とコマンドの名前だけ。ぶつかりは OS で変わるので画面が見る（hotkeys.mjs の resolveHotkeys）。
+  checkHotkeys(json.hotkeys, result.errors)
   return result
 }

@@ -5,6 +5,8 @@
 // 線の色は currentColor なので、ボタンの文字の色と同じになる（明るい表示でも暗い表示でも、押された色でも）。
 // 絵を足すときは、Lucide の同じタグの SVG の <svg> の中身を、要素ごとに [名前, 属性] で写す。
 
+import { t } from './i18n/index.mjs'
+
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
 // Lucide の <svg> に付いている属性（どの絵も同じ）。
@@ -38,6 +40,8 @@ export const ICONS = {
   'table-of-contents': [['path', { d: 'M16 5H3' }], ['path', { d: 'M16 12H3' }], ['path', { d: 'M16 19H3' }], ['path', { d: 'M21 5h.01' }], ['path', { d: 'M21 12h.01' }], ['path', { d: 'M21 19h.01' }]],
   // 履歴
   'rotate-ccw-clock': [['path', { d: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8' }], ['path', { d: 'M3 3v5h5' }], ['path', { d: 'M12 7v5l4 2' }]],
+  // キーの設定（0.1.8）
+  'keyboard': [['path', { d: 'M10 8h.01' }], ['path', { d: 'M12 12h.01' }], ['path', { d: 'M14 8h.01' }], ['path', { d: 'M16 12h.01' }], ['path', { d: 'M18 8h.01' }], ['path', { d: 'M6 8h.01' }], ['path', { d: 'M7 16h10' }], ['path', { d: 'M8 12h.01' }], ['rect', { width: '20', height: '16', x: '2', y: '4', rx: '2' }]],
   // 右に分ける
   'columns-2': [['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }], ['path', { d: 'M12 3v18' }]],
   // 分割を閉じる
@@ -99,7 +103,7 @@ export const ICONS = {
 // アイコンの SVG を作る。読み上げには出さない（名前はボタンの aria-label で渡す）。
 export function iconElement(name, doc = document) {
   const parts = ICONS[name]
-  if (!parts) throw new Error(`アイコンがありません: ${name}`)
+  if (!parts) throw new Error(`No such icon: ${name}`)
   const svg = doc.createElementNS(SVG_NS, 'svg')
   for (const [key, value] of Object.entries(SVG_ATTRS)) svg.setAttribute(key, value)
   svg.setAttribute('class', 'icon')
@@ -141,17 +145,17 @@ export function labelButton(button, name, hint = '') {
 // 明るさの切り替え：暗い表示なら太陽（明るくする）、明るい表示なら月（暗くする）。
 export function showThemeButton(button, dark) {
   setIcon(button, dark ? 'sun' : 'moon')
-  labelButton(button, dark ? '明るい画面にする' : '暗い画面にする')
+  labelButton(button, dark ? t('icons.theme.light') : t('icons.theme.dark'))
 }
 
 // 右に分ける：分けている間は、閉じる絵と名前にする。
 export function showSplitButton(button, open) {
   setIcon(button, open ? 'panel-right-close' : 'columns-2')
-  labelButton(button, open ? '分割を閉じる' : '右に分ける', open ? '右の枠を閉じる' : 'ノートを左右に並べる')
+  labelButton(button, open ? t('icons.split.close') : t('icons.split.open'), open ? t('icons.split.closeHint') : t('icons.split.openHint'))
 }
 
 // 見出し：カーソルの行の見出しの大きさ（0 は見出しでない）を、H1〜H6 の絵と名前で見せる。
 export function showHeadingButton(button, level) {
   setIcon(button, level > 0 ? `heading-${level}` : 'letter-h')
-  labelButton(button, level > 0 ? `見出し（今は見出し${level}）` : '見出し', '見出しの大きさ')
+  labelButton(button, level > 0 ? t('icons.heading.level', { level }) : t('icons.heading.none'), t('icons.heading.hint'))
 }
