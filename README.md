@@ -92,6 +92,8 @@ In a folder where you have pressed "Open note" once, the editor server starts au
 
 Type `@` in the editor's chat box and a list of things you can point to appears. Pick one with the up and down arrow keys and insert it with Enter or Tab. Esc closes the list.
 
+In the chat box, Enter sends the message and Shift+Enter starts a new line. While the list is open, Enter inserts the item you picked instead of sending.
+
 - **Selected lines**: points to the lines selected in the editor. It is inserted in a form like `@Notes.md#L12-18`
 - **Notes**: points to a whole note. Type a name after `@` to narrow down the list
 - **Headings**: type up to `#`, as in `@Notes#`, and that note's headings appear. Choosing one points to the lines in that heading's section
@@ -114,7 +116,7 @@ NoteDock's screens are in English by default. To change the language, press the 
 - "English": shows English
 - "日本語": shows Japanese
 
-The language is saved for each notes folder. Choosing 日本語 in one folder doesn't change the other folders. If you choose English or 日本語, the editor switches when you reload it. If you go back to Auto, it switches the next time you open NoteDock from Claude.
+The language is one setting for all of NoteDock. Choosing 日本語 in the editor for one folder changes the other folders too. If you choose English or 日本語, the editor switches when you reload it. Editors already open for other folders switch the next time you open them from Claude. If you go back to Auto, it switches the next time you open NoteDock from Claude.
 
 Some reasons that come from the editor server, such as why a shortcut key couldn't be saved or that a settings.json file is broken, are shown in English even when the display language is Japanese.
 
@@ -175,7 +177,7 @@ The Windows desktop app is installed the same way as Microsoft Store apps. Becau
 | Note backups | `backups` | 1 to 30 days depending on the kind (described below) |
 | Conversation history from the editor's chat box (the latest 20) | Inside `chats` in each folder under `vaults`. There is one folder for each chat in which the editor was opened | 7 days after that chat is closed |
 | Images pasted into the editor's chat box | `chat-images` in each folder under `vaults` | 7 days |
-| Settings (appearance, per-folder settings, the list of folders opened before, the record of re-checking which folder to open) | `appearance.json`, `opened.json`, `refresh.json`, and each folder under `vaults` | Until you delete them |
+| Settings (appearance, display language, per-folder settings, the list of folders opened before, the record of re-checking which folder to open) | `appearance.json`, `language.json`, `opened.json`, `refresh.json`, and each folder under `vaults` | Until you delete them |
 | The server executable (about 80 MB) | `bin` | The old version's file is deleted when a new version starts |
 
 Inside `vaults` there is one folder for each notes folder.
@@ -288,15 +290,11 @@ NoteDock connects to the internet only to download the server executable from Gi
 - The link also carries a signal that ties the editor's chat box to that chat. The signal can also be used only once, and it expires after 15 minutes. The editor exchanges the signal for a key used only in that tab, and uses it to decide where the chat box sends messages
 - Images from the internet in a note aren't loaded right away. A button starting with "Show external image:" appears in place of the image, and the image loads only when you press it. For diagrams, the button is "Load external content: diagram". Loading an image lets the server that hosts it see your IP address
 
-### Telling Claude which note is open
+### Lines you point to with @
 
-The editor has a setting called "Tell Claude which note is open". It is off by default. When it's on, messages sent from the editor to Claude include information about the open note. That information is sent to Anthropic just like the messages you write in the chat.
+Messages sent from the editor's chat box don't include which note is open or the text you have selected. Only the lines you point to with `@` are attached to the message. Those lines are sent to Anthropic just like the messages you write in the chat.
 
-Even with this setting on, if you point with `@` to lines that include all of the selected lines, the selected text isn't attached a second time. This keeps the same lines from arriving twice. This works the same way in the editor's chat box and in Claude's message box in the terminal version. The note's path is still attached. When there are unsaved changes, the lines you pointed to (the contents of the saved file) may differ from the selected text, so the selected text is attached as well.
-
-Lines you point to with `@` are attached to the message even when this setting is off, because you chose them yourself.
-
-Notes you get from other people may contain hidden instructions for Claude. When you open such notes, leave this setting off. The same goes for pointing to lines in those notes with `@`.
+Notes you get from other people may contain hidden instructions for Claude. Don't point to lines in such notes with `@`.
 
 ### Using it on a shared computer
 
@@ -473,6 +471,8 @@ Team や Enterprise のプランでは、管理者の設定によって、「Add
 
 エディターのチャット欄で `@` を打つと、参照できるものの候補が出ます。チャット欄は、エディターから Claude にメッセージを書く欄です。上下の矢印キーで選び、Enter か Tab で入れます。Esc で閉じます。
 
+チャット欄では、Enter でメッセージを送り、Shift+Enter で改行します。候補が出ているあいだの Enter は、メッセージを送らずに、選んだ候補を入れます。
+
 - **Selected lines**（日本語の表示では「選んでいる行」）：エディターで選んでいる行を参照します。`@メモ.md#L12-18` のような形で入ります
 - **ノート**：ノート全体を参照します。`@` のあとに名前を打つと、候補がしぼれます
 - **見出し**：`@メモ#` のように `#` まで打つと、そのノートの見出しが出ます。選ぶと、その見出しのセクションの行を参照します
@@ -495,7 +495,7 @@ Team や Enterprise のプランでは、管理者の設定によって、「Add
 - 「English」：英語で出します
 - 「日本語」：日本語で出します
 
-言語の設定は、ノートのフォルダーごとに覚えます。あるフォルダーで「日本語」を選んでも、ほかのフォルダーの表示は変わりません。「English」か「日本語」を選んだときは、エディターを読み込み直したときから切り替わります。Auto に戻したときは、次に Claude から NoteDock を開いたときから切り替わります。
+言語の設定は、NoteDock 全体で1つです。あるフォルダーのエディターで「日本語」を選ぶと、ほかのフォルダーも日本語になります。「English」か「日本語」を選んだときは、エディターを読み込み直したときから切り替わります。ほかのフォルダーですでに開いているエディターは、次に Claude から開いたときに切り替わります。Auto に戻したときは、次に Claude から NoteDock を開いたときから切り替わります。
 
 うまくいかなかったときにエディターのサーバーが返す理由の説明は、日本語の表示でも英語で出ることがあります。たとえば、ショートカットのキーを保存できなかった理由や、settings.json が壊れているというメッセージです。
 
@@ -556,7 +556,7 @@ Windows のデスクトップアプリは、Microsoft Store のアプリと同�
 | ノートのバックアップ | `backups` | 種類によって1〜30日（下に書きます） |
 | エディターのチャット欄の会話の記録（最近の20件） | `vaults` の中の各フォルダーの `chats` の中。エディターを開いたチャットごとに、フォルダーが1つずつあります | そのチャットを閉じてから7日 |
 | エディターのチャット欄に貼った画像 | `vaults` の中の各フォルダーの `chat-images` | 7日 |
-| 設定（見た目、フォルダーごとの設定、一度開いたフォルダーの一覧、開くフォルダーを調べ直した記録） | `appearance.json`、`opened.json`、`refresh.json`、`vaults` の中の各フォルダー | 削除するまで残ります |
+| 設定（見た目、表示の言語、フォルダーごとの設定、一度開いたフォルダーの一覧、開くフォルダーを調べ直した記録） | `appearance.json`、`language.json`、`opened.json`、`refresh.json`、`vaults` の中の各フォルダー | 削除するまで残ります |
 | サーバーの実行ファイル（約80MB） | `bin` | 新しいバージョンが起動すると、古いバージョンの分は削除されます |
 
 `vaults` の中には、ノートのフォルダーごとに1つずつフォルダーがあります。
@@ -669,15 +669,11 @@ OS に標準で入っているコマンドは、次のことに使います。
 - 開くリンクには、エディターのチャット欄をそのチャットに結び付けるための合図も付きます。合図も一度しか使えず、15分で使えなくなります。エディターは、合図をそのタブだけで使う鍵と引き換えて、チャット欄の送り先を決めます
 - ノートに貼ったネット上の画像は、すぐには読み込みません。画像の場所に「Show external image:」（日本語の表示では「外部の画像を表示：」）で始まるボタンが出て、それを押したときだけ読み込みます。図の場合は「Load external content: diagram」（日本語の表示では「外部の画像などを読み込む：図」）というボタンです。読み込むと、画像を置いているサーバーに、あなたの IP アドレスが伝わります
 
-### 開いているノートを Claude に伝える機能
+### `@` で参照した行
 
-エディターには「Tell Claude which note is open」（日本語の表示では「開いているノートをClaudeに伝える」）という設定があります。最初はオフです。オンにすると、エディターから Claude に送るメッセージに、開いているノートの情報が付きます。その内容は、チャットに書いたメッセージと同じように Anthropic に送られます。
+エディターのチャット欄から送るメッセージには、開いているノートの名前や、選んでいる文字は付きません。付くのは、`@` で参照した行だけです。その行は、チャットに書いたメッセージと同じように Anthropic に送られます。
 
-この設定がオンでも、`@` で参照した行の中に、エディターで選んでいる文字がすべて入っているときは、選んでいる文字を重ねては付けません。同じ行が2回届かないようにするためです。エディターのチャット欄でも、ターミナル版の Claude の入力欄でも同じです。ノートの場所は付けます。保存していない変更があるときは、参照した行（保存したファイルの中身）と選んでいる文字が違うことがあるので、選んでいる文字も付けます。
-
-`@` で参照した行は、この設定がオフでも、メッセージに付けて送ります。あなたが自分で選んだものだからです。
-
-人からもらったノートには、Claude への指示がこっそり書かれている場合があります。そういうノートを開くときは、オフのままにしてください。`@` でそのノートの行を参照するときも同じです。
+人からもらったノートには、Claude への指示がこっそり書かれている場合があります。そういうノートの行は、`@` で参照しないでください。
 
 ### 共用のパソコンで使うとき
 
