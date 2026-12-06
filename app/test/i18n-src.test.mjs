@@ -19,6 +19,7 @@ import { tagsLoadingText, tagsStalledText, tagsTruncatedText } from '../src/tag-
 import { TASK_SECTIONS, dueView, taskSectionLabel } from '../src/task-buckets.mjs'
 import { MENU_HINT, createFailedText, createLostText, createdText, leftoverText, menuHint, notLinkedText, reasonText, undoFailedText, undoneText } from '../src/task-convert.mjs'
 import { deleteChoices, deleteQuestion, deletedText, sourceLinkNote, trashFailedNotice, trashFailedText, unlinkedTrashCheck } from '../src/task-delete.mjs'
+import { keyLabel } from '../src/keys.mjs'
 import { taskFileName } from '../src/task-line.mjs'
 import { TASK_CHECK_FAILED, movedUnknown, rightUnknown, taskCheckMessage } from '../src/task-write.mjs'
 import { formatSpan, startedText, untitledEntry } from '../src/timeline.mjs'
@@ -165,10 +166,10 @@ test('英語：名前の並び（3件までと4件から、8件までと9件か�
 
 test('英語：時間割の時間（59分・60分・61分）と、始まりの知らせ', () => {
   inEnglish(() => {
-    assert.equal(formatSpan(59), '59 min')
-    assert.equal(formatSpan(60), '1 hr')
-    assert.equal(formatSpan(61), '1 hr 1 min')
-    assert.equal(formatSpan(150), '2 hr 30 min')
+    assert.equal(formatSpan(59), '59m')
+    assert.equal(formatSpan(60), '1h')
+    assert.equal(formatSpan(61), '1h 1m')
+    assert.equal(formatSpan(150), '2h 30m')
     assert.equal(startedText([{ start: 540, title: 'Meeting' }, { start: 540, title: '' }]), 'Starting now: 9:00 Meeting, (Untitled)')
   })
 })
@@ -188,6 +189,10 @@ test('英語：ゴミ箱へ移せなかったときの知らせ、リンク元�
     for (const count of [0, 2]) for (const choice of deleteChoices(count)) english(choice.label)
     english(unlinkedTrashCheck(null, 'a.md').message)
     english(unlinkedTrashCheck([], 'a.md').message)
+    // Windows では、英語の文の中の Cmd+Z も Ctrl+Z に書き換わる。
+    const win = (text) => keyLabel(text, false)
+    assert.match(deletedText({ title: 'A', undo: true, keyLabel: win }), /Undo \(Ctrl\+Z\) brings back/)
+    assert.match(trashFailedNotice({ failed, rootMoved: false, unlinked: true, undo: true, keyLabel: win }), /\nUndo \(Ctrl\+Z\) brings back the removed link\.$/)
   })
 })
 

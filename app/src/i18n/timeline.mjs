@@ -1,9 +1,9 @@
 // app/src/timeline.mjs の文字（時間割の時間と知らせ）。キーは「timeline.」で始める（test/i18n.test.mjs が確かめる）。
 export default {
   en: {
-    'timeline.minutes': '{m} min',
-    'timeline.hoursMinutes': '{h} hr {m} min',
-    'timeline.hours': '{h} hr',
+    'timeline.minutes': '{m}m',
+    'timeline.hoursMinutes': '{h}h {m}m',
+    'timeline.hours': '{h}h',
     'timeline.untitled': '(Untitled)',
     'timeline.separator': ', ',
     'timeline.started': 'Starting now: {time} {names}',

@@ -13,7 +13,7 @@ export default {
     'widgets.copyCode': 'Copy code',
     'widgets.diagram.drawing': 'Drawing diagram…',
     'widgets.diagram.failed': "Can't draw the diagram: {error}\n\n{source}",
-    'widgets.diagram.ask': 'Load external images and other content: diagram',
+    'widgets.diagram.ask': 'Load external content: diagram',
     'widgets.changed': "The content changed, so this action wasn't done. Try again.",
     'widgets.table.rowAbove': 'Add row above',
     'widgets.table.rowBelow': 'Add row below',
