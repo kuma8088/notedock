@@ -1,6 +1,6 @@
 // 右のサイドバーの「時間割」の欄（0.1.7、BL-043）を描き、時計を進め、予定が始まったら知らせる。計算は timeline.mjs、ここは描くだけ。
 // 時刻（now）と時計の予約（schedule・cancel）は差し替えられる（試験のため）。
-import { DAY_MINUTES, carriesOver, clockOf, formatMinute, formatSpan, parseTimeline, previousDay, startedBetween, startedText, timelineLanes, timelineNow } from './timeline.mjs'
+import { DAY_MINUTES, carriesOver, clockOf, entryTagColor, formatMinute, formatSpan, parseTimeline, previousDay, startedBetween, startedText, timelineLanes, timelineNow } from './timeline.mjs'
 
 // 1時間の高さ（px）。30分の予定で1行（12px の文字）が読める高さ。
 export const HOUR_PX = 48
@@ -39,6 +39,8 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
   let path = null
   let state = 'loading'
   let entries = []
+  // タグの色の表（tag-colors.mjs の tagColorTable）。読めていなければ null（帯は全部今の色）。setColors で入れる（0.1.8 BL-047）。
+  let colors = null
   // 前の日のノート { day, path, entries }。0時を過ぎて続く予定があるあいだだけ持ち、時計の回で終わったと分かったら外す（戻さない）。
   let prev = null
   // いちばん新しい読み直しの promise。
@@ -214,6 +216,8 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
       const block = el(doc, 'div', 'tl-entry')
       if (entry.done) block.classList.add('tl-done')
       if (currentSet.has(entry)) block.classList.add('tl-current')
+      const color = entryTagColor(entry, colors)
+      if (color) block.classList.add(`tl-tag-${color}`)
       const { lane, lanes: count } = lanes[i]
       block.style.top = `${px(entry.start)}px`
       block.style.height = `${Math.max(px(entry.end - entry.start) - 2, 10)}px`
@@ -304,6 +308,12 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
     timer = 0
   }
 
+  // タグの色が変わったとき：ノートを読み直さずに、帯の色だけ描き直す。欄を隠していても表は持っておく（出したときの描き直しで使う）。
+  function setColors(table) {
+    colors = table ?? null
+    draw()
+  }
+
   // 欄を出したとき：今の時刻の所まで送る（手でスクロールしたあとでも）。
   function shown() {
     wantScroll = true
@@ -314,5 +324,5 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
   // shows(notePath)：そのノートを帯に出しているか（左の枠で打っている文字を渡すかを決めるため）。
   const shows = (notePath) => Boolean(notePath) && (notePath === path || notePath === prev?.path)
 
-  return { refresh, setText, start, stop, shown, tick, path: () => path, shows, element: box, scroller }
+  return { refresh, setText, setColors, start, stop, shown, tick, path: () => path, shows, element: box, scroller }
 }

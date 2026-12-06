@@ -1962,6 +1962,8 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
 /* 予定の帯。重なる予定は列（--lane）に分けて横に並べる。今の時刻の線（.tl-now-line）より上に重ね、題名に線がかからないようにする。 */
 #timeline .tl-entry {
   z-index: 1;
+  /* 帯の色。色を付けたタグのある予定は、下の .tl-tag-<色> で変える（0.1.8 BL-047）。 */
+  --tl-color: var(--accent);
   --col: calc((100% - var(--gutter)) / var(--lanes, 1));
   position: absolute;
   left: calc(var(--gutter) + var(--col) * var(--lane, 0));
@@ -1971,15 +1973,23 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   padding: 1px 5px;
   overflow: hidden;
   border-radius: 4px;
-  border-left: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
-  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+  border-left: 3px solid color-mix(in srgb, var(--tl-color) 55%, transparent);
+  background: color-mix(in srgb, var(--tl-color) 10%, var(--bg));
   color: var(--text);
 }
 
 #timeline .tl-entry.tl-current {
-  border-left-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 22%, var(--bg));
+  border-left-color: var(--tl-color);
+  background: color-mix(in srgb, var(--tl-color) 22%, var(--bg));
 }
+
+/* タグの色の帯。色はタグの背景（--tag-<色>-bg）の元の色で、明るい表示と暗い表示で同じ。文字の色は --text のまま。 */
+#timeline .tl-entry.tl-tag-red { --tl-color: #e5484d; }
+#timeline .tl-entry.tl-tag-orange { --tl-color: #ff9500; }
+#timeline .tl-entry.tl-tag-yellow { --tl-color: #f5d000; }
+#timeline .tl-entry.tl-tag-green { --tl-color: #30a46c; }
+#timeline .tl-entry.tl-tag-blue { --tl-color: #0090ff; }
+#timeline .tl-entry.tl-tag-purple { --tl-color: #8e4ec6; }
 
 #timeline .tl-entry.tl-done {
   opacity: 0.55;
