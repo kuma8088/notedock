@@ -1,4 +1,4 @@
-// Claudeが使う2つのツール：見た目（set_appearance）と、Vaultの設定（set_vault_settings）。
+// Claudeが使う3つのツール：見た目（set_appearance）、Vaultの設定（set_vault_settings）、表示の言語（set_language）。
 // 登録される正式な名前は mcp__notedock__<name>。plugin.json の名前を変えたら、register.ts のフックの名前も直す。
 // 中身は $ を使わない。読む・書く・差し替える・問い合わせるは ToolIo の口を通す（register.ts の ioFor がつなぐ）。
 import { appearanceProblem, COLOR_KEYS, mergeLook } from './appearance'
@@ -74,7 +74,23 @@ export const VAULT_SETTINGS_TOOL = {
   },
 }
 
+export const LANGUAGE_TOOL = {
+  name: 'set_language',
+  description:
+    `View or change the display language of ${PRODUCT}: auto, en (English) or ja (Japanese). This is one setting for all of ${PRODUCT}, shared by every vault. auto shows Japanese only when the language setting of Claude Code is Japanese, and English otherwise. With no arguments, returns the current setting. ` +
+    ASK_ONLY +
+    `Open ${PRODUCT} windows switch to the new language by themselves.`,
+  isDeferred: true,
+  inputSchema: {
+    type: 'object',
+    properties: {
+      language: { type: 'string', enum: ['auto', 'en', 'ja'], description: 'auto, en or ja' },
+    },
+  },
+}
+
 const SETTING_KEYS = ['attachmentDir', 'periodicRoot', 'unlisted'] as const
+const LANGUAGES = ['auto', 'en', 'ja']
 
 function errorText(e: unknown): string {
   return e instanceof Error && e.message ? e.message : String(e)
@@ -121,36 +137,65 @@ export async function setAppearance(io: ToolIo, ctx: ToolContext, input: Record<
 // Vaultの設定。Modは settings.json を直接書かない。動いているサーバーの /api/settings に頼む。
 // 何も指定しなければ GET、指定があれば PUT。返ってきた settings と errors をそのまま返す。
 export async function setVaultSettings(io: ToolIo, ctx: ToolContext, input: Record<string, any>): Promise<ToolAnswer> {
+  const body: Record<string, unknown> = {}
+  for (const key of SETTING_KEYS) if (input[key] !== undefined) body[key] = input[key]
+  return askServer(io, ctx, '/api/settings', Object.keys(body).length > 0 ? body : null, r => {
+    const out: { settings?: unknown; errors: unknown[] } = { errors: [] }
+    if (isObject(r.json)) {
+      if (r.json.settings !== undefined) out.settings = r.json.settings
+      if (Array.isArray(r.json.errors)) out.errors = r.json.errors
+    }
+    if (!r.ok && out.errors.length === 0) out.errors = [refused(r.status)]
+    const result = JSON.stringify(out)
+    return r.ok ? { result } : { isError: true, result }
+  })
+}
+
+// 表示の言語（NoteDock 全体で1つ。本人の決定 A-004 log-026）。Modは language.json を直接書かない。
+// 動いているサーバーの /api/language に頼む（開いている画面が気づいて切り替わる仕組みは、サーバーと画面の側が持つ）。
+// 何も指定しなければ GET、指定があれば PUT。
+export async function setLanguage(io: ToolIo, ctx: ToolContext, input: Record<string, any>): Promise<ToolAnswer> {
+  const value = input.language
+  if (value !== undefined && !LANGUAGES.includes(value)) return { isError: true, result: JSON.stringify({ errors: ['language must be auto, en or ja'] }) }
+  return askServer(io, ctx, '/api/language', value === undefined ? null : { language: value }, r => {
+    const language = isObject(r.json) && typeof r.json.language === 'string' ? r.json.language : null
+    if (r.ok && language) return { result: JSON.stringify({ language }) }
+    const errors = isObject(r.json) && Array.isArray(r.json.errors) && r.json.errors.length > 0 ? r.json.errors : [refused(r.status)]
+    return { isError: true, result: JSON.stringify({ errors }) }
+  })
+}
+
+const refused = (status: number) => `The ${PRODUCT} server refused the request (${status})`
+
+// 動いているサーバーに、合言葉と x-note-editor: 1 を付けて頼む。body が null なら GET、あれば PUT。
+// 返事を answer で結果の文にする。合言葉は結果に入れない。サーバーの返事や失敗の理由に紛れ込んでも消す。
+async function askServer(
+  io: ToolIo,
+  ctx: ToolContext,
+  path: string,
+  body: Record<string, unknown> | null,
+  answer: (r: { status: number; ok: boolean; json: unknown }) => ToolAnswer,
+): Promise<ToolAnswer> {
   const { host, vaultId } = ctx
   let token: string | null = null
-  // 合言葉は結果に入れない。サーバーの返事や失敗の理由に紛れ込んでも消す。
   const hide = (text: string) => (token ? text.split(token).join('(token)') : text)
   try {
     const running = await io.findRunning(host, vaultId)
     if (!running) return { isError: true, result: MSG_NOT_RUNNING }
     token = (await io.readServerInfo(host, vaultId))?.token ?? null
     if (!token) return { isError: true, result: MSG_NOT_RUNNING }
-    const body: Record<string, unknown> = {}
-    for (const key of SETTING_KEYS) if (input[key] !== undefined) body[key] = input[key]
-    const put = Object.keys(body).length > 0
     const headers: Record<string, string> = { 'x-note-token': token, 'x-note-editor': '1' }
-    if (put) headers['content-type'] = 'application/json'
-    const init = put ? { method: 'PUT', headers, body: JSON.stringify(body) } : { method: 'GET', headers }
-    const r = await withLimit(io, io.fetch(`http://127.0.0.1:${running.port}/api/settings`, init))
-    let parsed: unknown = null
+    if (body) headers['content-type'] = 'application/json'
+    const init = body ? { method: 'PUT', headers, body: JSON.stringify(body) } : { method: 'GET', headers }
+    const r = await withLimit(io, io.fetch(`http://127.0.0.1:${running.port}${path}`, init))
+    let json: unknown = null
     try {
-      parsed = JSON.parse(r.text)
+      json = JSON.parse(r.text)
     } catch {
-      parsed = null
+      json = null
     }
-    const out: { settings?: unknown; errors: unknown[] } = { errors: [] }
-    if (isObject(parsed)) {
-      if (parsed.settings !== undefined) out.settings = parsed.settings
-      if (Array.isArray(parsed.errors)) out.errors = parsed.errors
-    }
-    if (!r.ok && out.errors.length === 0) out.errors = [`The ${PRODUCT} server refused the request (${r.status})`]
-    const result = hide(JSON.stringify(out))
-    return r.ok ? { result } : { isError: true, result }
+    const out = answer({ status: r.status, ok: r.ok, json })
+    return { ...out, result: hide(out.result) }
   } catch (e) {
     return { isError: true, result: hide(`Could not reach the ${PRODUCT} server. (${errorText(e)})`) }
   }
@@ -173,8 +218,8 @@ function withLimit<T>(io: ToolIo, p: Promise<T>): Promise<T> {
   })
 }
 
-// 2つのツールを登録する。1つが断られても、もう1つは登録する。断られたものの名前と理由を返す（空なら全部登録できた）。
-// register.ts の ioFor からだけ呼ぶ。名前をもう一度登録すると置き換わるので、登録し直しは2つともでよい。
+// 3つのツールを登録する。1つが断られても、残りは登録する。断られたものの名前と理由を返す（空なら全部登録できた）。
+// register.ts の ioFor からだけ呼ぶ。名前をもう一度登録すると置き換わるので、登録し直しは全部でよい。
 export async function registerTools($: Host, _ctx: ToolContext): Promise<ToolFailure[]> {
   const failed: ToolFailure[] = []
   try {
@@ -186,6 +231,11 @@ export async function registerTools($: Host, _ctx: ToolContext): Promise<ToolFai
     await $.tool.register(VAULT_SETTINGS_TOOL)
   } catch (e) {
     failed.push({ name: VAULT_SETTINGS_TOOL.name, reason: errorText(e) })
+  }
+  try {
+    await $.tool.register(LANGUAGE_TOOL)
+  } catch (e) {
+    failed.push({ name: LANGUAGE_TOOL.name, reason: errorText(e) })
   }
   return failed
 }
