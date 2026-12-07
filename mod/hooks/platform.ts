@@ -1,5 +1,6 @@
 // OSごとの違いを、このファイルの1か所に集める。
 // 製品名と保存フォルダーの場所は、Modの中でここだけに書く（server/config.mjs と同じ場所にする）。
+import { text, type Lang } from './i18n'
 import type { Target } from './target'
 
 type Host = any
@@ -13,12 +14,13 @@ export type CmdResult = { exitCode: number; stdout: string; stderr: string }
 const PS_FLAGS = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command']
 
 // 環境変数の名前は、変数にせず文字で直接書く（validate が読む名前を拾うため）。
-export async function hostInfo($: Host): Promise<HostInfo | { problem: string }> {
+// lang は、読めなかったときの理由の言語。
+export async function hostInfo($: Host, lang: Lang = 'en'): Promise<HostInfo | { problem: string }> {
   if ((await $.env.get('OS')) === 'Windows_NT') {
     const localAppData = await $.env.get('LOCALAPPDATA')
     const home = await $.env.get('USERPROFILE')
     const systemRoot = await $.env.get('SystemRoot')
-    if (!localAppData || !home || !systemRoot) return { problem: 'Windowsの環境変数（LOCALAPPDATA・USERPROFILE・SystemRoot）が読めません' }
+    if (!localAppData || !home || !systemRoot) return { problem: text(lang, 'platform.windowsEnv') }
     const arch = await $.env.get('PROCESSOR_ARCHITECTURE')
     const archWow = await $.env.get('PROCESSOR_ARCHITEW6432')
     const arm = String(arch ?? '').toUpperCase() === 'ARM64' || String(archWow ?? '').toUpperCase() === 'ARM64'
@@ -31,7 +33,7 @@ export async function hostInfo($: Host): Promise<HostInfo | { problem: string }>
     }
   }
   const home = await $.env.get('HOME')
-  if (!home) return { problem: '環境変数 HOME が読めません' }
+  if (!home) return { problem: text(lang, 'platform.homeEnv') }
   // Rosetta 2の上でも本物のCPUの種類を選ぶため、uname ではなく sysctl を使う。
   const r = await runCmd($, { argv: ['/usr/sbin/sysctl', '-n', 'hw.optional.arm64'] })
   const apple = r.exitCode === 0 && r.stdout.trim() === '1'

@@ -218,9 +218,12 @@ test('75 で終わったら、ほかのサーバーが答えるまで待って�
 test('2 で終わったら、サーバーの1行を添えて problem を返す', async () => {
   const f = fake({ spawns: [{ code: 2, chunks: ['古い行\n', 'bad root: /V/notes\n'] }] })
   const r: any = await startServer(f.$, mac, BIN, ROOT, VID)
-  expect(r.problem).toContain('NoteDockのサーバーを起動できませんでした')
-  expect(r.problem).toContain('bad root: /V/notes')
+  expect(r.problem).toBe("Couldn't start the NoteDock server (The vault folder can't be used. bad root: /V/notes)")
   expect(r.problem).toBe(r.problem.replace('古い行', ''))
+  // 日本語の表示では、日本語の表から引く。
+  const g = fake({ spawns: [{ code: 2, chunks: ['bad root: /V/notes\n'] }] })
+  const r2: any = await startServer(g.$, mac, BIN, ROOT, VID, 'ja')
+  expect(r2.problem).toBe('NoteDockのサーバーを起動できませんでした（Vaultの場所が使えません。bad root: /V/notes）')
 })
 
 test('1 など、ほかの終わり方でも problem を返す', async () => {
@@ -236,7 +239,7 @@ test('2分たっても答えなければ problem を返す', async () => {
   const f = fake({ spawns: [{ hang: true }] })
   const t0 = f.now()
   const r: any = await startServer(f.$, mac, BIN, ROOT, VID)
-  expect(r.problem).toContain('NoteDockのサーバーを起動できませんでした')
+  expect(r.problem).toContain("Couldn't start the NoteDock server")
   expect(f.now() - t0 >= 120_000).toBe(true)
   expect(f.now() - t0 < 125_000).toBe(true)
   expect(f.returned).toEqual([0]) // 自分の子プロセスは止める
@@ -246,7 +249,7 @@ test('つながるのに答えないサーバーでも、2分で problem を返�
   const f = fake({ spawns: [{ hang: true, upAfterMs: 600 }], hangFetch: true })
   const t0 = f.now()
   const r: any = await startServer(f.$, mac, BIN, ROOT, VID)
-  expect(r.problem).toContain('2分')
+  expect(r.problem).toContain('No answer after 2 minutes')
   expect(f.now() - t0 >= 120_000).toBe(true)
   expect(f.now() - t0 < 125_000).toBe(true)
 })
@@ -633,4 +636,28 @@ test('停止リクエストの返事が届かず failed でも、サーバーが
   expect(x.events).toEqual([])
   expect(x.calls.shutdown).toBe(1)
   expect(x.calls.start).toBe(1)
+})
+
+test('見張り：起動の処理が失敗した理由は、そのときの lang() の言語で書く（渡さなければ英語）', async () => {
+  let lang: 'en' | 'ja' = 'ja'
+  const start = async (): Promise<any> => {
+    throw new Error('')
+  }
+  const w = createWatcher({ find: async () => null, start, lang: () => lang })
+  expect(await w.tick(0)).toEqual({ kind: 'waiting', until: 30_000 })
+  w.reset()
+  lang = 'en'
+  const plain = createWatcher({ find: async () => null, start })
+  const seen: string[] = []
+  for (const x of [w, plain]) {
+    let s: any
+    for (let t = 0; t < 400_000 && s?.kind !== 'stopped'; t += 10_000) s = await x.tick(t)
+    seen.push(s.problem)
+  }
+  expect(seen).toEqual(["Couldn't start the NoteDock server (Starting failed)", "Couldn't start the NoteDock server (Starting failed)"])
+  lang = 'ja'
+  const z = createWatcher({ find: async () => null, start, lang: () => lang })
+  let s: any
+  for (let t = 0; t < 400_000 && s?.kind !== 'stopped'; t += 10_000) s = await z.tick(t)
+  expect(s.problem).toBe('NoteDockのサーバーを起動できませんでした（起動の処理が失敗しました）')
 })
