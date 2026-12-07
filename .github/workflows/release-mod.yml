@@ -160,6 +160,7 @@ jobs:
           grep -qx '.claude-plugin/plugin.json' "$RUNNER_TEMP/zip-list.txt"
           grep -qx 'hooks/release.ts' "$RUNNER_TEMP/zip-list.txt"
           grep -qx 'skills/tasks/SKILL.md' "$RUNNER_TEMP/zip-list.txt"
+          grep -qx 'skills/setup/SKILL.md' "$RUNNER_TEMP/zip-list.txt"
           if grep -q '\.test\.ts$' "$RUNNER_TEMP/zip-list.txt"; then
             echo "::error::Mod の zip にテストのファイルが入っています"
             exit 1

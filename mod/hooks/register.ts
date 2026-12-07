@@ -18,7 +18,7 @@ import {
   type ReplaceEvent, type Running, type ServerInfo, type ShutdownResult, type Started, type WatchState,
 } from './server'
 import { VERSION_RE } from './target'
-import { MSG_NOT_RUNNING, registerTools, setAppearance, setVaultSettings, type ToolAnswer, type ToolContext, type ToolFailure } from './tools'
+import { MSG_NOT_RUNNING, registerTools, setAppearance, setLanguage, setVaultSettings, type ToolAnswer, type ToolContext, type ToolFailure } from './tools'
 
 type Host = any
 
@@ -613,7 +613,7 @@ export function createNotedock(opts: { version?: string } = {}) {
       try {
         failed = (await io.registerTools(toolCtx)) ?? []
       } catch (e) {
-        failed = [{ name: 'set_appearance, set_vault_settings', reason: errorText(e) }]
+        failed = [{ name: 'set_appearance, set_vault_settings, set_language', reason: errorText(e) }]
       }
       if (failed.length === 0) {
         toolsDone = true
@@ -1479,11 +1479,12 @@ export function createNotedock(opts: { version?: string } = {}) {
       if (!e.agentId) logDirty = true
     },
 
-    // 2つのツールの呼び出しに答える。登録していない（押していない・画面がない）ときは、何もせずに案内を返す。
+    // 3つのツールの呼び出しに答える。登録していない（押していない・画面がない）ときは、何もせずに案内を返す。
     // callIo は、そのツールの呼び出しのフックの $ から作った口（フックの持ち時間は、そのフックの $ を待つあいだだけ止まるため）。
-    async useTool(which: 'appearance' | 'vault', input: Record<string, any>, callIo?: Io): Promise<ToolAnswer> {
+    async useTool(which: 'appearance' | 'vault' | 'language', input: Record<string, any>, callIo?: Io): Promise<ToolAnswer> {
       const use = callIo ?? io
       if (!use || !toolCtx) return { isError: true, result: MSG_NOT_RUNNING }
+      if (which === 'language') return setLanguage(use, toolCtx, input)
       return which === 'appearance' ? setAppearance(use, toolCtx, input) : setVaultSettings(use, toolCtx, input)
     },
 
@@ -1590,13 +1591,16 @@ export function wire(on: Parameters<Register>[0], nd: ReturnType<typeof createNo
     return next(e)
   })
 
-  // 2つのツール。名前は mcp__<plugin.json の名前>__<ツールの名前>。
+  // 3つのツール。名前は mcp__<plugin.json の名前>__<ツールの名前>。
   // 読み書きと問い合わせは、このフックの $ で行う（フックの持ち時間は、自分の $ を待つあいだだけ止まるため）。
   // 失敗や時間切れでも、理由を付けて答える（.catch の持ち時間は1秒なので、何も待たずに返す）。
   on('tool.call', { tool: 'mcp__notedock__set_appearance' }, async ($, e) => (await nd.useTool('appearance', e as unknown as Record<string, any>, ioFor($))) as any).catch(
     () => ({ isError: true, result: TOOL_FAILED }) as any,
   )
   on('tool.call', { tool: 'mcp__notedock__set_vault_settings' }, async ($, e) => (await nd.useTool('vault', e as unknown as Record<string, any>, ioFor($))) as any).catch(
+    () => ({ isError: true, result: TOOL_FAILED }) as any,
+  )
+  on('tool.call', { tool: 'mcp__notedock__set_language' }, async ($, e) => (await nd.useTool('language', e as unknown as Record<string, any>, ioFor($))) as any).catch(
     () => ({ isError: true, result: TOOL_FAILED }) as any,
   )
 

@@ -1023,11 +1023,11 @@ test('session.start で帯を描き直せなくても、/note の登録と裏の
 
 // ---- ツール ----
 
-test('2つのツールは isDeferred: true で登録する', async () => {
+test('3つのツールは isDeferred: true で登録する', async () => {
   const x = world({ opened: true, installed: true, realTools: true })
   await x.start()
   await x.advance(6000)
-  expect(x.toolSpecs.map(s => s.name)).toEqual(['set_appearance', 'set_vault_settings'])
+  expect(x.toolSpecs.map(s => s.name)).toEqual(['set_appearance', 'set_vault_settings', 'set_language'])
   for (const s of x.toolSpecs) expect(s.isDeferred).toBe(true)
   // 見張りも動いている（登録のあとに続く）。
   expect(x.log).toContain('startServer')
@@ -1066,7 +1066,7 @@ test('初めて押したチャットでは、押したあとに本物の登録�
   await x.start()
   expect(x.toolSpecs).toEqual([])
   await pressAndSend(x)
-  expect(x.toolSpecs.map(s => s.name)).toEqual(['set_appearance', 'set_vault_settings'])
+  expect(x.toolSpecs.map(s => s.name)).toEqual(['set_appearance', 'set_vault_settings', 'set_language'])
 })
 
 test('ツールを登録できなくても、見張りは始まる', async () => {
@@ -1078,7 +1078,7 @@ test('ツールを登録できなくても、見張りは始まる', async () =>
   expect(x.band()).toEqual({ kind: 'button', today: false })
 })
 
-test('フックのつなぎ：2つのツールの呼び出しを、それぞれ nd に渡して結果を返す', async () => {
+test('フックのつなぎ：3つのツールの呼び出しを、それぞれ nd に渡して結果を返す', async () => {
   const hooks: Record<string, (...a: any[]) => any> = {}
   const catches: Record<string, (...a: any[]) => any> = {}
   const on: any = (name: string, a: any, b?: any) => {
@@ -1099,11 +1099,14 @@ test('フックのつなぎ：2つのツールの呼び出しを、それぞれ 
   wire(on, nd)
   const a = await hooks['tool.call {"tool":"mcp__notedock__set_appearance"}']({}, { tool: 'mcp__notedock__set_appearance', fontSize: 16 }, async () => ({ deny: 'x' }))
   const v = await hooks['tool.call {"tool":"mcp__notedock__set_vault_settings"}']({}, { tool: 'mcp__notedock__set_vault_settings' }, async () => ({ deny: 'x' }))
+  const l = await hooks['tool.call {"tool":"mcp__notedock__set_language"}']({}, { tool: 'mcp__notedock__set_language', language: 'ja' }, async () => ({ deny: 'x' }))
   expect(a).toEqual({ result: 'ok appearance' })
   expect(v).toEqual({ result: 'ok vault' })
+  expect(l).toEqual({ result: 'ok language' })
   expect(calls).toEqual([
     ['appearance', { tool: 'mcp__notedock__set_appearance', fontSize: 16 }],
     ['vault', { tool: 'mcp__notedock__set_vault_settings' }],
+    ['language', { tool: 'mcp__notedock__set_language', language: 'ja' }],
   ])
   // 呼び出しごとに、そのフックの $ から作った口を渡す。
   for (const callIo of ios) {
@@ -1111,7 +1114,7 @@ test('フックのつなぎ：2つのツールの呼び出しを、それぞれ 
     expect(typeof callIo.move).toBe('function')
   }
   // 失敗や時間切れでも、理由を付けて答える。
-  for (const key of ['tool.call {"tool":"mcp__notedock__set_appearance"}', 'tool.call {"tool":"mcp__notedock__set_vault_settings"}']) {
+  for (const key of ['tool.call {"tool":"mcp__notedock__set_appearance"}', 'tool.call {"tool":"mcp__notedock__set_vault_settings"}', 'tool.call {"tool":"mcp__notedock__set_language"}']) {
     const r = await catches[key]({}, {}, async () => ({}))
     expect(r.isError).toBe(true)
     expect(r.result).toContain('The NoteDock tool could not return an answer')
@@ -1129,7 +1132,7 @@ test('ツールの登録が断られたら、理由を /note に添え、30秒�
   }
   await x.start()
   await x.advance(6000)
-  expect(attempts).toEqual(['set_appearance', 'set_vault_settings'])
+  expect(attempts).toEqual(['set_appearance', 'set_vault_settings', 'set_language'])
   // 見張りは始まっている。
   expect(x.log).toContain('startServer')
   const told = (await x.nd.note('')).text
@@ -1138,15 +1141,15 @@ test('ツールの登録が断られたら、理由を /note に添え、30秒�
   expect(told).not.toContain('set_appearance（')
   // 30秒たつと登録し直す。まだ断られれば、理由はそのまま。
   await x.advance(30_000)
-  expect(attempts.length).toBe(4)
+  expect(attempts.length).toBe(6)
   expect((await x.nd.note('')).text).toContain('名前が重なっています')
   // 次は通る。理由は消え、そのあとは登録し直さない。
   refuse = false
   await x.advance(30_000)
-  expect(attempts.length).toBe(6)
+  expect(attempts.length).toBe(9)
   expect((await x.nd.note('')).text).not.toContain('登録できませんでした')
   await x.advance(90_000)
-  expect(attempts.length).toBe(6)
+  expect(attempts.length).toBe(9)
 })
 
 test('ツールの呼び出しは、渡された口（そのフックの $ から作ったもの）で読み書きする', async () => {
@@ -1164,6 +1167,34 @@ test('ツールの呼び出しは、渡された口（そのフックの $ か�
   expect(r.isError).toBeUndefined()
   expect(used[used.length - 1]).toBe(`move ${STATE}/appearance.json`)
   expect(x.files.has(`${STATE}/appearance.json`)).toBe(false)
+})
+
+test('表示の言語：押したあとは set_language として /api/language に頼む。押していないと送らずに Open note の案内を返す', async () => {
+  const x = world({ opened: true, installed: true, running: true, realTools: true })
+  await x.start()
+  await x.advance(6000)
+  const sent: string[] = []
+  const callIo = {
+    ...x.io,
+    fetch: async (url: string, init: any) => {
+      sent.push(`${init.method} ${url} ${init.body}`)
+      return { status: 200, ok: true, text: JSON.stringify({ language: 'ja' }) }
+    },
+  }
+  const r = await x.nd.useTool('language', { language: 'ja' }, callIo)
+  expect(r.isError).toBeUndefined()
+  expect(JSON.parse(r.result)).toEqual({ language: 'ja' })
+  expect(sent.length).toBe(1)
+  expect(/^PUT http:\/\/127\.0\.0\.1:\d+\/api\/language \{"language":"ja"\}$/.test(sent[0])).toBe(true)
+
+  const notPressed = world({ installed: true, running: true, realTools: true })
+  await notPressed.start()
+  await notPressed.advance(60_000)
+  const none: string[] = []
+  const r2 = await notPressed.nd.useTool('language', { language: 'ja' }, { ...notPressed.io, fetch: async (url: string) => { none.push(url); return { status: 200, ok: true, text: '{}' } } })
+  expect(r2.isError).toBe(true)
+  expect(r2.result).toContain('Open note')
+  expect(none).toEqual([])
 })
 
 // ---- 新しいバージョンのModが、古いバージョンのサーバーを入れ替える ----
