@@ -99,6 +99,8 @@ If you'd like Claude to walk you through NoteDock's settings, type `/notedock:se
 
 You don't have to use it. NoteDock works without it, and you can ask Claude in the chat to change any of these settings later. Claude doesn't ask about shortcut keys, so change those on the editor's settings screen. The settings screen also mentions this command.
 
+If `/notedock:setup` doesn't appear in the "/" menu of the chat box after an update, quit the desktop app and open it again (see "Updating" below).
+
 ## Sending messages from the chat box
 
 The chat box is where you write messages to Claude from the editor. Enter sends the message and Shift+Enter starts a new line. While the `@` list described in the next section is open, Enter inserts the item you picked instead of sending.
@@ -163,12 +165,13 @@ If you installed NoteDock from claude.ai, update it as follows.
 2. In the "Manage marketplaces" list, press "…" to the right of `notedock` and choose "Check for updates"
 3. When "Updated to …" appears at the bottom right of the screen, the update on claude.ai is done
 4. Wait a while for the update to reach the desktop app. When the author tried it, this took 7 to 26 minutes
-5. Open a new chat in the desktop app and press "Open note"
-6. If it doesn't switch to the new version, press "Open note" again
+5. Quit the Claude desktop app and open it again. If you leave the app open, commands the new version added (for example `/notedock:setup`) may not appear in the "/" menu of the chat box
+6. Open a new chat in the desktop app and press "Open note"
+7. If it doesn't switch to the new version, press "Open note" again
 
 After step 3, opening Notedock under "Customize" → "Plugins" on claude.ai shows the new version number (for example, 0.1.0).
 
-When you press "Open note" in step 5, the server of the old version stops and the server of the new version takes over. The new version's executable is downloaded when you press this button. So opening a new chat alone doesn't switch versions; the switch happens when you press "Open note".
+When you press "Open note" in step 6, the server of the old version stops and the server of the new version takes over. The new version's executable is downloaded when you press this button. So opening a new chat alone doesn't switch versions; the switch happens when you press "Open note".
 
 Before updating, make sure everything you wrote in the editor has been saved. What happens to unsaved work when the server switches hasn't been tested yet.
 
@@ -511,6 +514,8 @@ NoteDock の設定を Claude に聞かれながら決めたいときは、Claude
 
 使わなくても NoteDock は動きます。どの設定も、あとからチャットで Claude に頼んで変えられます。ショートカットのキーは聞かれないので、エディターの設定の画面で変えてください。設定の画面にも、このコマンドの案内があります。
 
+更新のあと、チャット欄の「/」のメニューに `/notedock:setup` が出ないときは、デスクトップアプリを一度終了して開き直してください（下の「更新のしかた」）。
+
 ## チャット欄からメッセージを送る
 
 チャット欄は、エディターから Claude にメッセージを書く欄です。Enter でメッセージを送り、Shift+Enter で改行します。次のセクションで説明する `@` の候補が出ているあいだは、Enter を押してもメッセージは送られず、選んだ候補がチャット欄に入ります。
@@ -575,12 +580,13 @@ claude.ai から入れた場合は、次の手順で更新します。
 2. 「Manage marketplaces」の一覧に出る `notedock` の右の「…」を押し、「Check for updates」を選びます
 3. 画面の右下に「Updated to …」と出れば、claude.ai 側の更新は済んでいます
 4. 更新がデスクトップアプリに反映されるまで、しばらく待ちます。作者が試したときは、7分から26分かかりました
-5. デスクトップアプリで新しいチャットを開き、「Open note」を押します
-6. 新しいバージョンに切り替わらないときは、もう一度「Open note」を押してください
+5. Claude のデスクトップアプリを一度終了して、開き直します。アプリを開いたままにすると、新しいバージョンで足したコマンド（たとえば `/notedock:setup`）が、チャット欄の「/」のメニューに出ないことがあります
+6. デスクトップアプリで新しいチャットを開き、「Open note」を押します
+7. 新しいバージョンに切り替わらないときは、もう一度「Open note」を押してください
 
 手順3のあと、claude.ai の「Customize」→「Plugins」で Notedock を開くと、新しいバージョン番号（たとえば 0.1.0）が出ます。
 
-手順5で「Open note」を押すと、古いバージョンのサーバーが止まり、新しいバージョンのサーバーに切り替わります。新しいバージョンの実行ファイルは、このボタンを押したときにダウンロードされるので、新しいチャットを開いただけでは切り替わりません。
+手順6で「Open note」を押すと、古いバージョンのサーバーが止まり、新しいバージョンのサーバーに切り替わります。新しいバージョンの実行ファイルは、このボタンを押したときにダウンロードされるので、新しいチャットを開いただけでは切り替わりません。
 
 更新の前に、エディターで書いた内容が保存されているか、確かめてください。保存していない書きかけがサーバーの切り替わりでどうなるかは、まだ試していません。
 
