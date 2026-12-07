@@ -89,6 +89,29 @@ export function takeKeyRefused(store) {
   }
 }
 
+// 言語や版が変わって読み込み直すとき、チャット欄に送らずに残していた文をタブの中に退避し、読み込み直したあと1回だけ戻す（0.1.9 のレビュー）。
+// 空のまま読み込み直すときは、前に退避した文を消す（空にした欄に古い文を戻さないため）。
+const CHAT_DRAFT_KEY = 'notedock-chat-draft'
+
+export function keepChatDraft(store, text) {
+  try {
+    if (text) store?.setItem(CHAT_DRAFT_KEY, text)
+    else store?.removeItem(CHAT_DRAFT_KEY)
+  } catch {
+    // 保存領域が使えなければ、戻せない（0.1.8 までと同じ）。
+  }
+}
+
+export function takeChatDraft(store) {
+  try {
+    const text = store?.getItem(CHAT_DRAFT_KEY) ?? ''
+    if (text) store.removeItem(CHAT_DRAFT_KEY)
+    return text
+  } catch {
+    return ''
+  }
+}
+
 // 結び付けの合図は、引き換えが済むまでタブの中（sessionStorage）に退避する。アドレスから消したあとや、
 // 合言葉がまだ無くて引き換えられなかったあと（読み込み直しても）、もう一度引き換えられるようにするため。
 const CHAT_BIND_KEY = 'notedock-chat-bind'

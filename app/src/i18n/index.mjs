@@ -1,9 +1,11 @@
 // 画面の文字の表と、表示の言語（0.1.8。本人の決定 A-004 log-023・log-024）。
-// 表示の言語は en と ja の2つ。決めるのは Mod で、エディターを開くリンクの ?lang= で渡される（mod/hooks/i18n.ts の resolveLang）。
-// 画面は、リンクの lang をこのタブの sessionStorage に覚えて、アドレスからは外す（読み込み直し・ノートの移動・右の枠でも同じ言語にするため）。
-// リンクに lang がないとき（0.1.7 の Mod から開いた、読み込み直した）は、全体の設定（language.json）が English か日本語ならそれを使う。
+// 表示の言語は en と ja の2つ。全体の設定（language.json）が English か日本語なら、いつもそれを使う（0.1.9。開くリンクの lang より先。
+// Claude が古いリンクで開き直しても、設定で選んだ言語から戻らないように）。
 // 全体の設定は、サーバーが index.html を返すときに <html data-language-setting> に書く（画面の文字を書く前に、鍵なしで同期で読めるように）。
-// 全体の設定が Auto なら、sessionStorage、それもなければ navigator.language（ja で始まれば ja、ほかは en）。
+// 全体の設定が Auto なら、Mod が Claude Code の language から決めてエディターを開くリンクの ?lang= で渡す値（mod/hooks/i18n.ts の resolveLang）を使う。
+// 画面はその値を localStorage に覚えて（読み込み直し・右の枠でも同じ言語にするため）、アドレスからは外す。
+// 覚えるのは全体の設定が Auto のときのリンクの値だけ（English・日本語のときのリンクの値は Claude Code の言語から決めたものではない）。
+// リンクも覚えた値もなければ navigator.language（ja で始まれば ja、ほかは en）。
 // ブラウザーの外（node のテスト、サーバー）では en。テストは test/lang-ja.mjs で ja にしてから流す。
 //
 // 文字は t('ファイル名.名前', { 差し込み }) で引く。表は i18n/<ファイル名>.mjs に分けて置き、tables.mjs で1つにまとめる。
@@ -11,8 +13,8 @@
 import { TABLES } from './tables.mjs'
 
 export const LANGUAGES = Object.freeze(['en', 'ja'])
-// このタブで覚えておく sessionStorage の名前。
-export const LANGUAGE_KEY = 'notedock-lang'
+// 全体の設定が Auto のときに、リンクで渡された言語を覚えておく localStorage の名前。
+export const AUTO_LANGUAGE_KEY = 'notedock-auto-lang'
 
 let current = 'en'
 
@@ -30,11 +32,11 @@ export function setLanguage(value) {
   return current
 }
 
-// 言語を決める（DOM に頼らない）。url はリンクの lang、setting は全体の設定（auto・en・ja）、stored は sessionStorage の値、browser は navigator.language。
-export function pickLanguage({ url = null, setting = null, stored = null, browser = '' } = {}) {
-  if (isLanguage(url)) return url
+// 言語を決める（DOM に頼らない）。setting は全体の設定（auto・en・ja）、url はリンクの lang、remembered は Auto のときに覚えた値、browser は navigator.language。
+export function pickLanguage({ url = null, setting = null, remembered = null, browser = '' } = {}) {
   if (isLanguage(setting)) return setting
-  if (isLanguage(stored)) return stored
+  if (isLanguage(url)) return url
+  if (isLanguage(remembered)) return remembered
   return /^ja(?:$|[-_])/i.test(String(browser ?? '')) ? 'ja' : 'en'
 }
 
@@ -63,13 +65,19 @@ export function formatMonth(year, month) {
   return new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, 1)))
 }
 
-// 設定画面で言語を選んだとき、このタブの次の読み込みから使う言語を覚える。
-export function rememberLanguage(value) {
-  if (!isLanguage(value)) return
-  try {
-    globalThis.sessionStorage?.setItem(LANGUAGE_KEY, value)
-  } catch {
-    // 覚えられなくても、今の画面はそのまま使える。
+// 開いたときの言語を決める（DOM に頼らない）。search は location.search。
+// 返り値：language（使う言語）、remember（localStorage に覚える値。なければ null）、strip（アドレスから lang を外すか）、search（外したあとの search）。
+export function languageAtStart({ search = '', setting = null, remembered = null, browser = '' } = {}) {
+  const params = new URLSearchParams(search)
+  const url = params.get('lang')
+  const strip = params.has('lang')
+  params.delete('lang')
+  const rest = params.toString()
+  return {
+    language: pickLanguage({ url, setting, remembered, browser }),
+    remember: strip && !isLanguage(setting) && isLanguage(url) ? url : null,
+    strip,
+    search: rest ? `?${rest}` : '',
   }
 }
 
@@ -95,27 +103,37 @@ export async function saveLanguageSetting(request, value) {
   return { ok: false, why }
 }
 
+// Auto のときにリンクで受け取った言語を覚えているか（設定画面で、自動を選んだ直後の言語を案内するため）。
+export function knowsAutoLanguage() {
+  try {
+    return isLanguage(globalThis.localStorage?.getItem(AUTO_LANGUAGE_KEY))
+  } catch {
+    return false
+  }
+}
+
 // ブラウザーで開いたとき（このモジュールを最初に読んだとき）に1回だけ決める。
 function startInBrowser() {
   const loc = globalThis.location
   if (!loc || typeof globalThis.document === 'undefined') return
-  const params = new URLSearchParams(loc.search)
-  const url = params.get('lang')
-  let stored = null
+  let remembered = null
   try {
-    stored = globalThis.sessionStorage?.getItem(LANGUAGE_KEY) ?? null
+    remembered = globalThis.localStorage?.getItem(AUTO_LANGUAGE_KEY) ?? null
   } catch {
-    stored = null
+    remembered = null
   }
   const setting = globalThis.document.documentElement.dataset?.languageSetting
-  setLanguage(pickLanguage({ url, setting, stored, browser: globalThis.navigator?.language }))
-  if (params.has('lang')) {
-    rememberLanguage(url)
-    // アドレスから外す。残すと、設定画面で言語を変えたあとに読み込み直しても、リンクの古い言語に戻ってしまう。
-    params.delete('lang')
-    const search = params.toString()
-    globalThis.history?.replaceState(globalThis.history.state, '', `${loc.pathname}${search ? `?${search}` : ''}${loc.hash}`)
+  const start = languageAtStart({ search: loc.search, setting, remembered, browser: globalThis.navigator?.language })
+  setLanguage(start.language)
+  if (start.remember) {
+    try {
+      globalThis.localStorage?.setItem(AUTO_LANGUAGE_KEY, start.remember)
+    } catch {
+      // 覚えられなくても、今の画面はそのまま使える。
+    }
   }
+  // アドレスから外す（読み込み直したときにリンクの古い値を、Auto の答えとして覚え直さないため）。
+  if (start.strip) globalThis.history?.replaceState(globalThis.history.state, '', `${loc.pathname}${start.search}${loc.hash}`)
   globalThis.document.documentElement.lang = current
 }
 

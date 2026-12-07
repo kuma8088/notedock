@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { FIXED_KEYS, HOTKEY_COMMANDS, UNREACHABLE_KEYS, applyHotkeyHints, hotkeyProblem } from '../src/hotkeys.mjs'
-import { formatDateTime, formatMonth, language, languageSettingOf, pickLanguage, saveLanguageSetting, setLanguage, t, tn } from '../src/i18n/index.mjs'
+import { formatDateTime, formatMonth, knowsAutoLanguage, language, languageAtStart, languageSettingOf, pickLanguage, saveLanguageSetting, setLanguage, t, tn } from '../src/i18n/index.mjs'
 import { TABLES, TABLE_FILES } from '../src/i18n/tables.mjs'
 
 const i18nDir = fileURLToPath(new URL('../src/i18n/', import.meta.url))
@@ -71,27 +71,40 @@ test('ブラウザーの外で読み込んだときは en（サーバーと、ja
   assert.equal(got.trim(), 'en Settings')
 })
 
-test('pickLanguage：リンクの lang、このタブで覚えた値、ブラウザーの言語の順', () => {
-  assert.equal(pickLanguage({ url: 'ja', stored: 'en', browser: 'en-US' }), 'ja')
-  assert.equal(pickLanguage({ url: 'en', stored: 'ja', browser: 'ja-JP' }), 'en')
-  assert.equal(pickLanguage({ url: 'fr', stored: 'ja', browser: 'en-US' }), 'ja', '使えないリンクの値は見ない')
-  assert.equal(pickLanguage({ url: 'auto', stored: null, browser: 'ja' }), 'ja')
-  assert.equal(pickLanguage({ url: null, stored: 'xx', browser: 'ja-JP' }), 'ja')
+test('pickLanguage：全体の設定が自動なら、リンクの lang、自動のときに覚えた値、ブラウザーの言語の順', () => {
+  assert.equal(pickLanguage({ url: 'ja', remembered: 'en', browser: 'en-US' }), 'ja')
+  assert.equal(pickLanguage({ url: 'en', remembered: 'ja', browser: 'ja-JP' }), 'en')
+  assert.equal(pickLanguage({ url: 'fr', remembered: 'ja', browser: 'en-US' }), 'ja', '使えないリンクの値は見ない')
+  assert.equal(pickLanguage({ url: 'auto', remembered: null, browser: 'ja' }), 'ja')
+  assert.equal(pickLanguage({ url: null, remembered: 'xx', browser: 'ja-JP' }), 'ja')
   // ブラウザーの言語の境目：ja だけ、ja-…、ja_… は日本語。jv（ジャワ語）や en-JP は英語。
   for (const browser of ['ja', 'JA', 'ja-JP', 'ja_JP']) assert.equal(pickLanguage({ browser }), 'ja', browser)
   for (const browser of ['jv', 'jv-ID', 'jab', 'en-JP', 'en-US', '', undefined]) assert.equal(pickLanguage({ browser }), 'en', String(browser))
   assert.equal(pickLanguage(), 'en')
 })
 
-test('pickLanguage：全体の設定（English か日本語）は、リンクの lang の次に勝つ。Auto と知らない値は見ない', () => {
-  assert.equal(pickLanguage({ url: null, setting: 'en', stored: 'ja', browser: 'ja-JP' }), 'en', 'リンクに lang がなければ全体の設定')
-  assert.equal(pickLanguage({ url: null, setting: 'ja', stored: 'en', browser: 'en-US' }), 'ja')
-  assert.equal(pickLanguage({ url: 'ja', setting: 'en', stored: null, browser: 'en-US' }), 'ja', 'リンクの lang が勝つ')
-  assert.equal(pickLanguage({ url: 'en', setting: 'ja', stored: 'ja', browser: 'ja-JP' }), 'en')
+test('pickLanguage：全体の設定（English か日本語）は、リンクの lang より勝つ（0.1.9。Claude が古いリンクで開き直しても戻らない）。Auto と知らない値は見ない', () => {
+  assert.equal(pickLanguage({ url: null, setting: 'en', remembered: 'ja', browser: 'ja-JP' }), 'en', 'リンクに lang がなければ全体の設定')
+  assert.equal(pickLanguage({ url: null, setting: 'ja', remembered: 'en', browser: 'en-US' }), 'ja')
+  assert.equal(pickLanguage({ url: 'ja', setting: 'en', remembered: null, browser: 'en-US' }), 'en', '全体の設定が勝つ')
+  assert.equal(pickLanguage({ url: 'en', setting: 'ja', remembered: 'en', browser: 'en-US' }), 'ja')
   for (const setting of ['auto', 'fr', '', null, undefined]) {
-    assert.equal(pickLanguage({ setting, stored: 'ja', browser: 'en-US' }), 'ja', `${setting}：覚えた値`)
-    assert.equal(pickLanguage({ setting, stored: null, browser: 'en-US' }), 'en', `${setting}：ブラウザーの言語`)
+    assert.equal(pickLanguage({ setting, remembered: 'ja', browser: 'en-US' }), 'ja', `${setting}：覚えた値`)
+    assert.equal(pickLanguage({ setting, remembered: null, browser: 'en-US' }), 'en', `${setting}：ブラウザーの言語`)
   }
+})
+
+test('languageAtStart：開いたときの言語。リンクの lang はアドレスから外し、覚えるのは全体の設定が自動のときだけ', () => {
+  // 設定が日本語なら、古いリンク（?lang=en）で開き直しても日本語のまま。覚えない（あとで自動にしたとき、この値を自動の答えとまちがえないため）。
+  assert.deepEqual(languageAtStart({ search: '?note=a.md&lang=en', setting: 'ja', remembered: null, browser: 'en-US' }), { language: 'ja', remember: null, strip: true, search: '?note=a.md' })
+  assert.deepEqual(languageAtStart({ search: '?lang=ja', setting: 'en', remembered: 'ja', browser: 'ja-JP' }), { language: 'en', remember: null, strip: true, search: '' })
+  // 自動のときのリンクの lang は、Mod が Claude Code の言語から決めた答えなので覚える。
+  assert.deepEqual(languageAtStart({ search: '?today=1&lang=en', setting: 'auto', remembered: 'ja', browser: 'ja-JP' }), { language: 'en', remember: 'en', strip: true, search: '?today=1' })
+  // 日本語の設定で開いたあと自動にして読み込み直した（リンクなし）：前のリンクの日本語に戻らず、自動で覚えた値かブラウザーの言語。
+  assert.deepEqual(languageAtStart({ search: '', setting: 'auto', remembered: null, browser: 'en-US' }), { language: 'en', remember: null, strip: false, search: '' })
+  assert.deepEqual(languageAtStart({ search: '', setting: 'auto', remembered: 'ja', browser: 'en-US' }), { language: 'ja', remember: null, strip: false, search: '' })
+  // 使えない lang は覚えないが、アドレスからは外す。
+  assert.deepEqual(languageAtStart({ search: '?lang=fr', setting: 'auto', remembered: null, browser: 'en-US' }), { language: 'en', remember: null, strip: true, search: '' })
 })
 
 test('tn：英語は1のときだけ one、日本語はいつも other（表にないキーは名前のまま返るので、選んだ形が分かる）', () => {
@@ -177,19 +190,19 @@ test('saveLanguageSetting：PUT /api/language に送り、返事の中身で保�
   assert.deepEqual(await saveLanguageSetting(async () => { throw new Error('x') }, 'en'), { ok: false, why: 'サーバーにつながりませんでした。' })
 })
 
-test('ブラウザーで開いたとき：リンクの lang を覚えてアドレスから外し、<html lang> を合わせる', () => {
+test('ブラウザーで開いたとき：全体の設定が Auto ならリンクの lang を localStorage に覚えてアドレスから外し、<html lang> を合わせる', () => {
   const url = new URL('../src/i18n/index.mjs', import.meta.url).href
   const run = (search, stored, browser, setting) => {
     const script = `
-      const store = new Map(${JSON.stringify(stored === null ? [] : [['notedock-lang', stored]])})
+      const store = new Map(${JSON.stringify(stored === null ? [] : [['notedock-auto-lang', stored]])})
       const calls = []
       globalThis.location = { search: ${JSON.stringify(search)}, pathname: '/', hash: '#c=K' }
       globalThis.history = { state: { a: 1 }, replaceState: (state, title, url) => calls.push([state, url]) }
-      globalThis.sessionStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }
+      globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }
       globalThis.document = { documentElement: { dataset: ${JSON.stringify(setting === undefined ? {} : { languageSetting: setting })} } }
       Object.defineProperty(globalThis, 'navigator', { value: { language: ${JSON.stringify(browser)} }, configurable: true })
       const m = await import(${JSON.stringify(url)})
-      console.log(JSON.stringify({ lang: m.language(), html: document.documentElement.lang, stored: store.get('notedock-lang') ?? null, calls }))`
+      console.log(JSON.stringify({ lang: m.language(), html: document.documentElement.lang, stored: store.get('notedock-auto-lang') ?? null, calls }))`
     return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' }))
   }
   assert.deepEqual(run('?note=a.md&lang=ja', null, 'en-US'), { lang: 'ja', html: 'ja', stored: 'ja', calls: [[{ a: 1 }, '/?note=a.md#c=K']] })
@@ -197,10 +210,27 @@ test('ブラウザーで開いたとき：リンクの lang を覚えてアド�
   assert.deepEqual(run('?today=1', 'ja', 'en-US'), { lang: 'ja', html: 'ja', stored: 'ja', calls: [] }, 'リンクになければ覚えた値')
   assert.deepEqual(run('?pane=right', null, 'ja-JP'), { lang: 'ja', html: 'ja', stored: null, calls: [] }, 'どちらもなければブラウザーの言語')
   assert.deepEqual(run('?lang=fr', null, 'en-US'), { lang: 'en', html: 'en', stored: null, calls: [[{ a: 1 }, '/#c=K']] }, '使えない値は覚えずに外す')
-  // サーバーが index.html の <html data-language-setting> に書いた全体の設定（0.1.7 の Mod のリンクには lang がない）。
-  assert.deepEqual(run('?today=1', 'ja', 'ja-JP', 'en'), { lang: 'en', html: 'en', stored: 'ja', calls: [] }, 'リンクに lang がなければ全体の設定。覚えた値は変えない')
+  // サーバーが index.html の <html data-language-setting> に書いた全体の設定。English か日本語ならリンクより先に使い、リンクの値は覚えない。
+  assert.deepEqual(run('?today=1', 'ja', 'ja-JP', 'en'), { lang: 'en', html: 'en', stored: 'ja', calls: [] }, '全体の設定。覚えた値は変えない')
   assert.deepEqual(run('?pane=right', null, 'en-US', 'ja'), { lang: 'ja', html: 'ja', stored: null, calls: [] })
-  assert.deepEqual(run('?lang=en', null, 'ja-JP', 'ja'), { lang: 'en', html: 'en', stored: 'en', calls: [[{ a: 1 }, '/#c=K']] }, 'リンクの lang が勝つ')
+  assert.deepEqual(run('?lang=en', null, 'ja-JP', 'ja'), { lang: 'ja', html: 'ja', stored: null, calls: [[{ a: 1 }, '/#c=K']] }, '全体の設定が古いリンクの lang に勝ち、覚えずに外す')
+  assert.deepEqual(run('?lang=ja', 'en', 'en-US', 'auto'), { lang: 'ja', html: 'ja', stored: 'ja', calls: [[{ a: 1 }, '/#c=K']] }, 'Auto ならリンクの lang を覚え直す')
   assert.deepEqual(run('?today=1', 'ja', 'en-US', 'auto'), { lang: 'ja', html: 'ja', stored: 'ja', calls: [] }, 'Auto なら今までどおり覚えた値')
   assert.deepEqual(run('?today=1', null, 'en-US', 'auto'), { lang: 'en', html: 'en', stored: null, calls: [] }, 'Auto なら今までどおりブラウザーの言語')
+})
+
+test('knowsAutoLanguage：Auto のときにリンクで受け取った言語（localStorage の notedock-auto-lang）を覚えているか', () => {
+  const store = new Map()
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', { value: { getItem: (k) => store.get(k) ?? null }, configurable: true })
+  try {
+    assert.equal(knowsAutoLanguage(), false)
+    store.set('notedock-auto-lang', 'fr')
+    assert.equal(knowsAutoLanguage(), false, '使えない値は覚えていないのと同じ')
+    store.set('notedock-auto-lang', 'en')
+    assert.equal(knowsAutoLanguage(), true)
+  } finally {
+    if (saved) Object.defineProperty(globalThis, 'localStorage', saved)
+    else delete globalThis.localStorage
+  }
 })

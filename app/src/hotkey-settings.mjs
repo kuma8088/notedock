@@ -1,10 +1,11 @@
-// 設定の画面（0.1.8）。上に表示の言語（A-004 log-024）、下にキーの割り当て（BL-044。A-004 log-022）。左の枠の上の段のボタンから開く（開く場所は実装役が決めた）。
+// 設定の画面（0.1.8。0.1.9 で欄を分けた）。上から表示の言語の欄（A-004 log-024）、キーの割り当ての欄（BL-044。A-004 log-022）、
+// 初期設定のコマンド /notedock:setup の案内（A-004 log-030）。左の枠の上の段のボタンから開く。
 // キーを読む・調べる・保存するのは main.mjs の currentHotkeys・checkHotkey・changeHotkey、言語を読む・保存するのは main.mjs の language で、ここは並べて見せるだけ。
 // 画面の文字は i18n/hotkey-settings.mjs の表にある。hotkeys.mjs が返す理由の文は、i18n/hotkeys.mjs の表にある。
-// 言語を変えても、開いている画面の文字はそのまま。読み込み直すと切り替わる（自動は、次に Claude から開いたとき）。
+// 言語を選ぶと、main.mjs が書きかけを保存してから読み込み直す（0.1.9。A-004 log-029）。
 
 import { HOTKEY_COMMANDS, hotkeyLabel, keyFromEvent } from './hotkeys.mjs'
-import { language as shownLanguage, rememberLanguage, t } from './i18n/index.mjs'
+import { t, tn } from './i18n/index.mjs'
 
 // 言語の選択肢。値はデータフォルダーの language.json の language（NoteDock 全体で1つ）。English と日本語は、どちらの言語の画面でもその言語の名前で出す。
 const LANGUAGE_CHOICES = [
@@ -12,6 +13,41 @@ const LANGUAGE_CHOICES = [
   { value: 'en', label: () => 'English' },
   { value: 'ja', label: () => '日本語' },
 ]
+
+// 言語を保存したあと、読み込み直せたか（main.mjs の languageWatch.seen の答え）ごとに出す文。'same' は読み込んだときと同じ値に戻したので何も出さない。
+const SWITCH_TEXT = {
+  reloaded: 'hotkey-settings.language.switching',
+  busy: 'hotkey-settings.language.switching',
+  conflict: 'hotkey-settings.language.conflict',
+  failed: 'hotkey-settings.language.waiting',
+}
+
+// キーの欄の見出しの下に出す、重複している行のまとめ（0.1.9 のレビュー）。一覧は枠の中でスクロールするので、下のほうの行の印は開いた時点で見えないため。
+// marks は hotkeys.mjs の hotkeyMarks。届かないキーの印は数えない。重複がなければ ''。
+// いま使っているキーの重複と、settings.json のキーがぶつかって既定に戻した行（fromSettings。いまのキーは重複していない）は、文を分けて行を変える。
+export function duplicateSummary(marks) {
+  const conflicts = HOTKEY_COMMANDS.filter((command) => marks?.get(command.id)?.kind === 'conflict')
+  const line = (key, fromSettings) => {
+    const names = conflicts.filter((command) => !marks.get(command.id).fromSettings === !fromSettings).map((command) => command.label)
+    return names.length ? tn(key, names.length, { names: names.join(t('hotkey-settings.listSeparator')) }) : ''
+  }
+  return [line('hotkey-settings.duplicates', false), line('hotkey-settings.settingsDuplicates', true)].filter(Boolean).join('\n')
+}
+
+// 「既定に戻す」を出す行と、「キーを全部既定に戻す」を出すか（0.1.9 のレビュー）。keys は今のキー、written は hotkeys.mjs の writtenHotkeys。
+// いまのキーが既定でも、settings.json に書いてある行（ぶつかったので既定に戻したキーなど）は、その行から消せるようにする。
+// 全部を戻すボタンは、表示中のキーではなく settings.json に何か書いてあるかで出す。
+export function resetTargets(keys, written) {
+  const rows = HOTKEY_COMMANDS.filter((command) => (keys.get(command.id) ?? command.key) !== command.key || written.ids.has(command.id))
+  return { rows: new Set(rows.map((command) => command.id)), all: written.any }
+}
+
+// 「settings.json に書いてあります」を添える行（0.1.9 のレビュー）。settings.json に書いてあるのに、いまのキーが既定で（既定と同じキー、使えないキー）、
+// ぶつかった印もない行は、「既定に戻す」が押せる理由がほかに出ないため。marks は hotkeys.mjs の hotkeyMarks。
+export function settingsNoteRows(keys, marks, written) {
+  const rows = HOTKEY_COMMANDS.filter((command) => written.ids.has(command.id) && (keys.get(command.id) ?? command.key) === command.key && !marks?.get(command.id)?.fromSettings)
+  return new Set(rows.map((command) => command.id))
+}
 
 function button(label, run, className = '') {
   const node = document.createElement('button')
@@ -22,13 +58,28 @@ function button(label, run, className = '') {
   return node
 }
 
-// 表示の言語の欄。language は { current() → 'auto' | 'en' | 'ja', save(value) → { ok: true } か { ok: false, why } }。
+function heading(text) {
+  const node = document.createElement('p')
+  node.className = 'settings-heading'
+  node.textContent = text
+  return node
+}
+
+function hint(text) {
+  const node = document.createElement('p')
+  node.className = 'settings-hint'
+  node.textContent = text
+  return node
+}
+
+// 表示の言語の欄。language は { current() → 'auto' | 'en' | 'ja', save(value) → { ok: true, switching } か { ok: false, why }, knowsAuto() → boolean }。
+// switching は SWITCH_TEXT のキーのどれか。knowsAuto は、Auto のときに Claude Code の言語をリンクで受け取ったことがあるか。
 function languageSection(language) {
-  const box = document.createElement('div')
-  box.className = 'settings-language'
-  const label = document.createElement('label')
-  label.textContent = t('hotkey-settings.language')
+  const box = document.createElement('section')
+  box.className = 'settings-section settings-language'
+  const title = heading(t('hotkey-settings.language'))
   const select = document.createElement('select')
+  select.setAttribute('aria-label', t('hotkey-settings.language'))
   for (const choice of LANGUAGE_CHOICES) {
     const option = document.createElement('option')
     option.value = choice.value
@@ -36,23 +87,13 @@ function languageSection(language) {
     select.append(option)
   }
   select.value = language.current()
-  label.append(select)
   const note = document.createElement('p')
   note.className = 'hotkey-message settings-language-note'
   note.setAttribute('role', 'status')
-  // 読み込み直す前に、保存した選択をこのタブに覚える（ほかのタブで変えたときは、このタブの sessionStorage が古いままなので）。
-  const reload = button(t('hotkey-settings.reloadNow'), () => {
-    rememberLanguage(language.current())
-    location.reload()
-  })
-  reload.hidden = true
-  box.append(label, note, reload)
-  // 保存した選択（English か日本語）が、このタブの今の表示と違うとき（ほかのタブで変えた、選んだあと読み込み直していない）は、開いたときから案内を出す。
-  // 自動のときは、何に決まるかを画面から知れないので出さない。
-  if (language.current() !== 'auto' && language.current() !== shownLanguage()) {
-    note.textContent = t('hotkey-settings.language.reload')
-    reload.hidden = false
-  }
+  box.append(title, select, hint(t('hotkey-settings.language.hint')))
+  // まだ受け取っていなければ、自動を選んだ直後はブラウザーの言語になる。次に「ノートを開く」を押すと合う。
+  if (!language.knowsAuto()) box.append(hint(t('hotkey-settings.language.autoUnknown')))
+  box.append(note)
   let saving = Promise.resolve()
   select.addEventListener('change', () => {
     const value = select.value
@@ -68,36 +109,35 @@ function languageSection(language) {
         select.value = language.current()
         note.dataset.kind = 'error'
         note.textContent = t('hotkey-settings.notSaved', { reason: result.why })
-        reload.hidden = true
         return
       }
-      note.dataset.kind = ''
-      if (value === 'auto') {
-        note.textContent = t('hotkey-settings.language.autoNote')
-        reload.hidden = true
-      } else {
-        rememberLanguage(value)
-        note.textContent = t('hotkey-settings.language.reload')
-        reload.hidden = false
-      }
+      const text = SWITCH_TEXT[result.switching]
+      note.dataset.kind = result.switching === 'conflict' || result.switching === 'failed' ? 'warn' : ''
+      note.textContent = text ? t(text) : ''
     })
   })
   return box
 }
 
-// 画面を開く。current() は { keys: コマンド → キーの Map }、check(id, key) と change(id, key) は main.mjs の checkHotkey と changeHotkey。
+// 初期設定のコマンドの案内（A-004 log-030。帯やチャットでは知らせず、ここにだけ書く）。
+function setupSection() {
+  const box = document.createElement('section')
+  box.className = 'settings-section settings-setup'
+  const text = hint(t('hotkey-settings.setup.text'))
+  box.append(heading(t('hotkey-settings.setup')), text)
+  return box
+}
+
+// 画面を開く。current() は { keys: コマンド → キーの Map, marks: コマンド → 印（hotkeys.mjs の hotkeyMarks）, written: hotkeys.mjs の writtenHotkeys }、check(id, key) と change(id, key) は main.mjs の checkHotkey と changeHotkey。
 // language は上の languageSection の形（main.mjs の language）。
 // 返り値の refresh() は、ほかから（右の枠、settings.json の読み直し）キーが変わったときに一覧を描き直す。onClose は閉じたときに呼ぶ。
 export function openHotkeySettings({ current, check, change, mac, language, onClose }) {
   const dialog = document.createElement('dialog')
   dialog.className = 'note-ask hotkey-settings'
   dialog.setAttribute('aria-label', t('hotkey-settings.title'))
-  const heading = document.createElement('p')
-  heading.className = 'dialog-title'
-  heading.textContent = t('hotkey-settings.title')
-  const keysHeading = document.createElement('p')
-  keysHeading.className = 'settings-heading'
-  keysHeading.textContent = t('hotkey-settings.keys')
+  const title = document.createElement('p')
+  title.className = 'dialog-title'
+  title.textContent = t('hotkey-settings.title')
   const message = document.createElement('p')
   message.className = 'hotkey-message'
   message.setAttribute('role', 'status')
@@ -106,11 +146,21 @@ export function openHotkeySettings({ current, check, change, mac, language, onCl
   const foot = document.createElement('p')
   foot.className = 'hotkey-foot'
   foot.textContent = t('hotkey-settings.footnote')
+  // キーの欄。全部を既定に戻すボタンは、キーの欄の見出しの横に置く（言語の欄のボタンと受け取られないように。0.1.9）。
   const resetAll = button(t('hotkey-settings.resetAll'), () => run(null, null))
+  resetAll.dataset.role = 'reset-all'
+  const keysHead = document.createElement('div')
+  keysHead.className = 'settings-keys-head'
+  keysHead.append(heading(t('hotkey-settings.keys')), resetAll)
+  const summary = document.createElement('p')
+  summary.className = 'hotkey-summary'
+  const keysBox = document.createElement('section')
+  keysBox.className = 'settings-section settings-keys'
+  keysBox.append(keysHead, summary, message, list, foot)
   const box = document.createElement('div')
   box.className = 'dialog-actions'
-  box.append(resetAll, button(t('hotkey-settings.close'), () => dialog.close(), 'primary'))
-  dialog.append(heading, languageSection(language), keysHeading, message, list, foot, box)
+  box.append(button(t('hotkey-settings.close'), () => dialog.close(), 'primary'))
+  dialog.append(title, languageSection(language), keysBox, setupSection(), box)
 
   // 読み取り中のコマンドの名前（なければ null）。保存を待つ間は busy。
   let capturing = null
@@ -124,7 +174,10 @@ export function openHotkeySettings({ current, check, change, mac, language, onCl
   }
 
   const draw = () => {
-    const keys = current().keys
+    const { keys, marks, written } = current()
+    const resets = resetTargets(keys, written)
+    const noted = settingsNoteRows(keys, marks, written)
+    summary.textContent = duplicateSummary(marks)
     list.replaceChildren(
       ...HOTKEY_COMMANDS.map((command) => {
         const key = keys.get(command.id) ?? command.key
@@ -152,14 +205,39 @@ export function openHotkeySettings({ current, check, change, mac, language, onCl
         const pick = button(t('hotkey-settings.change'), () => startCapture(command.id))
         pick.dataset.role = 'change'
         if (capturing === command.id) pick.setAttribute('aria-pressed', 'true')
+        // 既定のままで settings.json にも書いていない行は「既定に戻す」を押せないので隠す。場所は残して、「変える」の位置を行ごとにそろえる（0.1.9）。
         const reset = button(t('hotkey-settings.reset'), () => run(command.id, null))
         reset.dataset.role = 'reset'
-        reset.disabled = key === command.key
+        if (!resets.rows.has(command.id)) {
+          reset.disabled = true
+          reset.classList.add('unused')
+        }
         row.append(name, now, pick, reset)
+        // 「既定に戻す」が押せる理由。名前の長い行でもキーの列を広げないよう、印の文と同じく行の下の段に出す。
+        if (noted.has(command.id)) {
+          const where = document.createElement('p')
+          where.className = 'hotkey-note'
+          where.textContent = t('hotkey-settings.inSettings')
+          row.append(where)
+        }
+        // 開いた時点から、ほかとぶつかるキーと、届かないと分かっているキーに印を出す（0.1.9）。
+        const mark = marks?.get(command.id)
+        if (mark) {
+          row.dataset.mark = mark.kind
+          // 赤くするのは、いま使っているキーが重複しているときだけ。settings.json のキーを使わずに既定にしたときは、既定のキーは重複していない。
+          if (mark.kind === 'conflict' && !mark.fromSettings) row.dataset.dup = 'current'
+          const line = document.createElement('p')
+          line.className = 'hotkey-mark'
+          line.dataset.kind = mark.kind
+          const badge = document.createElement('strong')
+          badge.textContent = t(mark.kind === 'conflict' ? 'hotkey-settings.mark.conflict' : 'hotkey-settings.mark.unreachable')
+          line.append(badge, ' ', mark.text)
+          row.append(line)
+        }
         return row
       }),
     )
-    resetAll.disabled = HOTKEY_COMMANDS.every((command) => (keys.get(command.id) ?? command.key) === command.key)
+    resetAll.hidden = !resets.all
   }
 
   const focusChange = (id) => list.querySelector(`.hotkey-row[data-command="${id}"] [data-role="change"]`)?.focus()
