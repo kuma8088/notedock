@@ -34,7 +34,7 @@ test('duplicateSummary：開いた時点で、重複している行の名前を�
   }
 })
 
-test('duplicateSummary：settings.json のキーがぶつかって既定に戻した行は、いま重複しているキーと分けて「settings.json で重複している設定」として数える', () => {
+test('duplicateSummary：settings.json のキーがぶつかって既定に戻した行は、いま重複しているキーと分けて「settings.json で選んだキーがほかと重複しているため、既定のキーにした行」として数える', () => {
   // 太字を Cmd+Z（取り消し）にした：太字はいま Cmd+B で、何ともぶつかっていない。
   const one = duplicateSummary(marksOf({ bold: 'Mod-z' }))
   assert.equal(one, 'settings.json で選んだキーがほかと重複しているため、既定のキーにした行が1件あります：太字。下の一覧で「重複」の印が付いた行です。')
