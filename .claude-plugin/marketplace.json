@@ -3,7 +3,7 @@
   "owner": {
     "name": "kuma8088"
   },
-  "description": "NoteDock: Claudeアプリのブラウザパネルで、ノートのフォルダーを開いて書けるエディター",
+  "description": "NoteDock: an editor in the browser panel of the Claude app to open and write in your notes folder",
   "plugins": [
     {
       "name": "notedock",
