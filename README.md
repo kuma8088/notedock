@@ -161,6 +161,8 @@ If you don't use daily notes or tasks, hide the calendar, the schedule, and the 
 
 If you installed NoteDock from claude.ai, update it as follows.
 
+Before updating, make sure everything you wrote in the editor has been saved. Step 5 quits the desktop app, and what happens to unsaved work when the app quits or the server switches hasn't been tested yet.
+
 1. Open claude.ai in your browser and go to "Customize" → "Plugins" → "Add" → "Manage marketplaces"
 2. In the "Manage marketplaces" list, press "…" to the right of `notedock` and choose "Check for updates"
 3. When "Updated to …" appears at the bottom right of the screen, the update on claude.ai is done
@@ -172,8 +174,6 @@ If you installed NoteDock from claude.ai, update it as follows.
 After step 3, opening Notedock under "Customize" → "Plugins" on claude.ai shows the new version number (for example, 0.1.0).
 
 When you press "Open note" in step 6, the server of the old version stops and the server of the new version takes over. The new version's executable is downloaded when you press this button. So opening a new chat alone doesn't switch versions; the switch happens when you press "Open note".
-
-Before updating, make sure everything you wrote in the editor has been saved. What happens to unsaved work when the server switches hasn't been tested yet.
 
 Even with "Sync automatically" on, new versions don't necessarily install themselves in the desktop app. When a new version comes out, don't wait for it to arrive on its own. Update with the steps above.
 
@@ -187,6 +187,8 @@ The rest of this section records what the author saw when trying this out. The u
 - On Mac, in the author's environment, an editor from the old version had been left open. Without reloading the page, it connected to the new version's server as is. However, this editor hadn't been opened with "Open note". The AI the author works with had reopened it with a link carrying a one-time key
 - On Windows, a chat started on the old version was left open and watched for about 3 minutes. The server neither started twice nor stopped and restarted. However, the editor tab was no longer in that chat's browser panel. When this started, and whether the update caused it, is unknown
 - The old version's executable was gone within 2 minutes of the switch
+
+Separately from the update above, when the author updated to 0.1.9 on Mac with the desktop app left open, `/notedock:setup`, which 0.1.9 added, didn't appear in the "/" menu of the chat box. After quitting the app and opening it again, it appeared. This was tried once, and not on Windows. Step 5 comes from this.
 
 How to update when you installed from a zip file hasn't been checked yet.
 
@@ -576,6 +578,8 @@ NoteDock の設定を Claude に聞かれながら決めたいときは、Claude
 
 claude.ai から入れた場合は、次の手順で更新します。
 
+更新の前に、エディターで書いた内容が保存されているか、確かめてください。手順5でデスクトップアプリを終了します。保存していない書きかけが、アプリの終了やサーバーの切り替わりでどうなるかは、まだ試していません。
+
 1. ブラウザで claude.ai を開き、「Customize」→「Plugins」→「Add」→「Manage marketplaces」の順に進みます
 2. 「Manage marketplaces」の一覧に出る `notedock` の右の「…」を押し、「Check for updates」を選びます
 3. 画面の右下に「Updated to …」と出れば、claude.ai 側の更新は済んでいます
@@ -587,8 +591,6 @@ claude.ai から入れた場合は、次の手順で更新します。
 手順3のあと、claude.ai の「Customize」→「Plugins」で Notedock を開くと、新しいバージョン番号（たとえば 0.1.0）が出ます。
 
 手順6で「Open note」を押すと、古いバージョンのサーバーが止まり、新しいバージョンのサーバーに切り替わります。新しいバージョンの実行ファイルは、このボタンを押したときにダウンロードされるので、新しいチャットを開いただけでは切り替わりません。
-
-更新の前に、エディターで書いた内容が保存されているか、確かめてください。保存していない書きかけがサーバーの切り替わりでどうなるかは、まだ試していません。
 
 「Sync automatically」をオンにしていても、デスクトップアプリに新しいバージョンが自動で入るとは限りません。新しいバージョンが出たときは、自動で入るのを待たずに、上の手順で更新してください。
 
@@ -602,6 +604,8 @@ claude.ai から入れた場合は、次の手順で更新します。
 - Mac では、作者の環境で、古いバージョンのエディターを開いたままにしていました。ページを再読み込みしなくても、そのまま新しいバージョンのサーバーにつながっていました。ただ、このエディターは「Open note」から開いたものではなく、作者が作業に使っている AI が、一度だけ使える鍵の付いたリンクで開き直したものです
 - Windows では、古いバージョンで始めたチャットを開いたまま、3分ほど様子を見ました。サーバーが二重に起動することも、止まって再起動することもありませんでした。ただ、そのチャットのブラウザパネルには、エディターのタブが残っていませんでした。いつからそうだったのか、更新が原因かどうかは分かっていません
 - 古いバージョンの実行ファイルは、切り替わってから2分以内になくなっていました
+
+上の記録とは別に、作者が Mac でデスクトップアプリを開いたまま 0.1.9 に更新したところ、0.1.9 で足した `/notedock:setup` がチャット欄の「/」のメニューに出ませんでした。アプリを一度終了して開き直すと出ました。試したのは1回だけで、Windows では試していません。手順5は、このときの結果から足しました。
 
 zip ファイルから入れた場合の更新のしかたは、まだ確かめていません。
 
