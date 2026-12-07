@@ -88,6 +88,17 @@ Installing NoteDock doesn't download anything by itself. The download happens th
 
 In a folder where you have pressed "Open note" once, the editor server starts automatically from then on whenever you start a chat. In folders where you haven't pressed it, NoteDock only shows the button and doesn't start anything.
 
+## Choosing settings with /notedock:setup
+
+If you'd like Claude to walk you through NoteDock's settings, type `/notedock:setup` in a Claude chat. Claude asks about the following settings in one numbered message and shows the current value of each. Answer the ones you want to change, and Claude sets them the way you answer:
+
+- The display language (see "Display language" below)
+- Whether to use daily notes, and which folder they go in (see "Daily notes and tasks" below)
+- The folder where images you paste into a note are saved
+- Folders to hide from the file list
+
+You don't have to use it. NoteDock works without it, and you can ask Claude in the chat to change any of these settings later. Claude doesn't ask about shortcut keys, so change those on the editor's settings screen. The settings screen also mentions this command.
+
 ## Sending messages from the chat box
 
 The chat box is where you write messages to Claude from the editor. Enter sends the message and Shift+Enter starts a new line. While the `@` list described in the next section is open, Enter inserts the item you picked instead of sending.
@@ -118,7 +129,9 @@ NoteDock's screens are in English by default. To change the language, press the 
 - "English": shows English
 - "日本語": shows Japanese
 
-The language is one setting for all of NoteDock. Choosing 日本語 in the editor for one folder changes the other folders too. If you choose English or 日本語, the editor switches when you reload it. The same goes for editors already open for other folders: reload them, or press "Reload now" on their settings screen. If you go back to Auto, it switches the next time you open NoteDock from Claude.
+The language is one setting for all of NoteDock. Choosing 日本語 in the editor for one folder changes the other folders too. When you choose an option, NoteDock saves what you're writing, reloads, and shows the language you chose. You don't need to reload it yourself. Editors already open for other folders switch the same way within a few seconds. The same happens when Claude changes the language, for example with `/notedock:setup`. If you choose English or 日本語, the editor stays in that language even when Claude reopens it. If what you're writing conflicts with another change, the editor switches after you choose which version to keep.
+
+Right after you switch to "Auto (follow Claude Code)", the editor may show the language of the browser it runs in. It follows Claude Code's setting from the next time you press "Open note".
 
 Some reasons that come from the editor server, such as why a shortcut key couldn't be saved or that a settings.json file is broken, are shown in English even when the display language is Japanese.
 
@@ -487,6 +500,17 @@ Team や Enterprise のプランでは、管理者の設定によって、「Add
 
 一度「Open note」を押したフォルダーでは、次からチャットを始めたときに、エディターのサーバーが自動で起動します。押していないフォルダーでは、ボタンを出すだけで、何も起動しません。
 
+## /notedock:setup で設定を決める
+
+NoteDock の設定を Claude に聞かれながら決めたいときは、Claude のチャットで `/notedock:setup` と打ちます。Claude が次の設定を、今の値と一緒に番号を付けてまとめて聞きます。変えたいものだけ答えると、そのとおりに設定します。
+
+- 表示の言語（下の「表示の言語」）
+- デイリーノートを使うかどうかと、その置き場のフォルダー（下の「デイリーノートとタスク」）
+- ノートに貼った画像を保存するフォルダー
+- ファイルの一覧に出さないフォルダー
+
+使わなくても NoteDock は動きます。どの設定も、あとからチャットで Claude に頼んで変えられます。ショートカットのキーは聞かれないので、エディターの設定の画面で変えてください。設定の画面にも、このコマンドの案内があります。
+
 ## チャット欄からメッセージを送る
 
 チャット欄は、エディターから Claude にメッセージを書く欄です。Enter でメッセージを送り、Shift+Enter で改行します。次のセクションで説明する `@` の候補が出ているあいだは、Enter を押してもメッセージは送られず、選んだ候補がチャット欄に入ります。
@@ -517,7 +541,9 @@ Team や Enterprise のプランでは、管理者の設定によって、「Add
 - 「English」：英語で出します
 - 「日本語」：日本語で出します
 
-言語の設定は、NoteDock 全体で1つです。あるフォルダーのエディターで「日本語」を選ぶと、ほかのフォルダーも日本語になります。「English」か「日本語」を選んだときは、エディターを読み込み直したときから切り替わります。ほかのフォルダーですでに開いているエディターも同じで、読み込み直すか、そのエディターの設定の画面で「Reload now」（日本語の表示では「今すぐ読み込み直す」）を押すと切り替わります。Auto に戻したときは、次に Claude から NoteDock を開いたときから切り替わります。
+言語の設定は、NoteDock 全体で1つです。あるフォルダーのエディターで「日本語」を選ぶと、ほかのフォルダーも日本語になります。選ぶと、NoteDock は書きかけを保存してから読み込み直し、選んだ言語で表示します。自分で読み込み直す必要はありません。ほかのフォルダーですでに開いているエディターも、数秒のうちに同じように切り替わります。Claude が言語を変えたとき（たとえば `/notedock:setup` で）も同じです。「English」か「日本語」を選んだときは、Claude がエディターを開き直しても、その言語のままです。書きかけがほかの変更とぶつかっているときは、どちらを残すかを選んだあとに切り替わります。
+
+「Auto (follow Claude Code)」（日本語の表示では「自動（Claude Code に合わせる）」）に切り替えた直後は、エディターを表示しているブラウザーの言語で出ることがあります。次に「Open note」を押したときから、Claude Code の設定に合わせます。
 
 うまくいかなかったときにエディターのサーバーが返す理由の説明は、日本語の表示でも英語で出ることがあります。たとえば、キーボードショートカットを保存できなかった理由や、settings.json が壊れているというメッセージです。
 

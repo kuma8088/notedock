@@ -178,17 +178,19 @@ function platformTrouble(key, mac) {
   return null
 }
 
-// settings.json の hotkeys から、使うキーを決める。返り値は { keys: コマンド → キーの Map（全部のコマンド）, errors }。
+// settings.json の hotkeys から、使うキーを決める。返り値は { keys: コマンド → キーの Map（全部のコマンド）, errors, clashes }。
+// clashes は、ほかとぶつかったので既定に戻したコマンド → { key: 書いてあったキーの名前, other: ぶつかった相手の名前 }（設定画面の印。0.1.9）。
 // 使えない項目（知らないコマンド、読めないキー、この OS で動かない組み合わせ、ほかとぶつかるキー）は使わずに、そのコマンドは既定のキーにし、errors に理由を足す。
 // ぶつかったときは、settings.json で後ろに書いたほうを既定に戻す（戻したことで新しくぶつかれば、それも戻す）。
 // builtins は builtinKeys の返り値（なければ、変えられないキーとほかのコマンドとだけ比べる）。
 export function resolveHotkeys(value, { mac = true, builtins = null } = {}) {
   const errors = []
+  const clashes = new Map()
   const keys = new Map(HOTKEY_COMMANDS.map((command) => [command.id, command.key]))
-  if (value === undefined) return { keys, errors }
+  if (value === undefined) return { keys, errors, clashes }
   if (!isPlainObject(value)) {
     errors.push(t('hotkeys.error.notObject'))
-    return { keys, errors }
+    return { keys, errors, clashes }
   }
   const changed = []
   for (const [id, raw] of Object.entries(value)) {
@@ -211,10 +213,37 @@ export function resolveHotkeys(value, { mac = true, builtins = null } = {}) {
     const command = COMMANDS.get(id)
     const other = clashOf(id, keys.get(id), keys, builtins)
     errors.push(t('hotkeys.error.clash', { id, label: command.label, key: hotkeyLabel(keys.get(id), mac), other, base: hotkeyLabel(command.key, mac) }))
+    clashes.set(id, { key: hotkeyLabel(keys.get(id), mac), other })
     keys.set(id, command.key)
     changed.splice(at, 1)
   }
-  return { keys, errors }
+  return { keys, errors, clashes }
+}
+
+// 設定画面を開いた時点で行に付ける印（0.1.9。本人「キーが重複してたら重複してるって最初からわかるようにして。」）。
+// keys は今のキー、clashes は resolveHotkeys の clashes。返り値：コマンド → { kind: 'conflict' | 'unreachable', text, fromSettings }（印がない行は入れない）。
+// fromSettings は、settings.json に書いたキーがぶつかったので使わず、既定のキーにした印（いま使っているキーは重複していない）。
+// 届かないキーは UNREACHABLE_KEYS（確かめた記録）から取る。既定のキーでも印が付く。
+export function hotkeyMarks(keys, clashes, { mac = true, builtins = null } = {}) {
+  const marks = new Map()
+  for (const command of HOTKEY_COMMANDS) {
+    const clash = clashes?.get(command.id)
+    if (clash) {
+      marks.set(command.id, { kind: 'conflict', fromSettings: true, text: t('hotkeys.mark.clash', { ...clash, current: hotkeyLabel(command.key, mac) }) })
+      continue
+    }
+    const problem = hotkeyProblem(keys, command.id, keys.get(command.id) ?? command.key, { mac, builtins })
+    if (problem?.kind === 'conflict' || problem?.kind === 'unreachable') marks.set(command.id, { kind: problem.kind, text: problem.text })
+  }
+  return marks
+}
+
+// settings.json の hotkeys に書いてあるもの（設定画面の「既定に戻す」のボタンを出すか。0.1.9）。ids は書いてある、知っているコマンドの名前。
+// any は hotkeys に何か書いてあるか（知らないコマンドや、オブジェクトでない壊れた形も、全部を既定に戻すボタンで消せるように true）。
+export function writtenHotkeys(value) {
+  if (value === undefined) return { ids: new Set(), any: false }
+  if (!isPlainObject(value)) return { ids: new Set(), any: true }
+  return { ids: new Set(Object.keys(value).filter((id) => COMMANDS.has(id))), any: Object.keys(value).length > 0 }
 }
 
 // 画面から1つのコマンドに key を選んだときに、選べるかを調べる。keys は今のキー（resolveHotkeys の keys）。
@@ -275,6 +304,14 @@ export function sameHotkeys(a, b) {
   if (!a || !b || a.size !== b.size) return false
   for (const [id, key] of a) if (b.get(id) !== key) return false
   return true
+}
+
+// キーのほかに設定画面に出すもの（ぶつかって既定に戻した行と、settings.json に書いてあるもの）が同じか（0.1.9 のレビュー）。
+// a と b は resolveHotkeys の返り値に written（writtenHotkeys）を足したもの。同じなら、読み直しのたびに一覧を描き直さない（行のボタンのフォーカスが外れるため）。
+export function sameHotkeyMarks(a, b) {
+  const clashes = (state) => JSON.stringify([...(state.clashes ?? new Map())])
+  const written = (state) => JSON.stringify([state.written.any, ...state.written.ids])
+  return clashes(a) === clashes(b) && written(a) === written(b)
 }
 
 // 1つのコマンドのキーだけを変えた hotkeys を作る（PUT /api/settings の hotkey）。key が null なら消す（既定に戻す）。

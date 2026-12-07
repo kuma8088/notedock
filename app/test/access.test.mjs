@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { test } from 'node:test'
 
-import { CHAT_PARTNER_TEXT, markKeyRefused, needTicketUrl, sendFailText, takeKeyRefused } from '../src/access.mjs'
+import { CHAT_PARTNER_TEXT, keepChatDraft, markKeyRefused, needTicketUrl, sendFailText, takeChatDraft, takeKeyRefused } from '../src/access.mjs'
 import { t } from '../src/i18n/index.mjs'
 
 // 開けない画面が need-ticket に付ける印。鍵を断られたときだけ hadKey=1。
@@ -94,4 +94,31 @@ test('送れなかったときの案内は、サーバーが断った理由（40
   const src = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8')
   assert.ok(src.includes("say(noPartner ? t('main.chat.sendFailed') : sendFailText(sent, partner))"))
   assert.equal(t('main.chat.sendFailed'), '送れませんでした。')
+})
+
+// 言語や版が変わって読み込み直すとき、チャット欄に残していた文をタブの中に退避し、読み込み直したあと1回だけ戻す（0.1.9 のレビュー）。
+test('チャット欄の書きかけは、読み込み直しのあと1回だけ取り出せ、空なら残さない', () => {
+  const store = fakeStore()
+  assert.equal(takeChatDraft(store), '')
+  keepChatDraft(store, '送らずに残した文\n2行目')
+  assert.equal(takeChatDraft(store), '送らずに残した文\n2行目')
+  assert.equal(takeChatDraft(store), '')
+  keepChatDraft(store, 'a')
+  keepChatDraft(store, '')
+  assert.equal(takeChatDraft(store), '', '空にしてから読み込み直したら、前の文を戻さない')
+  const broken = { getItem() { throw new Error('x') }, setItem() { throw new Error('x') }, removeItem() { throw new Error('x') } }
+  keepChatDraft(broken, 'a')
+  assert.equal(takeChatDraft(broken), '')
+  assert.equal(takeChatDraft(undefined), '')
+})
+
+test('チャット欄の書きかけ：言語と版の読み込み直しの前に退避し、チャット欄を組むときに戻す（main.mjs のソース）', () => {
+  const main = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8')
+  const watches = [...main.matchAll(/(versionWatch|languageWatch) = createVersionWatch\(\{[\s\S]*?\n  \}\)/g)]
+  assert.equal(watches.length, 2)
+  for (const [body, name] of watches) assert.match(body, /reload: reloadKeepingChat,/, name)
+  const keep = main.slice(main.indexOf('function reloadKeepingChat()'), main.indexOf('\n}\n', main.indexOf('function reloadKeepingChat()')))
+  assert.match(keep, /keepChatDraft\(sessionStore, \$\('chat-input'\)\.value\)[\s\S]*location\.reload\(\)/)
+  const box = main.slice(main.indexOf('function setupChatBox()'), main.indexOf('\nfunction ', main.indexOf('function setupChatBox()') + 10))
+  assert.match(box, /const draft = takeChatDraft\(sessionStore\)\n  if \(draft && !input\.value\) \{\n    input\.value = draft\n    sizeInput\(\)/)
 })

@@ -9,7 +9,7 @@ import { base } from 'w3c-keyname'
 
 import {
   FIXED_KEYS, HOTKEY_COMMANDS, applyHotkeyHints, builtinKeys, checkHotkeys, hotkeyLabel, hotkeyProblem, keyFromEvent, normalizeHotkey,
-  resolveHotkeys, sameHotkeys, saveHotkey, withHotkey,
+  hotkeyMarks, resolveHotkeys, sameHotkeyMarks, sameHotkeys, saveHotkey, withHotkey, writtenHotkeys,
 } from '../src/hotkeys.mjs'
 
 // 0.1.8 BL-044：キーの割り当てを settings.json の hotkeys で変える土台。main.mjs と同じ CodeMirror のキーの表で、ぶつかりを見る。
@@ -360,4 +360,75 @@ test('押したキーの読み取り：名前は CodeMirror が引く w3c-keynam
       assert.equal(normalizeHotkey(got.key), got.key, got.key)
     }
   }
+})
+
+test('hotkeyMarks：設定画面を開いた時点の印。届かないと分かっているキー（UNREACHABLE_KEYS）と、settings.json でほかとぶつかって既定に戻したキー（0.1.9）', () => {
+  // 既定のままでも、Claude アプリのパネルやブラウザーが先に使うキーには印が付く。
+  const plain = resolveHotkeys(undefined, MAC)
+  const marks = hotkeyMarks(plain.keys, plain.clashes, MAC)
+  assert.deepEqual([...marks.keys()].sort(), ['checklist', 'htmlComment', 'selectNext', 'table'])
+  for (const mark of marks.values()) assert.equal(mark.kind, 'unreachable')
+  assert.match(marks.get('checklist').text, /Cmd\+L/)
+  assert.match(marks.get('table').text, /Cmd\+Shift\+T/)
+  // Windows でも Mod-l などは届かない（mac だけの Dock のキーは入らない）。
+  const win = resolveHotkeys({ bold: 'Mod-Alt-d' }, WIN)
+  assert.equal(hotkeyMarks(win.keys, win.clashes, WIN).has('bold'), false, 'Windows の Ctrl+Alt+D は Dock ではない')
+  const mac = resolveHotkeys({ bold: 'Mod-Alt-d' }, MAC)
+  assert.equal(hotkeyMarks(mac.keys, mac.clashes, MAC).get('bold').kind, 'unreachable', 'Mac の Cmd+Option+D は Dock')
+  // settings.json で斜体を太字と同じキーにした：斜体は既定に戻り、斜体の行に「ぶつかったので戻した」印が付く。
+  const clash = resolveHotkeys({ italic: 'Mod-b' }, MAC)
+  assert.equal(clash.keys.get('italic'), 'Mod-i')
+  assert.deepEqual([...clash.clashes.keys()], ['italic'])
+  const mark = hotkeyMarks(clash.keys, clash.clashes, MAC).get('italic')
+  assert.equal(mark.kind, 'conflict')
+  assert.match(mark.text, /Cmd\+B/)
+  assert.match(mark.text, /太字/)
+  // 変えられないキー（保存）や、エディターに最初からあるキーとぶつかったときも印が付く。
+  const fixed = resolveHotkeys({ link: 'Mod-s' }, MAC)
+  assert.equal(hotkeyMarks(fixed.keys, fixed.clashes, MAC).get('link').kind, 'conflict')
+  // 今のキーどうしがぶつかっていれば（resolveHotkeys を通さずに作った表）、それも印にする。
+  const same = defaults()
+  same.set('italic', 'Mod-b')
+  assert.equal(hotkeyMarks(same, new Map(), MAC).get('italic').kind, 'conflict')
+  assert.equal(hotkeyMarks(same, new Map(), MAC).get('bold').kind, 'conflict')
+})
+
+test('hotkeyMarks：settings.json から既定に戻した重複は、ぶつかったキーといま使っているキーを分けて書く（0.1.9 のレビュー）', () => {
+  // 斜体を太字と同じ Cmd+B にした：斜体の行で赤く出すのは Cmd+B。いま使っている Cmd+I は重複ではない。
+  const clash = resolveHotkeys({ italic: 'Mod-b' }, MAC)
+  const mark = hotkeyMarks(clash.keys, clash.clashes, MAC).get('italic')
+  assert.equal(mark.fromSettings, true)
+  assert.match(mark.text, /Cmd\+B/)
+  assert.match(mark.text, /Cmd\+I/)
+  assert.ok(mark.text.indexOf('Cmd+B') < mark.text.indexOf('Cmd+I'), mark.text)
+  // 今のキーどうしがぶつかっているときは、いま使っているキーそのものが重複。
+  const same = defaults()
+  same.set('italic', 'Mod-b')
+  assert.equal(hotkeyMarks(same, new Map(), MAC).get('italic').fromSettings, undefined)
+})
+
+test('writtenHotkeys：settings.json の hotkeys に書いてあるコマンドと、何か書いてあるか（壊れた形も含む）', () => {
+  assert.deepEqual(writtenHotkeys(undefined), { ids: new Set(), any: false })
+  assert.deepEqual(writtenHotkeys({}), { ids: new Set(), any: false })
+  assert.deepEqual(writtenHotkeys({ bold: 'Mod-i' }), { ids: new Set(['bold']), any: true })
+  // 知らないコマンドの行はないが、全部を既定に戻すボタンで消せるように any は true。
+  assert.deepEqual(writtenHotkeys({ nope: 'Mod-j' }), { ids: new Set(), any: true })
+  assert.deepEqual(writtenHotkeys('Mod-b'), { ids: new Set(), any: true })
+  assert.deepEqual(writtenHotkeys(null), { ids: new Set(), any: true })
+})
+
+test('sameHotkeyMarks：キーが同じでも、ぶつかって既定に戻した行か settings.json に書いてあるものが変われば、設定画面を描き直す', () => {
+  const state = (value) => ({ ...resolveHotkeys(value, MAC), written: writtenHotkeys(value) })
+  assert.ok(sameHotkeyMarks(state({ bold: 'Mod-z' }), state({ bold: 'Mod-z' })))
+  assert.ok(sameHotkeyMarks(state(undefined), state(undefined)))
+  // 開いている間に、斜体を太字と同じ Cmd+B と書き足した（斜体は既定の Cmd+I に戻るので、キーは変わらない）。
+  assert.ok(sameHotkeys(state(undefined).keys, state({ italic: 'Mod-b' }).keys))
+  assert.ok(!sameHotkeyMarks(state(undefined), state({ italic: 'Mod-b' })))
+  // ぶつかった相手のキーだけが変わった（印の文が変わる）。
+  assert.ok(!sameHotkeyMarks(state({ bold: 'Mod-z' }), state({ bold: 'Mod-x' })))
+  // 既定と同じキー、使えないキーを書いた・消した（「既定に戻す」と添え書きが変わる）。
+  assert.ok(!sameHotkeyMarks(state(undefined), state({ bold: 'Mod-b' })))
+  assert.ok(!sameHotkeyMarks(state({ bold: 'Alt-x' }), state({ italic: 'Alt-x' })))
+  // 知らないコマンドだけ・壊れた形（「キーを全部既定に戻す」が変わる）。
+  assert.ok(!sameHotkeyMarks(state(undefined), state('broken')))
 })

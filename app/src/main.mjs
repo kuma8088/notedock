@@ -19,7 +19,7 @@ import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/s
 import { EditorView, placeholder, crosshairCursor, drawSelection, dropCursor, hoverTooltip, keymap, rectangularSelection } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 
-import { bindChatCode, CHAT_PARTNER_TEXT, chatImageUrl, chatLinkFromHash, fileUrl, markKeyRefused, needTicketUrl, recalledChatLink, sendFailText, setFileKey, stashBindCode, takeKeyRefused, ticketFromHash, tokenFromHash } from './access.mjs'
+import { bindChatCode, CHAT_PARTNER_TEXT, chatImageUrl, chatLinkFromHash, fileUrl, keepChatDraft, markKeyRefused, needTicketUrl, recalledChatLink, sendFailText, setFileKey, stashBindCode, takeChatDraft, takeKeyRefused, ticketFromHash, tokenFromHash } from './access.mjs'
 import { appearanceVars } from './appearance.mjs'
 import { findHeading, hashKeys, hashMarkField, hashTooltipClass, headingsOf, linkCompletion, tagCompletion, wikiLinkCompletion } from './complete.mjs'
 import { calendarModel, shiftMonth } from './calendar.mjs'
@@ -29,9 +29,9 @@ import { PRODUCT } from './product.mjs'
 import { askChoice, askConfirm, askNewNote, askNewTask, askPlace, askText, showCopyable, showMessage } from './dialogs.mjs'
 import { copyText } from './copy.mjs'
 import { IS_MAC, isBodyKey, isChatSendKey, keyLabel, localizeKeyHints } from './keys.mjs'
-import { HOTKEY_COMMANDS, applyHotkeyHints, builtinKeys, hotkeyProblem, resolveHotkeys, sameHotkeys, saveHotkey } from './hotkeys.mjs'
+import { HOTKEY_COMMANDS, applyHotkeyHints, builtinKeys, hotkeyMarks, hotkeyProblem, resolveHotkeys, sameHotkeyMarks, sameHotkeys, saveHotkey, writtenHotkeys } from './hotkeys.mjs'
 import { openHotkeySettings } from './hotkey-settings.mjs'
-import { formatDateTime, languageSettingOf, saveLanguageSetting, t, tn } from './i18n/index.mjs'
+import { formatDateTime, knowsAutoLanguage, languageSettingOf, saveLanguageSetting, t, tn } from './i18n/index.mjs'
 import './html-text.mjs'
 import { isExternal, normalizeKey, relativeHref, resolveHref, wikiLinkOf } from './links.mjs'
 import { absolutePath, ancestorsOf, buildTree, checkNewNote, childFolders, defaultNoteDir, newNotePath, noteFolders, planFailure, rememberPlace, resolvePasted, searchFolders } from './files.mjs'
@@ -414,6 +414,7 @@ async function checkConnection() {
   try {
     const { version, data } = await request('/api/health', { signal: controller.signal })
     if (versionWatch && version) setTimeout(() => versionWatch.seen(version).catch(() => {}), 0)
+    if (languageWatch) setTimeout(() => syncLanguage().catch(() => {}), 0)
     if (data) showUpdateNotice(data)
     return 'up'
   } catch {
@@ -466,15 +467,40 @@ async function saveBeforeReload() {
   return 'saved'
 }
 
+// 版や言語が変わって読み込み直すとき、チャット欄に送らずに残していた文を退避する。チャット欄を組むとき（setupChatBox）に戻す（0.1.9 のレビュー）。
+function reloadKeepingChat() {
+  keepChatDraft(sessionStore, $('chat-input').value)
+  location.reload()
+}
+
 // 右の枠は左のページの中にあるので、読み込み直すのは左だけ（右も一緒に読み込み直される）。
 function startVersionWatch(loaded) {
   if (PANE === 'right' || versionWatch) return
   versionWatch = createVersionWatch({
     loaded,
     save: saveBeforeReload,
-    reload: () => location.reload(),
+    reload: reloadKeepingChat,
     notify: () => showNotice(t('main.notice.versionConflict', { product: PRODUCT })),
   })
+}
+
+// 表示の言語の設定（language.json）が、読み込んだときから変わったら、書きかけを保存してから読み込み直す（0.1.9。A-004 log-029）。
+// 変えるのは、この画面の設定画面、Claude のツール（PUT /api/language）、ほかの Vault のサーバーのどれでもよい。つながりの確かめ（5秒ごと）のたびに読む。
+// 比べる元は、読み込んだときにサーバーが <html data-language-setting> に書いた値。読み込み直すのは版の入れ替わりと同じく左だけ。
+let languageWatch = null
+function startLanguageWatch() {
+  if (PANE === 'right' || languageWatch) return
+  languageWatch = createVersionWatch({
+    loaded: languageSettingOf({ language: document.documentElement.dataset.languageSetting }),
+    save: saveBeforeReload,
+    reload: reloadKeepingChat,
+    notify: () => showNotice(t('main.notice.languageConflict')),
+  })
+}
+
+async function syncLanguage() {
+  const { ok, data } = await request('/api/language')
+  if (ok) await languageWatch?.seen(languageSettingOf(data))
 }
 
 function startConnectionWatch() {
@@ -826,7 +852,7 @@ function editorKeysFor(keys) {
 const BUILTIN_KEYS = builtinKeys([completionKeymap, closeBracketsKeymap, searchKeymap, foldKeymap, historyKeymap, defaultKeymap, [indentWithTab]], IS_MAC)
 
 // 今のキーの割り当て（resolveHotkeys の返り値。errors は settings.json の hotkeys で使えなかった項目の理由）。読むまでは既定。
-let hotkeys = resolveHotkeys(undefined)
+let hotkeys = { ...resolveHotkeys(undefined), written: writtenHotkeys(undefined) }
 
 // CodeMirror の検索・折りたたみの言葉 → 文字の表のキー（en の表は CodeMirror の元の言葉）。
 const CM_PHRASES = {
@@ -1545,6 +1571,12 @@ function setupChatBox() {
     input.style.overflowY = want > max ? 'auto' : 'hidden'
   }
   input.addEventListener('input', sizeInput)
+  // 版や言語が変わって読み込み直す前に退避した文を戻す（reloadKeepingChat）。添付した画像は戻さない。
+  const draft = takeChatDraft(sessionStore)
+  if (draft && !input.value) {
+    input.value = draft
+    sizeInput()
+  }
   // 窓の高さが変わると上限（40vh）も変わるので、合わせ直す。
   window.addEventListener('resize', sizeInput)
   // 枠の幅が変わると折り返しが変わるので、幅が変わったときも合わせる（高さの変化では呼ばない）。
@@ -4509,15 +4541,17 @@ async function changeTagColor(name, color) {
 let hotkeyNotice = ''
 // 開いているキーの設定画面（hotkey-settings.mjs。左の枠の上の段の #open-hotkeys で開く）。閉じていれば null。
 let hotkeySettings = null
-// 表示の言語の設定（auto・en・ja。NoteDock 全体で1つ）。画面の言語は開いたリンクで決まり、これを変えても読み込み直すまで変わらない。
-// ほかのフォルダーのエディターで変えることもあるので、設定の画面を開くたびに読み直す（openHotkeys）。
+// 表示の言語の設定（auto・en・ja。NoteDock 全体で1つ）。ほかのフォルダーのエディターで変えることもあるので、設定の画面を開くたびに読み直す（openHotkeys）。
+// 保存できたら、上の languageWatch に渡して、書きかけを保存してから読み込み直す（0.1.9）。switching はその答え（hotkey-settings.mjs の SWITCH_TEXT）。
 let languageSetting = 'auto'
 const languageChoice = {
   current: () => languageSetting,
+  knowsAuto: knowsAutoLanguage,
   save: async (value) => {
     const saved = await saveLanguageSetting(request, value)
-    if (saved.ok) languageSetting = value
-    return saved
+    if (!saved.ok) return saved
+    languageSetting = value
+    return { ok: true, switching: languageWatch ? await languageWatch.seen(value) : 'same' }
   },
 }
 
@@ -4527,10 +4561,13 @@ function applyHotkeys(value, fileErrors = []) {
   const errors = [...fileErrors.filter((e) => typeof e === 'string' && e), ...next.errors]
   showHotkeyErrors(errors)
   if (sameHotkeys(hotkeys.keys, next.keys)) {
-    hotkeys = { keys: hotkeys.keys, errors }
+    const before = hotkeys
+    hotkeys = { keys: hotkeys.keys, errors, clashes: next.clashes, written: writtenHotkeys(value) }
+    // キーが同じでも、重複の印・まとめ・「既定に戻す」は変わることがある（開いている間に settings.json を外から変えたとき。0.1.9 のレビュー）。
+    if (!sameHotkeyMarks(before, hotkeys)) hotkeySettings?.refresh()
     return
   }
-  hotkeys = { keys: next.keys, errors }
+  hotkeys = { keys: next.keys, errors, clashes: next.clashes, written: writtenHotkeys(value) }
   view?.dispatch({ effects: keysSlot.reconfigure(editorKeysFor(hotkeys.keys)) })
   applyHotkeyHints(document, hotkeys.keys, IS_MAC)
   hotkeySettings?.refresh()
@@ -4562,7 +4599,7 @@ function showHotkeyErrors(errors) {
 // 設定画面（hotkey-settings.mjs）が呼ぶもの。
 // 今のキー：コマンド → キーの Map と、使えなかった理由。
 function currentHotkeys() {
-  return { keys: new Map(hotkeys.keys), errors: [...hotkeys.errors] }
+  return { keys: new Map(hotkeys.keys), errors: [...hotkeys.errors], marks: hotkeyMarks(hotkeys.keys, hotkeys.clashes, { mac: IS_MAC, builtins: BUILTIN_KEYS }), written: hotkeys.written }
 }
 
 // 1つのコマンドに key を選んだときに選べるか（null、invalid、conflict、unreachable。hotkeys.mjs の hotkeyProblem）。
@@ -5664,6 +5701,7 @@ async function start() {
   vaultName = health.rootId
   rootId = health.rootId
   startVersionWatch(reply.version)
+  startLanguageWatch()
   startConnectionWatch()
   rootPaths = health.rootPaths
   platform = health.platform === 'win32' ? 'win32' : 'darwin'

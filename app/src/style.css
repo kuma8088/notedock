@@ -1402,7 +1402,7 @@ dialog::backdrop { background: rgb(0 0 0 / 30%); }
 .note-ask .dialog-error { color: #c0392b; }
 .note-ask.note-ask-wide { width: min(520px, calc(100vw - 32px)); }
 /* キーの設定（0.1.8 BL-044。hotkey-settings.mjs）。一覧だけをスクロールさせ、上の知らせと下のボタンはいつも見せる。 */
-.note-ask.hotkey-settings { width: min(600px, calc(100vw - 32px)); max-height: calc(100vh - 32px); display: flex; flex-direction: column; }
+.note-ask.hotkey-settings { width: min(600px, calc(100vw - 32px)); max-height: calc(100vh - 32px); display: flex; flex-direction: column; overflow: auto; }
 .note-ask.hotkey-settings:not([open]) { display: none; }
 .hotkey-settings .hotkey-message { min-height: 1.5em; white-space: pre-line; }
 /* 知らせがないときは場所を取らない（見出しの下に空いた行を作らない。0.1.8 のレビューの J） */
@@ -1418,16 +1418,32 @@ dialog::backdrop { background: rgb(0 0 0 / 30%); }
 .hotkey-settings .hotkey-key[data-waiting] { color: var(--accent); font-weight: 600; }
 .hotkey-settings .hotkey-row button { white-space: nowrap; }
 .hotkey-settings .hotkey-row button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
-.hotkey-settings .hotkey-row button:disabled,
-.hotkey-settings .dialog-actions button:disabled { opacity: 0.4; cursor: default; }
+/* 既定のままの行の「既定に戻す」は隠す。場所は残して「変える」の位置をそろえる（0.1.9）。 */
+.hotkey-settings .hotkey-row button.unused { visibility: hidden; }
+/* 開いた時点の印（0.1.9）。行の下に1行で出す。重複は赤、届かないキーは黄色。 */
+.hotkey-settings .hotkey-note { grid-column: 1 / -1; margin: 0; padding: 0 8px; color: var(--muted); font-size: 11.5px; }
+.hotkey-settings .hotkey-mark { grid-column: 1 / -1; margin: 0; padding: 2px 8px; border-radius: 6px; font-size: 12.5px; }
+.hotkey-settings .hotkey-mark[data-kind='conflict'] { color: var(--caution); border: 1px solid var(--caution); }
+.hotkey-settings .hotkey-mark[data-kind='unreachable'] { background: var(--warn-bg); color: var(--warn-text); }
+/* キーを赤くするのは、いま使っているキーが重複しているときだけ（settings.json のキーを使わずに既定にした行の既定のキーは赤くしない。0.1.9 のレビュー）。 */
+.hotkey-settings .hotkey-row[data-dup='current'] kbd { border-color: var(--caution); color: var(--caution); }
+/* 重複している行のまとめ（キーの欄の見出しの下）。一覧はスクロールするので、開いた時点で下の行の重複も分かるようにする。 */
+.hotkey-settings .hotkey-summary { margin: 0 0 6px; padding: 4px 8px; border: 1px solid var(--caution); border-radius: 6px; color: var(--caution); font-size: 12.5px; white-space: pre-line; }
+.hotkey-settings .hotkey-summary:empty { display: none; }
 .hotkey-settings .hotkey-foot { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; }
-.hotkey-settings .dialog-actions { justify-content: space-between; }
-/* 設定の画面の上の、表示の言語の欄（0.1.8）。キーの一覧の上に置き、一覧の見出しで区切る。 */
-.hotkey-settings .settings-language { padding-bottom: 6px; }
-.hotkey-settings .settings-language label { margin-bottom: 6px; }
+.hotkey-settings .dialog-actions { justify-content: flex-end; }
+/* 設定の画面の欄（0.1.9）。表示の言語、キー、初期設定のコマンドを、それぞれ枠で囲んで分ける。キーの欄だけが縮み、その中の一覧がスクロールする。
+   キーの欄は 240px（一覧が4行ほど見える高さ）より縮めない。重複のまとめが出ているときは、その分だけ 300px にする。窓が低くて入らないときは、画面全体をスクロールする。 */
+.hotkey-settings .settings-section { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 0 0 10px; flex: none; }
+.hotkey-settings .settings-keys { flex: 0 1 auto; min-height: 240px; display: flex; flex-direction: column; }
+.hotkey-settings .settings-keys:has(> .hotkey-summary:not(:empty)) { min-height: 300px; }
+.hotkey-settings .settings-keys-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.hotkey-settings .settings-keys-head .settings-heading { margin: 0; }
+.hotkey-settings .settings-heading { font-weight: 600; margin: 0 0 6px; }
+.hotkey-settings .settings-hint { margin: 6px 0 0; color: var(--muted); font-size: 12.5px; }
+.hotkey-settings .settings-language-note { margin: 6px 0 0; }
 .hotkey-settings .settings-language-note:empty { display: none; }
-.hotkey-settings .settings-language button { margin-bottom: 6px; }
-.hotkey-settings .settings-heading { font-weight: 600; margin: 6px 0 4px; }
+.hotkey-settings .settings-setup .settings-hint { margin: 0; }
 
 /* 置き場所を選ぶ部品 */
 .note-ask .place-label { margin: 0 0 4px; }
