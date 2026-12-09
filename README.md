@@ -15,7 +15,7 @@ The screenshot shows the editor opened with a test notes folder. In the desktop 
 - Read and write the notes in your notes folder in the panel next to the chat with Claude
 - Point Claude to lines, notes, or headings with `@` from the editor's chat box
 - Pick up changes that Claude or other apps such as Obsidian make to your notes. When you save a note in NoteDock, the content from before is kept as a backup for 1 to 30 days. When another app changes the note open in the editor, what the editor had is kept for 7 days. A note that isn't open in the editor gets no backup when Claude or another app changes it
-- Use daily notes with a calendar and today's schedule, and tasks kept as one note per task
+- Open daily notes (one note for each day) from the calendar. Today's schedule lists the events you write in today's daily note. Tasks are kept as one note per task
 - Follow `[[links]]` and see which notes link to the open note (Backlinks). Obsidian callouts and `![[image.png]]` images are shown too
 
 How each kind of Obsidian syntax looks in NoteDock is listed in "Coming from Obsidian or Notion" below.
@@ -250,7 +250,7 @@ The rest of this section records what the author saw when trying this out. The u
 - On Windows, Notedock had been left open under "Customize" → "Plugins" in the desktop app, and it still showed the old version number after the update had arrived. Whether reopening it changes the number hasn't been checked. There is also no known way yet to tell in the desktop app whether an update has arrived
 - On Mac, the first press of "Open note" didn't switch versions, but a second press a few minutes later did. The first press was in a chat that the AI the author works with had opened from outside the app; the author opened that chat in the desktop app and pressed the button right away. The cause is unknown. On Windows, pressing it in a chat opened with "New" in the desktop app switched versions on the first press
 - "Sync automatically", which is in the "…" menu from step 2, was left on as in the installation steps. Even so, the new version still hadn't been installed in the desktop app after about eight and a half hours. Whether it behaves differently when turned off hasn't been tested
-- On Mac, in the author's environment, an editor from the old version had been left open. Without reloading the page, it connected to the new version's server as is. However, this editor hadn't been opened with "Open note". The AI the author works with had reopened it with a link carrying a one-time key
+- On Mac, in the author's environment, an editor from the old version had been left open. Without reloading the page, it connected to the new version's server as is. However, this editor hadn't been opened with "Open note". The AI the author works with had reopened it with a link carrying a one-time token
 - On Windows, a chat started on the old version was left open and watched for about 3 minutes. The server neither started twice nor stopped and restarted. However, the editor tab was no longer in that chat's browser panel. When this started, and whether the update caused it, is unknown
 - The old version's executable was gone within 2 minutes of the switch
 
@@ -281,7 +281,7 @@ The Windows desktop app is installed the same way as Microsoft Store apps. Becau
 | Note backups | `backups` | 1 to 30 days depending on the kind (described below) |
 | Conversation history from the editor's chat box (the latest 20) | Inside `chats` in each folder under `vaults`. There is one folder for each chat in which the editor was opened | 7 days after that chat is closed |
 | Images pasted into the editor's chat box | `chat-images` in each folder under `vaults` | 7 days |
-| Settings and records (listed below) | `appearance.json`, `language.json`, `opened.json`, `refresh.json`, and each folder under `vaults` | Until you delete them |
+| Settings and records (listed below) | `appearance.json`, `language.json`, `opened.json`, `refresh.json`, and each folder under `vaults` | Until you delete the files yourself |
 | The server executable (about 80 MB) | `bin` | The old version's file is deleted when a new version starts |
 
 Inside `vaults` there is one folder for each notes folder.
@@ -291,7 +291,7 @@ The settings and records are kept here:
 - Appearance: `appearance.json`
 - Display language: `language.json`
 - The list of folders opened before: `opened.json`
-- The record of folders NoteDock switched to: `refresh.json`. When the Claude app had prepared a chat before its folder was chosen, NoteDock looks up the folder again when you press "Open note" and records the switch here
+- The record of folders NoteDock switched to: `refresh.json`. When the Claude app had prepared a chat before its folder was chosen, NoteDock looks up the folder again when you press "Open note" or use `/note`, and records the switch here
 - Per-folder settings and recently opened notes: each folder under `vaults`
 
 How long a backup stays depends on its kind.
@@ -399,7 +399,7 @@ NoteDock connects to the internet only to download the server executable from Gi
 - It refuses reads and writes from other websites you have open, after checking where each request comes from
 - Using the server requires a token (a secret string that grants access to the server). The token is stored in `server.json`; there is one such file for each notes folder, inside `vaults` in the data folder. On Mac, the file is readable only by you. On Windows, it is protected by being stored inside your user folder
 - The link that opens the editor carries a one-time token. This token expires after 10 minutes. The link stays in the chat history, but a token that has already been used can't open the editor
-- The link also carries a signal that ties the editor's chat box to that chat. The signal can also be used only once, and it expires after 15 minutes. The editor exchanges the signal for a key used only in that tab, and uses it to decide where the chat box sends messages
+- The link also carries a signal, another token, that ties the editor's chat box to that chat. The signal can also be used only once, and it expires after 15 minutes. The editor exchanges the signal for a key, a token used only in that tab, and uses the key to decide where the chat box sends messages
 - Images from the internet in a note aren't loaded right away. A button starting with "Show external image:" appears in place of the image, and the image loads only when you press it. For diagrams, the button is "Load external content: diagram". Loading an image lets the server that hosts it see your IP address
 
 ### Lines you point to with @
@@ -776,7 +776,7 @@ Windows のデスクトップアプリは、Microsoft Store のアプリと同�
 | ノートのバックアップ | `backups` | 種類によって1〜30日（下に書きます） |
 | エディターのチャット欄の会話の記録（最近の20件） | `vaults` の中の各フォルダーの `chats` の中。エディターを開いたチャットごとに、フォルダーが1つずつあります | そのチャットを閉じてから7日 |
 | エディターのチャット欄に貼った画像 | `vaults` の中の各フォルダーの `chat-images` | 7日 |
-| 設定と記録（下に書きます） | `appearance.json`、`language.json`、`opened.json`、`refresh.json`、`vaults` の中の各フォルダー | データフォルダーを自分で消すまで残ります |
+| 設定と記録（下に書きます） | `appearance.json`、`language.json`、`opened.json`、`refresh.json`、`vaults` の中の各フォルダー | ファイルを自分で消すまで残ります |
 | サーバーの実行ファイル（約80MB） | `bin` | 新しいバージョンが起動すると、古いバージョンの分は削除されます |
 
 設定と記録は、次のファイルとフォルダーに置いています。
@@ -784,7 +784,7 @@ Windows のデスクトップアプリは、Microsoft Store のアプリと同�
 - 見た目：`appearance.json`
 - 表示の言語：`language.json`
 - 一度開いたフォルダーの一覧：`opened.json`
-- 開くフォルダーを差し替えた記録：`refresh.json`。Claude アプリがフォルダーを決める前に用意しておいたチャットでは、「Open note」を押したときに NoteDock がフォルダーを調べ直します。そのときの差し替えをここに残します
+- 開くフォルダーを差し替えた記録：`refresh.json`。Claude アプリがフォルダーを決める前に用意しておいたチャットでは、「Open note」を押したときと `/note` を使ったときに、NoteDock がフォルダーを調べ直します。そのときの差し替えをここに残します
 - フォルダーごとの設定と、最近開いたノート：`vaults` の中の各フォルダー
 
 バックアップの残る日数は、種類によって違います。
@@ -892,7 +892,7 @@ OS に標準で入っているコマンドは、次のことに使います。
 - 開いているほかの Web サイトからの読み書きは、接続元を確認して断ります
 - サーバーを使うには、トークン（サーバーを使うための秘密の文字列）が要ります。トークンは `server.json` に書いてあり、このファイルはデータフォルダーの `vaults` の中に、ノートのフォルダーごとに1つずつあります。Mac では、あなただけが読めるようにしてあります。Windows では、あなたのユーザーフォルダーの中に置くことで守っています
 - エディターを開くリンクには、使い捨てのトークン（ワンタイムトークン）が付きます。このトークンは10分で使えなくなります。リンクはチャットの記録に残りますが、一度使ったトークンでは開けません
-- 開くリンクには、エディターのチャット欄をそのチャットに結び付けるためのトークンも付きます。このトークンも一度しか使えず、15分で使えなくなります。エディターは、このトークンを、そのタブだけで使うトークンと引き換えて、チャット欄の送り先を決めます
+- 開くリンクには、結び付け用のトークン（英語の部分の signal）も付きます。エディターのチャット欄を、そのチャットに結び付けるためのものです。これも一度しか使えず、15分で使えなくなります。エディターは、結び付け用のトークンを、そのタブの中だけで使うタブ用のトークン（英語の部分の key）と引き換えて、チャット欄の送り先を決めます
 - ノートに貼ったネット上の画像は、すぐには読み込みません。画像の場所に「Show external image:」（日本語の表示では「外部の画像を表示：」）で始まるボタンが出て、それを押したときだけ読み込みます。図の場合は「Load external content: diagram」（日本語の表示では「外部の画像などを読み込む：図」）というボタンです。読み込むと、画像を置いているサーバーに、あなたの IP アドレスが伝わります
 
 ### `@` で参照した行
