@@ -11,7 +11,15 @@ This command asks the user how they want NoteDock set up, then saves the answers
 
 The tools are `set_language` and `set_vault_settings` (full names `mcp__notedock__set_language` and `mcp__notedock__set_vault_settings`). They may be loaded only when needed, so search for them before deciding they are missing.
 
-NoteDock adds these tools to a chat only after the user has pressed **Open note** (ノートを開く in the Japanese interface) above the message box in that chat. If you can't find the tools, or a tool answers "NoteDock is not open", ask the user to press **Open note** first and then run /notedock:setup again. Stop there.
+NoteDock adds these tools to a chat only after the user has pressed **Open note** (ノートを開く in the Japanese interface) above the message box in that chat. Even after the press, they can take up to about 20 seconds to arrive, because NoteDock first checks the screen and the notes folder. Typing /notedock:setup right after opening a chat can therefore find nothing yet.
+
+If you can't find the tools, or a tool answers "NoteDock is not open", wait and search again before giving up:
+
+1. Wait 10 seconds (for example, run `sleep 10` in a shell), then search for the two tools again. Repeat up to 6 times, about a minute in all.
+2. Stop waiting as soon as both tools are found.
+3. If they are still missing after that, ask the user to press **Open note** first and then run /notedock:setup again. Stop there.
+
+A chat with no screen (for example, `claude -p` or a terminal-only session) never gets the tools, however long you wait. If you can tell the chat has no screen, skip the waiting and go straight to step 3.
 
 Never write NoteDock's settings files (`settings.json`, `language.json`) yourself. Change settings only through the tools.
 
