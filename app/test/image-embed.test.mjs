@@ -10,7 +10,7 @@ import { EditorSelection, EditorState } from '@codemirror/state'
 import { imageEmbedOf } from '../src/links.mjs'
 import { noteMarkdown } from '../src/markdown-ext.mjs'
 import { noteContext, previewField } from '../src/preview.mjs'
-import { ImageWidget } from '../src/widgets.mjs'
+import { ImageWidget, renderInline } from '../src/widgets.mjs'
 import { scanVault } from '../server/paths.mjs'
 import { makeTempDir } from './tmp.mjs'
 
@@ -125,8 +125,8 @@ test('サーバー：scanVault の assets。unlisted の中も入れ、隠すも
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true })
     fs.writeFileSync(path.join(root, rel), '')
   }
-  for (const rel of ['a.md', 'attachments/x.png', 'Attachments2/y.JPEG', 'quiet/z.webp', 'quiet/n.md', 'a/doc.pdf', 'a/b.txt', '.obsidian/icon.png', 'hide/h.png']) put(rel)
-  const result = scanVault(root, { unlisted: new Set(['Quiet']), isHidden: (full) => full.endsWith(`${path.sep}hide`) })
+  for (const rel of ['a.md', 'attachments/x.png', 'Attachments2/y.JPEG', 'quiet/z.webp', 'quiet/n.md', 'a/doc.pdf', 'a/b.txt', '.obsidian/icon.png', 'hide/h.png', 'a/secret.png']) put(rel)
+  const result = scanVault(root, { unlisted: new Set(['Quiet']), isHidden: (full) => full.endsWith(`${path.sep}hide`) || full.endsWith(`${path.sep}secret.png`) })
   assert.deepEqual(result.assets, ['Attachments2/y.JPEG', 'attachments/x.png', 'quiet/z.webp'])
   assert.deepEqual(result.notes, ['a.md'])
 })
@@ -139,4 +139,60 @@ test('サーバー：画像は件数に入れず、多くても truncated にし
   assert.equal(result.truncated, false)
   assert.deepEqual(result.known, ['a.md'])
   assert.equal(result.assets.length, 5)
+})
+
+// 画面の要素の代わり。renderInline（表のマスと callout の題）と、画像の部品が作るものを見る。
+class FakeElement {
+  constructor(tag) {
+    this.tag = tag
+    this.attrs = {}
+    this.children = []
+    this.style = {}
+  }
+  setAttribute(key, value) {
+    this.attrs[key] = String(value)
+  }
+  append(...items) {
+    this.children.push(...items)
+  }
+  replaceChildren(...items) {
+    this.children = items
+  }
+  addEventListener() {}
+  get textContent() {
+    return this.children.map((child) => (typeof child === 'string' ? child : child.textContent)).join('')
+  }
+}
+
+function withFakeDocument(run) {
+  const saved = globalThis.document
+  globalThis.document = { createElement: (tag) => new FakeElement(tag) }
+  try {
+    return run()
+  } finally {
+    globalThis.document = saved
+  }
+}
+
+test('表のマス：![[画像.jpg\\|320]] は幅つきの画像、見つからない名前は案内、ノートの埋め込みは文字のまま', () => {
+  withFakeDocument(() => {
+    const parts = renderInline('![[only.jpg\\|320]] / ![[ない.png]] / ![[ノート]]', { path: 'Home.md', assets: ASSETS })
+    const [image, , missing, ...rest] = parts
+    const img = image.children[0]
+    assert.equal(img.tag, 'img')
+    assert.equal(img.attrs.width, '320')
+    assert.match(img.attrs.src, /^\/api\/file\?path=notes%2Fpics%2Fonly\.JPG/)
+    assert.equal(missing.textContent, '画像を開けません: ない.png')
+    assert.deepEqual(rest, [' / ', '![[ノート]]'], 'ノートの埋め込みは文字のまま')
+  })
+})
+
+test('部品：|200x100 は幅と高さを付け、縦横の比を保って枠に収める', () => {
+  withFakeDocument(() => {
+    const widget = images(make('![[diagram.png|200x100]]\n'))[0]
+    const img = widget.toDOM({ requestMeasure() {} }).children[0]
+    assert.deepEqual([img.attrs.width, img.attrs.height, img.style.height, img.style.objectFit], ['200', '100', '100px', 'contain'])
+    const plain = images(make('![[diagram.png|200]]\n'))[0].toDOM({ requestMeasure() {} }).children[0]
+    assert.deepEqual([plain.attrs.width, plain.attrs.height, plain.style.height], ['200', undefined, undefined], '幅だけなら高さは付けない')
+  })
 })
