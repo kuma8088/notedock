@@ -24,7 +24,7 @@ import { appearanceVars } from './appearance.mjs'
 import { findHeading, hashKeys, hashMarkField, hashTooltipClass, headingsOf, linkCompletion, tagCompletion, wikiLinkCompletion } from './complete.mjs'
 import { calendarModel, shiftMonth } from './calendar.mjs'
 import { createTimelineSide } from './timeline-side.mjs'
-import { panelKey, periodicPanelShown, periodInfo, todayButtonHidden } from './periodic.mjs'
+import { panelKey, periodicPanelAfterChange, periodicPanelShown, periodInfo, todayButtonHidden } from './periodic.mjs'
 import { PRODUCT } from './product.mjs'
 import { askChoice, askConfirm, askNewNote, askNewTask, askPlace, askText, showCopyable, showMessage } from './dialogs.mjs'
 import { copyText } from './copy.mjs'
@@ -4887,15 +4887,24 @@ const calendarOn = () => periodicPanelShown(storage.get(panelKey('calendar-shown
 let noPeriodicRoot = null
 
 // 置き場が決まった・外れたときに、カレンダーと時間割の欄を、覚えた値（なければ既定）に合わせる。目次を出しているあいだは、閉じたときに戻す側を合わせる。
+// 置き場が決まったときは、出ている欄を隠さない（periodicPanelAfterChange）。
 function applyPeriodicPanels() {
   if (PANE === 'right') return
-  if (!$('outline').hidden) {
-    calendarUnderOutline = calendarOn()
-    timelineUnderOutline = timelineOn()
+  const noRoot = noPeriodicRoot === true
+  const outline = !$('outline').hidden
+  const calendar = periodicPanelAfterChange(calendarOn(), outline ? calendarUnderOutline : !$('calendar').hidden, noRoot)
+  const timeline = periodicPanelAfterChange(timelineOn(), outline ? timelineUnderOutline : !$('timeline').hidden, noRoot)
+  // 出ている欄を残したときは、出したものとして覚える（時間割の読み直しと予定の知らせ、次に開いたときが、出している欄に合うように）。
+  if (calendar && !calendarOn()) storage.set(panelKey('calendar-shown', noRoot), true)
+  if (timeline && !timelineOn()) storage.set(panelKey('timeline-shown', noRoot), true)
+  if (outline) {
+    calendarUnderOutline = calendar
+    timelineUnderOutline = timeline
     return
   }
-  if (calendarOn() === $('calendar').hidden) showCalendar(calendarOn(), { remember: false })
-  if (timelineOn() === $('timeline').hidden) showTimeline(timelineOn(), { remember: false })
+  if (calendar === $('calendar').hidden) showCalendar(calendar, { remember: false })
+  if (timeline === $('timeline').hidden) showTimeline(timeline, { remember: false })
+  else if (timeline) timelineSide.refresh()
 }
 
 // デイリーノートの置き場を、Vault の中のフォルダーの一覧から選んで保存する（A-004 log-038）。設定画面の欄と、カレンダー・時間割の欄の「置き場を選ぶ」から呼ぶ。
@@ -4914,7 +4923,7 @@ async function choosePeriodicRoot() {
     confirm: t('main.periodicRoot.confirm'),
     whereText: (place) => t('main.periodicRoot.where', { place }),
     none: t('main.periodicRoot.none'),
-    topNote: t('main.periodicRoot.notTop'),
+    topNote: placeFolders().length ? t('main.periodicRoot.notTop') : t('main.periodicRoot.noFolders'),
   })
   if (dir === null) return null
   const root = dir === false ? null : dir

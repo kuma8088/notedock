@@ -60,7 +60,18 @@ test('今日のノートのボタンは、置き場が決まったと分かる�
   assert.equal(todayButtonHidden({ periodicRoot: 'Days', days: [] }), false)
 })
 
-import { panelKey, periodicPanelShown } from '../src/periodic.mjs'
+import { panelKey, periodicPanelAfterChange, periodicPanelShown } from '../src/periodic.mjs'
+test('置き場が決まったときは、出ている欄を隠さない。隠すのは置き場が外れたときだけ', () => {
+  // 狭い窓で、置き場がないあいだに出した欄から置き場を選んだ：置き場があるときのキーには値がなく、狭い窓の既定は出さない。
+  assert.equal(periodicPanelAfterChange(periodicPanelShown(null, false, false), true, false), true)
+  // 置き場が決まって、隠していた欄は既定に従う。
+  assert.equal(periodicPanelAfterChange(true, false, false), true)
+  assert.equal(periodicPanelAfterChange(false, false, false), false)
+  // 置き場が外れた：出ていても、覚えた値がなければ隠す。
+  assert.equal(periodicPanelAfterChange(false, true, true), false)
+  assert.equal(periodicPanelAfterChange(true, true, true), true)
+})
+
 test('カレンダーと時間割の欄：置き場が決まっていないあいだは、自分で出したときだけ出す（A-004 log-038）', () => {
   // 置き場がない：覚えた値がなければ、広い窓でも出さない。
   assert.equal(periodicPanelShown(null, true, true), false)
