@@ -1106,3 +1106,16 @@ test('コピーのボタンを押すと、そのときのノートの onCodeCopy
   assert.equal(widget.eq(new CodeCopyWidget(() => {})), true)
   assert.equal(widget.ignoreEvent(), true)
 })
+
+test('callout の題の部品：題の中のリンクや画像の行き先が一覧の変化で変わったら描き直す（エディターの外で足した画像を題の中にも出すため）', () => {
+  const ctxA = { path: 'a.md', known: new Set(['b.md']), assets: new Set(['x.png']) }
+  const ctxSame = { ...ctxA, known: new Set(['b.md']), assets: new Set(['x.png']) }
+  const ctxB = { ...ctxA, assets: new Set(['x.png', 'y.png']) }
+  const ctxC = { ...ctxA, known: new Set(['b.md', 'c.md']) }
+  const titled = (ctx) => new CalloutTitleWidget('tip', 'tip', '![[y.png]] [[c]]', ctx)
+  assert.equal(titled(ctxA).eq(titled(ctxSame)), true, '中身が同じ一覧なら描き直さない')
+  assert.equal(titled(ctxA).eq(titled(ctxB)), false, '画像の一覧が変わった')
+  assert.equal(titled(ctxA).eq(titled(ctxC)), false, 'ノートの一覧が変わった')
+  const plain = (ctx) => new CalloutTitleWidget('tip', 'tip', '', ctx)
+  assert.equal(plain(ctxA).eq(plain(ctxB)), true, '題がなければ一覧は見ない')
+})
