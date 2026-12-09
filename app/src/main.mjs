@@ -54,6 +54,7 @@ import { slashCandidates, slashQuery } from './slash.mjs'
 import { beginTableCell, historyStep, showMenu } from './widgets.mjs'
 import { TASK_FOLDER, frontmatterBlock, isTaskItems, isTaskNote } from './tasks.mjs'
 import { nextRelatedLinks, relatedView } from './task-related.mjs'
+import { outlineLinksView } from './outline-links.mjs'
 import { checkNewTask, dailyDateOf } from './task-buckets.mjs'
 import { createTaskSide } from './task-side.mjs'
 import { createTagSide, tagsShownAtStart } from './tag-side.mjs'
@@ -90,7 +91,7 @@ function setRightOpen(open) {
 // 右の枠が操作中か（右の枠で使う）。左から ACTIVE で知らされる。
 let paneActive = false
 // 左の枠で使う。右の枠から OPENED と STATE で知らされた、右の枠のノートの様子。
-let rightState = { path: null, dirty: false, headings: null, lines: null }
+let rightState = { path: null, dirty: false, headings: null, lines: null, related: false }
 // 右の枠の準備ができたら開いてもらうノート。分けた直後や、分けてすぐ右で開くときに使う。
 let rightWant = null
 // 右の枠が最後に知らせてきた、開いているノート。同じノートの OPENED は見出しの更新として扱う。
@@ -2104,7 +2105,8 @@ function headingsForPane() {
 }
 
 function postOpened() {
-  toLeft({ type: MSG.OPENED, path: currentPath, headings: paneActive && view ? headingsForPane() : null })
+  // related：「関連」の欄が出ているタスクのノートか（左の目次の下にバックリンクの欄を出さないため）。
+  toLeft({ type: MSG.OPENED, path: currentPath, headings: paneActive && view ? headingsForPane() : null, related: Boolean(view && relatedNow()) })
 }
 
 let outlineTimer = null
@@ -2114,19 +2116,108 @@ function scheduleOutline() {
   outlineTimer = setTimeout(renderOutline, 300)
 }
 
+// ---- 目次の列の下の「バックリンク」の欄（0.1.11。A-004 log-038 の5番） ----
+// 目次が見せているノート（右の枠が操作中なら右のノート）へのリンクがあるノート。問い合わせは「関連」の欄と同じ GET /api/backlinks。
+// 返事には問い合わせたパスを付け、今の目次のノートについてのものだけ使う（nextRelatedLinks）。
+let outlineLinks = null
+let outlineLinksSeq = 0
+let outlineLinksFailed = null
+let outlineLinksAsked = 0
+// 最後に問い合わせたノート。目次のノートが変わったときだけ問い合わせる（打つたびの描き直しでは問い合わせない）。
+let outlineLinksFor = null
+const outlinePath = () => (rightActive() ? rightState.path : currentPath)
+const outlineLinksLoader = createLatestLoader(
+  async () => {
+    const path = outlinePath()
+    if (!path) return null
+    const result = await request(`/api/backlinks?path=${encodeURIComponent(path)}`)
+    return result.ok ? { ...result.data, path } : null
+  },
+  { accept: (data) => Array.isArray(data?.notes) && typeof data.path === 'string' },
+)
+
+// 持っているものだけで欄を描く（問い合わせない）。目次を閉じているとき・ノートがないとき・タスクのノートでは出さない。
+function drawOutlineLinks() {
+  const box = $('outline-links')
+  const right = rightActive()
+  const related = right ? rightState.related : Boolean(view && relatedNow())
+  const model = $('outline').hidden || (!right && !view) ? null : outlineLinksView(outlinePath(), { links: outlineLinks, failed: outlineLinksFailed, related })
+  box.hidden = !model
+  if (!model) return box.replaceChildren()
+  const title = document.createElement('h2')
+  title.className = 'outline-links-title'
+  title.textContent = t('main.outline.links')
+  if (model.state === 'ok') {
+    const count = document.createElement('span')
+    count.className = 'outline-links-count'
+    count.textContent = String(model.notes.length)
+    title.append(' ', count)
+  }
+  const rows = [title]
+  const line = (key) => {
+    const p = document.createElement('p')
+    p.className = 'outline-empty'
+    p.textContent = t(key)
+    rows.push(p)
+  }
+  if (model.state === 'loading') line('main.outline.linksLoading')
+  else if (model.state === 'failed') line('main.outline.linksFailed')
+  else if (!model.notes.length) line('main.outline.linksNone')
+  for (const note of model.notes) {
+    const item = document.createElement('button')
+    item.type = 'button'
+    item.className = 'outline-item outline-link'
+    item.title = note.path
+    item.textContent = note.label
+    if (note.folder !== null) {
+      const folder = document.createElement('span')
+      folder.className = 'outline-link-folder'
+      folder.textContent = note.folder || '/'
+      item.append(' ', folder)
+    }
+    item.addEventListener('click', (event) => {
+      openIn(targetPane({ meta: event.metaKey || event.ctrlKey, from: 'sidebar', active: activePane() }), note.path)
+      if (isNarrow()) $('outline').hidden = true
+    })
+    rows.push(item)
+  }
+  if (model.truncated) line('main.outline.linksTruncated')
+  box.replaceChildren(...rows)
+}
+
+// 問い合わせて、届いたら描き直す。きっかけは、目次のノートが変わったとき・目次を開いたとき・refreshTasks（60秒ごと、保存、画面に戻ったとき）。
+async function refreshOutlineLinks() {
+  const path = outlinePath()
+  if (PANE === 'right' || $('outline').hidden || !path) return
+  outlineLinksFor = path
+  const seq = ++outlineLinksAsked
+  const answer = await outlineLinksLoader.load()
+  const now = outlinePath()
+  if (!now) return
+  const state = { links: outlineLinks, linksSeq: outlineLinksSeq, failed: outlineLinksFailed }
+  const next = nextRelatedLinks(state, { ...answer, seq }, now)
+  outlineLinks = next.links
+  outlineLinksSeq = next.linksSeq
+  outlineLinksFailed = next.failed
+  drawOutlineLinks()
+}
+
 function renderOutline() {
   const box = $('outline')
   // 右の枠が操作中なら、右の枠から知らされた見出しを出し、押したら右の枠をその見出しへ動かす。
   const right = rightActive()
+  drawOutlineLinks()
+  if (!box.hidden && outlinePath() !== outlineLinksFor) refreshOutlineLinks().catch(() => {})
   if (box.hidden || (!right && !view)) return
-  box.replaceChildren()
+  const heads = $('outline-heads')
+  heads.replaceChildren()
   const headings = right ? (rightState.headings ?? []) : headingsOf(view.state)
   const path = right ? rightState.path : currentPath
   if (!headings.length) {
     const empty = document.createElement('p')
     empty.className = 'outline-empty'
     empty.textContent = t(path ? 'main.outline.noHeadings' : 'main.outline.noNote')
-    box.append(empty)
+    heads.append(empty)
     return
   }
   for (const heading of headings) {
@@ -2140,7 +2231,7 @@ function renderOutline() {
       // 狭い幅では目次が本文に重なるので、閉じて移動先を見せる。
       if (isNarrow()) box.hidden = true
     })
-    box.append(item)
+    heads.append(item)
   }
 }
 
@@ -2196,6 +2287,8 @@ function toggleOutline() {
     $('tasks-side').hidden = true
     $('tags-side').hidden = true
     box.hidden = false
+    // 閉じているあいだに増えた・減ったリンクも出すよう、開くたびに問い合わせる。
+    outlineLinksFor = null
     renderOutline()
   } else {
     closeOutline()
@@ -3963,6 +4056,7 @@ async function refreshTasks() {
   finishSide?.(data ? taskView.shown() : null)
   // 「関連」の欄も読み直す（60秒ごと・画面に戻ったとき・保存したとき・反対の枠からの知らせが、どれもここを通る。設計2-7）。
   refreshRelated().catch(() => {})
+  refreshOutlineLinks().catch(() => {})
   return data
 }
 
@@ -5414,7 +5508,7 @@ async function closeSplit() {
   setRightOpen(false)
   rightWant = null
   rightShown = null
-  rightState = { path: null, dirty: false, headings: null, lines: null }
+  rightState = { path: null, dirty: false, headings: null, lines: null, related: false }
   syncSplitButton()
   if (reloadAfterSplit) {
     reloadAfterSplit = false
@@ -5490,6 +5584,7 @@ function receiveFromRight(data) {
     const path = typeof data.path === 'string' ? data.path : null
     rightState.path = path
     rightState.headings = Array.isArray(data.headings) ? data.headings : null
+    rightState.related = data.related === true
     // 同じノートの OPENED は、書いている間の見出しの更新。ノートが変わったときだけカレンダーを描き直す。
     if (path !== rightShown) {
       rightShown = path
