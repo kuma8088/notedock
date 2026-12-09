@@ -410,10 +410,11 @@ export class CodeCopyWidget extends WidgetType {
 // kind は囲みの色（5種類）、type は書いてある種類（info など）、title は「> [!tip] 題」の題（なければ空）。
 // 題があれば題を、なければ種類の名前を出す。5種類以外の名前は、Obsidian と同じく種類の頭を大文字にする（info → Info）。知らない種類（収益目標）は書いたままの名前で、色は note。
 // 題の文字を押したら、カーソルを題の行の終わりに置く（行の文字が出て、そのまま題を直せる）。
-// 題の中の [[リンク]] と ![[画像]] は、ノートと画像の一覧で行き先が決まる。一覧が変わって行き先か「見つからない」が変わったら描き直す（titleTargets）。
-function titleTargets(title, ctx) {
-  if (!title || typeof ctx.path !== 'string') return ''
-  return [...title.matchAll(/(!?)\[\[([^[\]\n]+)\]\]/g)]
+// 文の中の [[リンク]] と ![[画像]] は、ノートと画像の一覧で行き先が決まる。callout の題と表のマスの部品は、一覧が変わって
+// 行き先か「見つからない」が変わったら描き直す（linkTargets の答えを eq で比べる）。
+function linkTargets(text, ctx) {
+  if (!text || typeof ctx.path !== 'string') return ''
+  return [...text.matchAll(/(!?)\[\[([^[\]\n]+)\]\]/g)]
     .map((m) => {
       const found = m[1] ? imageEmbedOf(m[2], ctx) : wikiLinkOf(m[2], ctx)
       return found ? `${found.href}|${found.missing}` : ''
@@ -428,7 +429,7 @@ export class CalloutTitleWidget extends WidgetType {
     this.type = type
     this.title = title
     this.ctx = ctx
-    this.targets = titleTargets(title, ctx)
+    this.targets = linkTargets(title, ctx)
   }
   eq(other) {
     return other.kind === this.kind && other.type === this.type && other.title === this.title && other.ctx.path === this.ctx.path && other.targets === this.targets
@@ -764,9 +765,10 @@ export class TableWidget extends WidgetType {
     this.source = source
     this.ctx = ctx
     this.readOnly = readOnly
+    this.targets = linkTargets(source, ctx)
   }
   eq(other) {
-    return other.source === this.source && other.readOnly === this.readOnly && other.ctx.path === this.ctx.path
+    return other.source === this.source && other.readOnly === this.readOnly && other.ctx.path === this.ctx.path && other.targets === this.targets
   }
   toDOM(view) {
     const { rows, align } = parseTable(this.source)

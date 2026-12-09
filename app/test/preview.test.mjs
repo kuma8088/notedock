@@ -1119,3 +1119,15 @@ test('callout の題の部品：題の中のリンクや画像の行き先が一
   const plain = (ctx) => new CalloutTitleWidget('tip', 'tip', '', ctx)
   assert.equal(plain(ctxA).eq(plain(ctxB)), true, '題がなければ一覧は見ない')
 })
+
+test('表の部品：マスの中のリンクや画像の行き先が一覧の変化で変わったら描き直す（エディターの外で足した画像を表の中にも出すため）', () => {
+  const source = '| 画像 | リンク |\n|---|---|\n| ![[y.png\\|80]] | [[c]] |'
+  const ctxA = { path: 'a.md', known: new Set(['b.md']), assets: new Set(['x.png']) }
+  const ctxSame = { ...ctxA, known: new Set(['b.md']), assets: new Set(['x.png']) }
+  const ctxB = { ...ctxA, assets: new Set(['x.png', 'y.png']) }
+  const ctxC = { ...ctxA, known: new Set(['b.md', 'c.md']) }
+  const table = (ctx) => new TableWidget(source, ctx, false)
+  assert.equal(table(ctxA).eq(table(ctxSame)), true, '中身が同じ一覧なら描き直さない')
+  assert.equal(table(ctxA).eq(table(ctxB)), false, '画像の一覧が変わった')
+  assert.equal(table(ctxA).eq(table(ctxC)), false, 'ノートの一覧が変わった')
+})
