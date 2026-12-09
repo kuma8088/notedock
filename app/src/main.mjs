@@ -1251,6 +1251,9 @@ function applyMode(requested) {
     view.dispatch({ effects: [setMode.of(mode), editableSlot.reconfigure(editableExtensions(editable))] })
   }
   syncToolbar()
+  // ソースの表示では「関連」の欄が本文に出ないので、目次の下のバックリンクの欄を出し直す（右の枠は左へ知らせる）。
+  if (PANE === 'right') postOpened()
+  else drawOutlineLinks()
 }
 
 const CLEAN_STATES = new Set(['saved', 'updated', 'readonly'])
@@ -2106,7 +2109,7 @@ function headingsForPane() {
 
 function postOpened() {
   // related：「関連」の欄が出ているタスクのノートか（左の目次の下にバックリンクの欄を出さないため）。
-  toLeft({ type: MSG.OPENED, path: currentPath, headings: paneActive && view ? headingsForPane() : null, related: Boolean(view && relatedNow()) })
+  toLeft({ type: MSG.OPENED, path: currentPath, headings: paneActive && view ? headingsForPane() : null, related: relatedInBody() })
 }
 
 let outlineTimer = null
@@ -2136,11 +2139,14 @@ const outlineLinksLoader = createLatestLoader(
   { accept: (data) => Array.isArray(data?.notes) && typeof data.path === 'string' },
 )
 
+// 本文に「関連」の欄が出ているか（タスクのノートで、ソースの表示でないとき。preview.mjs はソースの表示では欄を出さない）。
+const relatedInBody = () => Boolean(view && mode !== 'source' && relatedNow())
+
 // 持っているものだけで欄を描く（問い合わせない）。目次を閉じているとき・ノートがないとき・タスクのノートでは出さない。
 function drawOutlineLinks() {
   const box = $('outline-links')
   const right = rightActive()
-  const related = right ? rightState.related : Boolean(view && relatedNow())
+  const related = right ? rightState.related : relatedInBody()
   const model = $('outline').hidden || (!right && !view) ? null : outlineLinksView(outlinePath(), { links: outlineLinks, failed: outlineLinksFailed, related })
   box.hidden = !model
   if (!model) return box.replaceChildren()
