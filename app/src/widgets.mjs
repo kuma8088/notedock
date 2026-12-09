@@ -388,17 +388,23 @@ export class CodeCopyWidget extends WidgetType {
   }
 }
 
+// kind は囲みの色（5種類）、type は書いてある種類（info など）、title は「> [!tip] 題」の題（なければ空）。
+// 題があれば題を、なければ種類の名前を出す。5種類以外の名前は、Obsidian と同じく種類の頭を大文字にする（info → Info）。
 export class CalloutTitleWidget extends WidgetType {
-  constructor(kind) {
+  constructor(kind, type = kind, title = '', ctx = {}) {
     super()
     this.kind = kind
+    this.type = type
+    this.title = title
+    this.ctx = ctx
   }
   eq(other) {
-    return other.kind === this.kind
+    return other.kind === this.kind && other.type === this.type && other.title === this.title && other.ctx.path === this.ctx.path
   }
   toDOM() {
-    const [icon, label] = CALLOUT_LABEL[this.kind]
-    return element('span', { class: 'cm-callout-title' }, [`${icon} ${label}`])
+    const icon = CALLOUT_LABEL[this.kind][0]
+    const name = CALLOUT_LABEL[this.type]?.[1] ?? this.type.charAt(0).toUpperCase() + this.type.slice(1)
+    return element('span', { class: 'cm-callout-title' }, [`${icon} `, ...(this.title ? renderInline(this.title, this.ctx) : [name])])
   }
 }
 

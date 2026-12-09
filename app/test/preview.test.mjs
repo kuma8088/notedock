@@ -15,7 +15,7 @@ import { setTagColors, tagColorsField } from '../src/preview.mjs'
 import { tagColorTable } from '../src/tag-colors.mjs'
 import { buildTaskTable, withTaskStatus } from '../src/task-check.mjs'
 import { addColumn, addRow, deleteRow, parseTable, replaceCell, setAlign, sortRows, splitRow } from '../src/table-model.mjs'
-import { CheckboxWidget, CodeCopyWidget, FrontmatterWidget, TaskAliasWidget, TaskRelatedWidget, TableWidget, cleanCss, hasExternalRef, imagePlan, isExternalHref, keepHref, samePropLinks } from '../src/widgets.mjs'
+import { CalloutTitleWidget, CheckboxWidget, CodeCopyWidget, FrontmatterWidget, TaskAliasWidget, TaskRelatedWidget, TableWidget, cleanCss, hasExternalRef, imagePlan, isExternalHref, keepHref, samePropLinks } from '../src/widgets.mjs'
 import { deleteProperty, inferType, parseFrontmatter, renameProperty, setProperty } from '../src/yaml-lite.mjs'
 
 function make(doc, cursor = doc.length) {
@@ -56,15 +56,69 @@ test('Obsidianのハイライトは記号を隠し、コメントとタグは編
   assert.deepEqual(hiddenRanges(make(text, text.length)), ['==', '=='])
 })
 
-test('コールアウトは5種類と小文字だけ見つける', () => {
-  const doc = (line) => findCallouts(make(`${line}\n> 本文\n\n次`))
-  for (const kind of ['NOTE', 'TIP', 'IMPORTANT', 'WARNING', 'CAUTION', 'note']) {
-    assert.equal(doc(`> [!${kind}]`).length, 1, kind)
+test('コールアウトは GitHub の5種類と Obsidian の種類・別名を見つけ、色は5色のどれかにする', () => {
+  const kindOf = (line) => findCallouts(make(`${line}\n> 本文\n\n次`)).map((c) => c.kind)
+  const expected = {
+    NOTE: 'note', TIP: 'tip', IMPORTANT: 'important', WARNING: 'warning', CAUTION: 'caution', note: 'note',
+    info: 'note', todo: 'note', quote: 'note', cite: 'note',
+    abstract: 'tip', summary: 'tip', tldr: 'tip', hint: 'tip', success: 'tip', check: 'tip', done: 'tip',
+    example: 'important',
+    question: 'warning', help: 'warning', faq: 'warning', attention: 'warning',
+    failure: 'caution', fail: 'caution', missing: 'caution', danger: 'caution', error: 'caution', bug: 'caution',
+    INFO: 'note', Bug: 'caution',
   }
-  assert.equal(doc('> [!INFO]').length, 0)
-  assert.equal(doc('> [!NOTE] 題名').length, 0)
-  assert.equal(doc('> [!NOTE]-').length, 0)
+  for (const [type, kind] of Object.entries(expected)) {
+    assert.deepEqual(kindOf(`> [!${type}]`), [kind], type)
+  }
   assert.equal(findCallouts(make('```\n> [!NOTE]\n```\n')).length, 0)
+})
+
+test('Obsidian にない種類のコールアウトは、ふつうの引用のまま', () => {
+  for (const line of ['> [!収益目標]', '> [!foo] 題', '> [!]', '> [!Q. いちばん大事なこと]']) {
+    assert.equal(findCallouts(make(`${line}\n> 本文`)).length, 0, line)
+  }
+})
+
+test('コールアウトの題とたたむ印を読む。たたむ印は読むだけで、題には入れない', () => {
+  const first = (line) => {
+    const [c] = findCallouts(make(`${line}\n> 本文\n\n次`))
+    return c && { type: c.type, kind: c.kind, title: c.title }
+  }
+  assert.deepEqual(first('> [!tip] 題つきの tip'), { type: 'tip', kind: 'tip', title: '題つきの tip' })
+  assert.deepEqual(first('> [!note]-'), { type: 'note', kind: 'note', title: '' })
+  assert.deepEqual(first('> [!note]+'), { type: 'note', kind: 'note', title: '' })
+  assert.deepEqual(first('> [!FAQ]- たためる？  '), { type: 'faq', kind: 'warning', title: 'たためる？' })
+  assert.deepEqual(first('> [!NOTE]  '), { type: 'note', kind: 'note', title: '' })
+  assert.deepEqual(first('>[!info]題'), { type: 'info', kind: 'note', title: '題' })
+  // 題だけで中身のない1行のコールアウトも囲みにする。
+  const [only] = findCallouts(make('> [!tip] 題だけ\n\n次'))
+  assert.equal(only.title, '題だけ')
+})
+
+test('コールアウトの1行目は、題があれば題を、なければ種類の名前を出す部品になる', () => {
+  const titleOf = (text) => {
+    const state = make(text, text.length)
+    const found = []
+    state.field(previewField).deco.between(0, state.doc.length, (from, to, value) => {
+      if (value.spec.widget instanceof CalloutTitleWidget) found.push(value.spec.widget)
+    })
+    return found
+  }
+  const [titled] = titleOf('> [!tip]- 題つき **太字**\n> 中身\n\n次')
+  assert.equal(titled.kind, 'tip')
+  assert.equal(titled.title, '題つき **太字**')
+  const [plain] = titleOf('> [!info]\n> 中身\n\n次')
+  assert.equal(plain.kind, 'note')
+  assert.equal(plain.type, 'info')
+  assert.equal(plain.title, '')
+  // 題を書き換えたら、部品を作り直す（同じとみなさない）。
+  const [renamed] = titleOf('> [!tip]- 別の題\n> 中身\n\n次')
+  assert.equal(titled.eq(renamed), false)
+  const [same] = titleOf('> [!tip]- 題つき **太字**\n> 中身\n\n次')
+  assert.equal(titled.eq(same), true)
+  // 種類を変えたら、色が同じでも作り直す（出す名前が変わる）。
+  const [todo] = titleOf('> [!todo]\n> 中身\n\n次')
+  assert.equal(plain.eq(todo), false)
 })
 
 test('どの表示でも文書の文字は変わらない', () => {
