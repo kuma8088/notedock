@@ -956,6 +956,14 @@ body.split-open #banner {
 .outline-5 { padding-left: 46px; }
 .outline-6 { padding-left: 56px; }
 
+/* 目次の下の「バックリンク」の欄（0.1.11）。見出しの一覧との間に線を引く。 */
+/* 下の余白は、右下の「Claude」のボタンに最後の行が隠れないようにするため。 */
+#outline-links { margin-top: 12px; padding: 10px 0 40px; border-top: 1px solid var(--line); }
+#outline-links[hidden] { display: none; }
+.outline-links-title { margin: 0 0 4px; padding: 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.outline-links-count { font-weight: 400; }
+.outline-link-folder { margin-left: 4px; font-size: 0.85em; color: var(--muted); }
+
 .cm-editor {
   flex: 1;
   min-width: 0;
