@@ -174,20 +174,31 @@ async function main(argv) {
   }
 
   // ---- 準備：Vault、保存フォルダー、settings.json ----
-  fs.mkdirSync(vault, { recursive: true })
-  fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 })
-  fs.mkdirSync(outside, { recursive: true })
-  fs.writeFileSync(path.join(vault, 'home.md'), '# ホーム\n')
-  fs.mkdirSync(path.join(vault, 'Archive'))
-  fs.writeFileSync(path.join(vault, 'Archive', 'old.md'), 'old\n')
-  fs.writeFileSync(path.join(outside, 'secret.md'), 'outside\n')
-  const vaultId = execFileSync(serverCmd, [...serverArgs, '--print-vault-id', '--root', vault], { encoding: 'utf8', timeout: 30000 }).trim()
-  check(/^[0-9a-f]{16}$/.test(vaultId), `vaultId: ${vaultId}`)
-  const vaultDir = path.join(stateDir, 'vaults', vaultId)
-  const serverJson = path.join(vaultDir, 'server.json')
-  fs.mkdirSync(vaultDir, { recursive: true, mode: 0o700 })
-  fs.writeFileSync(path.join(vaultDir, 'settings.json'), JSON.stringify({ unlisted: ['Archive'] }), { mode: 0o600 })
-  console.log(`INFO platform=${process.platform} runtime=${globalThis.Deno ? `deno ${globalThis.Deno.version.deno}` : `node ${process.version}`} vaultId=${vaultId}`)
+  // 準備で失敗したときは、下の try/finally に入る前なので、ここで一時フォルダーを消してから投げ直す。
+  let vaultId, vaultDir, serverJson
+  try {
+    fs.mkdirSync(vault, { recursive: true })
+    fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 })
+    fs.mkdirSync(outside, { recursive: true })
+    fs.writeFileSync(path.join(vault, 'home.md'), '# ホーム\n')
+    fs.mkdirSync(path.join(vault, 'Archive'))
+    fs.writeFileSync(path.join(vault, 'Archive', 'old.md'), 'old\n')
+    fs.writeFileSync(path.join(outside, 'secret.md'), 'outside\n')
+    vaultId = execFileSync(serverCmd, [...serverArgs, '--print-vault-id', '--root', vault], { encoding: 'utf8', timeout: 30000 }).trim()
+    check(/^[0-9a-f]{16}$/.test(vaultId), `vaultId: ${vaultId}`)
+    vaultDir = path.join(stateDir, 'vaults', vaultId)
+    serverJson = path.join(vaultDir, 'server.json')
+    fs.mkdirSync(vaultDir, { recursive: true, mode: 0o700 })
+    fs.writeFileSync(path.join(vaultDir, 'settings.json'), JSON.stringify({ unlisted: ['Archive'] }), { mode: 0o600 })
+    console.log(`INFO platform=${process.platform} runtime=${globalThis.Deno ? `deno ${globalThis.Deno.version.deno}` : `node ${process.version}`} vaultId=${vaultId}`)
+  } catch (error) {
+    try {
+      fs.rmSync(tmp, { recursive: true, force: true })
+    } catch {
+      console.log(`INFO cleanup: could not remove ${tmp}`)
+    }
+    throw error
+  }
 
   const readJson = () => {
     try {
