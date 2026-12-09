@@ -35,6 +35,8 @@ export function continueListMarkup({ state, dispatch }) {
   for (let node = syntaxTree(state).resolveInner(main.head, -1); node; node = node.parent) {
     if (node.name === 'ListItem' || node.name === 'Blockquote') numbers.add(state.doc.lineAt(node.from).number)
   }
+  // リストと引用の外では、写しを作らずに標準に任せる（何もせず false を返す）。
+  if (numbers.size === 1) return standard({ state, dispatch })
   const widened = []
   for (const number of numbers) {
     const { from, text } = state.doc.line(number)
@@ -71,8 +73,13 @@ export function continueListMarkup({ state, dispatch }) {
     }
   }
   const restore = after.changes(back)
+  // 広げて戻しただけの行（中身が同じ置き換え）は、変更に入れない。
+  const net = []
+  wideChanges.compose(changes).compose(restore).iterChanges((from, to, _fromB, _toB, inserted) => {
+    if (state.doc.sliceString(from, to) !== inserted.toString()) net.push({ from, to, insert: inserted.toString() })
+  })
   dispatch(state.update({
-    changes: wideChanges.compose(changes).compose(restore),
+    changes: net,
     selection: { anchor: restore.mapPos(after.selection.main.head, 1) },
     scrollIntoView: true,
     userEvent: 'input',

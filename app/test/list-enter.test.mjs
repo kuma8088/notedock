@@ -91,6 +91,19 @@ for (const kind of KINDS) {
   }
 }
 
+test('字下げを広げて動かしても、変わらない行は書き換えない（変更は Enter で変わった所だけ）', () => {
+  const changed = (text) => {
+    let tr = null
+    enter({ state: make(text), dispatch: (x) => { tr = x } })
+    const out = []
+    tr.changes.iterChanges((from, to, _fromB, _toB, inserted) => out.push([from, to, inserted.toString()]))
+    return out
+  }
+  assert.deepEqual(changed('- p\n\t- q\n\t\t- x|'), [[14, 14, '\n\t\t- ']])
+  assert.deepEqual(changed('- p\n  - q\n\t  - x|'), [[16, 16, '\n\t  - ']], 'タブとスペースが混ざった字下げ')
+  assert.deepEqual(changed('> - p\n> \t- q\n> \t\t- x|'), [[20, 20, '\n>       - ']], '「>」のあとにタブ')
+})
+
 test('チェックを付けた項目の次も、チェックのない「- [ ] 」で続く', () => {
   assert.deepEqual(press('- [ ] p\n  - [x] x|', 3), ['- [ ] p\n  - [x] x\n  - [ ] |', '- [ ] p\n  - [x] x\n- [ ] |', '- [ ] p\n  - [x] x\n|'])
 })
