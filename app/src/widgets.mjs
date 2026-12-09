@@ -6,7 +6,7 @@ import { askText, showMessage } from './dialogs.mjs'
 import { t } from './i18n/index.mjs'
 import { iconElement } from './icons.mjs'
 import { historyKey, isCommandKey } from './keys.mjs'
-import { encodePathPart, isExternal, resolveHref, wikiLinkOf } from './links.mjs'
+import { encodePathPart, imageEmbedOf, isExternal, resolveHref, wikiLinkOf } from './links.mjs'
 import {
   addColumn,
   addRow,
@@ -37,6 +37,13 @@ const INLINE_RULES = [
   { re: /\*([^*]+)\*|(?<![\w])_([^_]+)_(?![\w])/, make: (m, r) => element('em', {}, r(m[1] ?? m[2])) },
   { re: /~~([^~]+)~~/, make: (m, r) => element('s', {}, r(m[1])) },
   { re: /!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/, make: (m, r, ctx) => imageElement(m[2], m[1], ctx) },
+  {
+    re: /!\[\[([^[\]\n]+)\]\]/,
+    make: (m, r, ctx) => {
+      const embed = imageEmbedOf(m[1], ctx)
+      return embed ? imageElement(embed.href, embed.alt, ctx, null, embed) : m[0]
+    },
+  },
   {
     re: /(?<![!\\])\[\[([^[\]\n]+)\]\](?!\()/,
     make: (m, r, ctx) => {
@@ -87,8 +94,15 @@ export function imagePlan(url, ctx) {
   return { kind: 'show', url }
 }
 
-function loadedImage(url, alt, href, onLoad) {
+// size：![[画像.png|200x100]] の幅と高さ（なければ null）。高さもあるときは、縦横の比を保ったまま枠に収める。
+function loadedImage(url, alt, href, onLoad, size = {}) {
   const image = element('img', { src: url, alt, class: 'cm-image', loading: 'lazy', referrerpolicy: 'no-referrer' })
+  if (size.width) image.setAttribute('width', size.width)
+  if (size.height) {
+    image.setAttribute('height', size.height)
+    image.style.height = `${size.height}px`
+    image.style.objectFit = 'contain'
+  }
   if (onLoad) image.addEventListener('load', onLoad)
   image.addEventListener('error', () => {
     image.replaceWith(element('span', { class: 'cm-image-missing' }, [t('widgets.imageMissing', { name: alt || href })]))
@@ -98,18 +112,23 @@ function loadedImage(url, alt, href, onLoad) {
 
 // 外側の要素は変えない。CodeMirrorは部品が最初に返した要素を覚えていて、差し替えられると
 // 次の描き直しで元の要素（ボタン）を戻してしまうため。中身だけを入れ替える。
-function imageElement(href, alt, ctx, onLoad) {
+// size.missing：![[画像.png]] の名前が画像の一覧になかったとき、読みに行かずに見つからないと出す。
+function imageElement(href, alt, ctx, onLoad, size = {}) {
   const box = element('span', { class: 'cm-image-box' })
+  if (size.missing) {
+    box.append(element('span', { class: 'cm-image-missing' }, [t('widgets.imageMissing', { name: size.name })]))
+    return box
+  }
   const plan = imagePlan(assetUrl(ctx, href), ctx)
   if (plan.kind === 'missing') box.append(element('span', { class: 'cm-image-missing' }, [alt || href]))
   else if (plan.kind === 'blocked') box.append(element('span', { class: 'cm-image-missing' }, [t('widgets.imageBlocked', { name: alt || href })]))
   else if (plan.kind === 'ask') {
     const button = askButton(t('widgets.imageAsk', { name: alt || plan.url }), () => {
       ;(ctx.allowed ?? allowedImages).add(plan.url)
-      box.replaceChildren(loadedImage(plan.url, alt, href, onLoad))
+      box.replaceChildren(loadedImage(plan.url, alt, href, onLoad, size))
     })
     box.append(button)
-  } else box.append(loadedImage(plan.url, alt, href, onLoad))
+  } else box.append(loadedImage(plan.url, alt, href, onLoad, size))
   return box
 }
 
@@ -408,18 +427,22 @@ export class CalloutTitleWidget extends WidgetType {
   }
 }
 
+// size：![[画像.png]] のときだけ渡す（links.mjs の imageEmbedOf の width・height・missing・name）。
 export class ImageWidget extends WidgetType {
-  constructor(href, alt, ctx) {
+  constructor(href, alt, ctx, size = {}) {
     super()
     this.href = href
     this.alt = alt
     this.ctx = ctx
+    this.size = size
   }
   eq(other) {
-    return other.href === this.href && other.alt === this.alt && other.ctx.path === this.ctx.path
+    const a = this.size
+    const b = other.size
+    return other.href === this.href && other.alt === this.alt && other.ctx.path === this.ctx.path && a.width === b.width && a.height === b.height && a.missing === b.missing
   }
   toDOM(view) {
-    return imageElement(this.href, this.alt, this.ctx, () => view.requestMeasure())
+    return imageElement(this.href, this.alt, this.ctx, () => view.requestMeasure(), this.size)
   }
   get estimatedHeight() {
     return 120

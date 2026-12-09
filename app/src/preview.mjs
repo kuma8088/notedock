@@ -3,7 +3,7 @@ import { Facet, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, EditorView } from '@codemirror/view'
 
 import { alphaItemsIn } from './alpha-list.mjs'
-import { encodePathPart, isExternal, normalizeKey, parseWikiLink, resolveHref, wikiLinkOf } from './links.mjs'
+import { encodePathPart, imageEmbedOf, isExternal, normalizeKey, parseWikiLink, resolveHref, wikiLinkOf } from './links.mjs'
 import { plainTitle } from './task-buckets.mjs'
 import { sameTaskTable, taskOfLink } from './task-check.mjs'
 import { sameRelated } from './task-related.mjs'
@@ -399,6 +399,16 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
           const marks = node.node.getChildren('LinkMark')
           const alt = marks.length >= 2 ? doc.sliceString(marks[0].to, marks[1].from) : ''
           add(from, to, Decoration.replace({ widget: new ImageWidget(href, alt, ctx) }))
+          return false
+        }
+        // ![[画像.png]]。名前から画像の一覧（ctx.assets）で探した場所を渡す（一覧が変わったら描き直されるように）。
+        case 'ImageEmbed': {
+          if (touches(from, to)) {
+            add(from, to, Decoration.mark({ class: 'cm-url' }))
+            return false
+          }
+          const embed = imageEmbedOf(doc.sliceString(from + 3, to - 2), ctx)
+          add(from, to, Decoration.replace({ widget: new ImageWidget(embed.href, embed.alt, ctx, embed) }))
           return false
         }
         case 'Autolink': {

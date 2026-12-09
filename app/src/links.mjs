@@ -112,9 +112,10 @@ function joinInside(start, text) {
 
 // 「./」「../」はノートから、「/」は一番上からだけ探す。
 // 名前だけなら同じフォルダーを先に、パス付きなら一番上を先に見る。パス付きは一番上からの場所を書くことが多いため。
-export function resolveWikiTarget(notePath, target, known) {
+// asset：画像を探すとき（known は画像の一覧）。.md を付けない。
+export function resolveWikiTarget(notePath, target, known, { asset = false } = {}) {
   const clean = target.normalize('NFC')
-  const withExt = /\.md$/i.test(clean) ? clean : `${clean}.md`
+  const withExt = asset || /\.md$/i.test(clean) ? clean : `${clean}.md`
   const folder = notePath.split('/').slice(0, -1)
   const relative = /^\.{1,2}\//.test(clean)
   const wanted = joinInside(relative ? folder : [], withExt)
@@ -131,6 +132,28 @@ export function resolveWikiTarget(notePath, target, known) {
 
 // エディターで開けないファイル。名前に点があるノートと間違えないよう、よく使う拡張子だけを挙げる。
 const NON_NOTE = /\.(png|jpe?g|gif|webp|svg|avif|bmp|pdf|canvas|base|mp3|m4a|wav|ogg|flac|mp4|mov|webm|mkv|txt|json|html?|zip|csv|xlsx?|docx?|pptx?)$/i
+
+// ![[画像.png]] で埋め込める画像。サーバーが配る画像（paths.mjs の ASSET_EXT）と同じ。
+export const EMBED_IMAGE = /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i
+
+// ![[画像.png|幅]] の中身。|200 は幅、|200x100 は幅と高さ（Obsidian と同じ）。数字でなければ代わりの文字として扱う。
+// href は Vault の一番上からの「/」で始まる形（普通の画像と同じ assetUrl で読める）。画像の一覧（ctx.assets）になければ missing。
+// name は書いてある名前（見つからないときの表示に使う）。
+export function imageEmbedOf(inner, ctx) {
+  const parsed = parseWikiLink(inner)
+  if (!parsed || !EMBED_IMAGE.test(parsed.file)) return null
+  const size = /^(\d+)(?:x(\d+))?$/.exec(parsed.alias)
+  const target = resolveWikiTarget(ctx.path, parsed.file, ctx.assets, { asset: true })
+  if (!target) return { href: null, alt: parsed.file, name: parsed.file, width: null, height: null, missing: true }
+  return {
+    name: parsed.file,
+    href: `/${target.path.split('/').map(encodePathPart).join('/')}`,
+    alt: size || !parsed.alias ? parsed.file : parsed.alias,
+    width: size ? Number(size[1]) : null,
+    height: size?.[2] ? Number(size[2]) : null,
+    missing: !target.exists,
+  }
+}
 
 // 行き先は普通のリンクと同じ形にして、開く処理を共通にする。
 export function wikiLinkOf(inner, ctx) {
