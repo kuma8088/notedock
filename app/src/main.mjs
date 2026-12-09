@@ -16,7 +16,7 @@ import {
 import { languages } from '@codemirror/language-data'
 import { openSearchPanel, search, searchKeymap, selectNextOccurrence } from '@codemirror/search'
 import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state'
-import { EditorView, placeholder, crosshairCursor, drawSelection, dropCursor, hoverTooltip, keymap, rectangularSelection } from '@codemirror/view'
+import { EditorView, crosshairCursor, drawSelection, dropCursor, hoverTooltip, keymap, rectangularSelection } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 
 import { bindChatCode, CHAT_PARTNER_TEXT, chatImageUrl, chatLinkFromHash, fileUrl, keepChatDraft, markKeyRefused, needTicketUrl, recalledChatLink, sendFailText, setFileKey, stashBindCode, takeChatDraft, takeKeyRefused, ticketFromHash, tokenFromHash } from './access.mjs'
@@ -67,6 +67,7 @@ import { TASK_APPLY_MS, TASK_CHECK_FAILED, TASK_SAVE_MS, answerApplyRequest, ans
 import { backCandidates, openReturn, pushTrail, returnCandidates, runBack, stillOnGone, trailAfterPop, trailAfterReturn } from './note-trail.mjs'
 import { parseFrontmatter, setProperty } from './yaml-lite.mjs'
 import { fillIcons, showHeadingButton, showSplitButton, showThemeButton } from './icons.mjs'
+import { buildStart, startItems } from './start.mjs'
 import { setupTips } from './tip.mjs'
 import { setupToast } from './toast.mjs'
 import { oneRow } from './bar-fit.mjs'
@@ -2646,6 +2647,7 @@ async function openNoteNow(path, { push = true, anchor = '', startMode = 'live',
   openRound += 1
   if (view) view.setState(state)
   else view = new EditorView({ state, parent: $('editor') })
+  $('start')?.remove()
   // 開いた直後は、カーソルが先頭にあっても記号を出さない（本人が本文をクリックするまで。マウス以外で本文にフォーカスが入ったときも外す）。
   view.dispatch({ effects: setCursorQuiet.of(true) })
   applyMode(nextMode)
@@ -2806,10 +2808,51 @@ function lockGoneNote() {
   banner.textContent = t('main.trashedHere')
 }
 
+// 最近開いたノートは、サーバーの Vault 別フォルダーに覚える（server/recent.mjs。アプリを開き直しても残るように）。
+// 手元の写しはすぐ書き換え、サーバーへは待たずに送る。送れなくてもノートを開く邪魔はしない。20件はサーバーの RECENT_MAX と同じ。
+let recentNotes = []
 function rememberRecent(path) {
-  const recent = storage.get(`recent:${vaultName}`, []).filter((item) => item !== path)
-  recent.unshift(path)
-  storage.set(`recent:${vaultName}`, recent.slice(0, 20))
+  recentNotes = [path, ...recentNotes.filter((item) => item !== path)].slice(0, 20)
+  request('/api/recent', { method: 'POST', body: JSON.stringify({ path }) }).catch(() => {})
+}
+
+async function loadRecent() {
+  try {
+    const result = await request('/api/recent')
+    if (result.ok && Array.isArray(result.data?.notes)) recentNotes = result.data.notes
+  } catch {
+    // サーバーが止まっている間は、手元の写しのまま。
+  }
+}
+
+// 何も開いていないときの画面（start.mjs）。空のエディターの上に重ねて出し、ノートを開いたら消す。
+// 一覧が変わったときだけ描き直す（60秒ごとの読み直しで、ボタンのフォーカスが外れないように）。
+function renderStart() {
+  const old = $('start')
+  if (currentPath) {
+    old?.remove()
+    return
+  }
+  const items = startItems(recentNotes, notes)
+  const key = JSON.stringify(items)
+  if (old?.dataset.items === key) return
+  const box = buildStart(document, {
+    items,
+    labels: {
+      newNote: t('html.new-note.label'),
+      find: t('html.open-note.label'),
+      guide: keyLabel(t('main.start.guide')),
+      recent: t('main.start.recent'),
+    },
+    onNew: () => newNoteFromButton(),
+    onFind: () => openSwitcher(),
+    onOpen: (path, event) => openIn(targetPane({ meta: event.metaKey || event.ctrlKey, from: 'sidebar', active: activePane() }), path),
+  })
+  box.id = 'start'
+  box.dataset.items = key
+  fillIcons(box)
+  if (old) old.replaceWith(box)
+  else $('editor').append(box)
 }
 
 // propLink：プロパティ欄の goal・parent のリンク（widgets.mjs の propLinkBox の data-prop-link）。開く前にノートがあるかを確かめ、
@@ -2917,6 +2960,8 @@ async function refreshNotes() {
   if (changed && PANE !== 'right') renderFiles()
   // 一覧が変わると、「戻る」で戻れるノートも変わる（ゴミ箱へ移した・エディターの外で消した・作ったノート）。
   syncBackButton()
+  // 何も開いていないときの画面の「最近開いたノート」から、消えたノートを外す。
+  if ($('start')) renderStart()
 }
 
 const NARROW_WIDTH = 860
@@ -5045,14 +5090,14 @@ function openSwitcher() {
   renderSwitcher('')
   if (!dialog.open) dialog.showModal()
   input.focus()
-  refreshNotes().then(() => renderSwitcher(input.value))
+  Promise.all([refreshNotes(), loadRecent()]).then(() => renderSwitcher(input.value))
 }
 
 function renderSwitcher(query) {
   const list = $('switcher-list')
   const pasted = resolvePasted(query, rootPaths, allNotes, platform)
   const needle = pasted ? pasted.toLowerCase().normalize('NFC') : query.trim().toLowerCase().normalize('NFC')
-  const source = needle ? notes.filter((note) => note.toLowerCase().normalize('NFC').includes(needle)) : storage.get(`recent:${vaultName}`, []).filter((note) => notes.includes(note)).concat(notes.slice(0, 30))
+  const source = needle ? notes.filter((note) => note.toLowerCase().normalize('NFC').includes(needle)) : startItems(recentNotes, notes).map((item) => item.path).concat(notes.slice(0, 30))
   // 名前に入っているものを先に並べてから、上限で切る。
   const nameHit = (note) => (note.split('/').at(-1).toLowerCase().includes(needle) ? 0 : 1)
   const ordered = needle ? [...source].sort((a, b) => nameHit(a) - nameHit(b)) : source
@@ -5819,10 +5864,12 @@ async function start() {
   }
   if (!path && !view) {
     view = new EditorView({
-      state: EditorState.create({ doc: '', extensions: [EditorView.editable.of(false), placeholder(keyLabel(t('main.emptyPlaceholder')))] }),
+      state: EditorState.create({ doc: '', extensions: [EditorView.editable.of(false)] }),
       parent: $('editor'),
     })
     if ($('files').hidden) showFiles(true)
+    await loadRecent()
+    renderStart()
   }
   showPortMovedOnce(health)
   showUpdateNotice(health)

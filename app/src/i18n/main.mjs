@@ -218,7 +218,8 @@ export default {
     'main.copyCodeFailed': 'Couldn’t copy. Select the code and press Cmd+C to copy it.',
     'main.noPath': 'Couldn’t find this note’s path.',
     'main.copyPathFailed': 'Couldn’t copy. The path below is selected. Press Cmd+C to copy it.',
-    'main.emptyPlaceholder': 'Open a note from the list on the right. You can also paste a copied path with Cmd+V.',
+    'main.start.guide': 'Create a new note, or find one to open. You can also open a note from the file list on the right, or paste a copied path with Cmd+V.',
+    'main.start.recent': 'Recently opened',
   },
   ja: {
     'main.reason.mixedEol': '改行のしかたが2種類混ざっているので、編集できない状態で開いています。',
@@ -437,6 +438,7 @@ export default {
     'main.copyCodeFailed': 'コピーできませんでした。コードの中身を選んで、Cmd+C でコピーしてください。',
     'main.noPath': 'このノートのパスを調べられませんでした。',
     'main.copyPathFailed': 'コピーできませんでした。下のパスは選択済みです。Cmd+C でコピーしてください。',
-    'main.emptyPlaceholder': '右の一覧からノートを開いてください。コピーしたパスをCmd+Vで貼っても開けます',
+    'main.start.guide': '新しいノートを作るか、探して開いてください。右のファイルの一覧から開くことも、コピーしたパスを Cmd+V で貼って開くこともできます。',
+    'main.start.recent': '最近開いたノート',
   },
 }

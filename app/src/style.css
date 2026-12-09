@@ -1819,6 +1819,61 @@ body[data-locked] #chat-open {
 /* 枠の下に隠れた最後の行まで読めるように、本文の下に余白をとる。 */
 body.chat-on #editor .cm-content { padding-bottom: 220px; }
 
+/* 何も開いていないときの画面（0.1.11。A-004 log-038 の3）。空のエディターの上に重ね、本文と同じ左右の余白で縦に並べる。 */
+#start {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow-y: auto;
+  padding: 32px calc(var(--note-margin) + 6px) 40px;
+  background: var(--bg);
+  font-family: var(--ui);
+}
+body.chat-on #start { padding-bottom: 220px; }
+/* 狭い窓では右の列が上に重なるので、右の列が出ているあいだは、その幅（下の max-width: 640px の #side と同じ）だけ右を空ける。 */
+@media (max-width: 640px) {
+  body:not([data-pane='right']) #layout:has(> #side:not([hidden])) > #editor > #start { padding-right: calc(min(320px, 85vw) + 16px); }
+}
+#start .start-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#start .start-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+#start .start-actions button:hover { background: var(--hover); }
+#start .start-guide { margin: 16px 0 0; max-width: var(--note-width); color: var(--muted); font-size: 14px; line-height: 1.6; }
+#start .start-head { margin: 24px 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+#start .start-recent { list-style: none; margin: 0; padding: 0; max-width: var(--note-width); }
+#start .start-recent button {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  padding: 5px 8px;
+  margin-left: -8px;
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+}
+#start .start-recent button:hover { background: var(--hover); }
+#start .start-name { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#start .start-dir { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12.5px; }
+
 @media (max-width: 640px) {
   body:not([data-pane='right']) #chat-panel { width: calc(100vw - 16px); }
   body:not([data-pane='right']) [data-dock='top-left'], body:not([data-pane='right']) [data-dock='bottom-left'] { left: 8px; }
