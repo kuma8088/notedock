@@ -19,6 +19,8 @@ test('記録：開いたノートを先頭に置き、同じパスは1つにま�
   const notes = readRecent(dir)
   assert.equal(notes.length, RECENT_MAX)
   assert.equal(notes[0], `n${RECENT_MAX + 4}.md`)
+  // ファイルにも20件しか残さない（開くたびに伸び続けないように）。
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'recent.json'), 'utf8')).notes.length, RECENT_MAX)
 })
 
 test('記録：ファイルが壊れている・形が違うときは空として読み、次に開いたときに書き直す', () => {
