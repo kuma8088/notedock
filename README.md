@@ -165,7 +165,7 @@ Whichever language you choose, the values NoteDock writes into your notes are in
 
 The calendar, today's schedule, and the button that opens today's note all use daily notes. NoteDock doesn't know where your daily notes go until you choose a folder for them. Until then, the calendar and the schedule aren't shown.
 
-To choose the folder, open the settings screen with the "Settings" button in the top row of the editor and press the "Daily notes folder" field. The folders in your notes folder appear. Click a folder, then press "Use this folder". The calendar and the schedule then appear. You can also choose the folder with `/notedock:setup`, or ask Claude in the chat, for example "Put NoteDock's daily notes in the Journal folder."
+To choose the folder, open the settings screen with the "Settings" button in the top row of the editor and press the "Daily notes folder" field. The folders in your notes folder appear. Click a folder, then press "Use this folder". In a wide window, the calendar and the schedule then appear. In a narrow window, they stay hidden; show them with the "Calendar" and "Schedule" buttons. You can also choose the folder with `/notedock:setup`, or ask Claude in the chat, for example "Put NoteDock's daily notes in the Journal folder."
 
 If you show the calendar with the "Calendar" button before choosing a folder, it shows "The folder for periodic notes isn't set. Choose one to open daily notes from the calendar." and a "Choose a folder" button.
 
@@ -648,7 +648,7 @@ NoteDock のツールが Claude に届くのは「Open note」を押したあと
 
 カレンダーと今日の時間割、それに今日のノートを開くボタンは、デイリーノート（日付ごとに1つ作るノート）をもとに動きます。デイリーノートの置き場は、あなたがフォルダーを選ぶまで NoteDock には分かりません。選ぶまでは、カレンダーと時間割の欄は出ません。
 
-置き場を選ぶときは、エディターの上の段の「Settings」（日本語の表示では「設定」）のボタンで設定の画面を開き、「Daily notes folder」（日本語の表示では「デイリーノートの置き場」）の欄を押します。ノートのフォルダーの中のフォルダーが並ぶので、使うフォルダーを押してから「Use this folder」（日本語の表示では「この場所に決める」）を押します。すると、カレンダーと時間割の欄が出ます。`/notedock:setup` で選ぶこともできますし、チャットで Claude に「NoteDock のデイリーノートの置き場を Journal フォルダーにして」のように頼んでもかまいません。
+置き場を選ぶときは、エディターの上の段の「Settings」（日本語の表示では「設定」）のボタンで設定の画面を開き、「Daily notes folder」（日本語の表示では「デイリーノートの置き場」）の欄を押します。ノートのフォルダーの中のフォルダーが並ぶので、使うフォルダーを押してから「Use this folder」（日本語の表示では「この場所に決める」）を押します。広い窓なら、これでカレンダーと時間割の欄が出ます。狭い窓では出ないままなので、「Calendar」「Schedule」（日本語の表示では「カレンダー」「時間割」）のボタンで出してください。`/notedock:setup` で選ぶこともできますし、チャットで Claude に「NoteDock のデイリーノートの置き場を Journal フォルダーにして」のように頼んでもかまいません。
 
 置き場を選ぶ前に「Calendar」（日本語の表示では「カレンダー」）のボタンでカレンダーを出すと、「The folder for periodic notes isn't set. Choose one to open daily notes from the calendar.」（日本語の表示では「日付のノートの置き場が決まっていません。置き場を選ぶと、カレンダーから日付のノートを開けます。」）という文と、「Choose a folder」（日本語の表示では「置き場を選ぶ」）のボタンが出ます。
 
@@ -700,7 +700,7 @@ NoteDock には、Notion 向けの機能はありません。以下は、Notion 
 
 - ページは開けます。ほかのページへのリンクを押すと、そのページが開きます
 - ファイルとフォルダーの名前の末尾には32桁の ID が付いたままで、ファイルの一覧にも、エディターの上に出るノートの場所にも、その ID が出ます
-- データベース（CSV のファイル）は、ファイルの一覧に出ません。データベースへのリンクを押すと、「… can't be opened in the editor.」と出ます
+- データベース（CSV のファイル）は、ファイルの一覧に出ません。データベースへのリンクを押すと、「… can't be opened in the editor.」（日本語の表示では「「…」はエディターで開けません。」）と出ます
 - データベースのページの Status や Due などのプロパティは、ふつうの文の行として出ます
 - Notion の callout は、`<aside>` の文字のまま出ます
 
