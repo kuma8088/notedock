@@ -382,6 +382,8 @@ let known = null
 let notesTruncated = false
 // Vault の中の画像（GET /api/notes の assets）。![[画像.png]] を名前から探すのに使う。
 let assets = null
+// 前に受け取った assets を1つの文字にしたもの。変わったときだけ表示を作り直す。
+let assetsText = ''
 let currentPath = null
 // この枠で開いたノートの順番（0.1.5 J。タスクを削除したあとの戻り先に使う）。メモリーの中だけ。左右の枠は別のページなので、枠ごとに別。
 let noteTrail = []
@@ -2915,9 +2917,14 @@ async function refreshNotes() {
   const changed = JSON.stringify([result.data.notes, folders]) !== filesRendered
   known = new Set(result.data.known.map(normalizeKey))
   assets = new Set((result.data.assets ?? []).map(normalizeKey))
+  // Obsidian で貼った画像のように、エディターの外で足された画像を、開いたままのノートでも出す（一覧は60秒ごとにも読み直す）。
+  const nextAssetsText = (result.data.assets ?? []).join('\n')
+  const assetsChanged = nextAssetsText !== assetsText
+  assetsText = nextAssetsText
   notesTruncated = result.data.truncated === true
   // 変わっていなければ描き直さない。キーボードの位置が外れないようにする。
   if (changed && PANE !== 'right') renderFiles()
+  if (assetsChanged) redrawLinks()
   // 一覧が変わると、「戻る」で戻れるノートも変わる（ゴミ箱へ移した・エディターの外で消した・作ったノート）。
   syncBackButton()
 }
