@@ -113,3 +113,14 @@ test('並べる中身：今の一覧にないノートを外し、文字の形�
   assert.deepEqual(startItems([], notes), [])
   assert.deepEqual(startItems(['x/Y.MD'], ['x/Y.MD']), [{ path: 'x/Y.MD', name: 'Y', dir: 'x' }])
 })
+
+test('記録：濁点の形（NFC と NFD）だけが違う同じノートは、1つにまとめる', () => {
+  const dir = makeTempDir('recent-')
+  const nfc = 'メモ/ガイド.md'.normalize('NFC')
+  const nfd = nfc.normalize('NFD')
+  assert.notEqual(nfc, nfd)
+  addRecent(dir, nfc)
+  addRecent(dir, 'a.md')
+  assert.deepEqual(addRecent(dir, nfd), [nfd, 'a.md'])
+  assert.deepEqual(readRecent(dir), [nfd, 'a.md'])
+})

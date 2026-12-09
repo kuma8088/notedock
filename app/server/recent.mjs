@@ -20,9 +20,10 @@ export function readRecent(vaultDir) {
   }
 }
 
-// 開いたノートを先頭に置き、前の同じパスは外す。
+// 開いたノートを先頭に置き、前の同じパスは外す。濁点などの文字の形（NFC と NFD）だけが違うパスも同じノートとして外す。
 export function addRecent(vaultDir, rel) {
-  const notes = [rel, ...readRecent(vaultDir).filter((item) => item !== rel)].slice(0, RECENT_MAX)
+  const key = rel.normalize('NFC')
+  const notes = [rel, ...readRecent(vaultDir).filter((item) => item.normalize('NFC') !== key)].slice(0, RECENT_MAX)
   replaceFile(path.join(vaultDir, FILE), `${JSON.stringify({ notes })}\n`, { mode: 0o600 })
   return notes
 }
