@@ -408,7 +408,8 @@ export class CodeCopyWidget extends WidgetType {
 }
 
 // kind は囲みの色（5種類）、type は書いてある種類（info など）、title は「> [!tip] 題」の題（なければ空）。
-// 題があれば題を、なければ種類の名前を出す。5種類以外の名前は、Obsidian と同じく種類の頭を大文字にする（info → Info）。
+// 題があれば題を、なければ種類の名前を出す。5種類以外の名前は、Obsidian と同じく種類の頭を大文字にする（info → Info）。知らない種類（収益目標）は書いたままの名前で、色は note。
+// 題の文字を押したら、カーソルを題の行の終わりに置く（行の文字が出て、そのまま題を直せる）。
 export class CalloutTitleWidget extends WidgetType {
   constructor(kind, type = kind, title = '', ctx = {}) {
     super()
@@ -420,10 +421,18 @@ export class CalloutTitleWidget extends WidgetType {
   eq(other) {
     return other.kind === this.kind && other.type === this.type && other.title === this.title && other.ctx.path === this.ctx.path
   }
-  toDOM() {
+  toDOM(view) {
     const icon = CALLOUT_LABEL[this.kind][0]
     const name = CALLOUT_LABEL[this.type]?.[1] ?? this.type.charAt(0).toUpperCase() + this.type.slice(1)
-    return element('span', { class: 'cm-callout-title' }, [`${icon} `, ...(this.title ? renderInline(this.title, this.ctx) : [name])])
+    const node = element('span', { class: 'cm-callout-title' }, [`${icon} `, ...(this.title ? renderInline(this.title, this.ctx) : [name])])
+    node.addEventListener('mousedown', (event) => {
+      if (event.button !== 0 || event.target.closest?.('a[data-href]') || !view?.state) return
+      event.preventDefault()
+      const pos = view.posAtDOM(node)
+      view.dispatch({ selection: { anchor: view.state.doc.lineAt(pos).to } })
+      view.focus()
+    })
+    return node
   }
 }
 

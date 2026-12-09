@@ -73,8 +73,13 @@ test('コールアウトは GitHub の5種類と Obsidian の種類・別名を�
   assert.equal(findCallouts(make('```\n> [!NOTE]\n```\n')).length, 0)
 })
 
-test('Obsidian にない種類のコールアウトは、ふつうの引用のまま', () => {
-  for (const line of ['> [!収益目標]', '> [!foo] 題', '> [!]', '> [!Q. いちばん大事なこと]']) {
+test('Obsidian にない種類のコールアウトは note の囲みにし、種類の名前は書いたまま持つ。種類として読めない行は引用のまま', () => {
+  for (const line of ['> [!収益目標]', '> [!foo] 題', '> [!FOO]-']) {
+    const [c] = findCallouts(make(`${line}\n> 本文`))
+    assert.equal(c?.kind, 'note', line)
+    assert.equal(c.type, line.match(/\[!([^\]]+)\]/)[1].toLowerCase(), line)
+  }
+  for (const line of ['> [!]', '> [!Q. いちばん大事なこと]', '> [! 空白]']) {
     assert.equal(findCallouts(make(`${line}\n> 本文`)).length, 0, line)
   }
 })
@@ -119,6 +124,64 @@ test('コールアウトの1行目は、題があれば題を、なければ種�
   // 種類を変えたら、色が同じでも作り直す（出す名前が変わる）。
   const [todo] = titleOf('> [!todo]\n> 中身\n\n次')
   assert.equal(plain.eq(todo), false)
+})
+
+// 画面の要素の代わり。押したときの動きを呼べるよう、addEventListener で渡された関数を覚える。
+class ListenElement {
+  constructor(tag) {
+    this.tag = tag
+    this.children = []
+    this.listeners = {}
+  }
+  setAttribute() {}
+  append(...items) {
+    this.children.push(...items)
+  }
+  addEventListener(type, fn) {
+    this.listeners[type] = fn
+  }
+  get textContent() {
+    return this.children.map((child) => (typeof child === 'string' ? child : child.textContent)).join('')
+  }
+}
+
+function calloutTitleNode(text, pressed = {}) {
+  const saved = globalThis.document
+  globalThis.document = { createElement: (tag) => new ListenElement(tag) }
+  try {
+    const state = make(text, text.length)
+    let widget = null
+    state.field(previewField).deco.between(0, state.doc.length, (from, to, value) => {
+      if (value.spec.widget instanceof CalloutTitleWidget) widget = value.spec.widget
+    })
+    const dispatched = []
+    const view = { state, dispatch: (spec) => dispatched.push(spec), posAtDOM: () => 0, focus() { dispatched.push('focus') } }
+    const node = widget.toDOM(view)
+    const event = { button: 0, target: { closest: () => null }, prevented: false, preventDefault() { this.prevented = true }, ...pressed }
+    return { node, event, dispatched }
+  } finally {
+    globalThis.document = saved
+  }
+}
+
+test('Obsidian にない種類のコールアウトは、種類の名前をそのまま題の札に出す', () => {
+  const { node } = calloutTitleNode('> [!収益目標]\n> 中身\n\n次')
+  assert.equal(node.textContent, 'ℹ 収益目標')
+  const known = calloutTitleNode('> [!info]\n> 中身\n\n次').node
+  assert.equal(known.textContent, 'ℹ Info')
+})
+
+test('コールアウトの題を押すと、カーソルを題の行の終わりに置く。リンクを押したときと、右ボタンは何もしない', () => {
+  const { node, event, dispatched } = calloutTitleNode('> [!tip] 題の文字\n> 中身\n\n次')
+  node.listeners.mousedown(event)
+  assert.equal(event.prevented, true)
+  assert.deepEqual(dispatched, [{ selection: { anchor: '> [!tip] 題の文字'.length } }, 'focus'])
+  const link = calloutTitleNode('> [!tip] [[あ]]\n> 中身\n\n次', { target: { closest: () => ({}) } })
+  link.node.listeners.mousedown(link.event)
+  assert.deepEqual(link.dispatched, [])
+  const right = calloutTitleNode('> [!tip] 題\n> 中身\n\n次', { button: 2 })
+  right.node.listeners.mousedown(right.event)
+  assert.deepEqual(right.dispatched, [])
 })
 
 test('どの表示でも文書の文字は変わらない', () => {

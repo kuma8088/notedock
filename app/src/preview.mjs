@@ -165,7 +165,7 @@ export function propLinksOf(source, ctx) {
 export const CALLOUT_KINDS = ['note', 'tip', 'important', 'warning', 'caution']
 // コールアウトの種類と、囲みの色（GitHub の5種類）。Obsidian の種類と別名（https://obsidian.md/help/callouts の Supported types）は、
 // 色を増やさずに5色のどれかに寄せる（A-004 の proposals.md の9番、log-038）。important と caution は、Obsidian では tip と warning の別名だが、
-// GitHub の色のままにする。ここにない種類（[!収益目標] など）は、ふつうの引用のまま出す。
+// GitHub の色のままにする。ここにない種類（[!収益目標] など）は、Obsidian の公式ヘルプの「対応していない種類は note になる」に合わせて、note の色で出す（本人の決定、A-004 log-039）。
 const CALLOUT_COLOR = {
   note: 'note', info: 'note', todo: 'note', quote: 'note', cite: 'note',
   tip: 'tip', hint: 'tip', abstract: 'tip', summary: 'tip', tldr: 'tip', success: 'tip', check: 'tip', done: 'tip',
@@ -174,7 +174,7 @@ const CALLOUT_COLOR = {
   caution: 'caution', failure: 'caution', fail: 'caution', missing: 'caution', danger: 'caution', error: 'caution', bug: 'caution',
 }
 // 「> [!種類]」のあとに、たたむ印（+ か -）と題が続いてよい。たたむ印は読むだけで、いつも開いた状態で出す（たたむ動きは作っていない）。
-const CALLOUT_LINE = /^\s*>\s*\[!([a-z]+)\][+-]?(.*)$/i
+const CALLOUT_LINE = /^\s*>\s*\[!([^\]\s]+)\][+-]?(.*)$/
 const INLINE_HTML = { u: 'cm-html-u', s: 'cm-strike', kbd: 'cm-html-kbd', sub: 'cm-html-sub', sup: 'cm-html-sup', mark: 'cm-html-mark' }
 const HIDE = Decoration.replace({})
 
@@ -206,7 +206,7 @@ export function findCallouts(state) {
       if (node.node.parent?.name === 'Document') {
         const match = state.doc.lineAt(node.from).text.match(CALLOUT_LINE)
         const type = match?.[1].toLowerCase()
-        if (match && Object.hasOwn(CALLOUT_COLOR, type)) found.push({ from: node.from, to: node.to, type, kind: CALLOUT_COLOR[type], title: match[2].trim() })
+        if (match) found.push({ from: node.from, to: node.to, type, kind: Object.hasOwn(CALLOUT_COLOR, type) ? CALLOUT_COLOR[type] : 'note', title: match[2].trim() })
       }
       return undefined
     },
