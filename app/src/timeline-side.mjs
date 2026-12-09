@@ -23,6 +23,7 @@ const el = (doc, tag, className, text) => {
 // box：欄の要素。load(day)：その日のノートを読む。{ state: 'ok', path, text } か { state: 'missing' | 'disabled' | 'error' }。
 // notify(text)：予定が始まったときの知らせ。notifying()：知らせを出すか（欄を出す設定のときだけ）。
 // observeSize(element, fn)：要素の高さが変わったら fn を呼ぶ（ふだんは ResizeObserver。試験で差し替える）。
+// chooseRoot()：日付のノートの置き場が決まっていないときに出す「置き場を選ぶ」のボタンで呼ぶ（A-004 log-038）。渡さなければボタンを出さない。
 const observeWithResizeObserver = (element, fn) => {
   const Observer = element.ownerDocument?.defaultView?.ResizeObserver
   if (Observer) new Observer(() => fn()).observe(element)
@@ -33,7 +34,7 @@ const monthDay = (day) => day.slice(5).split('-').map(Number).join('/')
 // 前の日の帯の24時より下へずらした今日の予定。shift は帯の時刻の文字をずらす前の時刻で書くため。
 const shifted = (entry) => ({ ...entry, start: entry.start + DAY_MINUTES, end: entry.end + DAY_MINUTES, shift: DAY_MINUTES })
 
-export function createTimelineSide({ box, load, notify, notifying = () => true, now = () => new Date(), schedule = (fn, ms) => setTimeout(fn, ms), cancel = (id) => clearTimeout(id), observeSize = observeWithResizeObserver, hourPx = HOUR_PX }) {
+export function createTimelineSide({ box, load, notify, notifying = () => true, chooseRoot = null, now = () => new Date(), schedule = (fn, ms) => setTimeout(fn, ms), cancel = (id) => clearTimeout(id), observeSize = observeWithResizeObserver, hourPx = HOUR_PX }) {
   const doc = box.ownerDocument
   // 今日のノート（day の日付）の置き場・読めたか・予定。
   let day = null
@@ -70,7 +71,11 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
   const dayBox = el(doc, 'div', 'tl-day')
   scroller.append(dayBox)
   const note = el(doc, 'p', 'tl-note')
-  box.replaceChildren(head, summary, note, scroller)
+  const pick = el(doc, 'button', 'tl-choose', t('timeline-side.chooseRoot'))
+  pick.type = 'button'
+  pick.hidden = true
+  if (chooseRoot) pick.addEventListener('click', () => chooseRoot())
+  box.replaceChildren(head, summary, note, pick, scroller)
   for (const type of ['wheel', 'touchmove', 'keydown', 'pointerdown']) scroller.addEventListener(type, () => { intentAt = now().getTime() }, { passive: true })
   scroller.addEventListener('scroll', () => {
     const t = now().getTime()
@@ -188,6 +193,7 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
       : ''
     note.textContent = message
     note.hidden = !message
+    pick.hidden = !(state === 'disabled' && chooseRoot)
     summary.hidden = list.length === 0
     scroller.hidden = list.length === 0
     const shownMinute = offset === null ? null : minute + offset

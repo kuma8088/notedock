@@ -589,3 +589,50 @@ test('帯の色：0時をまたいで前の日の帯に続けているときも�
   assert.deepEqual(nodes(t, 'tl-entry').map(colorOf), ['tl-tag-blue', 'tl-tag-green', null])
   t.side.stop()
 })
+
+// 置き場が決まっていないときの「置き場を選ぶ」のボタン（A-004 log-038）。
+function chooseSide({ chooseRoot, result }) {
+  const doc = fakeDoc()
+  const box = new FakeElement(doc, 'section')
+  let answer = result
+  const side = createTimelineSide({
+    box,
+    load: async () => answer,
+    notify: () => {},
+    chooseRoot,
+    now: () => new Date('2026-12-09T09:00:00'),
+    schedule: () => 0,
+    cancel: () => {},
+    observeSize: () => {},
+  })
+  const button = () => box.children.find((n) => n.className === 'tl-choose')
+  const note = () => box.children.find((n) => n.className === 'tl-note')
+  return { side, button, note, set: (next) => (answer = next) }
+}
+
+test('置き場が決まっていないときだけ、案内の文の下に「置き場を選ぶ」のボタンを出し、押すと chooseRoot を呼ぶ', async () => {
+  let asked = 0
+  const t = chooseSide({ chooseRoot: () => asked++, result: { state: 'disabled' } })
+  await t.side.refresh()
+  assert.equal(t.note().textContent, '日付のノートの置き場が決まっていません')
+  assert.equal(t.button().hidden, false)
+  assert.equal(t.button().textContent, '置き場を選ぶ')
+  t.button().fire('click')
+  assert.equal(asked, 1)
+  // 置き場が決まって今日のノートがまだない・あるときは出さない。
+  t.set({ state: 'missing' })
+  await t.side.refresh()
+  assert.equal(t.button().hidden, true)
+  t.set({ state: 'ok', path: 'Daily/2026-12-09.md', text: '- [ ] 9:00 - 10:00 打ち合わせ' })
+  await t.side.refresh()
+  assert.equal(t.button().hidden, true)
+  t.set({ state: 'error' })
+  await t.side.refresh()
+  assert.equal(t.button().hidden, true)
+})
+
+test('chooseRoot を渡さなければ、置き場が決まっていなくてもボタンを出さない', async () => {
+  const t = chooseSide({ result: { state: 'disabled' } })
+  await t.side.refresh()
+  assert.equal(t.button().hidden, true)
+})
