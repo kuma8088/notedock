@@ -382,6 +382,10 @@ let notes = []
 let known = null
 // ノートの一覧（known）が途中まで（ノートが多すぎるとき）か。GET /api/notes の truncated。
 let notesTruncated = false
+// Vault の中の画像（GET /api/notes の assets）。![[画像.png]] を名前から探すのに使う。
+let assets = null
+// 前に受け取った assets を1つの文字にしたもの。変わったときだけ表示を作り直す。
+let assetsText = ''
 let currentPath = null
 // この枠で開いたノートの順番（0.1.5 J。タスクを削除したあとの戻り先に使う）。メモリーの中だけ。左右の枠は別のページなので、枠ごとに別。
 let noteTrail = []
@@ -1087,7 +1091,7 @@ const hoverPreview = hoverTooltip(
             doc: note.text.slice(0, 20000),
             extensions: [
               noteMarkdown(languages),
-              noteContext.of({ path: resolved.path, known, isTooltip: true }),
+              noteContext.of({ path: resolved.path, known, assets, isTooltip: true }),
               // 小窓でも、タスクへのリンクは押せないチェックボックスで出す（K2）。
               taskTableField.init(() => taskTable),
               tagColorsField.init(() => tagColors),
@@ -1161,7 +1165,7 @@ function extensionsFor(path, canEdit) {
 // onTaskCheck：タスクへのリンクのチェックボックスを押したとき（K3）。小窓の noteContext には入れない（押せないまま）。
 // onCodeCopy：コードのかたまりのコピーのボタンを押したとき（0.1.7）。小窓には入れない（ボタンを出さない）。
 function noteContextFor(path, canEdit) {
-  return noteContext.of({ path, known, newNoteDir: defaultNoteDir(path, noteFolders(notes)), api, editable: canEdit, onTaskCheck: checkTask, onCodeCopy: copyCode })
+  return noteContext.of({ path, known, assets, newNoteDir: defaultNoteDir(path, noteFolders(notes)), api, editable: canEdit, onTaskCheck: checkTask, onCodeCopy: copyCode })
 }
 
 function onUpdate(update) {
@@ -1316,7 +1320,7 @@ function readerView(parent, text) {
       doc: text,
       extensions: [
         noteMarkdown(languages),
-        noteContext.of({ path: currentPath ?? '', known, isTooltip: true, localImagesOnly: true }),
+        noteContext.of({ path: currentPath ?? '', known, assets, isTooltip: true, localImagesOnly: true }),
         tagColorsField.init(() => tagColors),
         previewField,
         EditorView.editable.of(false),
@@ -3058,9 +3062,15 @@ async function refreshNotes() {
   $('files-notice').hidden = !result.data.truncated
   const changed = JSON.stringify([result.data.notes, folders]) !== filesRendered
   known = new Set(result.data.known.map(normalizeKey))
+  assets = new Set((result.data.assets ?? []).map(normalizeKey))
+  // Obsidian で貼った画像のように、エディターの外で足された画像を、開いたままのノートでも出す（一覧は60秒ごとにも読み直す）。
+  const nextAssetsText = (result.data.assets ?? []).join('\n')
+  const assetsChanged = nextAssetsText !== assetsText
+  assetsText = nextAssetsText
   notesTruncated = result.data.truncated === true
   // 変わっていなければ描き直さない。キーボードの位置が外れないようにする。
   if (changed && PANE !== 'right') renderFiles()
+  if (assetsChanged) redrawLinks()
   // 一覧が変わると、「戻る」で戻れるノートも変わる（ゴミ箱へ移した・エディターの外で消した・作ったノート）。
   syncBackButton()
   // 何も開いていないときの画面の「最近開いたノート」から、消えたノートを外す。

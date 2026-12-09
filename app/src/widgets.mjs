@@ -6,7 +6,7 @@ import { askText, showMessage } from './dialogs.mjs'
 import { t } from './i18n/index.mjs'
 import { iconElement } from './icons.mjs'
 import { historyKey, isCommandKey } from './keys.mjs'
-import { encodePathPart, isExternal, resolveHref, wikiLinkOf } from './links.mjs'
+import { encodePathPart, imageEmbedOf, isExternal, resolveHref, wikiLinkOf } from './links.mjs'
 import {
   addColumn,
   addRow,
@@ -37,6 +37,13 @@ const INLINE_RULES = [
   { re: /\*([^*]+)\*|(?<![\w])_([^_]+)_(?![\w])/, make: (m, r) => element('em', {}, r(m[1] ?? m[2])) },
   { re: /~~([^~]+)~~/, make: (m, r) => element('s', {}, r(m[1])) },
   { re: /!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/, make: (m, r, ctx) => imageElement(m[2], m[1], ctx) },
+  {
+    re: /!\[\[([^[\]\n]+)\]\]/,
+    make: (m, r, ctx) => {
+      const embed = imageEmbedOf(m[1], ctx)
+      return embed ? imageElement(embed.href, embed.alt, ctx, null, embed) : m[0]
+    },
+  },
   {
     re: /(?<![!\\])\[\[([^[\]\n]+)\]\](?!\()/,
     make: (m, r, ctx) => {
@@ -87,8 +94,15 @@ export function imagePlan(url, ctx) {
   return { kind: 'show', url }
 }
 
-function loadedImage(url, alt, href, onLoad) {
+// size：![[画像.png|200x100]] の幅と高さ（なければ null）。高さもあるときは、縦横の比を保ったまま枠に収める。
+function loadedImage(url, alt, href, onLoad, size = {}) {
   const image = element('img', { src: url, alt, class: 'cm-image', loading: 'lazy', referrerpolicy: 'no-referrer' })
+  if (size.width) image.setAttribute('width', size.width)
+  if (size.height) {
+    image.setAttribute('height', size.height)
+    image.style.height = `${size.height}px`
+    image.style.objectFit = 'contain'
+  }
   if (onLoad) image.addEventListener('load', onLoad)
   image.addEventListener('error', () => {
     image.replaceWith(element('span', { class: 'cm-image-missing' }, [t('widgets.imageMissing', { name: alt || href })]))
@@ -98,18 +112,23 @@ function loadedImage(url, alt, href, onLoad) {
 
 // 外側の要素は変えない。CodeMirrorは部品が最初に返した要素を覚えていて、差し替えられると
 // 次の描き直しで元の要素（ボタン）を戻してしまうため。中身だけを入れ替える。
-function imageElement(href, alt, ctx, onLoad) {
+// size.missing：![[画像.png]] の名前が画像の一覧になかったとき、読みに行かずに見つからないと出す。
+function imageElement(href, alt, ctx, onLoad, size = {}) {
   const box = element('span', { class: 'cm-image-box' })
+  if (size.missing) {
+    box.append(element('span', { class: 'cm-image-missing' }, [t('widgets.imageMissing', { name: size.name })]))
+    return box
+  }
   const plan = imagePlan(assetUrl(ctx, href), ctx)
   if (plan.kind === 'missing') box.append(element('span', { class: 'cm-image-missing' }, [alt || href]))
   else if (plan.kind === 'blocked') box.append(element('span', { class: 'cm-image-missing' }, [t('widgets.imageBlocked', { name: alt || href })]))
   else if (plan.kind === 'ask') {
     const button = askButton(t('widgets.imageAsk', { name: alt || plan.url }), () => {
       ;(ctx.allowed ?? allowedImages).add(plan.url)
-      box.replaceChildren(loadedImage(plan.url, alt, href, onLoad))
+      box.replaceChildren(loadedImage(plan.url, alt, href, onLoad, size))
     })
     box.append(button)
-  } else box.append(loadedImage(plan.url, alt, href, onLoad))
+  } else box.append(loadedImage(plan.url, alt, href, onLoad, size))
   return box
 }
 
@@ -388,32 +407,51 @@ export class CodeCopyWidget extends WidgetType {
   }
 }
 
+// kind は囲みの色（5種類）、type は書いてある種類（info など）、title は「> [!tip] 題」の題（なければ空）。
+// 題があれば題を、なければ種類の名前を出す。5種類以外の名前は、Obsidian と同じく種類の頭を大文字にする（info → Info）。知らない種類（収益目標）は書いたままの名前で、色は note。
+// 題の文字を押したら、カーソルを題の行の終わりに置く（行の文字が出て、そのまま題を直せる）。
 export class CalloutTitleWidget extends WidgetType {
-  constructor(kind) {
+  constructor(kind, type = kind, title = '', ctx = {}) {
     super()
     this.kind = kind
+    this.type = type
+    this.title = title
+    this.ctx = ctx
   }
   eq(other) {
-    return other.kind === this.kind
+    return other.kind === this.kind && other.type === this.type && other.title === this.title && other.ctx.path === this.ctx.path
   }
-  toDOM() {
-    const [icon, label] = CALLOUT_LABEL[this.kind]
-    return element('span', { class: 'cm-callout-title' }, [`${icon} ${label}`])
+  toDOM(view) {
+    const icon = CALLOUT_LABEL[this.kind][0]
+    const name = CALLOUT_LABEL[this.type]?.[1] ?? this.type.charAt(0).toUpperCase() + this.type.slice(1)
+    const node = element('span', { class: 'cm-callout-title' }, [`${icon} `, ...(this.title ? renderInline(this.title, this.ctx) : [name])])
+    node.addEventListener('mousedown', (event) => {
+      if (event.button !== 0 || event.target.closest?.('a[data-href]') || !view?.state) return
+      event.preventDefault()
+      const pos = view.posAtDOM(node)
+      view.dispatch({ selection: { anchor: view.state.doc.lineAt(pos).to } })
+      view.focus()
+    })
+    return node
   }
 }
 
+// size：![[画像.png]] のときだけ渡す（links.mjs の imageEmbedOf の width・height・missing・name）。
 export class ImageWidget extends WidgetType {
-  constructor(href, alt, ctx) {
+  constructor(href, alt, ctx, size = {}) {
     super()
     this.href = href
     this.alt = alt
     this.ctx = ctx
+    this.size = size
   }
   eq(other) {
-    return other.href === this.href && other.alt === this.alt && other.ctx.path === this.ctx.path
+    const a = this.size
+    const b = other.size
+    return other.href === this.href && other.alt === this.alt && other.ctx.path === this.ctx.path && a.width === b.width && a.height === b.height && a.missing === b.missing
   }
   toDOM(view) {
-    return imageElement(this.href, this.alt, this.ctx, () => view.requestMeasure())
+    return imageElement(this.href, this.alt, this.ctx, () => view.requestMeasure(), this.size)
   }
   get estimatedHeight() {
     return 120

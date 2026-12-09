@@ -3,7 +3,7 @@ import { Facet, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, EditorView } from '@codemirror/view'
 
 import { alphaItemsIn } from './alpha-list.mjs'
-import { encodePathPart, isExternal, normalizeKey, parseWikiLink, resolveHref, wikiLinkOf } from './links.mjs'
+import { encodePathPart, imageEmbedOf, isExternal, normalizeKey, parseWikiLink, resolveHref, wikiLinkOf } from './links.mjs'
 import { plainTitle } from './task-buckets.mjs'
 import { sameTaskTable, taskOfLink } from './task-check.mjs'
 import { sameRelated } from './task-related.mjs'
@@ -163,7 +163,18 @@ export function propLinksOf(source, ctx) {
 }
 
 export const CALLOUT_KINDS = ['note', 'tip', 'important', 'warning', 'caution']
-const CALLOUT_LINE = /^\s*>\s*\[!(note|tip|important|warning|caution)\]\s*$/i
+// コールアウトの種類と、囲みの色（GitHub の5種類）。Obsidian の種類と別名（https://obsidian.md/help/callouts の Supported types）は、
+// 色を増やさずに5色のどれかに寄せる（A-004 の proposals.md の9番、log-038）。important と caution は、Obsidian では tip と warning の別名だが、
+// GitHub の色のままにする。ここにない種類（[!収益目標] など）は、Obsidian の公式ヘルプの「対応していない種類は note になる」に合わせて、note の色で出す（本人の決定、A-004 log-039）。
+const CALLOUT_COLOR = {
+  note: 'note', info: 'note', todo: 'note', quote: 'note', cite: 'note',
+  tip: 'tip', hint: 'tip', abstract: 'tip', summary: 'tip', tldr: 'tip', success: 'tip', check: 'tip', done: 'tip',
+  important: 'important', example: 'important',
+  warning: 'warning', question: 'warning', help: 'warning', faq: 'warning', attention: 'warning',
+  caution: 'caution', failure: 'caution', fail: 'caution', missing: 'caution', danger: 'caution', error: 'caution', bug: 'caution',
+}
+// 「> [!種類]」のあとに、たたむ印（+ か -）と題が続いてよい。たたむ印は読むだけで、いつも開いた状態で出す（たたむ動きは作っていない）。
+const CALLOUT_LINE = /^\s*>\s*\[!([^\]\s]+)\][+-]?(.*)$/
 const INLINE_HTML = { u: 'cm-html-u', s: 'cm-strike', kbd: 'cm-html-kbd', sub: 'cm-html-sub', sup: 'cm-html-sup', mark: 'cm-html-mark' }
 const HIDE = Decoration.replace({})
 
@@ -194,7 +205,8 @@ export function findCallouts(state) {
       if (node.name !== 'Blockquote') return undefined
       if (node.node.parent?.name === 'Document') {
         const match = state.doc.lineAt(node.from).text.match(CALLOUT_LINE)
-        if (match) found.push({ from: node.from, to: node.to, kind: match[1].toLowerCase() })
+        const type = match?.[1].toLowerCase()
+        if (match) found.push({ from: node.from, to: node.to, type, kind: Object.hasOwn(CALLOUT_COLOR, type) ? CALLOUT_COLOR[type] : 'note', title: match[2].trim() })
       }
       return undefined
     },
@@ -389,6 +401,16 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
           add(from, to, Decoration.replace({ widget: new ImageWidget(href, alt, ctx) }))
           return false
         }
+        // ![[画像.png]]。名前から画像の一覧（ctx.assets）で探した場所を渡す（一覧が変わったら描き直されるように）。
+        case 'ImageEmbed': {
+          if (touches(from, to)) {
+            add(from, to, Decoration.mark({ class: 'cm-url' }))
+            return false
+          }
+          const embed = imageEmbedOf(doc.sliceString(from + 3, to - 2), ctx)
+          add(from, to, Decoration.replace({ widget: new ImageWidget(embed.href, embed.alt, ctx, embed) }))
+          return false
+        }
         case 'Autolink': {
           const url = node.node.getChild('URL')
           if (!url) return undefined
@@ -423,7 +445,7 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
           })
           if (callout && !lineTouched(from)) {
             const line = doc.lineAt(from)
-            add(line.from, line.to, Decoration.replace({ widget: new CalloutTitleWidget(callout.kind) }))
+            add(line.from, line.to, Decoration.replace({ widget: new CalloutTitleWidget(callout.kind, callout.type, callout.title, ctx) }))
           }
           return undefined
         }
