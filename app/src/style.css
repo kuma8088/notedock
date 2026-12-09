@@ -1444,6 +1444,12 @@ dialog::backdrop { background: rgb(0 0 0 / 30%); }
 .hotkey-settings .settings-language-note { margin: 6px 0 0; }
 .hotkey-settings .settings-language-note:empty { display: none; }
 .hotkey-settings .settings-setup .settings-hint { margin: 0; }
+/* デイリーノートの置き場の欄（A-004 log-038）。押すとフォルダーを選ぶ画面が開くので、選ぶ欄（select）と同じ見た目にして右に › を出す。 */
+.hotkey-settings .settings-field { display: block; width: 100%; padding: 6px 28px 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; position: relative; cursor: pointer; }
+.hotkey-settings .settings-field::after { content: '›'; position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+.hotkey-settings .settings-field[data-unset='true'] { color: var(--muted); }
+.hotkey-settings .settings-periodic-note { margin: 6px 0 0; }
+.hotkey-settings .settings-periodic-note:empty { display: none; }
 
 /* 置き場所を選ぶ部品 */
 .note-ask .place-label { margin: 0 0 4px; }
@@ -1470,6 +1476,8 @@ dialog::backdrop { background: rgb(0 0 0 / 30%); }
 .place-empty { margin: 4px 8px !important; color: var(--muted); }
 .place-where { margin: 0 0 8px !important; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .note-ask .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+/* 押せないときは薄くする（デイリーノートの置き場を選ぶ画面で、Vault の一番上にいるときの決めるボタン。A-004 log-038）。 */
+.note-ask .primary:disabled { opacity: 0.45; cursor: not-allowed; }
 
 #locked {
   display: none;
@@ -2109,6 +2117,33 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   margin: 0;
   color: var(--muted);
   line-height: 1.5;
+}
+
+/* 置き場が決まっていないときの「置き場を選ぶ」（A-004 log-038）。カレンダーと時間割の欄で同じ、枠の付いたボタンの見た目にする。 */
+#calendar #calendar-choose,
+#timeline .tl-choose {
+  margin: 6px 0 0;
+  align-self: flex-start;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 3px 10px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+#calendar #calendar-choose:hover,
+#timeline .tl-choose:hover {
+  background: var(--code-bg);
+}
+
+#timeline .tl-choose {
+  margin: 0 0 6px;
+}
+
+#timeline .tl-choose[hidden] {
+  display: none;
 }
 
 #today-note[hidden] {

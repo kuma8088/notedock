@@ -60,6 +60,31 @@ test('今日のノートのボタンは、置き場が決まったと分かる�
   assert.equal(todayButtonHidden({ periodicRoot: 'Days', days: [] }), false)
 })
 
+import { panelKey, periodicPanelShown } from '../src/periodic.mjs'
+test('カレンダーと時間割の欄：置き場が決まっていないあいだは、自分で出したときだけ出す（A-004 log-038）', () => {
+  // 置き場がない：覚えた値がなければ、広い窓でも出さない。
+  assert.equal(periodicPanelShown(null, true, true), false)
+  assert.equal(periodicPanelShown(null, true, false), false)
+  // 置き場がないあいだに上の段のボタンで出した・隠した。
+  assert.equal(periodicPanelShown(true, true, true), true)
+  assert.equal(periodicPanelShown(false, true, true), false)
+  // 置き場がある（まだ分からないときも）：今までどおり、覚えた値がなければ広い窓だけ出す。
+  assert.equal(periodicPanelShown(null, false, true), true)
+  assert.equal(periodicPanelShown(null, false, false), false)
+  assert.equal(periodicPanelShown(false, false, true), false)
+  assert.equal(periodicPanelShown(true, false, false), true)
+})
+
+test('カレンダーと時間割の欄：置き場があるときに出した値は、置き場がないときのキーに残らない', () => {
+  assert.equal(panelKey('calendar-shown', false), 'calendar-shown')
+  assert.notEqual(panelKey('calendar-shown', true), panelKey('calendar-shown', false))
+  assert.notEqual(panelKey('timeline-shown', true), panelKey('calendar-shown', true))
+  // 置き場があるときに出した（calendar-shown: true）あと、置き場を外した：置き場がないときのキーには何もないので出さない。
+  const store = new Map([[panelKey('calendar-shown', false), true]])
+  assert.equal(periodicPanelShown(store.get(panelKey('calendar-shown', true)) ?? null, true, true), false)
+  assert.equal(periodicPanelShown(store.get(panelKey('calendar-shown', false)) ?? null, false, true), true)
+})
+
 
 test('期間の最終日（週は日曜、月は月末、四半期は最後の日、年は12月31日）', () => {
   assert.equal(periodEnd('daily', '2026-05-04'), '2026-05-04')
