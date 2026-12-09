@@ -1252,8 +1252,12 @@ function applyMode(requested) {
   }
   syncToolbar()
   // ソースの表示では「関連」の欄が本文に出ないので、目次の下のバックリンクの欄を出し直す（右の枠は左へ知らせる）。
-  if (PANE === 'right') postOpened()
-  else drawOutlineLinks()
+  // 右の枠は、ノートを開いているときだけ知らせる（起動したときの呼び出しで、開いていないことを左へ伝えて、開き直すノートを消さないため）。
+  if (PANE === 'right') {
+    if (view && currentPath) postOpened()
+  } else {
+    drawOutlineLinks()
+  }
 }
 
 const CLEAN_STATES = new Set(['saved', 'updated', 'readonly'])

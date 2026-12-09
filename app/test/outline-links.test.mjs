@@ -75,7 +75,7 @@ test('配線：右の枠は「関連」の欄が出ているかを知らせ、�
 
 test('配線：ソースの表示では「関連」の欄が本文に出ないので、目次の下に出す。表示を切り替えたら出し直す', () => {
   assert.match(main, /const relatedInBody = \(\) => Boolean\(view && mode !== 'source' && relatedNow\(\)\)/)
-  assert.match(body('applyMode'), /if \(PANE === 'right'\) postOpened\(\)\n\s+else drawOutlineLinks\(\)/)
+  assert.match(body('applyMode'), /if \(PANE === 'right'\) \{\n\s+if \(view && currentPath\) postOpened\(\)\n\s+\} else \{\n\s+drawOutlineLinks\(\)/)
 })
 
 test('配線：見出しの描き直しはバックリンクの欄を消さない（入れ物を分ける）', () => {
