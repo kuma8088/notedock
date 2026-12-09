@@ -1830,9 +1830,10 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   font-family: var(--ui);
 }
 body.chat-on #start { padding-bottom: 220px; }
-/* 狭い窓では右の列が上に重なるので、右の列が出ているあいだは、その幅（下の max-width: 640px の #side と同じ）だけ右を空ける。 */
+/* 狭い窓では右の列と目次が上に重なるので、どちらかが出ているあいだは、その幅（下の max-width: 640px の #side・#outline と同じ）だけ右を空ける。 */
 @media (max-width: 640px) {
-  body:not([data-pane='right']) #layout:has(> #side:not([hidden])) > #editor > #start { padding-right: calc(min(320px, 85vw) + 16px); }
+  body:not([data-pane='right']) #layout:has(> #side:not([hidden])) > #editor > #start,
+  body:not([data-pane='right']) #layout:has(> #outline:not([hidden])) > #editor > #start { padding-right: calc(min(320px, 85vw) + 16px); }
 }
 #start .start-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 #start .start-actions button {
@@ -1848,7 +1849,8 @@ body.chat-on #start { padding-bottom: 220px; }
   font-size: 14px;
   cursor: pointer;
 }
-#start .start-actions button:hover { background: var(--hover); }
+/* 暗い画面では --surface と --hover が同じ色なので、乗せたときは --code-bg にする（「置き場を選ぶ」と同じ）。 */
+#start .start-actions button:hover { background: var(--code-bg); }
 #start .start-guide { margin: 16px 0 0; max-width: var(--note-width); color: var(--muted); font-size: 14px; line-height: 1.6; }
 #start .start-head { margin: 24px 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
 #start .start-recent { list-style: none; margin: 0; padding: 0; max-width: var(--note-width); }

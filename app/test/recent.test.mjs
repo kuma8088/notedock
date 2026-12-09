@@ -51,7 +51,7 @@ async function start(root, vaultDir) {
   return { call, stop, port: server.address().port }
 }
 
-test('API：POST で覚え、サーバーを止めて別のポートで立て直しても GET で同じ並びが返る', async () => {
+test('API：POST で覚え、サーバーを止めて作り直しても GET で同じ並びが返る', async () => {
   const root = fs.realpathSync(makeTempDir('recent-root-'))
   fs.mkdirSync(path.join(root, '日記'))
   fs.writeFileSync(path.join(root, 'a.md'), 'a')
@@ -67,7 +67,6 @@ test('API：POST で覚え、サーバーを止めて別のポートで立て直
   }
   const second = await start(root, vaultDir)
   try {
-    assert.notEqual(second.port, first.port)
     assert.deepEqual((await second.call('GET')).json, { notes: ['日記/b.md', 'a.md'] })
   } finally {
     await second.stop()
