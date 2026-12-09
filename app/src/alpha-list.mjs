@@ -1,5 +1,6 @@
-import { insertNewlineContinueMarkup } from '@codemirror/lang-markdown'
 import { ensureSyntaxTree, foldNodeProp, syntaxTree } from '@codemirror/language'
+
+import { continueListMarkup } from './list-enter.mjs'
 
 // 「a. 」「b. 」…（小文字1字＋ピリオド＋空白）で始まる行を、順序付きの項目として扱う。
 // Markdown の標準（CommonMark）には英字の番号付きリストがないので、ファイルには書いたとおり「a. 」が残り、
@@ -78,7 +79,8 @@ export function alphaItemAt(state, lineNumber, tree = syntaxTree(state)) {
 
 const nextLetter = (letter) => String.fromCharCode(letter.charCodeAt(0) + 1)
 
-// Enter：本文の中なら次の文字の項目を続け、後ろの項目の文字を振り直す。空の項目なら記号を消して項目を終える。
+// Enter：本文の中なら次の文字の項目を続け、後ろの項目の文字を振り直す。
+// 空の項目なら、箇条書き・番号付きの空の項目と同じく、空行を入れずに1段戻る。親が項目ならその段の次の記号にし、一番左なら記号を消す。
 // 英字の項目でないとき、選択中、記号より前にカーソルがあるときは false を返し、今までの Enter に任せる。
 export function alphaListEnter({ state, dispatch }) {
   const { ranges, main } = state.selection
@@ -88,6 +90,13 @@ export function alphaListEnter({ state, dispatch }) {
   const item = alphaItemAt(state, line.number)
   if (!item || head < item.textFrom) return false
   if (item.empty) {
+    const marks = [item.node.getChild('AlphaMark')]
+    for (let node = item.node.parent; node; node = node.parent) {
+      const mark = node.name === 'AlphaItem' && node.getChild('AlphaMark')
+      if (mark) marks.push(mark)
+    }
+    if (enterAsNumbered(state, dispatch, marks, item)) return true
+    // 写しで動かせなかったとき（読み取りの時間切れなど）は、記号だけ消す。
     dispatch(state.update({ changes: { from: item.markFrom, to: line.to }, selection: { anchor: item.markFrom }, scrollIntoView: true, userEvent: 'input' }))
     return true
   }
@@ -113,7 +122,7 @@ function renumberAfter(state, node, expected) {
 }
 
 // 英字の項目の下の子（箇条書き・番号付き）での Enter。
-// Markdown の標準の Enter（insertNewlineContinueMarkup）は、親の項目の字下げを、箇条書き・番号付きの項目だけから組み立てる。
+// Markdown の標準の Enter（list-enter.mjs の continueListMarkup。中身は lang-markdown の insertNewlineContinueMarkup）は、親の項目の字下げを、箇条書き・番号付きの項目だけから組み立てる。
 // 英字の項目は知らないので、そのまま使うと字下げが消える。そこで、上にある英字の記号を同じ長さの「1.」に置き換えた
 // 写しで標準の Enter を動かし、出てきた変更を本物に当てる。2文字どうしなので位置はずれない。
 // 空の子で Enter して英字の項目と同じ段に出たときは、「2. 」を次の文字にして、後ろの英字の項目を振り直す。
@@ -131,21 +140,42 @@ export function alphaChildEnter({ state, dispatch }) {
     }
   }
   if (!inner || inner.name !== 'ListItem' || !marks.length) return false
-  let swap = state.update({ changes: marks.map((mark) => ({ from: mark.from, to: mark.to, insert: '1.' })) }).state
+  return enterAsNumbered(state, dispatch, marks, null)
+}
+
+// 英字の記号（marks）を「1.」にした写しで標準の Enter を動かし、変更を本物に当てる。
+// own は、空の英字の項目そのもの（その記号も marks に入っている）。空の「1. 」は段落のすぐ下では項目と読まれない
+// （Markdown の決まり）ので、写しではその行の上に空行（引用の中なら引用の記号だけの行）を足し、あとで取り除く。
+function enterAsNumbered(state, dispatch, marks, own) {
+  const head = state.selection.main.head
+  const gap = own ? { from: own.line.from, insert: `${own.quote.trimEnd()}\n` } : null
+  const swapChanges = state.changes([...marks.map((mark) => ({ from: mark.from, to: mark.to, insert: '1.' })), ...(gap ? [gap] : [])])
+  let swap = state.update({ changes: swapChanges, selection: { anchor: swapChanges.mapPos(head, 1) } }).state
   // 写しを読み切れないとき（時間切れ）は、標準の Enter に任せる（字下げが崩れることはあっても、項目を書き換えはしない）。
-  if (!ensureSyntaxTree(swap, Math.min(swap.doc.length, swap.doc.lineAt(main.head).to + 2000), 200)) return false
+  if (!ensureSyntaxTree(swap, Math.min(swap.doc.length, swap.doc.lineAt(swap.selection.main.head).to + 2000), 200)) return false
   // 読み進めた木を状態に入れる（標準の Enter は状態の木を見る）。
   swap = swap.update({}).state
   let result = null
-  if (!insertNewlineContinueMarkup({ state: swap, dispatch: (tr) => { result = tr } }) || !result) return false
+  if (!continueListMarkup({ state: swap, dispatch: (tr) => { result = tr } }) || !result) return false
+  // 記号の付け替えは同じ長さなので、位置はずれない。足した空行は、Enter のあとの文書から取り除く。
+  let changes = result.changes
+  let anchor = result.state.selection.main.head
+  if (gap) {
+    const at = changes.mapPos(gap.from, -1)
+    if (result.state.doc.sliceString(at, at + gap.insert.length) !== gap.insert) return false
+    const removeGap = result.state.changes([{ from: at, to: at + gap.insert.length }])
+    changes = state.changes([gap]).compose(changes).compose(removeGap)
+    anchor = removeGap.mapPos(anchor, 1)
+  }
+  // 英字の記号を書き換える変更なら、やめて false を返す（空の項目そのものの記号は消してよい）。
   let overlaps = false
-  result.changes.iterChangedRanges((from, to) => {
-    if (marks.some((mark) => from < mark.to && to > mark.from)) overlaps = true
+  changes.iterChangedRanges((from, to) => {
+    if (marks.some((mark) => mark.from !== own?.markFrom && from < mark.to && to > mark.from)) overlaps = true
   })
   if (overlaps) return false
-  const tr = state.update({ changes: result.changes, selection: result.selection, scrollIntoView: true, userEvent: 'input' })
-  const fixed = asAlphaSibling(tr.state, result.changes, marks)
-  dispatch(fixed ? state.update({ changes: result.changes.compose(fixed.changes), selection: fixed.selection, scrollIntoView: true, userEvent: 'input' }) : tr)
+  const tr = state.update({ changes, selection: { anchor }, scrollIntoView: true, userEvent: 'input' })
+  const fixed = asAlphaSibling(tr.state, changes, marks)
+  dispatch(fixed ? state.update({ changes: changes.compose(fixed.changes), selection: fixed.selection, scrollIntoView: true, userEvent: 'input' }) : tr)
   return true
 }
 

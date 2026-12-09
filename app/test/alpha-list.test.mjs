@@ -6,6 +6,7 @@ import { indentUnit } from '@codemirror/language'
 import { EditorSelection, EditorState } from '@codemirror/state'
 
 import { alphaItemAt, alphaListEnter } from '../src/alpha-list.mjs'
+import { continueListMarkup } from '../src/list-enter.mjs'
 import { listItemStarts } from '../src/hanging.mjs'
 import { noteMarkdown } from '../src/markdown-ext.mjs'
 import { buildDecorations, noteContext } from '../src/preview.mjs'
@@ -85,10 +86,21 @@ test('途中に入れたときは、後ろの項目の文字を振り直す', ()
   assert.deepEqual(run(alphaListEnter, 'a. x|\nb. y\n\t- 子\nc. z\n\n次').text, 'a. x\nb. |\nc. y\n\t- 子\nd. z\n\n次')
 })
 
-test('空の項目で Enter すると項目を終える（記号を消す）', () => {
+test('空の項目で Enter すると、空行を入れずに1段戻る。一番左なら記号を消す（箇条書き・番号付きと同じ）', () => {
   assert.deepEqual(run(alphaListEnter, 'a. x\nb. |'), { handled: true, text: 'a. x\n|' })
-  assert.deepEqual(run(alphaListEnter, '- 親\n\ta. x\n\tb. |').text, '- 親\n\ta. x\n\t|')
   assert.deepEqual(run(alphaListEnter, '> a. x\n> b. |').text, '> a. x\n> |')
+  assert.deepEqual(run(alphaListEnter, 'a. |').text, '|')
+  // 親が項目なら、印だけ消して字下げを残すのではなく、親の段の次の記号になる。
+  assert.deepEqual(run(alphaListEnter, '- 親\n\ta. x\n\tb. |').text, '- 親\n\ta. x\n- |')
+  assert.deepEqual(run(alphaListEnter, '- [ ] 親\n\ta. x\n\tb. |').text, '- [ ] 親\n\ta. x\n- [ ] |')
+  assert.deepEqual(run(alphaListEnter, '1. 親\n\ta. x\n\tb. |\n2. 次').text, '1. 親\n\ta. x\n2. |\n3. 次', '後ろの番号を振り直す')
+  assert.deepEqual(run(alphaListEnter, 'a. 親\n\ta. x\n\tb. |\nb. 次').text, 'a. 親\n\ta. x\nb. |\nc. 次', '親が英字なら次の文字、後ろの文字を振り直す')
+  assert.deepEqual(run(alphaListEnter, '> - 親\n>   a. x\n>   b. |').text, '> - 親\n>   a. x\n> - |', '引用の中')
+  // 最初の子が空のとき（すぐ上が親の本文の行）も同じ。
+  assert.deepEqual(run(alphaListEnter, '- 親\n\ta. |').text, '- 親\n- |')
+  assert.deepEqual(run(alphaListEnter, '1. 親\n   a. |').text, '1. 親\n2. |')
+  // スペースで字下げしたリスト。
+  assert.deepEqual(run(alphaListEnter, '- p\n  - q\n    a. x\n    b. |').text, '- p\n  - q\n    a. x\n  - |')
 })
 
 test('z の次は続けず、普通の改行にする', () => {
@@ -143,7 +155,7 @@ const nodeOnLine = (state, lineNumber, name) => {
   return found
 }
 // 本人の Enter の順番（main.mjs の editorKeys と同じ）。
-const enterChain = (target) => alphaListEnter(target) || alphaChildEnter(target) || insertNewlineContinueMarkup(target)
+const enterChain = (target) => alphaListEnter(target) || alphaChildEnter(target) || continueListMarkup(target)
 
 test('「a. 」の下に Tab で入れた「- 」は箇条書き、「1. 」は番号付きとして読む', () => {
   const bullet = make(NOTE + '\t\t\t- child\n')
@@ -186,9 +198,10 @@ test('「a. 」の下の子で Enter：同じ字下げで次の子が続く', ()
   assert.equal(run2('> a. x\n>     - c|'), '> a. x\n>     - c\n>     - |', '引用の中')
   // 字下げ・引用の扱いは、「a. 」を「1. 」にした文書での標準の Enter と同じ。
   for (const text of ['a. x\n\t- c|', '> a. x\n> \t- c|', 'a. x\n\t- c\n\t\t- d|', 'a. x\n\t1. p|\n\t2. q', NOTE + '\t\t\t- child|']) {
-    assert.equal(run2(text).replace(/(^|\n)([\t >]*)[a-z]\. /g, '$1$21. '), run(insertNewlineContinueMarkup, text.replace(/(^|\n)([\t >]*)[a-z]\. /g, '$1$21. ')).text, text)
+    assert.equal(run2(text).replace(/(^|\n)([\t >]*)[a-z]\. /g, '$1$21. '), run(continueListMarkup, text.replace(/(^|\n)([\t >]*)[a-z]\. /g, '$1$21. ')).text, text)
   }
   assert.equal(run2('a. x\n\t- c\n\t\t- d|'), 'a. x\n\t- c\n\t\t- d\n\t\t- |')
+  assert.equal(run2('- p\n  a. x\n     - c|'), '- p\n  a. x\n     - c\n     - |', 'スペースの字下げはスペースで続ける')
   assert.equal(run2('a. x\n\t1. p|\n\t2. q'), 'a. x\n\t1. p\n\t2. |\n\t3. q', '後ろの番号を振り直す')
 })
 
@@ -196,6 +209,7 @@ test('「a. 」の下の空の子で Enter すると、「a. 」と同じ段の�
   assert.equal(run(enterChain, 'a. x\n\t- |').text, 'a. x\nb. |')
   assert.equal(run(enterChain, NOTE + '\t\t\t- |').text, NOTE + '\t\tb. |')
   assert.equal(run(enterChain, 'a. x\n\t- |\nb. y').text, 'a. x\nb. |\nc. y', '後ろの文字を振り直す')
+  assert.equal(run(enterChain, '- p\n  a. x\n     - |').text, '- p\n  a. x\n  b. |', 'スペースで字下げしたリスト')
   // 番号付きの下では同じ形で「2. 」になる。
   assert.equal(run(insertNewlineContinueMarkup, '1. x\n\t- |').text, '1. x\n2. |')
 })
@@ -222,13 +236,13 @@ const enterTimes = (text, n) => {
 }
 const withCursor = (state) => state.doc.sliceString(0, state.selection.main.head) + '|' + state.doc.sliceString(state.selection.main.head)
 
-test('本人の形：子の末尾で Enter を3回押すと「b. 」の項目になり、続けて Enter すると「c. 」（番号付きの「2. 」と同じ）', () => {
-  const state = enterTimes(ME, 3)
-  assert.equal(withCursor(state), ME.replace('|', '') + '\n\t\t  \n\t\tb. |')
+test('本人の形：子の末尾で Enter を2回押すと「b. 」の項目になり、続けて Enter すると「c. 」（番号付きの「2. 」と同じ）', () => {
+  const state = enterTimes(ME, 2)
+  assert.equal(withCursor(state), ME.replace('|', '') + '\n\t\tb. |')
   assert.ok(alphaItemAt(state, state.doc.lines), '「b. 」が項目')
   // 番号付きなら同じ操作で「2. 」になる。
   let numbered = make(ME.replace('a. aaaa', '1. aaaa'))
-  for (let i = 0; i < 3; i++) insertNewlineContinueMarkup({ state: numbered, dispatch: (tr) => { numbered = tr.state } })
+  for (let i = 0; i < 2; i++) continueListMarkup({ state: numbered, dispatch: (tr) => { numbered = tr.state } })
   assert.equal(withCursor(numbered), withCursor(state).replace('a. aaaa', '1. aaaa').replace('b. |', '2. |'))
   let next = state.update({ changes: { from: state.doc.length, insert: 'bbb' }, selection: { anchor: state.doc.length + 3 } }).state
   enterChain({ state: next, dispatch: (tr) => { next = tr.state } })
@@ -236,8 +250,8 @@ test('本人の形：子の末尾で Enter を3回押すと「b. 」の項目に
 })
 
 test('本人の形で後ろに「b. 」「c. 」があるときは、後ろを振り直す。読み直しても全部が項目', () => {
-  const state = enterTimes(ME.replace('|', '|\n\t\tb. bbb\n\t\tc. ccc'), 3)
-  assert.equal(withCursor(state), ME.replace('|', '') + '\n\t\t  \n\t\tb. |\n\t\tc. bbb\n\t\td. ccc')
+  const state = enterTimes(ME.replace('|', '|\n\t\tb. bbb\n\t\tc. ccc'), 2)
+  assert.equal(withCursor(state), ME.replace('|', '') + '\n\t\tb. |\n\t\tc. bbb\n\t\td. ccc')
   const fresh = make(state.doc.toString())
   const n = fresh.doc.lines
   assert.deepEqual([n - 2, n - 1, n].map((line) => alphaItemAt(fresh, line)?.letter), ['b', 'c', 'd'])

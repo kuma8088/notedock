@@ -1,6 +1,6 @@
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, startCompletion } from '@codemirror/autocomplete'
 import { defaultKeymap, deleteLine, history, historyKeymap, indentWithTab, insertNewline, isolateHistory, toggleComment, undoDepth } from '@codemirror/commands'
-import { deleteMarkupBackward, insertNewlineContinueMarkup } from '@codemirror/lang-markdown'
+import { deleteMarkupBackward } from '@codemirror/lang-markdown'
 import {
   HighlightStyle,
   foldAll,
@@ -36,6 +36,7 @@ import './html-text.mjs'
 import { isExternal, normalizeKey, relativeHref, resolveHref, wikiLinkOf } from './links.mjs'
 import { absolutePath, ancestorsOf, buildTree, checkNewNote, childFolders, defaultNoteDir, newNotePath, noteFolders, planFailure, rememberPlace, resolvePasted, searchFolders } from './files.mjs'
 import { alphaChildEnter, alphaListEnter } from './alpha-list.mjs'
+import { continueListMarkup } from './list-enter.mjs'
 import { foldedLines, foldsChanged, listMarkerFold } from './folds.mjs'
 import { hangingIndent } from './hanging.mjs'
 import { noteMarkdown } from './markdown-ext.mjs'
@@ -836,10 +837,11 @@ function editorKeysFor(keys) {
     // # の候補だけ、最初は何も選ばない（M2）。印がないときは何もせず、次の completionKeymap に渡す。
     ...hashKeys(),
     ...completionKeymap,
-    // 「a. 」「b. 」の英字の項目は先に見る（alpha-list.mjs）。次に英字の項目の下の子。そうでなければ Markdown の標準の続け方。
+    // 「a. 」「b. 」の英字の項目は先に見る（alpha-list.mjs）。次に英字の項目の下の子。そうでなければ Markdown の標準の続け方
+    // （list-enter.mjs。空の項目では空行を入れずに1段戻り、スペースで字下げしたリストでも行を壊さない）。
     { key: 'Enter', run: alphaListEnter },
     { key: 'Enter', run: alphaChildEnter },
-    { key: 'Enter', run: insertNewlineContinueMarkup },
+    { key: 'Enter', run: continueListMarkup },
     { key: 'Backspace', run: deleteMarkupBackward },
     { key: 'Shift-Enter', run: softBreak },
     { key: 'Mod-s', run: saveNow, preventDefault: true },
