@@ -154,6 +154,19 @@ test('Vaultの設定：x-note-token と x-note-editor: 1 を付けて送り、�
   expect(JSON.parse(r2.result).errors).toEqual(['unlistedが配列ではありません', 'attachmentDirの場所が使えません：../x'])
 })
 
+test('Vaultの設定：デイリーノートの置き方とひな形も、そのままサーバーへ送る（0.1.14）', async () => {
+  const x = fake({ reply: { status: 200, text: JSON.stringify({ settings: {}, errors: [] }) } })
+  await setVaultSettings(x.io, ctx, { dailyLayout: 'flat', periodicTemplates: { daily: 'Templates/Daily.md', weekly: null }, other: 1 })
+  expect(JSON.parse(x.requests[0].init.body)).toEqual({ dailyLayout: 'flat', periodicTemplates: { daily: 'Templates/Daily.md', weekly: null } })
+  // null（消す指定）もそのまま送る。
+  const y = fake({ reply: { status: 200, text: JSON.stringify({ settings: {}, errors: [] }) } })
+  await setVaultSettings(y.io, ctx, { dailyLayout: null, periodicTemplates: null })
+  expect(JSON.parse(y.requests[0].init.body)).toEqual({ dailyLayout: null, periodicTemplates: null })
+  const schema = (VAULT_SETTINGS_TOOL.inputSchema as any).properties
+  expect(schema.dailyLayout.enum).toEqual(['nested', 'flat', null])
+  expect(Object.keys(schema.periodicTemplates.properties)).toEqual(['daily', 'weekly', 'monthly', 'quarterly', 'yearly'])
+})
+
 test('Vaultの設定：何も指定しなければ GET で今の設定を返す', async () => {
   const answer = { settings: { unlisted: ['old'] }, errors: ['periodic.rootの場所が使えません'] }
   const x = fake({ reply: { status: 200, text: JSON.stringify(answer) } })
@@ -204,7 +217,7 @@ test('2つのツールの説明：必要になったときだけ届き、本人�
   }
   expect(APPEARANCE_TOOL.name).toBe('set_appearance')
   expect(VAULT_SETTINGS_TOOL.name).toBe('set_vault_settings')
-  expect(Object.keys((VAULT_SETTINGS_TOOL.inputSchema as any).properties).sort()).toEqual(['attachmentDir', 'periodicRoot', 'unlisted'])
+  expect(Object.keys((VAULT_SETTINGS_TOOL.inputSchema as any).properties).sort()).toEqual(['attachmentDir', 'dailyLayout', 'periodicRoot', 'periodicTemplates', 'unlisted'])
 })
 
 test('見た目：差し替えに失敗したら、理由を返し、appearance.json は前のまま', async () => {

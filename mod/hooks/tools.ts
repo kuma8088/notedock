@@ -56,7 +56,8 @@ export const VAULT_SETTINGS_TOOL = {
   name: 'set_vault_settings',
   description:
     `View or change the settings of the vault open in ${PRODUCT}. ` +
-    'Three settings can be changed: where pasted images go (attachmentDir), where daily notes go (periodicRoot), and folders hidden from the file list (unlisted). Set any of them to null to remove it. With no arguments, returns the current settings. ' +
+    'These settings can be changed: where pasted images go (attachmentDir), where daily notes go (periodicRoot), how daily notes are laid out in that folder (dailyLayout), the templates for new daily, weekly, monthly, quarterly and yearly notes (periodicTemplates), and folders hidden from the file list (unlisted). Set any of them to null to remove it. With no arguments, returns the current settings. ' +
+    'dailyLayout and periodicTemplates need a daily notes folder: send periodicRoot first, or in the same call. periodicRoot: null also removes dailyLayout and periodicTemplates. Changing periodicRoot to another folder keeps them. ' +
     ASK_ONLY +
     'Items you leave out stay as they are. If a value is invalid, or another item in settings.json has an error, the change is rejected and the reasons are returned in errors.',
   isDeferred: true,
@@ -65,6 +66,18 @@ export const VAULT_SETTINGS_TOOL = {
     properties: {
       attachmentDir: { type: ['string', 'null'], description: 'Where pasted images go, relative to the vault folder (e.g. assets/images). null removes it' },
       periodicRoot: { type: ['string', 'null'], description: "Where daily notes go, relative to the vault folder (e.g. daily). null removes it (and hides the Today's note button)" },
+      dailyLayout: {
+        type: ['string', 'null'],
+        enum: ['nested', 'flat', null],
+        description:
+          'How daily notes are laid out in the daily notes folder. nested (the default): <folder>/2026/Daily/12/2026-12-10.md. flat: <folder>/2026-12-10.md, as in Obsidian. Weekly, monthly, quarterly and yearly notes stay in <folder>/2026/Weekly and so on either way. null goes back to nested. Notes are not moved; daily notes already in the other places are still found',
+      },
+      periodicTemplates: {
+        type: ['object', 'null'],
+        properties: Object.fromEntries(['daily', 'weekly', 'monthly', 'quarterly', 'yearly'].map(p => [p, { type: ['string', 'null'] }])),
+        description:
+          'Templates for new notes, by kind: daily, weekly, monthly, quarterly, yearly. Each value is the path of a note relative to the vault folder (e.g. Templates/Daily.md), or null to remove that kind. Kinds you leave out stay as they are. null removes all templates. A new note starts with links to its week, month, quarter and year, with or without a template',
+      },
       unlisted: {
         type: ['array', 'null'],
         items: { type: 'string' },
@@ -89,7 +102,7 @@ export const LANGUAGE_TOOL = {
   },
 }
 
-const SETTING_KEYS = ['attachmentDir', 'periodicRoot', 'unlisted'] as const
+const SETTING_KEYS = ['attachmentDir', 'periodicRoot', 'dailyLayout', 'periodicTemplates', 'unlisted'] as const
 const LANGUAGES = ['auto', 'en', 'ja']
 
 function errorText(e: unknown): string {

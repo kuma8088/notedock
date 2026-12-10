@@ -54,10 +54,10 @@ test('置き場を決めたVaultでは、年のフォルダーごと作り、ひ
   try {
     const r = await t.post(daily)
     assert.equal(r.status, 201)
-    assert.deepEqual(r.json, { path: '90_Periodic/2026/Daily/2026-11-08.md', created: true })
+    assert.deepEqual(r.json, { path: '90_Periodic/2026/Daily/11/2026-11-08.md', created: true })
     assert.equal(fs.readFileSync(path.join(t.root, r.json.path), 'utf8'), buildNote({ ...daily, template: '' }))
     const again = await t.post(daily)
-    assert.deepEqual(again.json, { path: '90_Periodic/2026/Daily/2026-11-08.md', created: false })
+    assert.deepEqual(again.json, { path: '90_Periodic/2026/Daily/11/2026-11-08.md', created: false })
   } finally { await t.close() }
 })
 
@@ -140,7 +140,7 @@ test('ひな形からデイリーノートを作り、もう一度押すと開�
     const first = await t.post(daily)
     assert.equal(first.status, 201)
     assert.equal(first.json.created, true)
-    assert.equal(first.json.path, 'Periodic/2026/Daily/2026-11-08.md')
+    assert.equal(first.json.path, 'Periodic/2026/Daily/11/2026-11-08.md')
     const file = path.join(t.root, first.json.path)
     const text = fs.readFileSync(file, 'utf8')
     assert.equal(text, buildNote({ ...daily, template }))
@@ -158,7 +158,88 @@ test('同時に2回押しても1つしか作らない', async () => {
     const [a, b] = await Promise.all([t.post(daily), t.post(daily)])
     assert.equal(a.json.path, b.json.path)
     assert.deepEqual([a.json.created, b.json.created].sort(), [false, true])
-    assert.deepEqual(listAll(t.root).filter((f) => f.startsWith('Periodic')), ['Periodic/2026/Daily/2026-11-08.md'])
+    assert.deepEqual(listAll(t.root).filter((f) => f.startsWith('Periodic')), ['Periodic/2026/Daily/11/2026-11-08.md'])
+  } finally { await t.close() }
+})
+
+// ---- デイリーノートの置き方と、前の場所（0.1.14、A-004 log-048） ----
+
+const FLAT = { periodic: { root: '90_Periodic', dailyLayout: 'flat' } }
+const dayOf = (date) => ({ period: 'daily', date, now: NOW })
+
+test('既定の形では、月のフォルダー（2けたの月）に作る。月の境目と月末も', async () => {
+  const t = await setup({ settings: P, files: { 'a.md': 'x' } })
+  try {
+    for (const [date, want] of [
+      ['2027-01-01', '90_Periodic/2027/Daily/01/2027-01-01.md'],
+      ['2026-12-31', '90_Periodic/2026/Daily/12/2026-12-31.md'],
+      ['2026-11-30', '90_Periodic/2026/Daily/11/2026-11-30.md'],
+      ['2024-02-29', '90_Periodic/2024/Daily/02/2024-02-29.md'],
+    ]) {
+      const r = await t.post(dayOf(date))
+      assert.deepEqual(r.json, { path: want, created: true }, date)
+    }
+    // 年のフォルダー（Quarterly・Monthly・Weekly）は年の直下にでき、Daily の中にはできない。
+    for (const sub of ['Quarterly', 'Monthly', 'Weekly']) assert.equal(fs.existsSync(path.join(t.root, '90_Periodic/2027/Daily', sub)), false, sub)
+    assert.equal(fs.statSync(path.join(t.root, '90_Periodic/2027/Quarterly')).isDirectory(), true)
+  } finally { await t.close() }
+})
+
+test('既定の形で、月のフォルダーになく前の場所（年/Daily/）にあれば、前の場所のノートを開き、新しく作らない', async () => {
+  const old = '90_Periodic/2026/Daily/2026-12-01.md'
+  const t = await setup({ settings: P, files: { [old]: '前の場所\n', '90_Periodic/2026/Daily/12/2026-12-02.md': '月のフォルダー\n', '90_Periodic/2026-12-03.md': '直下\n' } })
+  try {
+    const probe = await t.post({ ...dayOf('2026-12-01'), dryRun: true })
+    assert.deepEqual(probe.json, { path: old, exists: true })
+    const r = await t.post(dayOf('2026-12-01'))
+    assert.deepEqual(r.json, { path: old, created: false })
+    assert.equal(fs.existsSync(path.join(t.root, '90_Periodic/2026/Daily/12/2026-12-01.md')), false)
+    assert.equal(fs.readFileSync(path.join(t.root, old), 'utf8'), '前の場所\n')
+    // 直下に置いたノートも見つける。
+    assert.deepEqual((await t.post(dayOf('2026-12-03'))).json, { path: '90_Periodic/2026-12-03.md', created: false })
+    // カレンダーの「ノートがある日」の印は、3つの場所のどれにあっても付く。
+    const month = await t.get('2026-12')
+    assert.deepEqual(month.json.days, ['2026-12-01', '2026-12-02', '2026-12-03'])
+  } finally { await t.close() }
+})
+
+test('同じ日のノートが2か所にあれば、選んでいる形の場所を開く', async () => {
+  const files = { '90_Periodic/2026/Daily/12/2026-12-10.md': 'm', '90_Periodic/2026/Daily/2026-12-10.md': 'o', '90_Periodic/2026-12-10.md': 'f' }
+  const a = await setup({ settings: P, files })
+  try {
+    assert.equal((await a.post(dayOf('2026-12-10'))).json.path, '90_Periodic/2026/Daily/12/2026-12-10.md')
+  } finally { await a.close() }
+  const b = await setup({ settings: FLAT, files })
+  try {
+    assert.equal((await b.post(dayOf('2026-12-10'))).json.path, '90_Periodic/2026-12-10.md')
+  } finally { await b.close() }
+  // 月のフォルダーがなければ、前の場所を直下より先に見る。
+  const c = await setup({ settings: P, files: { '90_Periodic/2026/Daily/2026-12-10.md': 'o', '90_Periodic/2026-12-10.md': 'f' } })
+  try {
+    assert.equal((await c.post(dayOf('2026-12-10'))).json.path, '90_Periodic/2026/Daily/2026-12-10.md')
+  } finally { await c.close() }
+})
+
+test('直下に並べる形では、デイリーノートを直下に作り、年のフォルダーを作らない。週のノートはそのフォルダーだけ作る', async () => {
+  const t = await setup({ settings: FLAT, files: { 'a.md': 'x' } })
+  try {
+    const r = await t.post(dayOf('2026-12-31'))
+    assert.deepEqual(r.json, { path: '90_Periodic/2026-12-31.md', created: true })
+    assert.deepEqual(listAll(path.join(t.root, '90_Periodic')), ['2026-12-31.md'])
+    const w = await t.post({ period: 'weekly', date: '2026-12-10', now: NOW })
+    assert.deepEqual(w.json, { path: '90_Periodic/2026/Weekly/2026-W50.md', created: true })
+    assert.deepEqual(fs.readdirSync(path.join(t.root, '90_Periodic/2026')), ['Weekly'])
+    // 先頭の行の上の期間へのリンクは、置き方に関係なく今のとおり入る。
+    assert.equal(fs.readFileSync(path.join(t.root, r.json.path), 'utf8'), buildNote({ ...dayOf('2026-12-31'), template: '' }))
+    assert.ok(fs.readFileSync(path.join(t.root, r.json.path), 'utf8').startsWith('[[2026-W53]] [[2026-12]] [[2026-Q4]] [[2026]]'))
+    // 年と月のフォルダーにあるノートは、直下の形でも見つけて開き、直下に作らない。年のフォルダーも足さない。
+    const u = await setup({ settings: FLAT, files: { '90_Periodic/2026/Daily/12/2026-12-01.md': 'm', '90_Periodic/2026/Daily/2026-12-02.md': 'o' } })
+    try {
+      assert.deepEqual((await u.post(dayOf('2026-12-01'))).json, { path: '90_Periodic/2026/Daily/12/2026-12-01.md', created: false })
+      assert.deepEqual((await u.post(dayOf('2026-12-02'))).json, { path: '90_Periodic/2026/Daily/2026-12-02.md', created: false })
+      assert.deepEqual(fs.readdirSync(path.join(u.root, '90_Periodic/2026')), ['Daily'])
+      assert.deepEqual((await u.get('2026-12')).json.days, ['2026-12-01', '2026-12-02'])
+    } finally { await u.close() }
   } finally { await t.close() }
 })
 

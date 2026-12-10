@@ -231,6 +231,20 @@ test('デイリーノートの日付は、置き場の下の 年/Daily/日付.md
   assert.equal(dailyDateOf('90_Periodic/2026/Daily/2026-11-24.md', null), null)
 })
 
+test('デイリーノートの日付：月のフォルダー、前の場所、置き場の直下の3つを認める（0.1.14）', () => {
+  assert.equal(dailyDateOf('90_Periodic/2026/Daily/12/2026-12-31.md', '90_Periodic'), '2026-12-31')
+  assert.equal(dailyDateOf('90_Periodic/2027/Daily/01/2027-01-01.md', '90_Periodic'), '2027-01-01')
+  assert.equal(dailyDateOf('90_Periodic/2026-12-10.md', '90_Periodic'), '2026-12-10')
+  assert.equal(dailyDateOf('a/b/2026-12-10.md', 'a/b'), '2026-12-10')
+  // 月のフォルダーと名前の月、年のフォルダーと名前の年がそろわないものは違う。
+  assert.equal(dailyDateOf('90_Periodic/2026/Daily/11/2026-12-01.md', '90_Periodic'), null)
+  assert.equal(dailyDateOf('90_Periodic/2026/Daily/1/2026-01-01.md', '90_Periodic'), null)
+  assert.equal(dailyDateOf('90_Periodic/2025/Daily/12/2026-12-01.md', '90_Periodic'), null)
+  assert.equal(dailyDateOf('90_Periodic/x/2026-12-10.md', '90_Periodic'), null)
+  assert.equal(dailyDateOf('90_PeriodicX/2026-12-10.md', '90_Periodic'), null)
+  assert.equal(dailyDateOf('90_Periodic/2026-02-30.md', '90_Periodic'), null)
+})
+
 test('開閉の記録は知っている区分と「リンクが外れたタスク」だけ読み、始めは直近・今週・今月・期日なしを開く', () => {
   assert.deepEqual(sectionOpenState(null), { ...TASK_SECTION_DEFAULT_OPEN, unlinked: false })
   assert.deepEqual(TASK_SECTION_DEFAULT_OPEN, { soon: true, week: true, month: true, later: false, none: true, done: false })

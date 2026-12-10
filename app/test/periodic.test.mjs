@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
-import { buildNote, formatDate, insertParentLinks, isValidDate, monthGrid, notePath, periodEnd, periodInfo, periodRange, periodicNoteOf, renderTemplate, weekRange } from '../src/periodic.mjs'
+import { buildNote, dailyNotePaths, formatDate, insertParentLinks, isValidDate, monthGrid, notePath, periodEnd, periodInfo, periodRange, periodicNoteOf, renderTemplate, weekRange } from '../src/periodic.mjs'
 
 const cases = JSON.parse(readFileSync(new URL('./fixtures/cases.json', import.meta.url), 'utf8'))
 
@@ -14,6 +14,22 @@ test('答え合わせの一覧のとおりに場所と名前を決める', () =>
     assert.equal(info.start, c.start, label)
     assert.deepEqual(info.parents, c.parents, label)
   }
+})
+
+test('デイリーノートの置き方：既定は年と月のフォルダー、flat は置き場の直下。ほかの期間は置き方で変わらない', () => {
+  assert.equal(notePath('R', 'daily', '2026-12-10'), 'R/2026/Daily/12/2026-12-10.md')
+  assert.equal(notePath('R', 'daily', '2026-01-01', 'nested'), 'R/2026/Daily/01/2026-01-01.md')
+  assert.equal(notePath('R', 'daily', '2026-04-30', 'nested'), 'R/2026/Daily/04/2026-04-30.md')
+  assert.equal(notePath('R', 'daily', '2026-12-31', 'flat'), 'R/2026-12-31.md')
+  for (const period of ['weekly', 'monthly', 'quarterly', 'yearly']) {
+    assert.equal(notePath('R', period, '2026-12-10', 'flat'), notePath('R', period, '2026-12-10', 'nested'), period)
+  }
+  assert.equal(notePath('R', 'weekly', '2026-12-10', 'flat'), 'R/2026/Weekly/2026-W50.md')
+})
+
+test('デイリーノートを探す場所は3つで、選んでいる置き方の場所が先', () => {
+  assert.deepEqual(dailyNotePaths('R', '2027-01-01'), ['R/2027/Daily/01/2027-01-01.md', 'R/2027/Daily/2027-01-01.md', 'R/2027-01-01.md'])
+  assert.deepEqual(dailyNotePaths('R', '2026-12-31', 'flat'), ['R/2026-12-31.md', 'R/2026/Daily/12/2026-12-31.md', 'R/2026/Daily/2026-12-31.md'])
 })
 
 test('答え合わせの一覧のとおりに月の表を作る', () => {
@@ -144,6 +160,14 @@ test('ノートの場所から、日付のノートの種類と期間', () => {
   assert.deepEqual(periodicNoteOf('90_Periodic', '90_Periodic/2026/Weekly/2026-W53.md'), { period: 'weekly', name: '2026-W53', start: '2026-12-28', end: '2027-01-03' })
   assert.equal(periodicNoteOf('90_Periodic', '90_Periodic/2026/Quarterly/2026-Q2.md').end, '2026-06-30')
   assert.equal(periodicNoteOf('90_Periodic', '90_Periodic/2026/Daily/2026-05-04.md').period, 'daily')
+  // 0.1.14：月のフォルダーと、置き場の直下に並べたデイリーノートも認める。
+  assert.deepEqual(periodicNoteOf('90_Periodic', '90_Periodic/2026/Daily/05/2026-05-04.md'), { period: 'daily', name: '2026-05-04', start: '2026-05-04', end: '2026-05-04' })
+  assert.deepEqual(periodicNoteOf('90_Periodic', '90_Periodic/2026-12-31.md'), { period: 'daily', name: '2026-12-31', start: '2026-12-31', end: '2026-12-31' })
+  assert.equal(periodicNoteOf('90_Periodic', '90_Periodic/2026/Daily/06/2026-05-04.md'), null)
+  assert.equal(periodicNoteOf('90_Periodic', '90_Periodic/2026/Daily/5/2026-05-04.md'), null)
+  assert.equal(periodicNoteOf('90_Periodic', '90_Periodic/2026/Weekly/05/2026-05-04.md'), null)
+  assert.equal(periodicNoteOf('90_Periodic', '90_Periodic/2026-02-30.md'), null)
+  assert.equal(periodicNoteOf('90_Periodic', '90_Periodic/memo.md'), null)
   assert.equal(periodicNoteOf('90_Periodic', '90_Periodic/2026/2026.md').period, 'yearly')
   // フォルダーの大文字小文字は問わない。入れ子の置き場も使える。
   assert.equal(periodicNoteOf('90_Periodic', '90_periodic/2026/MONTHLY/2026-05.md').period, 'monthly')

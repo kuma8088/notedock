@@ -1,8 +1,7 @@
 import fs from 'node:fs'
-import path from 'node:path'
 
 import { t } from '../src/i18n/index.mjs'
-import { PERIODS, buildNote, isValidDate, monthGrid, notePath } from '../src/periodic.mjs'
+import { PERIODS, buildNote, dailyNotePaths, isValidDate, monthGrid, notePath, periodInfo } from '../src/periodic.mjs'
 import { createNote } from './notes.mjs'
 import { resolveFolderPath, resolveNotePath } from './paths.mjs'
 
@@ -40,22 +39,33 @@ export function checkRequestShape({ period, date, now }) {
   checkNow(now)
 }
 
-// settings は readVaultSettings の periodic（{ root, templates }）。null のときは呼ぶ側で止める。
+// その期間のノートが、決まった場所のどこかにあれば、その場所。なければ null。
+// デイリーノートは3つの場所（dailyNotePaths）を、選んでいる置き方の場所から順に見る。ほかの期間は1つの場所だけ。
+function foundNote(vaultRoot, settings, period, date) {
+  const places = period === 'daily' ? dailyNotePaths(settings.root, date, settings.dailyLayout) : [notePath(settings.root, period, date)]
+  return places.find((rel) => exists(vaultRoot, rel)) ?? null
+}
+
+// settings は readVaultSettings の periodic（{ root, templates, dailyLayout }）。null のときは呼ぶ側で止める。
 export function openPeriodic(vaultRoot, request, settings) {
   const body = request && typeof request === 'object' ? request : {}
   checkRequestShape(body)
   const { period, date, now } = body
-  const { root: periodicRoot, templates } = settings
-  // あるかどうかは、決まった場所（例：90_Periodic/2026/Daily/2026-11-08.md）だけで見る。
-  // なければ、足りないフォルダーごと作る（createNote）。
-  const expected = notePath(periodicRoot, period, date)
-  if (body.dryRun === true) return exists(vaultRoot, expected) ? { path: expected, exists: true } : { path: null, exists: false }
-  // まず、その年のフォルダー（Quarterly・Monthly・Weekly・Daily）があるかを確かめ、なければまとめて作る（2026-11-08、本人の指定）。
-  // 年のフォルダーは、年のノートならその親、それ以外はもう1つ上。週はISOの年に入る。
-  const yearDir = period === 'yearly' ? path.posix.dirname(expected) : path.posix.dirname(path.posix.dirname(expected))
-  for (const sub of YEAR_FOLDERS) fs.mkdirSync(resolveFolderPath(vaultRoot, `${yearDir}/${sub}`), { recursive: true })
+  const { root: periodicRoot, templates, dailyLayout } = settings
+  // あるかどうかは、決まった場所（例：90_Periodic/2026/Daily/12/2026-12-10.md）だけで見る。Vault 全体から同じ名前を探さない。
+  // なければ、選んでいる置き方の場所に、足りないフォルダーごと作る（createNote）。
+  const found = foundNote(vaultRoot, settings, period, date)
+  if (body.dryRun === true) return found ? { path: found, exists: true } : { path: null, exists: false }
+  // 年と月のフォルダーに分ける形（既定）では、まず、その年のフォルダー（Quarterly・Monthly・Weekly・Daily）があるかを確かめ、
+  // なければまとめて作る（2026-11-08、本人の指定）。週はISOの年に入る。
+  // 直下に並べる形では作らない（A-004 log-048）。週や月のノートを作るときに、そのノートのフォルダーだけを createNote が作る。
+  if (dailyLayout !== 'flat') {
+    const yearDir = `${periodicRoot}/${periodInfo(period, date).folder.split('/')[0]}`
+    for (const sub of YEAR_FOLDERS) fs.mkdirSync(resolveFolderPath(vaultRoot, `${yearDir}/${sub}`), { recursive: true })
+  }
   // 次に、決まった場所にノートがあるかを確かめる。あれば開くだけ。
-  if (exists(vaultRoot, expected)) return { path: expected, created: false }
+  if (found) return { path: found, created: false }
+  const expected = notePath(periodicRoot, period, date, dailyLayout)
   let template = ''
   if (templates[period]) {
     try {
@@ -83,7 +93,7 @@ export function periodicMonth(vaultRoot, month, settings) {
     throw new BadRequest(t('server.periodic.badMonth'))
   }
   const periodicRoot = settings.root
-  const has = (period, date) => exists(vaultRoot, notePath(periodicRoot, period, date))
+  const has = (period, date) => foundNote(vaultRoot, settings, period, date) !== null
   const first = `${month}-01`
   return {
     periodicRoot,
