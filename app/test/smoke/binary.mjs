@@ -624,6 +624,70 @@ async function main(argv) {
       }
     })
 
+    // 本文の検索（GET /api/search。0.1.13）で、写しを初めて作る間と、作ったあとに全部のノートを探す間にも、ほかの問い合わせが
+    // 待たされないか。ノートの中身は tags-yield と同じ混ぜ方（ふつうのノート3000件、中くらいのノート50件、3MB の段落）。
+    // 当たらない語で探す（上限で途中で止まらず、全部のノートを読んで探すため）。上限の決め方は tags-yield と同じ（かかった時間の0.2倍、
+    // ただし100ミリ秒より短くはしない）。作ったあとの検索は速く終わり、間に問い合わせを送れないことがあるので、そのときは数字だけ出す。
+    await item('search-yield', async () => {
+      const many = path.join(vault, 'many-search')
+      const count = 3000
+      const line = '本文の行です。 #仕事 と [[ほか]] と **太字** の Search Smoke の行。\n'.repeat(20)
+      for (let i = 0; i < count; i++) {
+        const dir = path.join(many, String(i % 30))
+        if (i < 30) fs.mkdirSync(dir, { recursive: true })
+        fs.writeFileSync(path.join(dir, `n${i}.md`), `---\naliases: [別名${i}]\n---\n# ${i}\n${line}`)
+      }
+      const heavy = path.join(many, 'heavy')
+      fs.mkdirSync(heavy)
+      const medium = '本文の行です。 #中くらい と **太字** と [x](y.md) と \`code\`。\n'.repeat(4500)
+      for (let i = 0; i < 50; i++) fs.writeFileSync(path.join(heavy, `h${String(i).padStart(2, '0')}.md`), medium)
+      const repeat = (unit, bytes) => unit.repeat(Math.ceil(bytes / Buffer.byteLength(unit)))
+      fs.writeFileSync(path.join(many, 'big-para.md'), repeat('[文字](https://example.com/a) ', 3_000_000) + ' 大きい段落の終わり\n')
+      try {
+        const before = await ensureServer()
+        const port = before.info.port
+        await stopGracefully(before.child)
+        check(await waitPortFree(port, 10000), 'old server did not release its port')
+        const child = startServer()
+        const info = await waitServing((i) => i.pid === child.pid, { child })
+        current = { child, info, token: info.token }
+        // search を送ってから終わるまでの間、/api/note を送り続け、待った長さを集める。
+        const probe = async (q) => {
+          const started = Date.now()
+          let doneMs = null
+          const searching = api('GET', `/api/search?q=${encodeURIComponent(q)}`).then((res) => {
+            doneMs = Date.now() - started
+            return res
+          })
+          await sleep(20)
+          const waits = []
+          while (doneMs === null && waits.length < 200) {
+            const sent = Date.now()
+            const note = await api('GET', '/api/note?path=home.md')
+            check(note.status === 200, `note: ${note.status}`)
+            waits.push(Date.now() - sent)
+            await sleep(30)
+          }
+          const res = await searching
+          check(res.status === 200 && Array.isArray(res.json?.notes), `search: ${res.status} ${res.text.slice(0, 200)}`)
+          return { res, doneMs, waits, longest: waits.length ? Math.max(...waits) : null, limit: Math.max(TAGS_WAIT_FLOOR_MS, Math.round(doneMs * TAGS_WAIT_SHARE)) }
+        }
+        const build = await probe('どこにもない語')
+        const again = await probe('どこにもない語その2')
+        console.log(`INFO search-yield: ${process.platform}-${process.arch} first search (builds the copy of ${count + 51} notes) took ${build.doneMs} ms; ${build.waits.length} note requests, longest ${build.longest} ms (limit ${build.limit} ms). second search took ${again.doneMs} ms; ${again.waits.length} note requests, longest ${again.longest} ms`)
+        check(build.res.json.notes.length === 0 && again.res.json.notes.length === 0, 'found a note for a word that is in no note')
+        const hit = await api('GET', `/api/search?q=${encodeURIComponent('search smoke')}`)
+        check(hit.status === 200 && hit.json.notes.length === 50 && hit.json.more === true, `hits: ${hit.json?.notes?.length} more=${hit.json?.more}`)
+        const end = await api('GET', `/api/search?q=${encodeURIComponent('大きい段落の終わり')}`)
+        check(end.status === 200 && end.json.notes.length === 1 && end.json.notes[0].path.endsWith('big-para.md'), `big note: ${end.text.slice(0, 200)}`)
+        if (!build.waits.length) return `SKIP the copy was built before the probe was sent (${build.doneMs} ms)`
+        check(build.longest < build.limit, `a note request waited ${build.longest} ms while building (limit ${build.limit} ms)`)
+        if (again.waits.length) check(again.longest < again.limit, `a note request waited ${again.longest} ms while searching (limit ${again.limit} ms)`)
+      } finally {
+        fs.rmSync(many, { recursive: true, force: true })
+      }
+    })
+
     await item('single', async () => {
       await ensureServer()
       const second = startServer()
