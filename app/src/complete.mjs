@@ -156,10 +156,11 @@ export function wikiLinkCompletion({ notes, known, currentPath, aliases = () => 
     const typed = match.text.slice(2)
     const from = match.from + 2
     if (typed.startsWith('#')) {
+      // [[ノート# と同じく、最後の # のあとだけを置き換える（[[#親#子 で選んでも、親の見出しを消さない）。
       return {
-        from,
+        from: from + typed.lastIndexOf('#') + 1,
         options: headingOptions(headingsOf(context.state), typed, (heading) => ({
-          label: `#${heading.text}`,
+          label: heading.text,
           detail: t('complete.heading', { level: heading.level }),
           type: 'keyword',
           apply: applyWikiTarget,

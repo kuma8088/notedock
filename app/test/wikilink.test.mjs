@@ -256,8 +256,8 @@ test('[[と打つとノートの候補が出て、開いたときにそのノー
 test('[[#と打つと開いているノートの見出しの候補が出る', () => {
   const doc = '# 大見出し\n\n## 小見出し\n\n[[#'
   const result = completionAt(doc)
-  assert.equal(result.from, doc.length - 1)
-  assert.deepEqual(result.options.map((option) => option.label), ['#大見出し', '#小見出し'])
+  assert.equal(result.from, doc.length)
+  assert.deepEqual(result.options.map((option) => option.label), ['大見出し', '小見出し'])
 })
 
 test('[[の外や、別名を打っているときは候補を出さない', () => {
@@ -328,10 +328,10 @@ test('[[# と [[ノート# の見出しの候補は、ノートに書いてあ�
   const here = completionAt(doc + '[[#')
   assert.equal(here.filter, false)
   assert.equal(here.validFor, undefined, '1文字ごとに出し直す（絞り込みを自分で行うため）')
-  assert.deepEqual(here.options.map((option) => option.label), ['#進め方', '#概要', '#残っていること', '#目標の進め方'])
+  assert.deepEqual(here.options.map((option) => option.label), ['進め方', '概要', '残っていること', '目標の進め方'])
   const narrowed = completionAt(doc + '[[#進め')
   assert.equal(narrowed.filter, false)
-  assert.deepEqual(narrowed.options.map((option) => option.label), ['#進め方', '#目標の進め方'])
+  assert.deepEqual(narrowed.options.map((option) => option.label), ['進め方', '目標の進め方'])
   const noteHeadings = async () => [{ level: 1, text: 'Zeta' }, { level: 2, text: 'alpha' }, { level: 2, text: 'Beta ALPHA' }]
   const other = await completionAt('[[only#', [...KNOWN], 'a/b.md', { noteHeadings })
   assert.equal(other.filter, false)
@@ -340,4 +340,25 @@ test('[[# と [[ノート# の見出しの候補は、ノートに書いてあ�
   const otherNarrowed = await completionAt('[[only#ALP', [...KNOWN], 'a/b.md', { noteHeadings })
   assert.deepEqual(otherNarrowed.options.map((option) => option.label), ['alpha', 'Beta ALPHA'], '大文字と小文字は区別しない')
   assert.equal(otherNarrowed.from, '[[only#'.length)
+})
+
+test('[[#親#子 と [[ノート#親#子 で候補を選ぶと、最後の # のあとだけが替わり、親の見出しは残る', async () => {
+  const headings = '# 親\n\n## 子見出し\n\n# 別\n\n## 子見出し\n\n'
+  // 候補を選んだときと同じく apply を呼び、できた文を返す。
+  const pick = (doc, result) => {
+    const state = make(doc, { path: 'a/b.md' })
+    let out = null
+    const view = { state, dispatch: (spec) => { out = doc.slice(0, spec.changes.from) + spec.changes.insert + doc.slice(spec.changes.to) } }
+    const option = result.options[0]
+    option.apply(view, option, result.from, doc.length)
+    return out.slice(out.lastIndexOf('\n') + 1)
+  }
+  const own = headings + '[[#親#子'
+  const here = completionAt(own)
+  assert.equal(here.from, own.length - 1)
+  assert.equal(pick(own, here), '[[#親#子見出し]]')
+  const other = headings + '[[only#親#子'
+  const there = await completionAt(other, [...KNOWN], 'a/b.md', { noteHeadings: async () => [{ level: 1, text: '親' }, { level: 2, text: '子見出し' }] })
+  assert.equal(there.from, other.length - 1)
+  assert.equal(pick(other, there), '[[only#親#子見出し]]')
 })
