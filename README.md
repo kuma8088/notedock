@@ -110,7 +110,7 @@ In a folder where you have pressed "Open note" once, the editor server starts au
 
 ## Choosing settings with /notedock:setup
 
-If you'd like Claude to walk you through NoteDock's settings, type `/notedock:setup` in a Claude chat. Claude asks about the following settings and shows buttons to choose from. Click an option for each one, or type your own answer in the box below the options. If you have set something before, the first option keeps it as it is. Claude sets them the way you answer:
+If you'd like Claude to walk you through NoteDock's settings, type `/notedock:setup` in a Claude chat. Claude asks about the following settings and shows buttons to choose from. Click an option for each one. Besides the options, there is also a box where you can type your own answer. If you have set something before, the first option keeps it as it is. Claude sets them the way you answer:
 
 - The display language (see "Display language" below). If you haven't chosen English or 日本語 before, Auto, the recommended option, comes first
 - Whether to use daily notes, and which folder they go in (see "Daily notes and tasks" below). If no folder is set yet, the options are a folder named `Daily Notes`, choosing the folder later on the settings screen, and not using daily notes
@@ -602,7 +602,7 @@ claude.ai で追加できないときは、プラグインの zip ファイル�
 
 ## /notedock:setup で設定を決める
 
-NoteDock の設定を Claude に聞かれながら決めたいときは、Claude のチャットで `/notedock:setup` と打ちます。Claude が次の設定を、選択肢のボタンを付けて聞きます。それぞれボタンを押して選ぶか、選択肢の下の欄に自分の答えを書きます。前に決めた設定があれば、一番上の選択肢が「今のまま」になります。答えたとおりに、Claude が設定します。
+NoteDock の設定を Claude に聞かれながら決めたいときは、Claude のチャットで `/notedock:setup` と打ちます。Claude が次の設定を、選択肢のボタンを付けて聞きます。それぞれボタンを押して選びます。選択肢のほかに、自分で答えを書く欄もあります。前に決めた設定があれば、一番上の選択肢が「今のまま」になります。答えたとおりに、Claude が設定します。
 
 - 表示の言語（下の「表示の言語」）。前に English か日本語を選んでいなければ、一番上は、おすすめの「自動」です
 - デイリーノートを使うかどうかと、その置き場のフォルダー（下の「デイリーノートとタスク」）。置き場をまだ決めていなければ、選択肢は、`Daily Notes` という名前のフォルダー、あとで設定の画面で選ぶ、使わない、の3つです
