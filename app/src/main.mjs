@@ -1,6 +1,6 @@
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, startCompletion } from '@codemirror/autocomplete'
 import { defaultKeymap, deleteLine, history, historyKeymap, indentWithTab, insertNewline, isolateHistory, toggleComment, undoDepth } from '@codemirror/commands'
-import { deleteMarkupBackward, insertNewlineContinueMarkup } from '@codemirror/lang-markdown'
+import { deleteMarkupBackward } from '@codemirror/lang-markdown'
 import {
   HighlightStyle,
   foldAll,
@@ -16,7 +16,7 @@ import {
 import { languages } from '@codemirror/language-data'
 import { openSearchPanel, search, searchKeymap, selectNextOccurrence } from '@codemirror/search'
 import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state'
-import { EditorView, placeholder, crosshairCursor, drawSelection, dropCursor, hoverTooltip, keymap, rectangularSelection } from '@codemirror/view'
+import { EditorView, crosshairCursor, drawSelection, dropCursor, hoverTooltip, keymap, rectangularSelection } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 
 import { bindChatCode, CHAT_PARTNER_TEXT, chatImageUrl, chatLinkFromHash, fileUrl, keepChatDraft, markKeyRefused, needTicketUrl, recalledChatLink, sendFailText, setFileKey, stashBindCode, takeChatDraft, takeKeyRefused, ticketFromHash, tokenFromHash } from './access.mjs'
@@ -24,7 +24,7 @@ import { appearanceVars } from './appearance.mjs'
 import { findHeading, hashKeys, hashMarkField, hashTooltipClass, headingsOf, linkCompletion, tagCompletion, wikiLinkCompletion } from './complete.mjs'
 import { calendarModel, shiftMonth } from './calendar.mjs'
 import { createTimelineSide } from './timeline-side.mjs'
-import { periodInfo, todayButtonHidden } from './periodic.mjs'
+import { panelKey, periodicPanelAfterChange, periodicPanelShown, periodInfo, todayButtonHidden } from './periodic.mjs'
 import { PRODUCT } from './product.mjs'
 import { askChoice, askConfirm, askNewNote, askNewTask, askPlace, askText, showCopyable, showMessage } from './dialogs.mjs'
 import { copyText } from './copy.mjs'
@@ -36,6 +36,7 @@ import './html-text.mjs'
 import { isExternal, normalizeKey, relativeHref, resolveHref, wikiLinkOf } from './links.mjs'
 import { absolutePath, ancestorsOf, buildTree, checkNewNote, childFolders, defaultNoteDir, newNotePath, noteFolders, planFailure, rememberPlace, resolvePasted, searchFolders } from './files.mjs'
 import { alphaChildEnter, alphaListEnter } from './alpha-list.mjs'
+import { continueListMarkup } from './list-enter.mjs'
 import { foldedLines, foldsChanged, listMarkerFold } from './folds.mjs'
 import { hangingIndent } from './hanging.mjs'
 import { noteMarkdown } from './markdown-ext.mjs'
@@ -54,6 +55,7 @@ import { slashCandidates, slashQuery } from './slash.mjs'
 import { beginTableCell, historyStep, showMenu } from './widgets.mjs'
 import { TASK_FOLDER, frontmatterBlock, isTaskItems, isTaskNote } from './tasks.mjs'
 import { nextRelatedLinks, relatedView } from './task-related.mjs'
+import { outlineLinksView } from './outline-links.mjs'
 import { checkNewTask, dailyDateOf } from './task-buckets.mjs'
 import { createTaskSide } from './task-side.mjs'
 import { createTagSide, tagsShownAtStart } from './tag-side.mjs'
@@ -67,6 +69,7 @@ import { TASK_APPLY_MS, TASK_CHECK_FAILED, TASK_SAVE_MS, answerApplyRequest, ans
 import { backCandidates, openReturn, pushTrail, returnCandidates, runBack, stillOnGone, trailAfterPop, trailAfterReturn } from './note-trail.mjs'
 import { parseFrontmatter, setProperty } from './yaml-lite.mjs'
 import { fillIcons, showHeadingButton, showSplitButton, showThemeButton } from './icons.mjs'
+import { buildStart, startItems } from './start.mjs'
 import { setupTips } from './tip.mjs'
 import { setupToast } from './toast.mjs'
 import { oneRow } from './bar-fit.mjs'
@@ -90,7 +93,7 @@ function setRightOpen(open) {
 // 右の枠が操作中か（右の枠で使う）。左から ACTIVE で知らされる。
 let paneActive = false
 // 左の枠で使う。右の枠から OPENED と STATE で知らされた、右の枠のノートの様子。
-let rightState = { path: null, dirty: false, headings: null, lines: null }
+let rightState = { path: null, dirty: false, headings: null, lines: null, related: false }
 // 右の枠の準備ができたら開いてもらうノート。分けた直後や、分けてすぐ右で開くときに使う。
 let rightWant = null
 // 右の枠が最後に知らせてきた、開いているノート。同じノートの OPENED は見出しの更新として扱う。
@@ -380,6 +383,10 @@ let notes = []
 let known = null
 // ノートの一覧（known）が途中まで（ノートが多すぎるとき）か。GET /api/notes の truncated。
 let notesTruncated = false
+// Vault の中の画像（GET /api/notes の assets）。![[画像.png]] を名前から探すのに使う。
+let assets = null
+// 前に受け取った assets を1つの文字にしたもの。変わったときだけ表示を作り直す。
+let assetsText = ''
 let currentPath = null
 // この枠で開いたノートの順番（0.1.5 J。タスクを削除したあとの戻り先に使う）。メモリーの中だけ。左右の枠は別のページなので、枠ごとに別。
 let noteTrail = []
@@ -830,10 +837,11 @@ function editorKeysFor(keys) {
     // # の候補だけ、最初は何も選ばない（M2）。印がないときは何もせず、次の completionKeymap に渡す。
     ...hashKeys(),
     ...completionKeymap,
-    // 「a. 」「b. 」の英字の項目は先に見る（alpha-list.mjs）。次に英字の項目の下の子。そうでなければ Markdown の標準の続け方。
+    // 「a. 」「b. 」の英字の項目は先に見る（alpha-list.mjs）。次に英字の項目の下の子。そうでなければ Markdown の標準の続け方
+    // （list-enter.mjs。空の項目では空行を入れずに1段戻り、スペースで字下げしたリストでも行を壊さない）。
     { key: 'Enter', run: alphaListEnter },
     { key: 'Enter', run: alphaChildEnter },
-    { key: 'Enter', run: insertNewlineContinueMarkup },
+    { key: 'Enter', run: continueListMarkup },
     { key: 'Backspace', run: deleteMarkupBackward },
     { key: 'Shift-Enter', run: softBreak },
     { key: 'Mod-s', run: saveNow, preventDefault: true },
@@ -1085,7 +1093,7 @@ const hoverPreview = hoverTooltip(
             doc: note.text.slice(0, 20000),
             extensions: [
               noteMarkdown(languages),
-              noteContext.of({ path: resolved.path, known, isTooltip: true }),
+              noteContext.of({ path: resolved.path, known, assets, isTooltip: true }),
               // 小窓でも、タスクへのリンクは押せないチェックボックスで出す（K2）。
               taskTableField.init(() => taskTable),
               tagColorsField.init(() => tagColors),
@@ -1159,7 +1167,7 @@ function extensionsFor(path, canEdit) {
 // onTaskCheck：タスクへのリンクのチェックボックスを押したとき（K3）。小窓の noteContext には入れない（押せないまま）。
 // onCodeCopy：コードのかたまりのコピーのボタンを押したとき（0.1.7）。小窓には入れない（ボタンを出さない）。
 function noteContextFor(path, canEdit) {
-  return noteContext.of({ path, known, newNoteDir: defaultNoteDir(path, noteFolders(notes)), api, editable: canEdit, onTaskCheck: checkTask, onCodeCopy: copyCode })
+  return noteContext.of({ path, known, assets, newNoteDir: defaultNoteDir(path, noteFolders(notes)), api, editable: canEdit, onTaskCheck: checkTask, onCodeCopy: copyCode })
 }
 
 function onUpdate(update) {
@@ -1250,6 +1258,13 @@ function applyMode(requested) {
     view.dispatch({ effects: [setMode.of(mode), editableSlot.reconfigure(editableExtensions(editable))] })
   }
   syncToolbar()
+  // ソースの表示では「関連」の欄が本文に出ないので、目次の下のバックリンクの欄を出し直す（右の枠は左へ知らせる）。
+  // 右の枠は、ノートを開いているときだけ知らせる（起動したときの呼び出しで、開いていないことを左へ伝えて、開き直すノートを消さないため）。
+  if (PANE === 'right') {
+    if (view && currentPath) postOpened()
+  } else {
+    drawOutlineLinks()
+  }
 }
 
 const CLEAN_STATES = new Set(['saved', 'updated', 'readonly'])
@@ -1307,7 +1322,7 @@ function readerView(parent, text) {
       doc: text,
       extensions: [
         noteMarkdown(languages),
-        noteContext.of({ path: currentPath ?? '', known, isTooltip: true, localImagesOnly: true }),
+        noteContext.of({ path: currentPath ?? '', known, assets, isTooltip: true, localImagesOnly: true }),
         tagColorsField.init(() => tagColors),
         previewField,
         EditorView.editable.of(false),
@@ -2104,7 +2119,8 @@ function headingsForPane() {
 }
 
 function postOpened() {
-  toLeft({ type: MSG.OPENED, path: currentPath, headings: paneActive && view ? headingsForPane() : null })
+  // related：「関連」の欄が出ているタスクのノートか（左の目次の下にバックリンクの欄を出さないため）。
+  toLeft({ type: MSG.OPENED, path: currentPath, headings: paneActive && view ? headingsForPane() : null, related: relatedInBody() })
 }
 
 let outlineTimer = null
@@ -2114,19 +2130,111 @@ function scheduleOutline() {
   outlineTimer = setTimeout(renderOutline, 300)
 }
 
+// ---- 目次の列の下の「バックリンク」の欄（0.1.11。A-004 log-038 の5番） ----
+// 目次が見せているノート（右の枠が操作中なら右のノート）へのリンクがあるノート。問い合わせは「関連」の欄と同じ GET /api/backlinks。
+// 返事には問い合わせたパスを付け、今の目次のノートについてのものだけ使う（nextRelatedLinks）。
+let outlineLinks = null
+let outlineLinksSeq = 0
+let outlineLinksFailed = null
+let outlineLinksAsked = 0
+// 最後に問い合わせたノート。目次のノートが変わったときだけ問い合わせる（打つたびの描き直しでは問い合わせない）。
+let outlineLinksFor = null
+const outlinePath = () => (rightActive() ? rightState.path : currentPath)
+const outlineLinksLoader = createLatestLoader(
+  async () => {
+    const path = outlinePath()
+    if (!path) return null
+    const result = await request(`/api/backlinks?path=${encodeURIComponent(path)}`)
+    return result.ok ? { ...result.data, path } : null
+  },
+  { accept: (data) => Array.isArray(data?.notes) && typeof data.path === 'string' },
+)
+
+// 本文に「関連」の欄が出ているか（タスクのノートで、ソースの表示でないとき。preview.mjs はソースの表示では欄を出さない）。
+const relatedInBody = () => Boolean(view && mode !== 'source' && relatedNow())
+
+// 持っているものだけで欄を描く（問い合わせない）。目次を閉じているとき・ノートがないとき・タスクのノートでは出さない。
+function drawOutlineLinks() {
+  const box = $('outline-links')
+  const right = rightActive()
+  const related = right ? rightState.related : relatedInBody()
+  const model = $('outline').hidden || (!right && !view) ? null : outlineLinksView(outlinePath(), { links: outlineLinks, failed: outlineLinksFailed, related })
+  box.hidden = !model
+  if (!model) return box.replaceChildren()
+  const title = document.createElement('h2')
+  title.className = 'outline-links-title'
+  title.textContent = t('main.outline.links')
+  if (model.state === 'ok') {
+    const count = document.createElement('span')
+    count.className = 'outline-links-count'
+    count.textContent = String(model.notes.length)
+    title.append(' ', count)
+  }
+  const rows = [title]
+  const line = (key) => {
+    const p = document.createElement('p')
+    p.className = 'outline-empty'
+    p.textContent = t(key)
+    rows.push(p)
+  }
+  if (model.state === 'loading') line('main.outline.linksLoading')
+  else if (model.state === 'failed') line('main.outline.linksFailed')
+  else if (!model.notes.length) line('main.outline.linksNone')
+  for (const note of model.notes) {
+    const item = document.createElement('button')
+    item.type = 'button'
+    item.className = 'outline-item outline-link'
+    item.title = note.path
+    item.textContent = note.label
+    if (note.folder !== null) {
+      const folder = document.createElement('span')
+      folder.className = 'outline-link-folder'
+      folder.textContent = note.folder || '/'
+      item.append(' ', folder)
+    }
+    item.addEventListener('click', (event) => {
+      openIn(targetPane({ meta: event.metaKey || event.ctrlKey, from: 'sidebar', active: activePane() }), note.path)
+      if (isNarrow()) $('outline').hidden = true
+    })
+    rows.push(item)
+  }
+  if (model.truncated) line('main.outline.linksTruncated')
+  box.replaceChildren(...rows)
+}
+
+// 問い合わせて、届いたら描き直す。きっかけは、目次のノートが変わったとき・目次を開いたとき・refreshTasks（60秒ごと、保存、画面に戻ったとき）。
+async function refreshOutlineLinks() {
+  const path = outlinePath()
+  if (PANE === 'right' || $('outline').hidden || !path) return
+  outlineLinksFor = path
+  const seq = ++outlineLinksAsked
+  const answer = await outlineLinksLoader.load()
+  const now = outlinePath()
+  if (!now) return
+  const state = { links: outlineLinks, linksSeq: outlineLinksSeq, failed: outlineLinksFailed }
+  const next = nextRelatedLinks(state, { ...answer, seq }, now)
+  outlineLinks = next.links
+  outlineLinksSeq = next.linksSeq
+  outlineLinksFailed = next.failed
+  drawOutlineLinks()
+}
+
 function renderOutline() {
   const box = $('outline')
   // 右の枠が操作中なら、右の枠から知らされた見出しを出し、押したら右の枠をその見出しへ動かす。
   const right = rightActive()
+  drawOutlineLinks()
+  if (!box.hidden && outlinePath() !== outlineLinksFor) refreshOutlineLinks().catch(() => {})
   if (box.hidden || (!right && !view)) return
-  box.replaceChildren()
+  const heads = $('outline-heads')
+  heads.replaceChildren()
   const headings = right ? (rightState.headings ?? []) : headingsOf(view.state)
   const path = right ? rightState.path : currentPath
   if (!headings.length) {
     const empty = document.createElement('p')
     empty.className = 'outline-empty'
     empty.textContent = t(path ? 'main.outline.noHeadings' : 'main.outline.noNote')
-    box.append(empty)
+    heads.append(empty)
     return
   }
   for (const heading of headings) {
@@ -2140,7 +2248,7 @@ function renderOutline() {
       // 狭い幅では目次が本文に重なるので、閉じて移動先を見せる。
       if (isNarrow()) box.hidden = true
     })
-    box.append(item)
+    heads.append(item)
   }
 }
 
@@ -2196,6 +2304,8 @@ function toggleOutline() {
     $('tasks-side').hidden = true
     $('tags-side').hidden = true
     box.hidden = false
+    // 閉じているあいだに増えた・減ったリンクも出すよう、開くたびに問い合わせる。
+    outlineLinksFor = null
     renderOutline()
   } else {
     closeOutline()
@@ -2646,6 +2756,7 @@ async function openNoteNow(path, { push = true, anchor = '', startMode = 'live',
   openRound += 1
   if (view) view.setState(state)
   else view = new EditorView({ state, parent: $('editor') })
+  $('start')?.remove()
   // 開いた直後は、カーソルが先頭にあっても記号を出さない（本人が本文をクリックするまで。マウス以外で本文にフォーカスが入ったときも外す）。
   view.dispatch({ effects: setCursorQuiet.of(true) })
   applyMode(nextMode)
@@ -2806,10 +2917,51 @@ function lockGoneNote() {
   banner.textContent = t('main.trashedHere')
 }
 
+// 最近開いたノートは、サーバーの Vault 別フォルダーに覚える（server/recent.mjs。アプリを開き直しても残るように）。
+// 手元の写しはすぐ書き換え、サーバーへは待たずに送る。送れなくてもノートを開く邪魔はしない。20件はサーバーの RECENT_MAX と同じ。
+let recentNotes = []
 function rememberRecent(path) {
-  const recent = storage.get(`recent:${vaultName}`, []).filter((item) => item !== path)
-  recent.unshift(path)
-  storage.set(`recent:${vaultName}`, recent.slice(0, 20))
+  recentNotes = [path, ...recentNotes.filter((item) => item !== path)].slice(0, 20)
+  request('/api/recent', { method: 'POST', body: JSON.stringify({ path }) }).catch(() => {})
+}
+
+async function loadRecent() {
+  try {
+    const result = await request('/api/recent')
+    if (result.ok && Array.isArray(result.data?.notes)) recentNotes = result.data.notes
+  } catch {
+    // サーバーが止まっている間は、手元の写しのまま。
+  }
+}
+
+// 何も開いていないときの画面（start.mjs）。空のエディターの上に重ねて出し、ノートを開いたら消す。
+// 一覧が変わったときだけ描き直す（60秒ごとの読み直しで、ボタンのフォーカスが外れないように）。
+function renderStart() {
+  const old = $('start')
+  if (currentPath) {
+    old?.remove()
+    return
+  }
+  const items = startItems(recentNotes, notes)
+  const key = JSON.stringify(items)
+  if (old?.dataset.items === key) return
+  const box = buildStart(document, {
+    items,
+    labels: {
+      newNote: t('html.new-note.label'),
+      find: t('html.open-note.label'),
+      guide: keyLabel(t('main.start.guide')),
+      recent: t('main.start.recent'),
+    },
+    onNew: () => newNoteFromButton(),
+    onFind: () => openSwitcher(),
+    onOpen: (path, event) => openIn(targetPane({ meta: event.metaKey || event.ctrlKey, from: 'sidebar', active: activePane() }), path),
+  })
+  box.id = 'start'
+  box.dataset.items = key
+  fillIcons(box)
+  if (old) old.replaceWith(box)
+  else $('editor').append(box)
 }
 
 // propLink：プロパティ欄の goal・parent のリンク（widgets.mjs の propLinkBox の data-prop-link）。開く前にノートがあるかを確かめ、
@@ -2912,11 +3064,19 @@ async function refreshNotes() {
   $('files-notice').hidden = !result.data.truncated
   const changed = JSON.stringify([result.data.notes, folders]) !== filesRendered
   known = new Set(result.data.known.map(normalizeKey))
+  assets = new Set((result.data.assets ?? []).map(normalizeKey))
+  // Obsidian で貼った画像のように、エディターの外で足された画像を、開いたままのノートでも出す（一覧は60秒ごとにも読み直す）。
+  const nextAssetsText = (result.data.assets ?? []).join('\n')
+  const assetsChanged = nextAssetsText !== assetsText
+  assetsText = nextAssetsText
   notesTruncated = result.data.truncated === true
   // 変わっていなければ描き直さない。キーボードの位置が外れないようにする。
   if (changed && PANE !== 'right') renderFiles()
+  if (assetsChanged) redrawLinks()
   // 一覧が変わると、「戻る」で戻れるノートも変わる（ゴミ箱へ移した・エディターの外で消した・作ったノート）。
   syncBackButton()
+  // 何も開いていないときの画面の「最近開いたノート」から、消えたノートを外す。
+  if ($('start')) renderStart()
 }
 
 const NARROW_WIDTH = 860
@@ -3963,6 +4123,7 @@ async function refreshTasks() {
   finishSide?.(data ? taskView.shown() : null)
   // 「関連」の欄も読み直す（60秒ごと・画面に戻ったとき・保存したとき・反対の枠からの知らせが、どれもここを通る。設計2-7）。
   refreshRelated().catch(() => {})
+  refreshOutlineLinks().catch(() => {})
   return data
 }
 
@@ -4581,8 +4742,14 @@ async function openHotkeys() {
   } catch {
     // 読めなければ、前に読んだ値のまま開く。
   }
+  // デイリーノートの置き場の欄に出す、今の置き場（A-004 log-038）。
+  await drawCalendar().catch(() => {})
   if (hotkeySettings) return
-  hotkeySettings = openHotkeySettings({ current: currentHotkeys, check: checkHotkey, change: changeHotkey, mac: IS_MAC, language: languageChoice, onClose: () => { hotkeySettings = null } })
+  const periodic = {
+    current: () => (typeof periodicState?.periodicRoot === 'string' ? periodicState.periodicRoot : null),
+    choose: choosePeriodicRoot,
+  }
+  hotkeySettings = openHotkeySettings({ current: currentHotkeys, check: checkHotkey, change: changeHotkey, mac: IS_MAC, language: languageChoice, periodic, onClose: () => { hotkeySettings = null } })
 }
 
 // 使えなかったキーの理由を、閉じるボタン付きのお知らせで出す。文が前と同じなら出し直さない。右の枠では出さない（左が同じ設定を読んで出す）。
@@ -4791,6 +4958,12 @@ async function drawCalendar() {
   periodicStateMonth = month
   // 今日のノートの置き場が決まっていないVaultでは、ボタンも出さない（カレンダーの場所に案内を出す）。
   $('today-note').hidden = todayButtonHidden(periodicState)
+  if (result.ok) {
+    // 置き場が決まった・外れたと分かったら、カレンダーと時間割の欄の出し隠しを合わせ直す（設定画面で選んだとき、チャットで変えたあとの読み直し）。
+    const before = noPeriodicRoot
+    noPeriodicRoot = periodicState?.disabled === true
+    if (before !== null && before !== noPeriodicRoot) applyPeriodicPanels()
+  }
   renderCalendar()
 }
 
@@ -4801,7 +4974,12 @@ function renderCalendar() {
     const notice = document.createElement('p')
     notice.id = 'calendar-notice'
     notice.textContent = t('main.calendar.noRoot')
-    box.replaceChildren(notice)
+    const choose = document.createElement('button')
+    choose.type = 'button'
+    choose.id = 'calendar-choose'
+    choose.textContent = t('main.calendar.chooseRoot')
+    choose.addEventListener('click', () => choosePeriodicRoot())
+    box.replaceChildren(notice, choose)
     return
   }
   // 今開いている日の印は、操作中の枠のノートに付ける。
@@ -4861,8 +5039,71 @@ function renderCalendar() {
 // 今日のデイリーノートの「Today」の下の時刻の行を、右の列に縦の帯で出す。描くのは timeline-side.mjs、計算は timeline.mjs。
 // 出す・隠すの設定はブラウザーが覚える（timeline-shown。覚えた値がなければ、カレンダーと同じく広い窓だけ出す）。
 // 予定が始まったときの知らせは、この設定が「出す」のときに出す。狭い窓でノートを開いて欄が閉じたときや、目次を出している間も出す。
+// 置き場が決まっていないあいだは、そのあいだに上の段のボタンで自分で出したときだけ出す（A-004 log-038。periodicPanelShown）。
 let timelineDefault = true
-const timelineOn = () => storage.get('timeline-shown', timelineDefault) === true
+const timelineOn = () => periodicPanelShown(storage.get(panelKey('timeline-shown', noPeriodicRoot === true), null), noPeriodicRoot === true, timelineDefault) === true
+// カレンダーも同じ。覚えた値がなければ、広い窓で始めたときだけ出す（timelineDefault）。
+const calendarOn = () => periodicPanelShown(storage.get(panelKey('calendar-shown', noPeriodicRoot === true), null), noPeriodicRoot === true, timelineDefault) === true
+// 日付のノートの置き場が決まっていないか（drawCalendar の答え。null はまだ分からない）。
+let noPeriodicRoot = null
+
+// 置き場が決まった・外れたときに、カレンダーと時間割の欄を、覚えた値（なければ既定）に合わせる。目次を出しているあいだは、閉じたときに戻す側を合わせる。
+// 置き場が決まったときは、出ている欄を隠さない（periodicPanelAfterChange）。
+function applyPeriodicPanels() {
+  if (PANE === 'right') return
+  const noRoot = noPeriodicRoot === true
+  const outline = !$('outline').hidden
+  const calendar = periodicPanelAfterChange(calendarOn(), outline ? calendarUnderOutline : !$('calendar').hidden, noRoot)
+  const timeline = periodicPanelAfterChange(timelineOn(), outline ? timelineUnderOutline : !$('timeline').hidden, noRoot)
+  // 出ている欄を残したときは、出したものとして覚える（時間割の読み直しと予定の知らせ、次に開いたときが、出している欄に合うように）。
+  if (calendar && !calendarOn()) storage.set(panelKey('calendar-shown', noRoot), true)
+  if (timeline && !timelineOn()) storage.set(panelKey('timeline-shown', noRoot), true)
+  if (outline) {
+    calendarUnderOutline = calendar
+    timelineUnderOutline = timeline
+    return
+  }
+  if (calendar === $('calendar').hidden) showCalendar(calendar, { remember: false })
+  if (timeline === $('timeline').hidden) showTimeline(timeline, { remember: false })
+  else if (timeline) timelineSide.refresh()
+}
+
+// デイリーノートの置き場を、Vault の中のフォルダーの一覧から選んで保存する（A-004 log-038）。設定画面の欄と、カレンダー・時間割の欄の「置き場を選ぶ」から呼ぶ。
+// 「使わない」は置き場の設定を消す（ひな形の設定も消える。本人の了承済み）。そのとき、置き場がないあいだに出した欄の覚えも消して、欄を隠す。
+// 返り値：{ ok: true, root }（root は選んだフォルダー、使わないときは null）、やめたら null、保存できなければ { ok: false, why }。
+async function choosePeriodicRoot() {
+  await drawCalendar().catch(() => {})
+  const start = typeof periodicState?.periodicRoot === 'string' ? periodicState.periodicRoot : ''
+  const dir = await askPlace({
+    title: t('main.periodicRoot.title'),
+    folders: placeFolders(),
+    start: start && placeFolders().includes(start) ? start : '',
+    topLabel: vaultLabel || t('main.files.folder'),
+    childFolders,
+    searchFolders,
+    confirm: t('main.periodicRoot.confirm'),
+    whereText: (place) => t('main.periodicRoot.where', { place }),
+    none: t('main.periodicRoot.none'),
+    topNote: placeFolders().length ? t('main.periodicRoot.notTop') : t('main.periodicRoot.noFolders'),
+  })
+  if (dir === null) return null
+  const root = dir === false ? null : dir
+  let result
+  try {
+    result = await request('/api/settings', { method: 'PUT', body: JSON.stringify({ periodicRoot: root }) })
+  } catch {
+    return { ok: false, why: t('main.periodicRoot.failed') }
+  }
+  if (!result.ok) return { ok: false, why: result.data?.errors?.join('\n') || t('main.periodicRoot.failed') }
+  if (root === null) {
+    storage.remove(panelKey('calendar-shown', true))
+    storage.remove(panelKey('timeline-shown', true))
+  }
+  await drawCalendar().catch(() => {})
+  applyPeriodicPanels()
+  if (timelineOn()) timelineSide.refresh()
+  return { ok: true, root }
+}
 
 // 今日のノートを読む。置き場は POST /api/periodic/open の dryRun で調べるだけで、ノートは作らない。
 // 左の枠で開いていれば、保存の前の打ちかけの文字を使う。
@@ -4881,6 +5122,7 @@ const timelineSide = createTimelineSide({
   load: loadTimeline,
   notify: (text) => toast?.show(text),
   notifying: timelineOn,
+  chooseRoot: () => choosePeriodicRoot(),
 })
 
 // 時間割に出しているノート（今日のノート、0時を過ぎて前の日の帯に続けているあいだは前の日のノートも）を左の枠で打っている間は、
@@ -4896,7 +5138,7 @@ function scheduleTimelineText() {
 
 function showTimeline(show, { remember = true } = {}) {
   $('timeline').hidden = !show
-  if (remember) storage.set('timeline-shown', show)
+  if (remember) storage.set(panelKey('timeline-shown', noPeriodicRoot === true), show)
   if (show) {
     closeOutline()
     $('timeline').hidden = false
@@ -4907,7 +5149,7 @@ function showTimeline(show, { remember = true } = {}) {
 
 function showCalendar(show, { remember = true } = {}) {
   $('calendar').hidden = !show
-  if (remember) storage.set('calendar-shown', show)
+  if (remember) storage.set(panelKey('calendar-shown', noPeriodicRoot === true), show)
   if (show) {
     closeOutline()
     $('calendar').hidden = false
@@ -4964,14 +5206,14 @@ function openSwitcher() {
   renderSwitcher('')
   if (!dialog.open) dialog.showModal()
   input.focus()
-  refreshNotes().then(() => renderSwitcher(input.value))
+  Promise.all([refreshNotes(), loadRecent()]).then(() => renderSwitcher(input.value))
 }
 
 function renderSwitcher(query) {
   const list = $('switcher-list')
   const pasted = resolvePasted(query, rootPaths, allNotes, platform)
   const needle = pasted ? pasted.toLowerCase().normalize('NFC') : query.trim().toLowerCase().normalize('NFC')
-  const source = needle ? notes.filter((note) => note.toLowerCase().normalize('NFC').includes(needle)) : storage.get(`recent:${vaultName}`, []).filter((note) => notes.includes(note)).concat(notes.slice(0, 30))
+  const source = needle ? notes.filter((note) => note.toLowerCase().normalize('NFC').includes(needle)) : startItems(recentNotes, notes).map((item) => item.path).concat(notes.slice(0, 30))
   // 名前に入っているものを先に並べてから、上限で切る。
   const nameHit = (note) => (note.split('/').at(-1).toLowerCase().includes(needle) ? 0 : 1)
   const ordered = needle ? [...source].sort((a, b) => nameHit(a) - nameHit(b)) : source
@@ -5333,7 +5575,7 @@ async function closeSplit() {
   setRightOpen(false)
   rightWant = null
   rightShown = null
-  rightState = { path: null, dirty: false, headings: null, lines: null }
+  rightState = { path: null, dirty: false, headings: null, lines: null, related: false }
   syncSplitButton()
   if (reloadAfterSplit) {
     reloadAfterSplit = false
@@ -5409,6 +5651,7 @@ function receiveFromRight(data) {
     const path = typeof data.path === 'string' ? data.path : null
     rightState.path = path
     rightState.headings = Array.isArray(data.headings) ? data.headings : null
+    rightState.related = data.related === true
     // 同じノートの OPENED は、書いている間の見出しの更新。ノートが変わったときだけカレンダーを描き直す。
     if (path !== rightShown) {
       rightShown = path
@@ -5714,8 +5957,10 @@ async function start() {
   $('files').hidden = !storage.get('files-shown', innerWidth >= NARROW_WIDTH)
   await refreshNotes()
   const narrow = isNarrow()
-  showCalendar(storage.get('calendar-shown', !narrow), { remember: false })
   timelineDefault = !narrow
+  // 置き場が決まっているかを先に知ってから、カレンダーと時間割の欄を出すか決める（A-004 log-038）。今日のノートのボタンもここで決まる。
+  await drawCalendar()
+  showCalendar(calendarOn(), { remember: false })
   showTimeline(timelineOn(), { remember: false })
   timelineSide.start()
   const tasksShown = storage.get('tasks-shown', !narrow)
@@ -5727,8 +5972,6 @@ async function start() {
   // 境目を動かして覚えた欄の高さの割合は、上の showTagsSide などが、ノートを開く前に当てている。
   // 出している欄の最初の読み込みを待つ（隠している欄は待たない）。その前に開いたノートの行は、届いたときに見せ直す。
   revealAfterLoad(Promise.all([tasksLoad, tagsLoad]))
-  // カレンダーをたたんでいても、今日のノートのボタンを出すか隠すかは起動時に決める。
-  await drawCalendar()
   const params = new URLSearchParams(location.search)
   const path = params.get('note')
   if (path) {
@@ -5738,10 +5981,12 @@ async function start() {
   }
   if (!path && !view) {
     view = new EditorView({
-      state: EditorState.create({ doc: '', extensions: [EditorView.editable.of(false), placeholder(keyLabel(t('main.emptyPlaceholder')))] }),
+      state: EditorState.create({ doc: '', extensions: [EditorView.editable.of(false)] }),
       parent: $('editor'),
     })
     if ($('files').hidden) showFiles(true)
+    await loadRecent()
+    renderStart()
   }
   showPortMovedOnce(health)
   showUpdateNotice(health)

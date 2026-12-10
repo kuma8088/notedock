@@ -204,6 +204,8 @@ test('開いたときの最初のカーソルは、本文の最初の行の、�
   // コールアウトは1行目が部品なので、中身の行の「> 」のあと。
   const callout = '> [!note]\n> 中身'
   assert.equal(head(callout), callout.indexOf('中身'))
+  const titled = '> [!tip]- 題\n> 中身'
+  assert.equal(head(titled), titled.indexOf('中身'))
   // 行の途中の位置は動かさない。
   const state = opened('# 見出し')
   assert.equal(typingStart(state, 1), 1)

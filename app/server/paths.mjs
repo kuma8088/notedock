@@ -100,11 +100,14 @@ export function resolveAssetPath(root, rel) {
 // 件数は、ノート（.md）と調べたフォルダーの合計。non-note のファイルは数えない。
 // unlisted のフォルダー（名前は大文字小文字を区別しない）は、notes と folders には出さず、中のノートだけ known に入れる。
 // isHidden(フルパス) が true のものは、どこにも出さない。
+// assets：画像（ASSET_EXT）のパス。![[画像.png]] を名前から探すのに使う。unlisted の中も入れる。
+// 件数と truncated には入れない（画像が多い Vault で、ノートの一覧が途中までにならないように）。maxEntries 件で集めるのをやめる。
 export function scanVault(root, { unlisted = new Set(), isHidden = () => false, maxEntries = 20000, maxDepth = 32 } = {}) {
   const skip = new Set([...unlisted].map((name) => name.toLowerCase()))
   const notes = []
   const known = []
   const folders = []
+  const assets = []
   const unreadable = []
   let count = 0
   let truncated = false
@@ -148,11 +151,13 @@ export function scanVault(root, { unlisted = new Set(), isHidden = () => false, 
         count++
         known.push(`${prefix}${entry.name}`)
         if (!hiddenFromList) notes.push(`${prefix}${entry.name}`)
+      } else if (assets.length < maxEntries && ASSET_EXT.has(path.extname(entry.name).toLowerCase()) && !isHidden(full)) {
+        assets.push(`${prefix}${entry.name}`)
       }
     }
   }
   const plain = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
-  return { notes: notes.sort(plain), known: known.sort(plain), folders: folders.sort(plain), unreadable: unreadable.sort(plain), truncated }
+  return { notes: notes.sort(plain), known: known.sort(plain), folders: folders.sort(plain), assets: assets.sort(plain), unreadable: unreadable.sort(plain), truncated }
 }
 
 // 一覧に出さないフォルダーも含めた全部のノート。

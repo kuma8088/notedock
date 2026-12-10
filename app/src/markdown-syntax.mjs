@@ -4,7 +4,7 @@
 import { GFM } from '@lezer/markdown'
 
 import { AlphaListSyntax } from './alpha-list-syntax.mjs'
-import { parseWikiLink } from './links.mjs'
+import { EMBED_IMAGE, parseWikiLink } from './links.mjs'
 
 const DOLLAR = 36
 const OPEN_BRACKET = 91
@@ -107,6 +107,7 @@ const InlineMath = {
 }
 
 // 「![[」はImageの処理が「![」まで読み進めるので、ここには「[[」の形で来ない。
+// 画像の「![[画像.png]]」だけは、Imageより先に下の ImageEmbed が読む。
 const WikiLink = {
   defineNodes: [{ name: 'WikiLink' }],
   parseInline: [
@@ -125,6 +126,31 @@ const WikiLink = {
         if (cx.char(end + 2) === OPEN_PAREN) return -1
         if (!parseWikiLink(cx.slice(pos + 2, end))) return -1
         return cx.addElement(cx.elt('WikiLink', pos, end + 2))
+      },
+    },
+  ],
+}
+
+// Obsidianの画像の埋め込み「![[画像.png]]」「![[画像.png|200]]」。名前が画像の拡張子で終わるときだけ読む。
+// 「![[ノート]]」（ノートの埋め込み）は読まず、今までどおり Image の処理に任せる。
+const EXCLAMATION = 33
+const ImageEmbed = {
+  defineNodes: [{ name: 'ImageEmbed' }],
+  parseInline: [
+    {
+      name: 'ImageEmbed',
+      before: 'Image',
+      parse(cx, next, pos) {
+        if (next !== EXCLAMATION || cx.char(pos + 1) !== OPEN_BRACKET || cx.char(pos + 2) !== OPEN_BRACKET) return -1
+        let end = pos + 3
+        while (end < cx.end && cx.char(end) !== CLOSE_BRACKET) {
+          if (cx.char(end) === OPEN_BRACKET || cx.char(end) === NEWLINE) return -1
+          end += 1
+        }
+        if (cx.char(end) !== CLOSE_BRACKET || cx.char(end + 1) !== CLOSE_BRACKET) return -1
+        const parsed = parseWikiLink(cx.slice(pos + 3, end))
+        if (!parsed || !EMBED_IMAGE.test(parsed.file)) return -1
+        return cx.addElement(cx.elt('ImageEmbed', pos, end + 2))
       },
     },
   ],
@@ -255,4 +281,4 @@ const EmptyBulletNotUnderline = {
 }
 
 // 英字の項目は、読み取りの部分（AlphaListSyntax）だけ。プレビューでは、たたむ範囲を足した AlphaList に入れ替える（markdown-ext.mjs）。
-export const noteSyntaxExtensions = [GFM, Frontmatter, MathBlock, InlineMath, WikiLink, Highlight, ObsidianComment, Tag, EmptyBulletNotUnderline, AlphaListSyntax]
+export const noteSyntaxExtensions = [GFM, Frontmatter, MathBlock, InlineMath, ImageEmbed, WikiLink, Highlight, ObsidianComment, Tag, EmptyBulletNotUnderline, AlphaListSyntax]

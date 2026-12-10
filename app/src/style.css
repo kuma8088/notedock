@@ -956,6 +956,14 @@ body.split-open #banner {
 .outline-5 { padding-left: 46px; }
 .outline-6 { padding-left: 56px; }
 
+/* 目次の下の「バックリンク」の欄（0.1.11）。見出しの一覧との間に線を引く。 */
+/* 下の余白は、右下の「Claude」のボタンに最後の行が隠れないようにするため。 */
+#outline-links { margin-top: 12px; padding: 10px 0 40px; border-top: 1px solid var(--line); }
+#outline-links[hidden] { display: none; }
+.outline-links-title { margin: 0 0 4px; padding: 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.outline-links-count { font-weight: 400; }
+.outline-link-folder { margin-left: 4px; font-size: 0.85em; color: var(--muted); }
+
 .cm-editor {
   flex: 1;
   min-width: 0;
@@ -1444,6 +1452,12 @@ dialog::backdrop { background: rgb(0 0 0 / 30%); }
 .hotkey-settings .settings-language-note { margin: 6px 0 0; }
 .hotkey-settings .settings-language-note:empty { display: none; }
 .hotkey-settings .settings-setup .settings-hint { margin: 0; }
+/* デイリーノートの置き場の欄（A-004 log-038）。押すとフォルダーを選ぶ画面が開くので、選ぶ欄（select）と同じ見た目にして右に › を出す。 */
+.hotkey-settings .settings-field { display: block; width: 100%; padding: 6px 28px 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; position: relative; cursor: pointer; }
+.hotkey-settings .settings-field::after { content: '›'; position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+.hotkey-settings .settings-field[data-unset='true'] { color: var(--muted); }
+.hotkey-settings .settings-periodic-note { margin: 6px 0 0; }
+.hotkey-settings .settings-periodic-note:empty { display: none; }
 
 /* 置き場所を選ぶ部品 */
 .note-ask .place-label { margin: 0 0 4px; }
@@ -1470,6 +1484,8 @@ dialog::backdrop { background: rgb(0 0 0 / 30%); }
 .place-empty { margin: 4px 8px !important; color: var(--muted); }
 .place-where { margin: 0 0 8px !important; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .note-ask .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+/* 押せないときは薄くする（デイリーノートの置き場を選ぶ画面で、Vault の一番上にいるときの決めるボタン。A-004 log-038）。 */
+.note-ask .primary:disabled { opacity: 0.45; cursor: not-allowed; }
 
 #locked {
   display: none;
@@ -1811,6 +1827,63 @@ body[data-locked] #chat-open {
 /* 枠の下に隠れた最後の行まで読めるように、本文の下に余白をとる。 */
 body.chat-on #editor .cm-content { padding-bottom: 220px; }
 
+/* 何も開いていないときの画面（0.1.11。A-004 log-038 の3）。空のエディターの上に重ね、本文と同じ左右の余白で縦に並べる。 */
+#start {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow-y: auto;
+  padding: 32px calc(var(--note-margin) + 6px) 40px;
+  background: var(--bg);
+  font-family: var(--ui);
+}
+body.chat-on #start { padding-bottom: 220px; }
+/* 狭い窓では右の列と目次が上に重なるので、どちらかが出ているあいだは、その幅（下の max-width: 640px の #side・#outline と同じ）だけ右を空ける。 */
+@media (max-width: 640px) {
+  body:not([data-pane='right']) #layout:has(> #side:not([hidden])) > #editor > #start,
+  body:not([data-pane='right']) #layout:has(> #outline:not([hidden])) > #editor > #start { padding-right: calc(min(320px, 85vw) + 16px); }
+}
+#start .start-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#start .start-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+/* 暗い画面では --surface と --hover が同じ色なので、乗せたときは --code-bg にする（「置き場を選ぶ」と同じ）。 */
+#start .start-actions button:hover { background: var(--code-bg); }
+#start .start-guide { margin: 16px 0 0; max-width: var(--note-width); color: var(--muted); font-size: 14px; line-height: 1.6; }
+#start .start-head { margin: 24px 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+#start .start-recent { list-style: none; margin: 0; padding: 0; max-width: var(--note-width); }
+#start .start-recent button {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  padding: 5px 8px;
+  margin-left: -8px;
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+}
+#start .start-recent button:hover { background: var(--hover); }
+#start .start-name { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#start .start-dir { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12.5px; }
+
 @media (max-width: 640px) {
   body:not([data-pane='right']) #chat-panel { width: calc(100vw - 16px); }
   body:not([data-pane='right']) [data-dock='top-left'], body:not([data-pane='right']) [data-dock='bottom-left'] { left: 8px; }
@@ -2109,6 +2182,33 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   margin: 0;
   color: var(--muted);
   line-height: 1.5;
+}
+
+/* 置き場が決まっていないときの「置き場を選ぶ」（A-004 log-038）。カレンダーと時間割の欄で同じ、枠の付いたボタンの見た目にする。 */
+#calendar #calendar-choose,
+#timeline .tl-choose {
+  margin: 6px 0 0;
+  align-self: flex-start;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 3px 10px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+#calendar #calendar-choose:hover,
+#timeline .tl-choose:hover {
+  background: var(--code-bg);
+}
+
+#timeline .tl-choose {
+  margin: 0 0 6px;
+}
+
+#timeline .tl-choose[hidden] {
+  display: none;
 }
 
 #today-note[hidden] {

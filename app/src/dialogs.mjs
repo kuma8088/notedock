@@ -251,7 +251,9 @@ export function askNewNote({ folders, selected, topLabel, check, recent, childFo
 }
 
 // ノートやフォルダーを動かす先を聞く。選んだフォルダー（'' は一番上）か、やめたら null を返す。
-export function askPlace({ title: heading, folders, start, topLabel, recent, childFolders, searchFolders, exclude, confirm = t('dialogs.moveHere') }) {
+// デイリーノートの置き場を選ぶとき（A-004 log-038）は、whereText で下の行の文を、none で「使わない」のボタンの文（押すと false を返す）を、
+// topNote で一番上を選べない理由を渡す（一番上にいるあいだは、理由を出して決めるボタンを押せなくする）。
+export function askPlace({ title: heading, folders, start, topLabel, recent, childFolders, searchFolders, exclude, confirm = t('dialogs.moveHere'), whereText = (place) => t('dialogs.moveTo', { place }), none = null, topNote = null }) {
   return open((dialog, finish) => {
     dialog.classList.add('note-ask-wide')
     const title = document.createElement('p')
@@ -259,6 +261,12 @@ export function askPlace({ title: heading, folders, start, topLabel, recent, chi
     title.textContent = heading
     const where = document.createElement('p')
     where.className = 'place-where'
+    const ok = button(confirm, () => finish(picker.value()), true)
+    const show = (dir) => {
+      const atTop = Boolean(topNote) && dir === ''
+      where.textContent = atTop ? topNote : whereText(placeText(dir, topLabel))
+      ok.disabled = atTop
+    }
     const picker = placePicker({
       folders,
       start,
@@ -267,12 +275,12 @@ export function askPlace({ title: heading, folders, start, topLabel, recent, chi
       childFolders,
       searchFolders,
       exclude,
-      onChange: (dir) => {
-        where.textContent = t('dialogs.moveTo', { place: placeText(dir, topLabel) })
-      },
+      onChange: show,
     })
-    where.textContent = t('dialogs.moveTo', { place: placeText(start, topLabel) })
-    dialog.append(title, picker.element, where, actions(button(t('dialogs.cancel'), () => finish(null)), button(confirm, () => finish(picker.value()), true)))
+    show(start)
+    const buttons = [button(t('dialogs.cancel'), () => finish(null))]
+    if (none) buttons.push(button(none, () => finish(false)))
+    dialog.append(title, picker.element, where, actions(...buttons, ok))
   })
 }
 

@@ -15,7 +15,7 @@ import { setTagColors, tagColorsField } from '../src/preview.mjs'
 import { tagColorTable } from '../src/tag-colors.mjs'
 import { buildTaskTable, withTaskStatus } from '../src/task-check.mjs'
 import { addColumn, addRow, deleteRow, parseTable, replaceCell, setAlign, sortRows, splitRow } from '../src/table-model.mjs'
-import { CheckboxWidget, CodeCopyWidget, FrontmatterWidget, TaskAliasWidget, TaskRelatedWidget, TableWidget, cleanCss, hasExternalRef, imagePlan, isExternalHref, keepHref, samePropLinks } from '../src/widgets.mjs'
+import { CalloutTitleWidget, CheckboxWidget, CodeCopyWidget, FrontmatterWidget, TaskAliasWidget, TaskRelatedWidget, TableWidget, cleanCss, hasExternalRef, imagePlan, isExternalHref, keepHref, samePropLinks } from '../src/widgets.mjs'
 import { deleteProperty, inferType, parseFrontmatter, renameProperty, setProperty } from '../src/yaml-lite.mjs'
 
 function make(doc, cursor = doc.length) {
@@ -56,15 +56,132 @@ test('Obsidianのハイライトは記号を隠し、コメントとタグは編
   assert.deepEqual(hiddenRanges(make(text, text.length)), ['==', '=='])
 })
 
-test('コールアウトは5種類と小文字だけ見つける', () => {
-  const doc = (line) => findCallouts(make(`${line}\n> 本文\n\n次`))
-  for (const kind of ['NOTE', 'TIP', 'IMPORTANT', 'WARNING', 'CAUTION', 'note']) {
-    assert.equal(doc(`> [!${kind}]`).length, 1, kind)
+test('コールアウトは GitHub の5種類と Obsidian の種類・別名を見つけ、色は5色のどれかにする', () => {
+  const kindOf = (line) => findCallouts(make(`${line}\n> 本文\n\n次`)).map((c) => c.kind)
+  const expected = {
+    NOTE: 'note', TIP: 'tip', IMPORTANT: 'important', WARNING: 'warning', CAUTION: 'caution', note: 'note',
+    info: 'note', todo: 'note', quote: 'note', cite: 'note',
+    abstract: 'tip', summary: 'tip', tldr: 'tip', hint: 'tip', success: 'tip', check: 'tip', done: 'tip',
+    example: 'important',
+    question: 'warning', help: 'warning', faq: 'warning', attention: 'warning',
+    failure: 'caution', fail: 'caution', missing: 'caution', danger: 'caution', error: 'caution', bug: 'caution',
+    INFO: 'note', Bug: 'caution',
   }
-  assert.equal(doc('> [!INFO]').length, 0)
-  assert.equal(doc('> [!NOTE] 題名').length, 0)
-  assert.equal(doc('> [!NOTE]-').length, 0)
+  for (const [type, kind] of Object.entries(expected)) {
+    assert.deepEqual(kindOf(`> [!${type}]`), [kind], type)
+  }
   assert.equal(findCallouts(make('```\n> [!NOTE]\n```\n')).length, 0)
+})
+
+test('Obsidian にない種類のコールアウトは note の囲みにし、種類の名前は書いたまま持つ。種類として読めない行は引用のまま', () => {
+  for (const line of ['> [!収益目標]', '> [!foo] 題', '> [!FOO]-']) {
+    const [c] = findCallouts(make(`${line}\n> 本文`))
+    assert.equal(c?.kind, 'note', line)
+    assert.equal(c.type, line.match(/\[!([^\]]+)\]/)[1].toLowerCase(), line)
+  }
+  for (const line of ['> [!]', '> [!Q. いちばん大事なこと]', '> [! 空白]']) {
+    assert.equal(findCallouts(make(`${line}\n> 本文`)).length, 0, line)
+  }
+})
+
+test('コールアウトの題とたたむ印を読む。たたむ印は読むだけで、題には入れない', () => {
+  const first = (line) => {
+    const [c] = findCallouts(make(`${line}\n> 本文\n\n次`))
+    return c && { type: c.type, kind: c.kind, title: c.title }
+  }
+  assert.deepEqual(first('> [!tip] 題つきの tip'), { type: 'tip', kind: 'tip', title: '題つきの tip' })
+  assert.deepEqual(first('> [!note]-'), { type: 'note', kind: 'note', title: '' })
+  assert.deepEqual(first('> [!note]+'), { type: 'note', kind: 'note', title: '' })
+  assert.deepEqual(first('> [!FAQ]- たためる？  '), { type: 'faq', kind: 'warning', title: 'たためる？' })
+  assert.deepEqual(first('> [!NOTE]  '), { type: 'note', kind: 'note', title: '' })
+  assert.deepEqual(first('>[!info]題'), { type: 'info', kind: 'note', title: '題' })
+  // 題だけで中身のない1行のコールアウトも囲みにする。
+  const [only] = findCallouts(make('> [!tip] 題だけ\n\n次'))
+  assert.equal(only.title, '題だけ')
+})
+
+test('コールアウトの1行目は、題があれば題を、なければ種類の名前を出す部品になる', () => {
+  const titleOf = (text) => {
+    const state = make(text, text.length)
+    const found = []
+    state.field(previewField).deco.between(0, state.doc.length, (from, to, value) => {
+      if (value.spec.widget instanceof CalloutTitleWidget) found.push(value.spec.widget)
+    })
+    return found
+  }
+  const [titled] = titleOf('> [!tip]- 題つき **太字**\n> 中身\n\n次')
+  assert.equal(titled.kind, 'tip')
+  assert.equal(titled.title, '題つき **太字**')
+  const [plain] = titleOf('> [!info]\n> 中身\n\n次')
+  assert.equal(plain.kind, 'note')
+  assert.equal(plain.type, 'info')
+  assert.equal(plain.title, '')
+  // 題を書き換えたら、部品を作り直す（同じとみなさない）。
+  const [renamed] = titleOf('> [!tip]- 別の題\n> 中身\n\n次')
+  assert.equal(titled.eq(renamed), false)
+  const [same] = titleOf('> [!tip]- 題つき **太字**\n> 中身\n\n次')
+  assert.equal(titled.eq(same), true)
+  // 種類を変えたら、色が同じでも作り直す（出す名前が変わる）。
+  const [todo] = titleOf('> [!todo]\n> 中身\n\n次')
+  assert.equal(plain.eq(todo), false)
+})
+
+// 画面の要素の代わり。押したときの動きを呼べるよう、addEventListener で渡された関数を覚える。
+class ListenElement {
+  constructor(tag) {
+    this.tag = tag
+    this.children = []
+    this.listeners = {}
+  }
+  setAttribute() {}
+  append(...items) {
+    this.children.push(...items)
+  }
+  addEventListener(type, fn) {
+    this.listeners[type] = fn
+  }
+  get textContent() {
+    return this.children.map((child) => (typeof child === 'string' ? child : child.textContent)).join('')
+  }
+}
+
+function calloutTitleNode(text, pressed = {}) {
+  const saved = globalThis.document
+  globalThis.document = { createElement: (tag) => new ListenElement(tag) }
+  try {
+    const state = make(text, text.length)
+    let widget = null
+    state.field(previewField).deco.between(0, state.doc.length, (from, to, value) => {
+      if (value.spec.widget instanceof CalloutTitleWidget) widget = value.spec.widget
+    })
+    const dispatched = []
+    const view = { state, dispatch: (spec) => dispatched.push(spec), posAtDOM: () => 0, focus() { dispatched.push('focus') } }
+    const node = widget.toDOM(view)
+    const event = { button: 0, target: { closest: () => null }, prevented: false, preventDefault() { this.prevented = true }, ...pressed }
+    return { node, event, dispatched }
+  } finally {
+    globalThis.document = saved
+  }
+}
+
+test('Obsidian にない種類のコールアウトは、種類の名前をそのまま題の札に出す', () => {
+  const { node } = calloutTitleNode('> [!収益目標]\n> 中身\n\n次')
+  assert.equal(node.textContent, 'ℹ 収益目標')
+  const known = calloutTitleNode('> [!info]\n> 中身\n\n次').node
+  assert.equal(known.textContent, 'ℹ Info')
+})
+
+test('コールアウトの題を押すと、カーソルを題の行の終わりに置く。リンクを押したときと、右ボタンは何もしない', () => {
+  const { node, event, dispatched } = calloutTitleNode('> [!tip] 題の文字\n> 中身\n\n次')
+  node.listeners.mousedown(event)
+  assert.equal(event.prevented, true)
+  assert.deepEqual(dispatched, [{ selection: { anchor: '> [!tip] 題の文字'.length } }, 'focus'])
+  const link = calloutTitleNode('> [!tip] [[あ]]\n> 中身\n\n次', { target: { closest: () => ({}) } })
+  link.node.listeners.mousedown(link.event)
+  assert.deepEqual(link.dispatched, [])
+  const right = calloutTitleNode('> [!tip] 題\n> 中身\n\n次', { button: 2 })
+  right.node.listeners.mousedown(right.event)
+  assert.deepEqual(right.dispatched, [])
 })
 
 test('どの表示でも文書の文字は変わらない', () => {
@@ -988,4 +1105,29 @@ test('コピーのボタンを押すと、そのときのノートの onCodeCopy
   const widget = new CodeCopyWidget(() => {})
   assert.equal(widget.eq(new CodeCopyWidget(() => {})), true)
   assert.equal(widget.ignoreEvent(), true)
+})
+
+test('callout の題の部品：題の中のリンクや画像の行き先が一覧の変化で変わったら描き直す（エディターの外で足した画像を題の中にも出すため）', () => {
+  const ctxA = { path: 'a.md', known: new Set(['b.md']), assets: new Set(['x.png']) }
+  const ctxSame = { ...ctxA, known: new Set(['b.md']), assets: new Set(['x.png']) }
+  const ctxB = { ...ctxA, assets: new Set(['x.png', 'y.png']) }
+  const ctxC = { ...ctxA, known: new Set(['b.md', 'c.md']) }
+  const titled = (ctx) => new CalloutTitleWidget('tip', 'tip', '![[y.png]] [[c]]', ctx)
+  assert.equal(titled(ctxA).eq(titled(ctxSame)), true, '中身が同じ一覧なら描き直さない')
+  assert.equal(titled(ctxA).eq(titled(ctxB)), false, '画像の一覧が変わった')
+  assert.equal(titled(ctxA).eq(titled(ctxC)), false, 'ノートの一覧が変わった')
+  const plain = (ctx) => new CalloutTitleWidget('tip', 'tip', '', ctx)
+  assert.equal(plain(ctxA).eq(plain(ctxB)), true, '題がなければ一覧は見ない')
+})
+
+test('表の部品：マスの中のリンクや画像の行き先が一覧の変化で変わったら描き直す（エディターの外で足した画像を表の中にも出すため）', () => {
+  const source = '| 画像 | リンク |\n|---|---|\n| ![[y.png\\|80]] | [[c]] |'
+  const ctxA = { path: 'a.md', known: new Set(['b.md']), assets: new Set(['x.png']) }
+  const ctxSame = { ...ctxA, known: new Set(['b.md']), assets: new Set(['x.png']) }
+  const ctxB = { ...ctxA, assets: new Set(['x.png', 'y.png']) }
+  const ctxC = { ...ctxA, known: new Set(['b.md', 'c.md']) }
+  const table = (ctx) => new TableWidget(source, ctx, false)
+  assert.equal(table(ctxA).eq(table(ctxSame)), true, '中身が同じ一覧なら描き直さない')
+  assert.equal(table(ctxA).eq(table(ctxB)), false, '画像の一覧が変わった')
+  assert.equal(table(ctxA).eq(table(ctxC)), false, 'ノートの一覧が変わった')
 })

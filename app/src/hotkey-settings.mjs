@@ -119,6 +119,48 @@ function languageSection(language) {
   return box
 }
 
+// デイリーノートの置き場の欄（A-004 log-038）。今の置き場を押せる欄に出し、押すと Vault の中のフォルダーから選ぶ画面を開く。
+// periodic は { current() → 置き場のフォルダーか null, choose() → { ok: true, root } か { ok: false, why } か null（やめた） }。
+// 選ぶ画面と保存は main.mjs の choosePeriodicRoot（カレンダーと時間割の欄の「置き場を選ぶ」のボタンと同じもの）。
+function periodicSection(periodic) {
+  const box = document.createElement('section')
+  box.className = 'settings-section settings-periodic'
+  const title = heading(t('hotkey-settings.periodic'))
+  title.id = 'settings-periodic-title'
+  const field = button('', () => choose(), 'settings-field')
+  field.setAttribute('aria-describedby', title.id)
+  const show = () => {
+    const root = periodic.current()
+    field.textContent = root ? `${root}/` : t('hotkey-settings.periodic.unset')
+    field.dataset.unset = root ? 'false' : 'true'
+  }
+  const note = document.createElement('p')
+  note.className = 'hotkey-message settings-periodic-note'
+  note.setAttribute('role', 'status')
+  const choose = async () => {
+    field.disabled = true
+    let result
+    try {
+      result = await periodic.choose()
+    } finally {
+      field.disabled = false
+    }
+    field.focus()
+    if (!result) return
+    show()
+    if (!result.ok) {
+      note.dataset.kind = 'error'
+      note.textContent = t('hotkey-settings.notSaved', { reason: result.why })
+      return
+    }
+    note.dataset.kind = 'ok'
+    note.textContent = result.root ? t('hotkey-settings.periodic.saved', { place: `${result.root}/` }) : t('hotkey-settings.periodic.off')
+  }
+  show()
+  box.append(title, field, hint(t('hotkey-settings.periodic.hint')), note)
+  return box
+}
+
 // 初期設定のコマンドの案内（A-004 log-030。帯やチャットでは知らせず、ここにだけ書く）。
 function setupSection() {
   const box = document.createElement('section')
@@ -129,9 +171,9 @@ function setupSection() {
 }
 
 // 画面を開く。current() は { keys: コマンド → キーの Map, marks: コマンド → 印（hotkeys.mjs の hotkeyMarks）, written: hotkeys.mjs の writtenHotkeys }、check(id, key) と change(id, key) は main.mjs の checkHotkey と changeHotkey。
-// language は上の languageSection の形（main.mjs の language）。
+// language は上の languageSection の形（main.mjs の language）。periodic は上の periodicSection の形。
 // 返り値の refresh() は、ほかから（右の枠、settings.json の読み直し）キーが変わったときに一覧を描き直す。onClose は閉じたときに呼ぶ。
-export function openHotkeySettings({ current, check, change, mac, language, onClose }) {
+export function openHotkeySettings({ current, check, change, mac, language, periodic, onClose }) {
   const dialog = document.createElement('dialog')
   dialog.className = 'note-ask hotkey-settings'
   dialog.setAttribute('aria-label', t('hotkey-settings.title'))
@@ -160,7 +202,7 @@ export function openHotkeySettings({ current, check, change, mac, language, onCl
   const box = document.createElement('div')
   box.className = 'dialog-actions'
   box.append(button(t('hotkey-settings.close'), () => dialog.close(), 'primary'))
-  dialog.append(title, languageSection(language), keysBox, setupSection(), box)
+  dialog.append(title, languageSection(language), periodicSection(periodic), keysBox, setupSection(), box)
 
   // 読み取り中のコマンドの名前（なければ null）。保存を待つ間は busy。
   let capturing = null

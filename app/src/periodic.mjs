@@ -88,6 +88,23 @@ export function todayButtonHidden(state) {
   return !state || state.disabled === true
 }
 
+// 右の列のカレンダーと時間割の欄を出すか（A-004 log-038）。置き場が決まっていないあいだは、そのあいだに上の段のボタンで自分で出した人にだけ出す。
+// 上の段のボタンで出した・隠したは、置き場があるときとないときで別のキーに覚える（panelKey）。置き場があるときに出したままの値が、
+// 「使わない」にしたあとや、チャットで置き場を外したあとに残って、案内が出続けないようにするため。
+// noRoot：置き場が決まっていないと分かっている（まだ分からないときは false として、今までどおりに出す）。
+export const panelKey = (key, noRoot) => (noRoot ? `${key}:no-root` : key)
+
+// stored：panelKey のキーに覚えた値（なければ null）。wide：広い窓で始めたか（覚えた値がないときは、広い窓だけ出す）。
+export function periodicPanelShown(stored, noRoot, wide) {
+  return typeof stored === 'boolean' ? stored : wide && !noRoot
+}
+
+// 置き場が決まった・外れたときに、欄を出しておくか。want は periodicPanelShown の答え、shown は今出しているか。
+// 置き場が決まったときは、出ている欄を隠さない（狭い窓で欄から置き場を選んだ人の目の前で、欄が消えないように）。隠すのは置き場が外れたときだけ。
+export function periodicPanelAfterChange(want, shown, noRoot) {
+  return want || (shown && !noRoot)
+}
+
 export function notePath(periodicRoot, period, date) {
   const { name, folder } = periodInfo(period, date)
   return `${periodicRoot}/${folder}/${name}.md`

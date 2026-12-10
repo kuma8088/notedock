@@ -19,6 +19,7 @@ import { TAG_COLORS, isTagColor, tagColorName, withTagColor } from '../src/tag-c
 import { HOTKEY_COMMANDS, normalizeHotkey, withHotkey } from '../src/hotkeys.mjs'
 import { t } from '../src/i18n/index.mjs'
 import { openPeriodic, periodicMonth } from './periodic.mjs'
+import { addRecent, readRecent } from './recent.mjs'
 import { replaceFile } from './durable.mjs'
 import { checkVaultSettings, readVaultSettings } from './vault-settings.mjs'
 import { resolveAssetPath, resolveNotePath, scanVault } from './paths.mjs'
@@ -771,6 +772,19 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         } catch {
           return send(res, 404, { error: 'not found' })
         }
+      }
+      // 最近開いたノート（recent.mjs）。何も開いていないときの画面と、ノートを探す画面が使う。
+      case 'GET /api/recent':
+        return send(res, 200, { notes: readRecent(vaultDir) })
+      case 'POST /api/recent': {
+        let body
+        try { body = JSON.parse(await readBody(req, 64 * 1024)) } catch (error) {
+          if (error.status) throw error
+          return send(res, 400, { errors: [t('server.request.notJson')] })
+        }
+        // Vault の外や .md でないパスは覚えない（断ったときは 400）。
+        resolveNotePath(root, body?.path)
+        return send(res, 200, { notes: addRecent(vaultDir, body.path) })
       }
       case 'GET /api/state': {
         const chat = chatOf(req)

@@ -6,16 +6,34 @@ NoteDock is a plugin that lets you write notes inside the Claude desktop app.
 
 When you open a notes folder in the Code tab, an "Open note" button appears in the banner. The banner is the thin notice bar just above the chat's message box. Press the button and the editor opens in the browser panel on the right side of the app (the panel where the desktop app shows web pages), where you can start writing notes right away.
 
+![The NoteDock editor showing a note with a callout box, an embedded image, and the Backlinks list under the outline](docs/images/editor.png)
+
+The screenshot shows the editor opened with a test notes folder. In the desktop app, the same editor appears in the browser panel.
+
+## What you can do
+
+- Read and write the notes in your notes folder in the panel next to the chat with Claude
+- Point Claude to lines, notes, or headings with `@` from the editor's chat box
+- Pick up changes that Claude or other apps such as Obsidian make to your notes. When you save a note in NoteDock, the content from before is kept as a backup for 1 to 30 days. When another app changes the note open in the editor, what the editor had is kept for 7 days. A note that isn't open in the editor gets no backup when Claude or another app changes it
+- Open daily notes (one note for each day) from the calendar. Today's schedule lists the events you write in today's daily note. Tasks are kept as one note per task
+- Follow `[[links]]` and see which notes link to the open note (Backlinks). Obsidian callouts and `![[image.png]]` images are shown too
+
+How each kind of Obsidian syntax looks in NoteDock is listed in "Coming from Obsidian or Notion" below.
+
 ## Before you start
 
 - **This is a preview release.** It is still in development and may behave unexpectedly.
 - **Try it on a copy of your notes first.** Don't start with the notes folder you use every day. If that folder is managed with Git, though, you can undo any changes, so it's fine to use it as is.
-- It works only in the desktop app's **Code tab**, on Mac and Windows.
+- It works only in the desktop app's **Code tab**, on Mac and Windows. The Code tab needs a paid plan (see "Requirements" below).
+- **The author has checked the installation steps only with an Ultra plan account connected to GitHub.** If you can't choose NoteDock on claude.ai, install it from the zip file instead (see "If that doesn't work" below).
 
 ## Requirements
 
 - The Claude desktop app (Mac or Windows)
+- A Claude plan that includes Claude Code: Pro or higher. The Free plan doesn't include it
 - Nothing else to install, such as Node.js
+
+The Code tab is where you use Claude Code in the desktop app. You choose a folder on your computer, and Claude reads and edits the files in it. NoteDock runs only in this tab, so you need a plan that includes Claude Code. According to the [official pricing page](https://claude.com/pricing), as of December 2026 Pro costs $20 a month billed monthly, or $17 a month billed annually ($200 up front). Check that page for current prices.
 
 The editor relies on a server that runs on your computer. This README calls it "the editor server". The server is distributed as a single executable file, called "the server executable" here. There are four builds: Mac (Apple silicon and Intel) and Windows (x64 and ARM64). How far each one has been tested is described in "Tested environments" below.
 
@@ -86,6 +104,8 @@ The first time only, NoteDock downloads the server executable from GitHub. It is
 
 Installing NoteDock doesn't download anything by itself. The download happens the first time you press "Open note".
 
+When the editor opens, no note is open yet. The left side shows a "New note" button and a "Find" button. Once you have opened notes, a "Recently opened" list appears below them; click a note in the list to open it. The list shows up to 20 notes, newest first. Notes that were deleted or renamed, and notes in folders hidden from the file list, aren't shown. Before you have opened any note, the two buttons and a short guide appear instead of the list.
+
 In a folder where you have pressed "Open note" once, the editor server starts automatically from then on whenever you start a chat. In folders where you haven't pressed it, NoteDock only shows the button and doesn't start anything.
 
 ## Choosing settings with /notedock:setup
@@ -99,7 +119,9 @@ If you'd like Claude to walk you through NoteDock's settings, type `/notedock:se
 
 You don't have to use it. NoteDock works without it, and you can ask Claude in the chat to change any of these settings later. Claude doesn't ask about shortcut keys, so change those on the editor's settings screen. The settings screen also mentions this command.
 
-If `/notedock:setup` doesn't appear in the "/" menu of the chat box after an update, quit the desktop app and open it again (see "Updating" below).
+NoteDock's tools reach Claude only after you press "Open note", and even then they can take up to about 20 seconds. If you run `/notedock:setup` right after pressing the button, Claude waits and searches for the tools again, for about a minute at most. If they still haven't arrived, Claude asks you to press "Open note" and run the command again.
+
+If `/notedock:setup` doesn't appear in the "/" menu of the message box after an update, quit the desktop app and open it again (see "Updating" below).
 
 ## Sending messages from the chat box
 
@@ -141,9 +163,13 @@ Whichever language you choose, the values NoteDock writes into your notes are in
 
 ## Daily notes and tasks
 
-The calendar, today's schedule, and the button that opens today's note all use daily notes. NoteDock doesn't know where your daily notes go until you tell it. To set it, ask Claude in the chat, for example "Put NoteDock's daily notes in the Journal folder." Claude changes the setting with a tool that NoteDock provides. Until it's set, the calendar shows "Ask Claude in the chat to choose where daily notes go", and today's schedule shows "The folder for periodic notes isn't set".
+The calendar, today's schedule, and the button that opens today's note all use daily notes. NoteDock doesn't know where your daily notes go until you choose a folder for them. Until then, the calendar and the schedule aren't shown.
 
-If you choose a different folder later, the notes in the old folder stay where they are. NoteDock doesn't move them. To stop using daily notes, ask Claude in the chat to remove the setting. When it's removed, the button that opens today's note disappears too.
+To choose the folder, open the settings screen with the "Settings" button in the top row of the editor and press the "Daily notes folder" field. The folders in your notes folder appear. Click a folder, then press "Use this folder". If the editor was opened in a wide window, the calendar and the schedule then appear. They don't appear if the editor was opened in a narrow window (widening it afterward doesn't change this), or while the outline is shown. If they don't appear, show them with the "Calendar" and "Schedule" buttons. You can also choose the folder with `/notedock:setup`, or ask Claude in the chat, for example "Put NoteDock's daily notes in the Journal folder."
+
+If you show the calendar with the "Calendar" button before choosing a folder, it shows "The folder for periodic notes isn't set. Choose one to open daily notes from the calendar." and a "Choose a folder" button.
+
+If you choose a different folder later, the notes in the old folder stay where they are. NoteDock doesn't move them. To stop using daily notes, press "Don't use" on the screen where you choose the folder, or ask Claude in the chat to remove the setting. When it's removed, the calendar, the schedule, and the button that opens today's note disappear. Either way, the template settings for periodic notes are removed too.
 
 Inside that folder, NoteDock uses a fixed layout. This layout can't be changed.
 
@@ -155,7 +181,47 @@ Inside that folder, NoteDock uses a fixed layout. This layout can't be changed.
 
 Tasks are notes in the `Tasks` folder at the top of your notes folder. This location can't be changed either.
 
-If you don't use daily notes or tasks, hide the calendar, the schedule, and the task list with the "Calendar", "Schedule", and "Tasks" buttons. The rest of the editor works the same.
+If you don't use tasks, hide the task list with the "Tasks" button. The "Calendar" and "Schedule" buttons hide and show the calendar and the schedule in the same way. The rest of the editor works the same.
+
+## Coming from Obsidian or Notion
+
+### Obsidian
+
+NoteDock opens an Obsidian vault as it is, without moving or converting anything. You can keep using Obsidian as before and open the same vault in NoteDock when you work with Claude. Changing the same part of the same note in both apps at the same time hasn't been tested, so try it on a copy of your notes first. The table shows how Obsidian syntax looks in NoteDock. The author checked each row by opening a test vault in this version.
+
+| What you wrote in Obsidian | How NoteDock shows it |
+|---|---|
+| `[[Note]]`, `[[Note\|alias]]`, `[[folder/Note]]`, Markdown links | Shown as links. Clicking one opens the note. A link with an alias shows the alias |
+| `[[Note#Heading]]` | Shown as "Note > Heading". Clicking it opens the note |
+| `[[Note#^block]]` | Clicking it opens the note. The `^block` mark at the end of the target line stays visible as text |
+| `![[image.png]]`, `![[image.png\|200]]`, `![[image.png\|200x100]]` | Shown as images. `\|200` sets the width, and `\|200x100` sets the width and height. An image is found by its name even when it's in another folder. If it can't be found, "Can't open image: image.png" appears |
+| `![[Note]]`, `![[Note#Heading]]` | Not embedded. Shown as text |
+| Callouts such as `> [!note]`, `> [!tip] Title`, and `> [!info]` | Shown as boxes with their titles. Obsidian's types share a few colors (for example, info looks like note, and question looks like warning). Types that Obsidian doesn't have are shown as note boxes |
+| Foldable callouts (`> [!note]-`, `> [!note]+`) | Shown as boxes, always open |
+| Properties at the top of a note | Folded into "Properties (4)" (the number of properties) |
+| `#tag`, `#nested/tag` | Shown as tags |
+| `==highlight==`, `~~strikethrough~~`, `$math$`, Mermaid diagrams | Shown with formatting |
+| `%%comment%%` | Shown in faint text |
+| Footnotes (`[^1]`), inline fields (`rating:: 5`) | Shown as text |
+| Dataview and Tasks query blocks | Shown as code blocks. They don't turn into tables or task lists |
+| `- [ ]` lines with Tasks plugin emoji (📅 ⏫ 🔁 ✅) | The checkbox is shown. The emoji and dates stay as text |
+| `- [ ]` lines in any note | Not added to NoteDock's task list. The task list shows only notes in the `Tasks` folder (see "Daily notes and tasks" above) |
+| `- [/]`, `- [-]` | Not checkboxes. Shown as list items |
+| `.canvas` files, images, and other files that aren't `.md` | Not in the file list. The file list shows only folders and `.md` notes. When you rename a note in NoteDock, the note's name inside `.canvas` files isn't updated; the old name stays there |
+| Backlinks | Press the "Outline" button. The "Backlinks" list under the headings shows the notes that link to the open note. Closing the outline hides it too. In a task note, the same notes appear in the "Related" section of the note instead. In the "Source" view, they appear in the list under the outline |
+| Daily notes in one folder (`Daily/2026-12-09.md`) | Not used by the calendar or the schedule. NoteDock uses its own layout (see "Daily notes and tasks" above) and doesn't read Obsidian's daily notes settings. If you choose `Daily` as the daily notes folder and then open today's note, it is created at `Daily/2026/Daily/2026-12-09.md`, along with empty `Weekly`, `Monthly`, and `Quarterly` folders in `Daily/2026` |
+
+### Notion
+
+For now, NoteDock isn't a good fit for Notion exports. It has nothing made for Notion. Below is what the author saw in this version after opening a folder made to imitate Notion's Markdown & CSV export. It wasn't a real export.
+
+- Pages open, and clicking a link to another page opens that page
+- File and folder names keep the 32-character ID at the end, and the ID appears in the file list and in the note's path at the top of the editor
+- Databases (CSV files) don't appear in the file list. Clicking a link to one shows "… can't be opened in the editor."
+- Properties of a database page, such as Status and Due, are plain lines of text
+- Notion callouts appear as `<aside>` text
+
+Opening a vault made with Obsidian's Notion importer hasn't been tried.
 
 ## Updating
 
@@ -167,7 +233,7 @@ Before updating, make sure everything you wrote in the editor has been saved. St
 2. In the "Manage marketplaces" list, press "…" to the right of `notedock` and choose "Check for updates"
 3. When "Updated to …" appears at the bottom right of the screen, the update on claude.ai is done
 4. Wait a while for the update to reach the desktop app. When the author tried it, this took 7 to 26 minutes
-5. Quit the Claude desktop app and open it again. If you leave the app open, commands the new version added (for example `/notedock:setup`) may not appear in the "/" menu of the chat box
+5. Quit the Claude desktop app and open it again. If you leave the app open, commands the new version added (for example `/notedock:setup`) may not appear in the "/" menu of the message box
 6. Open a new chat in the desktop app and press "Open note"
 7. If it doesn't switch to the new version, press "Open note" again
 
@@ -184,11 +250,11 @@ The rest of this section records what the author saw when trying this out. The u
 - On Windows, Notedock had been left open under "Customize" → "Plugins" in the desktop app, and it still showed the old version number after the update had arrived. Whether reopening it changes the number hasn't been checked. There is also no known way yet to tell in the desktop app whether an update has arrived
 - On Mac, the first press of "Open note" didn't switch versions, but a second press a few minutes later did. The first press was in a chat that the AI the author works with had opened from outside the app; the author opened that chat in the desktop app and pressed the button right away. The cause is unknown. On Windows, pressing it in a chat opened with "New" in the desktop app switched versions on the first press
 - "Sync automatically", which is in the "…" menu from step 2, was left on as in the installation steps. Even so, the new version still hadn't been installed in the desktop app after about eight and a half hours. Whether it behaves differently when turned off hasn't been tested
-- On Mac, in the author's environment, an editor from the old version had been left open. Without reloading the page, it connected to the new version's server as is. However, this editor hadn't been opened with "Open note". The AI the author works with had reopened it with a link carrying a one-time key
+- On Mac, in the author's environment, an editor from the old version had been left open. Without reloading the page, it connected to the new version's server as is. However, this editor hadn't been opened with "Open note". The AI the author works with had reopened it with a link carrying a one-time token
 - On Windows, a chat started on the old version was left open and watched for about 3 minutes. The server neither started twice nor stopped and restarted. However, the editor tab was no longer in that chat's browser panel. When this started, and whether the update caused it, is unknown
 - The old version's executable was gone within 2 minutes of the switch
 
-Separately from the update above, when the author updated to 0.1.9 on Mac with the desktop app left open, `/notedock:setup`, which 0.1.9 added, didn't appear in the "/" menu of the chat box. After quitting the app and opening it again, it appeared. This was tried once, and not on Windows. Step 5 comes from this.
+Separately from the update above, when the author updated to 0.1.9 on Mac with the desktop app left open, `/notedock:setup`, which 0.1.9 added, didn't appear in the "/" menu of the message box. After quitting the app and opening it again, it appeared. This was tried once, and not on Windows. Step 5 comes from this.
 
 How to update when you installed from a zip file hasn't been checked yet.
 
@@ -215,10 +281,18 @@ The Windows desktop app is installed the same way as Microsoft Store apps. Becau
 | Note backups | `backups` | 1 to 30 days depending on the kind (described below) |
 | Conversation history from the editor's chat box (the latest 20) | Inside `chats` in each folder under `vaults`. There is one folder for each chat in which the editor was opened | 7 days after that chat is closed |
 | Images pasted into the editor's chat box | `chat-images` in each folder under `vaults` | 7 days |
-| Settings (appearance, display language, per-folder settings, the list of folders opened before, the record of re-checking which folder to open) | `appearance.json`, `language.json`, `opened.json`, `refresh.json`, and each folder under `vaults` | Until you delete them |
+| Settings and records (listed below) | `appearance.json`, `language.json`, `opened.json`, `refresh.json`, and each folder under `vaults` | Until you delete the files yourself |
 | The server executable (about 80 MB) | `bin` | The old version's file is deleted when a new version starts |
 
 Inside `vaults` there is one folder for each notes folder.
+
+The settings and records are kept here:
+
+- Appearance: `appearance.json`
+- Display language: `language.json`
+- The list of folders opened before: `opened.json`
+- The record of folders NoteDock switched to: `refresh.json`. When the Claude app had prepared a chat before its folder was chosen, NoteDock looks up the folder again when you press "Open note" or use `/note`, and records the switch here
+- Per-folder settings and recently opened notes: each folder under `vaults`
 
 How long a backup stays depends on its kind.
 
@@ -325,7 +399,7 @@ NoteDock connects to the internet only to download the server executable from Gi
 - It refuses reads and writes from other websites you have open, after checking where each request comes from
 - Using the server requires a token (a secret string that grants access to the server). The token is stored in `server.json`; there is one such file for each notes folder, inside `vaults` in the data folder. On Mac, the file is readable only by you. On Windows, it is protected by being stored inside your user folder
 - The link that opens the editor carries a one-time token. This token expires after 10 minutes. The link stays in the chat history, but a token that has already been used can't open the editor
-- The link also carries a signal that ties the editor's chat box to that chat. The signal can also be used only once, and it expires after 15 minutes. The editor exchanges the signal for a key used only in that tab, and uses it to decide where the chat box sends messages
+- The link also carries a signal, another token, that ties the editor's chat box to that chat. The signal can also be used only once, and it expires after 15 minutes. The editor exchanges the signal for a key, a token used only in that tab, and uses the key to decide where the chat box sends messages
 - Images from the internet in a note aren't loaded right away. A button starting with "Show external image:" appears in place of the image, and the image loads only when you press it. For diagrams, the button is "Load external content: diagram". Loading an image lets the server that hosts it see your IP address
 
 ### Lines you point to with @
@@ -366,7 +440,7 @@ These environments and uses haven't been tested on real machines yet:
 - An Intel Mac (checked only by GitHub Actions at release time)
 - Windows with Smart App Control on, and use by a non-administrator user
 - Computers running antivirus software or OneDrive
-- Using the claude.ai installation steps with an account that hasn't connected claude.ai to GitHub, or on the Free and Pro plans. The author installed NoteDock from claude.ai on the web, using an Ultra plan account connected to GitHub. The installed plugin reached the Windows and Mac desktop apps and worked in both
+- Using the claude.ai installation steps with an account that hasn't connected claude.ai to GitHub, or on plans other than Ultra, such as Pro. The author installed NoteDock from claude.ai on the web, using an Ultra plan account connected to GitHub. The installed plugin reached the Windows and Mac desktop apps and worked in both
 - Changing the same part of the same note in NoteDock and Obsidian at the same time
 
 ### Do repeated builds produce the same file?
@@ -421,20 +495,38 @@ NoteDock は、Claude のデスクトップアプリの中でノートを書け�
 
 Code タブでノートのフォルダーを開くと、帯に「Open note」（日本語の表示では「ノートを開く」）というボタンが出ます。帯は、チャットの入力欄のすぐ上に出る、細長いお知らせの欄です。ボタンを押すと、アプリの右側のブラウザパネル（デスクトップアプリの中で Web ページを表示する画面）にエディターが開き、そのままノートを書けます。
 
+![NoteDock のエディター。callout の囲み、埋め込んだ画像、目次の下のバックリンクの欄が出ているノート](docs/images/editor.png)
+
+この画像は、試し用のノートのフォルダーでエディターを開いて撮ったものです。デスクトップアプリでは、同じエディターがブラウザパネルに出ます。
+
 NoteDock の画面は、英語で出るのが基本です。日本語にも切り替えられます。切り替え方は、下の「表示の言語」に書いています。この README では、ボタンやメッセージの文を英語の表示のとおりに書きます。上の「Open note」のように、初めて出るところでは、日本語の表示の文をかっこに入れて添えます。
+
+## できること
+
+- Claude と話している画面の隣で、ノートのフォルダーのノートを読み書きできます
+- エディターのチャット欄から、`@` で行やノート、見出しを指して Claude に渡せます
+- Claude や Obsidian などのほかのアプリがノートを書き換えると、NoteDock はそれに気づいて取り込みます。NoteDock でノートを保存したときは、保存する前の中身がバックアップとして1〜30日残ります。エディターで開いているノートをほかのアプリが書き換えたときは、エディターにあった中身が7日残ります。エディターで開いていないノートを Claude やほかのアプリが書き換えても、バックアップは残りません
+- カレンダーからデイリーノート（日付ごとに1つ作るノート）を開けます。今日の時間割には、今日のデイリーノートに書いた予定が並びます。タスクは1件を1つのノートにして管理します
+- `[[リンク]]` をたどれます。開いているノートへリンクしているノート（バックリンク）も見られます。Obsidian の callout と `![[画像.png]]` の画像も、そのまま表示します
+
+Obsidian のそれぞれの書き方が NoteDock でどう見えるかは、下の「Obsidian や Notion から来た人へ」に表でまとめています。
 
 ## はじめに
 
 - **これはプレビュー版です。** まだ開発の途中なので、思わぬ動きをすることがあります。
 - **最初は、ノートのコピーで試してください。** ふだん使っているノートのフォルダーで、いきなり試すのはやめてください。ただ、Git で管理しているフォルダーなら元に戻せるので、そのままでも大丈夫です。
-- 使えるのは、デスクトップアプリの **Code タブ**だけです。Mac と Windows で使えます。
+- 使えるのは、デスクトップアプリの **Code タブ**だけです。Mac と Windows で使えます。Code タブを使うには、有料のプランが要ります（下の「必要なもの」）。
+- **入れる手順を作者が確かめたのは、GitHub と連携した Ultra プランのアカウントだけです。** claude.ai で NoteDock を選べないときは、zip ファイルから入れてください（下の「うまくいかないとき」）。
 
 ## 必要なもの
 
 - Claude のデスクトップアプリ（Mac か Windows）
+- Claude Code が使える Claude のプラン。Pro 以上が要ります。Free のプランでは使えません
 - Node.js などを別に入れる必要はありません
 
-エディターは、パソコンの中で動くサーバーを使います。ここでは「エディターのサーバー」と呼びます。このサーバーは1つの実行ファイルにまとめて配っていて、そのファイルを「サーバーの実行ファイル」と呼びます。Mac（Apple シリコン、Intel）と Windows（x64、ARM64）の4種類を用意しています。どこまで動作確認したかは、下の「動作確認した環境」に書いています。
+Code タブは、デスクトップアプリで Claude Code を使う画面です。パソコンのフォルダーを1つ選ぶと、Claude がそのフォルダーの中のファイルを読んだり書き換えたりします。NoteDock はこの画面でしか動かないので、Claude Code が使えるプランが要ります。[公式の料金のページ](https://claude.com/pricing)によると、2026年12月の時点で、Pro は月払いなら月20ドル、年払いなら月17ドル（最初に200ドルを払う）です。今の値段は、このページで確かめてください。
+
+エディターは、パソコンの中で動くサーバーを使います。ここでは「エディターのサーバー」と呼びます。このサーバーは1つの実行ファイルにまとめて配布していて、そのファイルを「サーバーの実行ファイル」と呼びます。Mac（Apple シリコン、Intel）と Windows（x64、ARM64）の4種類を用意しています。どこまで動作確認したかは、下の「動作確認した環境」に書いています。
 
 次の環境では使えません。
 
@@ -444,7 +536,7 @@ NoteDock の画面は、英語で出るのが基本です。日本語にも切�
 次のフォルダーでも使えません。ノートを入れたフォルダーを開いて使ってください。
 
 - ホームフォルダーそのもの、`/`、`/Users`
-- `C:\` のようなドライブのいちばん上と、`C:\Users`
+- `C:\` のようなドライブのルートと、`C:\Users`
 - Windows の、`\\` で始まるネットワーク上の共有フォルダー
 
 ## 入れ方
@@ -471,7 +563,7 @@ Team や Enterprise のプランでは、管理者の設定によって、「Add
 
 ### うまくいかないとき（claude.ai で追加できないとき）
 
-そのときは、プラグインの zip ファイルを直接入れることもできます。
+claude.ai で追加できないときは、プラグインの zip ファイルを直接入れてください。
 
 1. GitHub のこのリポジトリのページを開き、「Releases」から `notedock-mod-<バージョン>.zip` をダウンロードします
 2. デスクトップアプリで「Customize」→「Plugins」→「Add」→「Upload plugin」の順に進みます
@@ -485,7 +577,7 @@ Team や Enterprise のプランでは、管理者の設定によって、「Add
 - 「Customize」→「Plugins」の一覧に Notedock があれば、入っています
 - Code タブでノートのフォルダーを開いてチャットを始めると、帯に「Open note」が出ます
 
-入力欄の「＋」→「Plugins」で「note」と探すと、NoteDock のスキル「tasks」が、「Notedock」と付いて出ます。ただ、入っているかを確かめるなら、上の「Customize」→「Plugins」の一覧を見るのが確実です。
+入力欄の「＋」→「Plugins」で「note」と探すと、NoteDock のスキル（Claude が読む作業の決まり）「tasks」が、「Notedock」という表示と一緒に出ます。ただ、入っているかを確かめるなら、上の「Customize」→「Plugins」の一覧を見るのが確実です。
 
 ### 初めてのフォルダーで使うとき
 
@@ -503,6 +595,8 @@ Team や Enterprise のプランでは、管理者の設定によって、「Add
 
 入れただけでは、何もダウンロードしません。「Open note」を押したときに初めてダウンロードします。
 
+エディターが開いた時点では、まだどのノートも開いていません。左には「New note」と「Find」（日本語の表示では「新しいノート」と「探す」）のボタンが出ます。ノートを開いたことがあれば、その下に「Recently opened」（日本語の表示では「最近開いたノート」）の一覧が出て、押すとそのノートが開きます。「Recently opened」の一覧に出るのは、新しい順に20件までです。削除したノートや名前を変えたノート、ファイルの一覧に出さないフォルダーの中のノートは、この一覧に出ません。まだ1つもノートを開いていないときは、この一覧の代わりに、「New note」と「Find」のボタンと短い案内の文が出ます。
+
 一度「Open note」を押したフォルダーでは、次からチャットを始めたときに、エディターのサーバーが自動で起動します。押していないフォルダーでは、ボタンを出すだけで、何も起動しません。
 
 ## /notedock:setup で設定を決める
@@ -514,9 +608,11 @@ NoteDock の設定を Claude に聞かれながら決めたいときは、Claude
 - ノートに貼った画像を保存するフォルダー
 - ファイルの一覧に出さないフォルダー
 
-使わなくても NoteDock は動きます。どの設定も、あとからチャットで Claude に頼んで変えられます。ショートカットのキーは聞かれないので、エディターの設定の画面で変えてください。設定の画面にも、このコマンドの案内があります。
+`/notedock:setup` を使わなくても、NoteDock は動きます。どの設定も、あとからチャットで Claude に頼んで変えられます。ショートカットのキーは聞かれないので、エディターの設定の画面で変えてください。設定の画面にも、このコマンドの案内があります。
 
-更新のあと、チャット欄の「/」のメニューに `/notedock:setup` が出ないときは、デスクトップアプリを一度終了して開き直してください（下の「更新のしかた」）。
+NoteDock のツール（Claude が NoteDock の設定を変えるときに使う機能）は、「Open note」を押したあとで Claude に届きます。押してから届くまでに、20秒ほどかかることがあります。押してすぐに `/notedock:setup` を打つと、Claude は少し待ってからツールを探し直します。待つのは長くて1分ほどです。それでも届かないときは、「Open note」を押してからもう一度コマンドを打つように、Claude が案内します。
+
+更新のあと、入力欄の「/」のメニューに `/notedock:setup` が出ないときは、デスクトップアプリを一度終了して開き直してください（下の「更新のしかた」）。
 
 ## チャット欄からメッセージを送る
 
@@ -536,7 +632,9 @@ NoteDock の設定を Claude に聞かれながら決めたいときは、Claude
 
 - まだ保存していない変更は、Claude に送る行に入りません。保存していない変更があるときは、候補にそう出ます
 - 1つのメッセージで参照できるのは、5か所までです。長い範囲は途中で切ります
-- ノートの名前か、ノートがあるフォルダーの名前に、空白や `#` `@` `:` `\` が入っているノートと、`.` で始まるフォルダーの中のノートは、候補に出ません
+- 次のノートは、候補に出ません
+  - ノートの名前か、ノートがあるフォルダーの名前に、空白や `#` `@` `:` `\` が入っているノート
+  - `.` で始まるフォルダーの中のノート
 
 ターミナル版の Claude Code では、Claude の入力欄で `@` を打ったときにも、候補に「Selected line」か「Selected lines」（日本語の表示では、どちらも「選んでいる行」）が出ます。この候補が出るのは、エディターを開いたチャットだけです。デスクトップアプリの入力欄には出ません。デスクトップアプリでは、エディターのチャット欄の `@` を使ってください。
 
@@ -550,17 +648,21 @@ NoteDock の設定を Claude に聞かれながら決めたいときは、Claude
 
 言語の設定は、NoteDock 全体で1つです。あるフォルダーのエディターで「日本語」を選ぶと、ほかのフォルダーも日本語になります。選ぶと、NoteDock は書きかけを保存してから読み込み直し、選んだ言語で表示します。自分で読み込み直す必要はありません。ほかのフォルダーですでに開いているエディターも、数秒のうちに同じように切り替わります。Claude が言語を変えたとき（たとえば `/notedock:setup` で）も同じです。「English」か「日本語」を選んだときは、Claude がエディターを開き直しても、その言語のままです。書きかけがほかの変更とぶつかっているときは、どちらを残すかを選んだあとに切り替わります。
 
-「Auto (follow Claude Code)」（日本語の表示では「自動（Claude Code に合わせる）」）に切り替えた直後は、エディターを表示しているブラウザーの言語で出ることがあります。次に「Open note」を押したときから、Claude Code の設定に合わせます。
+「Auto (follow Claude Code)」に切り替えた直後は、エディターを表示しているブラウザーの言語で出ることがあります。次に「Open note」を押したときから、Claude Code の設定に合わせます。
 
-うまくいかなかったときにエディターのサーバーが返す理由の説明は、日本語の表示でも英語で出ることがあります。たとえば、キーボードショートカットを保存できなかった理由や、settings.json が壊れているというメッセージです。
+エディターのサーバーが返すエラーメッセージは、日本語の表示でも英語で出ることがあります。たとえば、キーボードショートカットを保存できなかった理由や、settings.json が壊れているというメッセージです。
 
 どの言語を選んでも、NoteDock がノートに書き込む言葉（タスクのステータスとリンク）は英語です。タスクのステータスは Not started、In progress、Done、On hold と書きます。行に付けるタスクへのリンクは、→Task と書きます。0.1.7 までの NoteDock が書いた日本語の言葉（未着手、進行中、完了、保留と →タスク）も、英語の言葉と同じものとして読みます。ノートを開いただけでは、NoteDock が日本語の言葉を英語に書き換えることはありません。
 
 ## デイリーノートとタスク
 
-カレンダーと今日の時間割、それに今日のノートを開くボタンは、デイリーノート（日付ごとに1つ作るノート）をもとに動きます。デイリーノートの置き場は、あなたが決めるまで NoteDock には分かりません。決めるときは、チャットで Claude に「NoteDock のデイリーノートの置き場を Journal フォルダーにして」のように頼みます。Claude が、NoteDock の用意したツールで設定を書き換えます。決めるまでは、カレンダーに「Ask Claude in the chat to choose where daily notes go」（日本語の表示では「今日のノートの置き場は、チャットでClaudeに頼むと決められます」）、時間割に「The folder for periodic notes isn't set」（日本語の表示では「日付のノートの置き場が決まっていません」）と出ます。
+カレンダーと今日の時間割、それに今日のノートを開くボタンは、デイリーノート（日付ごとに1つ作るノート）をもとに動きます。デイリーノートの置き場は、あなたがフォルダーを選ぶまで NoteDock には分かりません。選ぶまでは、カレンダーと時間割の欄は出ません。
 
-あとで置き場を別のフォルダーに決め直しても、前の置き場にあるノートはそのまま残ります。NoteDock はノートを移しません。デイリーノートを使うのをやめるときは、チャットで Claude に置き場の設定を外すように頼みます。外すと、今日のノートを開くボタンも消えます。
+置き場を選ぶときは、エディターの上の段の「Settings」のボタンで設定の画面を開き、「Daily notes folder」（日本語の表示では「デイリーノートの置き場」）の欄を押します。ノートのフォルダーの中のフォルダーが並ぶので、使うフォルダーを押してから「Use this folder」（日本語の表示では「この場所に決める」）を押します。エディターを広いウィンドウで開いていれば、これでカレンダーと時間割の欄が出ます。エディターを狭いウィンドウで開いたときは出ません。あとからウィンドウを広げても同じです。「Outline」（日本語の表示では「目次」）のボタンで目次を出しているあいだも出ません。出ないときは、「Calendar」「Schedule」（日本語の表示では「カレンダー」「時間割」）のボタンで出してください。`/notedock:setup` で選ぶこともできますし、チャットで Claude に「NoteDock のデイリーノートの置き場を Journal フォルダーにして」のように頼んでもかまいません。
+
+置き場を選ぶ前に「Calendar」のボタンでカレンダーを出すと、「The folder for periodic notes isn't set. Choose one to open daily notes from the calendar.」（日本語の表示では「日付のノートの置き場が決まっていません。置き場を選ぶと、カレンダーから日付のノートを開けます。」）という文と、「Choose a folder」（日本語の表示では「置き場を選ぶ」）のボタンが出ます。
+
+あとで置き場を別のフォルダーに決め直しても、前の置き場にあるノートはそのまま残ります。NoteDock はノートを移しません。デイリーノートを使うのをやめるときは、置き場を選ぶ画面で「Don't use」（日本語の表示では「使わない」）を押すか、チャットで Claude に置き場の設定を外すように頼みます。外すと、カレンダー、時間割、今日のノートを開くボタンが消えます。どちらのやり方でも、日付のノート（デイリーノートと、週・月・四半期・年のノート）のひな形の設定も一緒に消えます。
 
 置き場のフォルダーの中では、ノートの場所が次のように決まっています。この決まりは変えられません。
 
@@ -572,7 +674,47 @@ NoteDock の設定を Claude に聞かれながら決めたいときは、Claude
 
 タスクは、ノートのフォルダーのすぐ中にある `Tasks` フォルダーのノートです。この場所も変えられません。
 
-デイリーノートやタスクを使わないときは、「Calendar」「Schedule」「Tasks」（日本語の表示では「カレンダー」「時間割」「タスク」）のボタンで、カレンダー、時間割、タスクの一覧を隠せます。ほかの機能は、そのまま使えます。
+タスクを使わないときは、「Tasks」（日本語の表示では「タスク」）のボタンでタスクの一覧を隠せます。カレンダーと時間割も、「Calendar」「Schedule」のボタンで、同じように出したり隠したりできます。ほかの機能は、そのまま使えます。
+
+## Obsidian や Notion から来た人へ
+
+### Obsidian
+
+NoteDock は、Obsidian の Vault（ノートのフォルダー）を、移したり変換したりせずにそのまま開きます。Obsidian はこれまでどおり使い、Claude と作業するときだけ、同じ Vault を NoteDock で開く使い方ができます。同じノートの同じところを2つのアプリで同時に書き換えたときのことは確かめていないので、最初はノートのコピーで試してください。Obsidian の書き方が NoteDock でどう見えるかを、下の表にまとめました。どの行も、作者がこのバージョンで試し用の Vault を開いて確かめたものです。
+
+| Obsidian での書き方 | NoteDock での見え方 |
+|---|---|
+| `[[ノート]]`、`[[ノート\|別名]]`、`[[フォルダー/ノート]]`、Markdown のリンク | リンクとして出ます。押すとそのノートが開きます。別名を付けたリンクは別名で出ます |
+| `[[ノート#見出し]]` | 「ノート > 見出し」と出ます。押すとそのノートが開きます |
+| `[[ノート#^ブロック]]` | 押すとそのノートが開きます。飛び先の行の末尾にある `^ブロック` は、文字のまま見えます |
+| `![[画像.png]]`、`![[画像.png\|200]]`、`![[画像.png\|200x100]]` | 画像として出ます。`\|200` は幅、`\|200x100` は幅と高さです。画像がほかのフォルダーにあっても、名前で探して出します。見つからないときは「Can't open image: 画像.png」（日本語の表示では「画像を開けません: 画像.png」）と出ます |
+| `![[ノート]]`、`![[ノート#見出し]]` | 埋め込まれず、文字のまま出ます |
+| `> [!note]`、`> [!tip] 題`、`> [!info]` などの callout | 題の付いた囲みで出ます。Obsidian の種類は、いくつかの色にまとめて出します（たとえば info は note と、question は warning と同じ見た目です）。Obsidian にない種類は、note の囲みで出ます |
+| たためる callout（`> [!note]-`、`> [!note]+`） | 囲みで出ます。いつも開いたままです |
+| ノートの先頭のプロパティ | 「Properties (4)」（日本語の表示では「ノートの情報（4）」。数はプロパティの数）にたたまれて出ます |
+| `#タグ`、`#入れ子/タグ` | タグとして出ます |
+| `==ハイライト==`、`~~取り消し線~~`、`$数式$`、Mermaid の図 | 書式どおりに出ます |
+| `%%コメント%%` | 薄い文字で出ます |
+| 脚注（`[^1]`）、インラインのフィールド（`rating:: 5`） | 文字のまま出ます |
+| Dataview と Tasks のコードブロック | コードブロックとして出ます。表やタスクの一覧にはなりません |
+| Tasks のプラグインの絵文字（📅 ⏫ 🔁 ✅）を付けた `- [ ]` の行 | チェックボックスは出ます。絵文字と日付は文字のままです |
+| ノートの中の `- [ ]` の行 | NoteDock のタスクの一覧には入りません。タスクの一覧に出るのは、`Tasks` フォルダーのノートだけです（上の「デイリーノートとタスク」） |
+| `- [/]`、`- [-]` | チェックボックスにならず、箇条書きの行として出ます |
+| `.canvas` のファイル、画像など `.md` でないファイル | ファイルの一覧に出ません。一覧に出るのは、フォルダーと `.md` のノートだけです。NoteDock でノートの名前を変えても、`.canvas` のファイルの中の名前は書き換わらず、古い名前のまま残ります |
+| バックリンク | 「Outline」のボタンを押すと、目次の下の「Backlinks」（日本語の表示では「バックリンク」）の欄に、開いているノートへリンクしているノートが並びます。目次を閉じると、この欄も消えます。タスクのノートでは、この欄の代わりに、本文の「Related」（日本語の表示では「関連」）の欄に同じノートが並びます。「Source」（日本語の表示では「ソース」）の表示にしたときは、目次の下の欄に出ます |
+| 1つのフォルダーに並べたデイリーノート（`Daily/2026-12-09.md`） | カレンダーと時間割には使われません。NoteDock は、決まったノートの場所を使い（上の「デイリーノートとタスク」）、Obsidian のデイリーノートの設定は読みません。置き場に `Daily` を選んでから今日のノートを開くと、そのノートは `Daily/2026/Daily/2026-12-09.md` にでき、`Daily/2026` の中に空の `Weekly`、`Monthly`、`Quarterly` のフォルダーもできます |
+
+### Notion
+
+今のところ、Notion のエクスポートを開くのに NoteDock は向いていません。Notion 向けの機能もありません。以下は、Notion の「Markdown と CSV」のエクスポートをまねて作ったフォルダーを、このバージョンで開いたときに作者が見たことです。本物のエクスポートでは試していません。
+
+- ページは開けます。ほかのページへのリンクを押すと、そのページが開きます
+- ファイルとフォルダーの名前の末尾には32桁の ID が付いたままで、ファイルの一覧にも、エディターの上に出るノートの場所にも、その ID が出ます
+- データベース（CSV のファイル）は、ファイルの一覧に出ません。データベースへのリンクを押すと、「… can't be opened in the editor.」（日本語の表示では「「…」はエディターで開けません。」）と出ます
+- データベースのページの Status や Due などのプロパティは、ふつうの文の行として出ます
+- Notion の callout は、`<aside>` の文字のまま出ます
+
+Obsidian で Notion のデータをインポートして作った Vault を開くことは、試していません。
 
 ## 更新のしかた
 
@@ -584,7 +726,7 @@ claude.ai から入れた場合は、次の手順で更新します。
 2. 「Manage marketplaces」の一覧に出る `notedock` の右の「…」を押し、「Check for updates」を選びます
 3. 画面の右下に「Updated to …」と出れば、claude.ai 側の更新は済んでいます
 4. 更新がデスクトップアプリに反映されるまで、しばらく待ちます。作者が試したときは、7分から26分かかりました
-5. Claude のデスクトップアプリを一度終了して、開き直します。アプリを開いたままにすると、新しいバージョンで足したコマンド（たとえば `/notedock:setup`）が、チャット欄の「/」のメニューに出ないことがあります
+5. Claude のデスクトップアプリを一度終了して、開き直します。アプリを開いたままにすると、新しいバージョンで足したコマンド（たとえば `/notedock:setup`）が、入力欄の「/」のメニューに出ないことがあります
 6. デスクトップアプリで新しいチャットを開き、「Open note」を押します
 7. 新しいバージョンに切り替わらないときは、もう一度「Open note」を押してください
 
@@ -601,11 +743,11 @@ claude.ai から入れた場合は、次の手順で更新します。
 - Windows では、デスクトップアプリの「Customize」→「Plugins」で Notedock を開いたままにしていたところ、更新が反映されたあとも、古いバージョン番号が出ていました。開き直せば番号が変わるのかは、確かめていません。デスクトップアプリで更新が反映されたかを見分ける方法も、まだ分かっていません
 - Mac では、1回目に「Open note」を押したときは切り替わらず、数分後に押し直した2回目で切り替わりました。1回目に押したのは、作者が作業に使っている AI がアプリの外から開いたチャットです。そのチャットをデスクトップアプリで開いて、すぐに押していました。原因は分かっていません。Windows では、デスクトップアプリの「New」から開いたチャットで押したところ、1回で切り替わりました
 - 手順2の「…」の中にある「Sync automatically」という設定は、入れるときの手順どおり、オンのままにしていました。ただ、約8時間半たっても、デスクトップアプリに新しいバージョンは入りませんでした。オフのときと違いがあるかは試していません
-- Mac では、作者の環境で、古いバージョンのエディターを開いたままにしていました。ページを再読み込みしなくても、そのまま新しいバージョンのサーバーにつながっていました。ただ、このエディターは「Open note」から開いたものではなく、作者が作業に使っている AI が、一度だけ使える鍵の付いたリンクで開き直したものです
+- Mac では、作者の環境で、古いバージョンのエディターを開いたままにしていました。ページを読み込み直さなくても、そのまま新しいバージョンのサーバーにつながっていました。ただ、このエディターは「Open note」から開いたものではなく、作者が作業に使っている AI が、ワンタイムトークンの付いたリンクで開き直したものです
 - Windows では、古いバージョンで始めたチャットを開いたまま、3分ほど様子を見ました。サーバーが二重に起動することも、止まって再起動することもありませんでした。ただ、そのチャットのブラウザパネルには、エディターのタブが残っていませんでした。いつからそうだったのか、更新が原因かどうかは分かっていません
 - 古いバージョンの実行ファイルは、切り替わってから2分以内になくなっていました
 
-上の記録とは別に、作者が Mac でデスクトップアプリを開いたまま 0.1.9 に更新したところ、0.1.9 で足した `/notedock:setup` がチャット欄の「/」のメニューに出ませんでした。アプリを一度終了して開き直すと出ました。試したのは1回だけで、Windows では試していません。手順5は、このときの結果から足しました。
+上の記録とは別に、作者が Mac でデスクトップアプリを開いたまま 0.1.9 に更新したところ、0.1.9 で足した `/notedock:setup` が入力欄の「/」のメニューに出ませんでした。アプリを一度終了して開き直すと出ました。試したのは1回だけで、Windows では試していません。手順5は、このときの結果から足しました。
 
 zip ファイルから入れた場合の更新のしかたは、まだ確かめていません。
 
@@ -627,20 +769,28 @@ NoteDock を削除しても、データフォルダーの中身はパソコン�
 
 Windows のデスクトップアプリは、Microsoft Store のアプリと同じ方式で入っています。そのため、NoteDock が `%LOCALAPPDATA%\NoteDock` に書いたものを、Windows が上の場所に移して保存します。エクスプローラーで探すときは、上の場所を見てください。
 
+`vaults` の中には、ノートのフォルダーごとに1つずつフォルダーがあります。
+
 | 残るもの | データフォルダーの中の場所 | 残る日数 |
 |---|---|---|
 | ノートのバックアップ | `backups` | 種類によって1〜30日（下に書きます） |
 | エディターのチャット欄の会話の記録（最近の20件） | `vaults` の中の各フォルダーの `chats` の中。エディターを開いたチャットごとに、フォルダーが1つずつあります | そのチャットを閉じてから7日 |
 | エディターのチャット欄に貼った画像 | `vaults` の中の各フォルダーの `chat-images` | 7日 |
-| 設定（見た目、表示の言語、フォルダーごとの設定、一度開いたフォルダーの一覧、開くフォルダーを調べ直した記録） | `appearance.json`、`language.json`、`opened.json`、`refresh.json`、`vaults` の中の各フォルダー | 削除するまで残ります |
+| 設定と記録（下に書きます） | `appearance.json`、`language.json`、`opened.json`、`refresh.json`、`vaults` の中の各フォルダー | ファイルを自分で消すまで残ります |
 | サーバーの実行ファイル（約80MB） | `bin` | 新しいバージョンが起動すると、古いバージョンの分は削除されます |
 
-`vaults` の中には、ノートのフォルダーごとに1つずつフォルダーがあります。
+設定と記録は、次のファイルとフォルダーに置いています。
+
+- 見た目：`appearance.json`
+- 表示の言語：`language.json`
+- 一度開いたフォルダーの一覧：`opened.json`
+- 開くフォルダーを差し替えた記録：`refresh.json`。Claude アプリがフォルダーを決める前に用意しておいたチャットでは、「Open note」を押したときと `/note` を使ったときに、NoteDock がフォルダーを調べ直します。そのときの差し替えをここに残します
+- フォルダーごとの設定と、最近開いたノート：`vaults` の中の各フォルダー
 
 バックアップの残る日数は、種類によって違います。
 
 - 保存で上書きされる前の内容は、1日残ります
-- 保存のとき、前にこの種類のバックアップを取ってから5分以上たっていれば、上書きされる前の内容を別に取っておきます。これは7日残ります
+- 保存のとき、上書きされる前の内容を別に取っておくことがあります。前に同じように取っておいてから5分以上たっているときだけです。これは7日残ります
 - ほかのアプリの変更と競合したときなどに、上書きで消える側の内容を取っておいたバックアップは、7日残ります
 - その日に初めて書き換える前の内容は、30日残ります
 
@@ -673,15 +823,15 @@ Windows のごみ箱を使わないのは、ファイルが大きいときなど
 ### 「Open note」が出ない
 
 - NoteDock を入れたあと、新しいチャットを開きましたか。入れる前から開いていたチャットには出ません
-- NoteDock が入っているかは、「Customize」→「Plugins」の一覧で確認してください。一覧に Notedock があれば入っています。入力欄の「＋」→「Plugins」で「note」と探したときは、NoteDock のスキル「tasks」が、「Notedock」と付いて出ます
+- NoteDock が入っているかは、「Customize」→「Plugins」の一覧で確認してください。一覧に Notedock があれば入っています。入力欄の「＋」→「Plugins」で「note」と探したときは、NoteDock のスキル「tasks」が、「Notedock」という表示と一緒に出ます
 - 初めてのフォルダーで「このフォルダーを信頼しますか（Trust workspace）」と聞かれたチャットでは、出ないことがあります。新しいチャットを開いてください
-- Claude Code の設定ファイルで `disableAllHooks` を `true` にしていると、プラグインのフック（自動で動く処理）がすべて止まり、NoteDock も動きません。設定ファイル（`~/.claude/settings.json` など）を確認してください
-- ホームフォルダーそのものやドライブのいちばん上などでは使えません。ノートを入れたフォルダーを開いてください
-- 会社などで管理されているアカウントでは、管理者の設定でプラグインが止められている場合があります
+- Claude Code の設定ファイルで `disableAllHooks` を `true` にしていると、プラグインのフック（自動で動く処理）がすべて無効になり、NoteDock も動きません。設定ファイル（`~/.claude/settings.json` など）を確認してください
+- ホームフォルダーそのものやドライブのルート（`C:\` など）では使えません。ノートを入れたフォルダーを開いてください
+- 会社などで管理されているアカウントでは、管理者の設定でプラグインが無効にされている場合があります
 
 ### 「This computer can't compute file checksums」と出る
 
-日本語の表示では「このパソコンでファイルの指紋を調べられません」と出ます。このメッセージの「checksums」と、日本語の表示の「指紋」は、上で説明したハッシュ値のことです。ハッシュ値の計算には、Mac では `/usr/bin/shasum`、Windows では `certutil.exe` を使います。どちらも OS に標準で入っているコマンドです。このメッセージが出るのは、ウイルス対策ソフトや会社の設定で、これらのコマンドが止められているときです。パソコンの管理者に聞いてください。
+日本語の表示では「このパソコンでファイルの指紋を調べられません」と出ます。このメッセージの「checksums」と、日本語の表示の「指紋」は、上で説明したハッシュ値のことです。ハッシュ値の計算には、Mac では `/usr/bin/shasum`、Windows では `certutil.exe` を使います。どちらも OS に標準で入っているコマンドです。このメッセージが出るのは、ウイルス対策ソフトや会社の設定で、これらのコマンドがブロックされているときです。パソコンの管理者に聞いてください。
 
 ### 「Couldn't check the vault with the server file」と出る
 
@@ -697,12 +847,12 @@ Windows のごみ箱を使わないのは、ファイルが大きいときなど
 
 - まず、そのフォルダーのチャットをすべて閉じてから、新しいチャットを開き、「Open note」を押し直してください。いちばん確実なのは、デスクトップアプリを終了して、もう一度開くことです（終了すると、ほかのフォルダーのチャットも閉じます）
 - 「The vault folder can't be used」（日本語の表示では「Vaultの場所が使えません」）と出たときは、開いているフォルダーが NoteDock の使えない場所（ホームフォルダーそのものなど）になっていないかを確認してください
-- ウイルス対策ソフトが、ダウンロードしたサーバーの実行ファイルを止めていることもあります
+- ウイルス対策ソフトが、ダウンロードしたサーバーの実行ファイルをブロックしていることもあります
 - 直らないときは、デスクトップアプリを終了し、データフォルダーの中の `bin` を削除してから、もう一度「Open note」を押してください。サーバーの実行ファイルをダウンロードし直します
 
 ### サーバーが止まったとき
 
-エディターの画面に「Can't reach the server」（日本語の表示では「サーバーにつながっていません」）と出ます。書いた内容は、下書きとしてブラウザパネルに残っています。ただし、この下書きはアプリを終了すると消えます。サーバーにつながっていないあいだは、アプリを終了しないでください。そのフォルダーのチャットが1つでも開いていれば、サーバーはすぐに起動し、エディターが再接続したところで保存します。そのフォルダーのチャットが1つも開いていないあいだ、またはデスクトップアプリを終了しているあいだは、エディターは使えません。そのフォルダーでチャットを開いてください。
+エディターの画面に「Can't reach the server」（日本語の表示では「サーバーにつながっていません」）と出ます。書いた内容は、下書きとしてブラウザパネルに残っています。ただし、この下書きはアプリを終了すると消えます。サーバーにつながっていないあいだは、アプリを終了しないでください。そのフォルダーのチャットが1つでも開いていれば、サーバーはすぐに起動します。エディターは、再接続したところで下書きを保存します。そのフォルダーのチャットが1つも開いていないあいだ、またはデスクトップアプリを終了しているあいだは、エディターは使えません。そのフォルダーでチャットを開いてください。
 
 ## 安全について
 
@@ -742,7 +892,7 @@ OS に標準で入っているコマンドは、次のことに使います。
 - 開いているほかの Web サイトからの読み書きは、接続元を確認して断ります
 - サーバーを使うには、トークン（サーバーを使うための秘密の文字列）が要ります。トークンは `server.json` に書いてあり、このファイルはデータフォルダーの `vaults` の中に、ノートのフォルダーごとに1つずつあります。Mac では、あなただけが読めるようにしてあります。Windows では、あなたのユーザーフォルダーの中に置くことで守っています
 - エディターを開くリンクには、使い捨てのトークン（ワンタイムトークン）が付きます。このトークンは10分で使えなくなります。リンクはチャットの記録に残りますが、一度使ったトークンでは開けません
-- 開くリンクには、エディターのチャット欄をそのチャットに結び付けるための合図も付きます。合図も一度しか使えず、15分で使えなくなります。エディターは、合図をそのタブだけで使う鍵と引き換えて、チャット欄の送り先を決めます
+- 開くリンクには、結び付け用のトークンも付きます。エディターのチャット欄を、そのチャットに結び付けるためのものです。これも一度しか使えず、15分で使えなくなります。エディターは、結び付け用のトークンを、そのタブの中だけで使うタブ用のトークンと引き換えて、チャット欄の送り先を決めます
 - ノートに貼ったネット上の画像は、すぐには読み込みません。画像の場所に「Show external image:」（日本語の表示では「外部の画像を表示：」）で始まるボタンが出て、それを押したときだけ読み込みます。図の場合は「Load external content: diagram」（日本語の表示では「外部の画像などを読み込む：図」）というボタンです。読み込むと、画像を置いているサーバーに、あなたの IP アドレスが伝わります
 
 ### `@` で参照した行
@@ -772,18 +922,17 @@ OS に標準で入っているコマンドは、次のことに使います。
 0.1.0 では、Parallels Desktop の仮想マシン（macOS と、上の Windows 11）で、ほかに次のことを確かめました。
 
 - Mac で、サーバーの実行ファイルをダウンロードして起動したとき、Gatekeeper の警告は出ませんでした。NoteDock がダウンロードしたファイルには、インターネットから取得したことを示す印（`com.apple.quarantine`）が付いていませんでした。この印が付いた場合にどうなるかは、確かめていません
-- Windows 11（ARM64）で、SmartScreen の警告は出ず、Windows Defender も止めませんでした。Defender のスキャンを続けているあいだに10回保存し、10回とも保存できました。このときは管理者のユーザーで試し、Smart App Control はオフでした
+- Windows 11（ARM64）で、SmartScreen の警告は出ず、Windows Defender もブロックしませんでした。Defender のスキャンを続けているあいだに10回保存し、10回とも保存できました。このときは管理者のユーザーで試し、Smart App Control はオフでした
 - アプリを強制終了すると、エディターのサーバーも一緒に止まりました。最後に保存したノートは壊れていませんでした。保存していなかった入力は残りませんでした
 - 4つのフォルダーで同時にエディターを開いても、ノート、バックアップ、チャット欄のやりとりは混ざりませんでした。フォルダーの名前が同じでも、場所が違えば別のフォルダーとして扱います。ただし、チャット欄のタイトルにはフォルダーの名前しか出ないので、名前が同じフォルダーどうしは、タイトルでは見分けにくくなります。0.1.1 からは、タイトルにそのチャットの最初の発言も出ます
 - NoteDock と Obsidian で、同じノートに順番に書いたとき、どちらの内容も消えませんでした。NoteDock は、Obsidian での変更に気づいて取り込みました
 
 次の環境と使い方は、手元の実機ではまだ動作確認していません。
 
-- x64 の Windows パソコン（リリースのときに、GitHub Actions でだけ確認するようにしています）
-- Intel の Mac（リリースのときに、GitHub Actions でだけ確認するようにしています）
+- x64 の Windows パソコンと Intel の Mac。この2つは、リリースのときに GitHub Actions でだけ確認するようにしています
 - Windows で Smart App Control がオンのときと、管理者でないユーザーで使うとき
 - ウイルス対策ソフトや OneDrive を使っているパソコン
-- claude.ai と GitHub を連携していないアカウントや、Free と Pro のプランで、claude.ai から入れる手順を使うとき。作者は、GitHub と連携した Ultra プランのアカウントで、ウェブの claude.ai から入れました。入れたプラグインは、Windows と Mac のデスクトップアプリに反映され、どちらでも使えました
+- claude.ai と GitHub を連携していないアカウントや、Pro など Ultra 以外のプランで、claude.ai から入れる手順を使うとき。作者は、GitHub と連携した Ultra プランのアカウントで、ウェブの claude.ai から入れました。入れたプラグインは、Windows と Mac のデスクトップアプリに反映され、どちらでも使えました
 - NoteDock と Obsidian で、同じノートの同じところを同時に書き換えたとき
 
 ### ビルドをくり返して同じファイルになるか
@@ -813,19 +962,23 @@ npm run build   # app/public を作り直す。コミットしてある app/publ
 
 ### リリースの順番
 
-サーバーの Releases を公開する前に、`release.ts` を `main` に入れないでください。入れると、更新した利用者のダウンロードが失敗します。
+サーバーの Releases を公開する前に、`release.ts` を `main` にマージしないでください。マージすると、更新した利用者のダウンロードが失敗します。
 
-1. サーバーの修正を `main` に入れる
+1. サーバーの修正を `main` にマージする
 2. サーバーのタグを付けて、`release-server.yml` を動かす
 3. サーバーの Releases を公開する
-4. `release.ts` と `plugin.json` を `main` に入れ、Mod のタグを付ける。`mod/hooks` の修正も、このときに入れる
+4. `release.ts` と `plugin.json` を `main` にマージし、プラグイン本体（`mod/`）のタグを付ける。`mod/hooks` の修正も、このときにマージする
 
-`mod/` を変えるときは、別のブランチで `ci.yml` が通ってから `main` に入れます。`ci.yml` は、`release.ts` と `plugin.json` のバージョンが同じか、`BASE_URL` が `server-v<VERSION>/` で終わっているか、サーバーの Releases の `SHA256SUMS` と `release.ts` のハッシュ値が合っているかを確かめます。
+`mod/` を変えるときは、別のブランチで `ci.yml` が通ってから `main` にマージします。`ci.yml` は、次の3つを確かめます。
+
+- `release.ts` と `plugin.json` のバージョンが同じか
+- `BASE_URL` が `server-v<VERSION>/` で終わっているか
+- サーバーの Releases の `SHA256SUMS` と `release.ts` のハッシュ値が合っているか
 
 ## ライセンス
 
 NoteDock は MIT ライセンスです（[LICENSE](LICENSE)）。
 
-取り込んでいる外部ライブラリのライセンスは、[THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) にまとめています。サーバーの実行ファイルに入っている Deno のライセンス文も、このファイルの最後と [app/scripts/licenses/deno.txt](app/scripts/licenses/deno.txt) にあります。画面のボタンのアイコンは Lucide（ISC ライセンス。Feather 由来の絵は MIT ライセンス）の SVG を写したもので、そのライセンス文も、このファイルと [app/scripts/licenses/lucide.txt](app/scripts/licenses/lucide.txt) にあります。
+取り込んでいる外部ライブラリのライセンスは、[THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) にまとめています。サーバーの実行ファイルに入っている Deno のライセンス文も、THIRD_PARTY_LICENSES の最後と [app/scripts/licenses/deno.txt](app/scripts/licenses/deno.txt) にあります。画面のボタンのアイコンは Lucide（ISC ライセンス。Feather 由来のアイコンは MIT ライセンス）の SVG を写したもので、そのライセンス文も、THIRD_PARTY_LICENSES と [app/scripts/licenses/lucide.txt](app/scripts/licenses/lucide.txt) にあります。
 
 ただし、Deno の中に入っている外部ライブラリ（V8 など）のライセンスは、THIRD_PARTY_LICENSES には入っていません。それらは Deno の配布元（[denoland/deno](https://github.com/denoland/deno)）で確認してください。
