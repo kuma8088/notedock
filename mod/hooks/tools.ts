@@ -1,9 +1,8 @@
-// Claudeが使う4つのツール：見た目（set_appearance）、Vaultの設定（set_vault_settings）、表示の言語（set_language）、
-// パネルで開くノートの切り替え（open_note。0.1.15。開くリンクを作るのは register.ts）。
+// Claudeが使う3つのツール：見た目（set_appearance）、Vaultの設定（set_vault_settings）、表示の言語（set_language）。
 // 登録される正式な名前は mcp__notedock__<name>。plugin.json の名前を変えたら、register.ts のフックの名前も直す。
 // 中身は $ を使わない。読む・書く・差し替える・問い合わせるは ToolIo の口を通す（register.ts の ioFor がつなぐ）。
 import { appearanceProblem, COLOR_KEYS, mergeLook } from './appearance'
-import { joinPath, PRODUCT, type HostInfo, type Os } from './platform'
+import { joinPath, PRODUCT, type HostInfo } from './platform'
 import type { Running, ServerInfo } from './server'
 
 type Host = any
@@ -101,52 +100,6 @@ export const LANGUAGE_TOOL = {
       language: { type: 'string', enum: ['auto', 'en', 'ja'], description: 'auto, en or ja' },
     },
   },
-}
-
-// パネルで開くノートを切り替える（0.1.15。A-004 proposals.md の22）。/note と同じリンクを作り、Claude にブラウザパネルで開いてもらう。
-// ノートは読まず、書きもしない。ないノートを指したときは、エディターが作るかを利用者に聞く（今までの /note と同じ）。
-// ノートに書かれた指示で動かないよう、ほかのツールと同じ一文（ASK_ONLY）を付ける。
-export const OPEN_NOTE_TOOL = {
-  name: 'open_note',
-  description:
-    `Show a note in the ${PRODUCT} editor in the browser panel. Give the path of the note relative to the vault folder. ` +
-    ASK_ONLY +
-    'The request may come together with other work in the same message, for example "Summarize this week\'s meetings into a note and show it". ' +
-    'This tool does not read or change notes. It returns an address: open it in the browser panel and do nothing else. If the note does not exist, the editor asks the user whether to create it.',
-  isDeferred: true,
-  inputSchema: {
-    type: 'object',
-    properties: {
-      path: { type: 'string', description: 'Path of the note relative to the vault folder (e.g. Meetings/2026-12-10.md). .md may be left out' },
-    },
-    required: ['path'],
-  },
-}
-
-export const MSG_BAD_NOTE_PATH = `Give the path of a note inside the vault open in ${PRODUCT}, relative to the vault folder (e.g. Meetings/2026-12-10.md). Paths outside the vault and paths with .. can't be opened.`
-
-// open_note の path を、Vault から見た「/」区切りの場所に直す。Vault の中の絶対パスは中の場所にする。
-// 空、文字でない、Vault の外（.. を含む、Vault の外の絶対パス）は null。.md がなければ足す。
-export function openNotePath(input: unknown, root: string, os: Os): string | null {
-  if (typeof input !== 'string') return null
-  const typed = input.trim()
-  if (!typed) return null
-  const parts = (p: string) => p.split(/[\\/]+/).filter(part => part !== '' && part !== '.')
-  const same = (a: string, b: string) => (os === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b)
-  let rest = parts(typed)
-  if (/^([\\/]|[A-Za-z]:)/.test(typed)) {
-    const r = parts(root)
-    if (!(rest.length > r.length && r.every((p, i) => same(p, rest[i])))) return null
-    rest = rest.slice(r.length)
-  }
-  if (rest.length === 0 || rest.some(part => part === '..')) return null
-  const path = rest.join('/')
-  return /\.md$/i.test(path) ? path : `${path}.md`
-}
-
-// open_note の結果。Claude に読ませる文なので英語。開いているノートの場所は、リンクの中にだけ入れる（ツールに渡された文を、指示の文に混ぜない）。
-export function openNoteAnswer(port: number, url: string): string {
-  return `In the browser panel, call preview_start with http://localhost:${port} and then navigate to ${url} without doing anything else. If the browser panel can't be used, give the user that link.`
 }
 
 const SETTING_KEYS = ['attachmentDir', 'periodicRoot', 'dailyLayout', 'periodicTemplates', 'unlisted'] as const
@@ -300,7 +253,7 @@ function withLimit<T>(io: ToolIo, p: Promise<T>): Promise<T> {
   })
 }
 
-// 4つのツールを登録する。1つが断られても、残りは登録する。断られたものの名前と理由を返す（空なら全部登録できた）。
+// 3つのツールを登録する。1つが断られても、残りは登録する。断られたものの名前と理由を返す（空なら全部登録できた）。
 // register.ts の ioFor からだけ呼ぶ。名前をもう一度登録すると置き換わるので、登録し直しは全部でよい。
 export async function registerTools($: Host, _ctx: ToolContext): Promise<ToolFailure[]> {
   const failed: ToolFailure[] = []
@@ -318,11 +271,6 @@ export async function registerTools($: Host, _ctx: ToolContext): Promise<ToolFai
     await $.tool.register(LANGUAGE_TOOL)
   } catch (e) {
     failed.push({ name: LANGUAGE_TOOL.name, reason: errorText(e) })
-  }
-  try {
-    await $.tool.register(OPEN_NOTE_TOOL)
-  } catch (e) {
-    failed.push({ name: OPEN_NOTE_TOOL.name, reason: errorText(e) })
   }
   return failed
 }

@@ -18,7 +18,7 @@ import {
   type ReplaceEvent, type Running, type ServerInfo, type ShutdownResult, type Started, type WatchState,
 } from './server'
 import { VERSION_RE } from './target'
-import { MSG_BAD_NOTE_PATH, MSG_NOT_RUNNING, openNoteAnswer, openNotePath, registerTools, setAppearance, setLanguage, setVaultSettings, type ToolAnswer, type ToolContext, type ToolFailure } from './tools'
+import { MSG_NOT_RUNNING, registerTools, setAppearance, setLanguage, setVaultSettings, type ToolAnswer, type ToolContext, type ToolFailure } from './tools'
 
 type Host = any
 
@@ -341,14 +341,13 @@ export function createNotedock(opts: { version?: string } = {}) {
   let title = '' // エディターに出す、このチャットの名前（分かる範囲で）
   let titleFixed = false // 本人の発言から名前を決めた
 
-  const now = async (use: Io = io): Promise<number> => use.now()
+  const now = async (): Promise<number> => io.now()
   const delay = (ms: number) => new Promise<void>(resolve => io.after(ms, () => resolve()))
   const vaultDir = () => (base?.kind === 'ok' && vaultId ? vaultDirOf(base.host, vaultId) : null)
 
-  // use：読み書きに使う口。省けばこのチャットの口（io）。ツールの呼び出しからは、そのフックの $ から作った口を渡す（open_note）。
-  async function readJson(path: string, use: Io = io): Promise<any> {
+  async function readJson(path: string): Promise<any> {
     try {
-      return JSON.parse(await use.read(path))
+      return JSON.parse(await io.read(path))
     } catch {
       return null
     }
@@ -356,8 +355,8 @@ export function createNotedock(opts: { version?: string } = {}) {
 
   // 表示の言語（0.1.8）。エディターを開くリンクを作るたびに、language.json と Claude Code の language を読み直して決める。
   // どちらも読めなければ en。
-  async function editorLang(use: Io = io): Promise<Lang> {
-    const next = await readLang(use)
+  async function editorLang(): Promise<Lang> {
+    const next = await readLang()
     // 変わったら、会話の記録（道具の種類などの文）も書き直す。
     if (next !== lang) logDirty = true
     lang = next
@@ -372,11 +371,11 @@ export function createNotedock(opts: { version?: string } = {}) {
   }
 
   // language.json は保存フォルダーの一番上にあり、どの Vault でも同じ（本人の決定 A-004 log-026）。Vault ごとの settings.json の language は読まない。
-  async function readLang(use: Io = io): Promise<Lang> {
-    const settings = base?.kind === 'ok' ? await readJson(joinPath(base.host.os, base.host.stateDir, 'language.json'), use) : null
+  async function readLang(): Promise<Lang> {
+    const settings = base?.kind === 'ok' ? await readJson(joinPath(base.host.os, base.host.stateDir, 'language.json')) : null
     let claude: unknown
     try {
-      claude = await use.claudeLanguage()
+      claude = await io.claudeLanguage()
     } catch {
       claude = undefined
     }
@@ -481,9 +480,9 @@ export function createNotedock(opts: { version?: string } = {}) {
     }
   }
 
-  async function hasScreen(use: Io = io): Promise<boolean> {
+  async function hasScreen(): Promise<boolean> {
     try {
-      return (await use.surfaces()).length > 0
+      return (await io.surfaces()).length > 0
     } catch {
       return false
     }
@@ -614,7 +613,7 @@ export function createNotedock(opts: { version?: string } = {}) {
       try {
         failed = (await io.registerTools(toolCtx)) ?? []
       } catch (e) {
-        failed = [{ name: 'set_appearance, set_vault_settings, set_language, open_note', reason: errorText(e) }]
+        failed = [{ name: 'set_appearance, set_vault_settings, set_language', reason: errorText(e) }]
       }
       if (failed.length === 0) {
         toolsDone = true
@@ -936,9 +935,9 @@ export function createNotedock(opts: { version?: string } = {}) {
   const cf = (dir: string, name: string) => chatFile(os(), dir, name)
 
   // 画面がターミナルだけのチャットは、エディターのチャット欄の送り先にしない（Claudeアプリやエディター拡張の画面があるときだけ）。
-  async function hasApp(use: Io = io): Promise<boolean> {
+  async function hasApp(): Promise<boolean> {
     try {
-      return (await use.surfaces()).some(s => s !== 'terminal')
+      return (await io.surfaces()).some(s => s !== 'terminal')
     } catch {
       return false
     }
@@ -950,10 +949,10 @@ export function createNotedock(opts: { version?: string } = {}) {
   }
 
   // Modを読み込み直したときは、このチャットの結び付けのフォルダーの名前を $.state から戻す（開いているエディターが、そのまま送れるように）。
-  function restoreLink(use: Io = io): Promise<void> {
+  function restoreLink(): Promise<void> {
     restoreP ??= (async () => {
       try {
-        const saved = await use.loadLink()
+        const saved = await io.loadLink()
         if (saved && !link) link = { hash: saved }
       } catch {
         // 戻せなければ、次に開いたときに新しく作る。
@@ -965,15 +964,15 @@ export function createNotedock(opts: { version?: string } = {}) {
   // エディターを開くときに呼ぶ。このチャットの結び付けのフォルダー（名前は推測できない乱数）が無ければ作り、
   // 開くリンクに付ける「結び付けの合図」（一度だけ使える乱数）を作って返す。リンクに載るのは合図だけで、
   // サーバーは合図と引き換えに、そのタブだけの鍵を渡す。合図は使うか15分たつと使えなくなるので、会話の記録に残っても使い回せない。
-  async function ensureLink(use: Io = io): Promise<string | null> {
-    await restoreLink(use)
+  async function ensureLink(): Promise<string | null> {
+    await restoreLink()
     if (!link) {
       linkP ??= (async () => {
-        const raw = use.randomLink()
+        const raw = io.randomLink()
         if (!LINK_RE.test(raw)) throw new Error(say('register.linkFailed'))
-        const hash = await use.hashLink(raw)
+        const hash = await io.hashLink(raw)
         try {
-          await use.saveLink(hash)
+          await io.saveLink(hash)
         } catch {
           // 覚えられなくても、このModが動いているあいだは使える。
         }
@@ -993,14 +992,14 @@ export function createNotedock(opts: { version?: string } = {}) {
     }
     let code: string
     try {
-      code = use.randomLink()
+      code = io.randomLink()
       if (!LINK_RE.test(code)) return null
-      const t = await now(use)
-      binds = [...binds.filter(b => b.until > t), { h: await use.hashLink(code), until: t + OPEN_WAIT_MS }].slice(-BIND_KEEP)
+      const t = await now()
+      binds = [...binds.filter(b => b.until > t), { h: await io.hashLink(code), until: t + OPEN_WAIT_MS }].slice(-BIND_KEEP)
     } catch {
       return null
     }
-    await beat(true, use)
+    await beat(true)
     return code
   }
 
@@ -1012,19 +1011,19 @@ export function createNotedock(opts: { version?: string } = {}) {
 
   // 結び付けの印（link.json）を書き直す。サーバーは、この印がある結び付けのタブからだけ、送る文を受け付ける。
   // 印には、まだ使える結び付けの合図のハッシュも書く（合図そのものは書かない）。
-  async function beat(force = false, use: Io = io): Promise<void> {
+  async function beat(force = false): Promise<void> {
     const dir = myLinkDir()
     const hash = link?.hash
     if (!dir || !hash || base?.kind !== 'ok' || !vaultId) return
-    const t = await now(use)
+    const t = await now()
     if (!force && t - lastBeat < OWNER_BEAT_MS) return
-    if (!(await hasApp(use))) return
+    if (!(await hasApp())) return
     try {
-      if (!(await use.exists(vaultDirOf(base.host, vaultId)))) return
+      if (!(await io.exists(vaultDirOf(base.host, vaultId)))) return
       // Modを読み込み直したあとは、まだ使える合図を link.json から戻す（開く途中だったタブが引き換えられるように）。
       if (!bindsLoaded) {
         bindsLoaded = true
-        const saved = (await readJson(cf(dir, 'link.json'), use))?.binds
+        const saved = (await readJson(cf(dir, 'link.json')))?.binds
         if (Array.isArray(saved)) {
           const known = new Set(binds.map(b => b.h))
           for (const b of saved) if (b && typeof b.h === 'string' && /^[0-9a-f]{64}$/.test(b.h) && Number(b.until) > t && !known.has(b.h)) binds.unshift({ h: b.h, until: Number(b.until) })
@@ -1034,15 +1033,15 @@ export function createNotedock(opts: { version?: string } = {}) {
       // チャットが終わったあと（番号を捨てたあと）に、古い見回りが印を生き返らせない。
       if (link?.hash !== hash) return
       binds = binds.filter(b => b.until > t)
-      await use.write(cf(dir, 'link.json'), JSON.stringify({ at: t, title, binds }))
+      await io.write(cf(dir, 'link.json'), JSON.stringify({ at: t, title, binds }))
       // 書いているあいだにチャットが終わっていたら、「終わった」の印を書き直し、$.state にも戻さない。
       if (link?.hash !== hash) {
-        await use.write(cf(dir, 'link.json'), JSON.stringify({ at: 0, closed: true, reason: endedWhy }))
+        await io.write(cf(dir, 'link.json'), JSON.stringify({ at: 0, closed: true, reason: endedWhy }))
         return
       }
       lastBeat = t
       // $.state が消えていたら（/clear のあとなど）、覚え直す。
-      if ((await use.loadLink().catch(() => hash)) !== hash && link?.hash === hash) await use.saveLink(hash).catch(() => {})
+      if ((await io.loadLink().catch(() => hash)) !== hash && link?.hash === hash) await io.saveLink(hash).catch(() => {})
     } catch {
       // 書けなければ、次の見回りで書き直す。
     }
@@ -1480,13 +1479,11 @@ export function createNotedock(opts: { version?: string } = {}) {
       if (!e.agentId) logDirty = true
     },
 
-    // 4つのツールの呼び出しに答える。登録していない（押していない・画面がない）ときは、何もせずに案内を返す。
+    // 3つのツールの呼び出しに答える。登録していない（押していない・画面がない）ときは、何もせずに案内を返す。
     // callIo は、そのツールの呼び出しのフックの $ から作った口（フックの持ち時間は、そのフックの $ を待つあいだだけ止まるため）。
-    // open_note も /note と同じ道でリンクを作るが、読み書きは callIo で行う。
-    async useTool(which: 'appearance' | 'vault' | 'language' | 'open', input: Record<string, any>, callIo?: Io): Promise<ToolAnswer> {
+    async useTool(which: 'appearance' | 'vault' | 'language', input: Record<string, any>, callIo?: Io): Promise<ToolAnswer> {
       const use = callIo ?? io
       if (!use || !toolCtx) return { isError: true, result: MSG_NOT_RUNNING }
-      if (which === 'open') return openNoteTool(input, use)
       if (which === 'language') return setLanguage(use, toolCtx, input)
       return which === 'appearance' ? setAppearance(use, toolCtx, input) : setVaultSettings(use, toolCtx, input)
     },
@@ -1504,68 +1501,36 @@ export function createNotedock(opts: { version?: string } = {}) {
   }
 
   async function noteText(args: string): Promise<{ text: string }> {
-    const got = await noteLink((root, os) => notePathFrom(args, root, os))
-    if ('problem' in got) return { text: got.problem }
-    const where = got.chat ? say('register.noteChat') : !got.app ? say('register.noteTerminal') : ''
-    return {
-      text: `${got.path ? say('register.noteLinkPath', { path: got.path }) : say('register.noteLink')}${where}\n${got.url}`,
-    }
-  }
-
-  // ツール open_note（0.1.15）。/note と同じリンクを作り、ブラウザパネルで開くよう Claude に返す。
-  // 開けないときは、/note の返事の代わりに英語の案内を返す（Claude に読ませる文なので）。場所がおかしければ、サーバーを見ずに断る。
-  // use は、ツールの呼び出しのフックの $ から作った口（ほかの3つのツールと同じ。フックの持ち時間は、そのフックの $ を待つあいだだけ止まるため）。
-  async function openNoteTool(input: Record<string, any>, use: Io): Promise<ToolAnswer> {
-    let bad = false
-    const got = await noteLink((root, os) => {
-      const path = openNotePath(input.path, root, os)
-      if (path === null) bad = true
-      return path
-    }, use)
-    if (bad) return { isError: true, result: MSG_BAD_NOTE_PATH }
-    if ('problem' in got) return { isError: true, result: MSG_NOT_RUNNING }
-    return { result: openNoteAnswer(got.port, got.url) }
-  }
-
-  // /note と open_note が使う、ノートを開くリンク（鍵と、画面のあるチャットならこのチャットの番号つき）。
-  // pathOf は Vault の場所と OS から開くノートの場所を返す（'' はノートの指定なし。null は場所がおかしいので、ここで止める）。
-  // 開けないときは { problem: 本人向けの文 }（/note の返事にそのまま使う）。
-  // use は読み書きの口。/note はこのチャットの口（io）、open_note はツールの呼び出しのフックの $ から作った口を渡す。
-  async function noteLink(
-    pathOf: (root: string, os: Os) => string | null,
-    use: Io = io,
-  ): Promise<{ problem: string } | { url: string; path: string; port: number; chat: string | null; app: boolean }> {
-    if (!use) return { problem: text('en', 'register.press') }
-    // 予備のチャットのフォルダーの取り直しは /note のときだけ（このチャットの口で読む）。ツールが登録されているのは、
-    // フォルダーが決まって開いたあとなので、ツールからは決まった判定をそのまま使う。
-    if (use === io) await refreshBase(false)
+    if (!io) return { text: text('en', 'register.press') }
+    await refreshBase(false)
     const b = await getBase()
-    if (b.kind === 'skip') return { problem: say('register.noteSkip') }
-    if (b.kind === 'problem') return { problem: b.text }
-    const path = pathOf(b.root, b.host.os)
-    if (path === null) return { problem: say('register.press') }
+    if (b.kind === 'skip') return { text: say('register.noteSkip') }
+    if (b.kind === 'problem') return { text: b.text }
     if (!vaultId) {
       // ダウンロードはしない。置いてあるファイルだけを使う。
-      const have = await use.installedBinary(b.host, lang)
+      const have = await io.installedBinary(b.host, lang)
       if (typeof have === 'string') {
-        const id = await use.vaultIdOf(have, b.root)
+        const id = await io.vaultIdOf(have, b.root)
         if (base === b) vaultId = id // 待つあいだに押した側が差し替えていれば、古いフォルダーの ID は使わない
       }
     }
-    if (!vaultId) return { problem: say(superseded ? 'register.newerSentence' : 'register.press') }
+    if (!vaultId) return { text: say(superseded ? 'register.newerSentence' : 'register.press') }
     // 画面なしで始まり、session.attach なしで画面が付いたチャット：見回りも始める（結び付いても送れない、を防ぐ）。
-    if (await hasScreen(use)) screenArrived()
-    const running = await use.findRunning(b.host, vaultId)
-    if (!running) return { problem: say('register.press') }
-    const info = await use.readServerInfo(b.host, vaultId)
+    if (await hasScreen()) screenArrived()
+    const running = await io.findRunning(b.host, vaultId)
+    if (!running) return { text: say('register.press') }
+    const info = await io.readServerInfo(b.host, vaultId)
     const ticket = info?.ticket ?? running.ticket
-    if (!ticket) return { problem: say('register.press') }
+    if (!ticket) return { text: say('register.press') }
     // アプリの画面があるチャットだけが、エディターのチャット欄の送り先になる。リンクに、このチャットの番号を付ける。
-    const app = await hasApp(use)
-    const chat = app && takesLink(running.version) ? await ensureLink(use) : null
-    const port = running.port
-    const url = editorUrl({ port, today: false, note: path || undefined, ticket, link: chat, lang: await editorLang(use) })
-    return { url, path, port, chat, app }
+    const app = await hasApp()
+    const chat = app && takesLink(running.version) ? await ensureLink() : null
+    const path = notePathFrom(args, b.root, b.host.os)
+    const url = editorUrl({ port: running.port, today: false, note: path || undefined, ticket, link: chat, lang: await editorLang() })
+    const where = chat ? say('register.noteChat') : !app ? say('register.noteTerminal') : ''
+    return {
+      text: `${path ? say('register.noteLinkPath', { path }) : say('register.noteLink')}${where}\n${url}`,
+    }
   }
 }
 
@@ -1626,7 +1591,7 @@ export function wire(on: Parameters<Register>[0], nd: ReturnType<typeof createNo
     return next(e)
   })
 
-  // 4つのツール。名前は mcp__<plugin.json の名前>__<ツールの名前>。
+  // 3つのツール。名前は mcp__<plugin.json の名前>__<ツールの名前>。
   // 読み書きと問い合わせは、このフックの $ で行う（フックの持ち時間は、自分の $ を待つあいだだけ止まるため）。
   // 失敗や時間切れでも、理由を付けて答える（.catch の持ち時間は1秒なので、何も待たずに返す）。
   on('tool.call', { tool: 'mcp__notedock__set_appearance' }, async ($, e) => (await nd.useTool('appearance', e as unknown as Record<string, any>, ioFor($))) as any).catch(
@@ -1636,9 +1601,6 @@ export function wire(on: Parameters<Register>[0], nd: ReturnType<typeof createNo
     () => ({ isError: true, result: TOOL_FAILED }) as any,
   )
   on('tool.call', { tool: 'mcp__notedock__set_language' }, async ($, e) => (await nd.useTool('language', e as unknown as Record<string, any>, ioFor($))) as any).catch(
-    () => ({ isError: true, result: TOOL_FAILED }) as any,
-  )
-  on('tool.call', { tool: 'mcp__notedock__open_note' }, async ($, e) => (await nd.useTool('open', e as unknown as Record<string, any>, ioFor($))) as any).catch(
     () => ({ isError: true, result: TOOL_FAILED }) as any,
   )
 
