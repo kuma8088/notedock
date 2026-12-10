@@ -325,6 +325,30 @@ test('更新時刻が同じでも、覚えてから LAYOUT_RECHECK_MS たった�
   assert.equal(LAYOUT_RECHECK_MS, 60_000)
 })
 
+test('時計が過去へ戻ったときも、覚えていた置き方を読み直す。読み直したあとは、その時刻からまた覚える', () => {
+  const root = fs.realpathSync(makeTempDir('periodic-clock-'))
+  const dir = path.join(root, 'Daily')
+  fs.mkdirSync(dir)
+  fs.writeFileSync(path.join(dir, 'memo.md'), 'x')
+  const fixed = new Date('2026-12-10T00:00:00Z')
+  fs.utimesSync(dir, fixed, fixed)
+  const settings = { root: 'Daily', dailyLayout: null }
+  const t0 = 10_000_000
+  assert.equal(dailyLayoutOf(root, settings, t0), 'nested')
+  // 更新時刻を変えずに日付のノートを足し、時計を 1ms 戻す。
+  fs.writeFileSync(path.join(dir, '2026-12-09.md'), 'x')
+  fs.utimesSync(dir, fixed, fixed)
+  assert.equal(dailyLayoutOf(root, settings, t0 - 1), 'flat')
+  // 読み直したあとは、その時刻から覚える（毎回は読み直さない）。
+  fs.mkdirSync(path.join(dir, '2026'))
+  fs.mkdirSync(path.join(dir, '2026', 'Daily'))
+  fs.utimesSync(dir, fixed, fixed)
+  assert.equal(dailyLayoutOf(root, settings, t0 - 1), 'flat')
+  assert.equal(dailyLayoutOf(root, settings, t0 + 1000), 'flat')
+  // 1時間戻したときも読み直す。
+  assert.equal(dailyLayoutOf(root, settings, t0 - 3_600_000), 'nested')
+})
+
 test('置き場の中が変わったら、覚えていた置き方を読み直す', async () => {
   const t = await setup({ settings: D, files: { 'Daily/memo.md': 'x' } })
   try {

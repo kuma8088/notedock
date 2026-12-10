@@ -74,7 +74,9 @@ export function dailyLayoutOf(vaultRoot, settings, now = Date.now()) {
   const top = mtimeOf(dir)
   if (top === null) return 'nested'
   const memo = layoutMemo.get(dir)
-  if (memo && now - memo.at < LAYOUT_RECHECK_MS && memo.mtime === top && memo.years.every(([full, mtime]) => mtimeOf(full) === mtime)) return memo.layout
+  // 時計が過去へ戻ったとき（覚えた時刻より前）も読み直す（そのままだと、時計が追いつくまで期限が来ないため）。
+  const age = memo ? now - memo.at : -1
+  if (memo && age >= 0 && age < LAYOUT_RECHECK_MS && memo.mtime === top && memo.years.every(([full, mtime]) => mtimeOf(full) === mtime)) return memo.layout
   let entries
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true })
