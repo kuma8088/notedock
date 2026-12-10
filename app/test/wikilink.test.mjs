@@ -222,9 +222,9 @@ test('見つからないノートは印を付ける', () => {
   assert.equal(widgets(make('[[ない]]\n\n次\n', { cursor: 8 }))[0].missing, true)
 })
 
-function completionAt(doc, notes = [...KNOWN], path = 'a/b.md') {
+function completionAt(doc, notes = [...KNOWN], path = 'a/b.md', extra = {}) {
   const state = make(doc, { path })
-  const source = wikiLinkCompletion({ notes: () => notes, known: () => KNOWN, currentPath: () => path })
+  const source = wikiLinkCompletion({ notes: () => notes, known: () => KNOWN, currentPath: () => path, ...extra })
   return source({
     matchBefore(re) {
       const match = new RegExp(`(?:${re.source})$`).exec(doc.slice(doc.lastIndexOf('\n') + 1))
@@ -263,7 +263,7 @@ test('[[#と打つと開いているノートの見出しの候補が出る', ()
 test('[[の外や、別名を打っているときは候補を出さない', () => {
   assert.equal(completionAt('[x'), null)
   assert.equal(completionAt('[[a|別'), null)
-  assert.equal(completionAt('[[a#見'), null)
+  assert.equal(completionAt('[[ない名前#見'), null, 'ないノートの見出しは出さない')
   assert.equal(completionAt('[[a]] 後'), null)
 })
 
@@ -280,4 +280,45 @@ test('#で続く見出しを順にたどる', () => {
   assert.equal(findHeading(headings, 'a#b'), headings[4], '#を含む見出し')
   assert.equal(findHeading(headings, '大#ない'), headings[2], '途中までたどれたらそこへ')
   assert.equal(findHeading(headings, '^abc'), null, 'ブロックへのリンクはノートを開くだけ')
+})
+
+test('別名も候補に出し、選んだら [[本当の名前|別名]] と入れる。一覧にないノートと、[[ の中に書けない別名は出さない', () => {
+  const aliases = () => [
+    { path: 'c/only.md', aliases: ['唯一', 'a|b', 'x]y'] },
+    { path: 'b/note.md', aliases: ['別のノート'] },
+    { path: 'なし.md', aliases: ['消えた'] },
+  ]
+  const result = completionAt('前 [[唯', [...KNOWN], 'a/b.md', { aliases })
+  const alias = result.options.filter((option) => option.apply.name === 'applyAlias')
+  assert.deepEqual(alias.map((option) => [option.label, option.target]), [['唯一', 'only'], ['別のノート', 'b/note']])
+  assert.equal(result.filter, true)
+  // 選んだときに入れる文字。
+  const state = make('前 [[唯', { path: 'a/b.md' })
+  let inserted = null
+  const view = { state, dispatch: (spec) => { inserted = spec.changes.insert } }
+  alias[0].apply(view, alias[0], result.from, state.doc.length)
+  assert.equal(inserted, 'only|唯一]]')
+})
+
+test('[[ノート# と打つと、そのノートの見出しの候補が出る。ノートはリンクを押したときに開くノートと同じ解き方で決める', async () => {
+  const asked = []
+  const noteHeadings = async (path) => {
+    asked.push(path)
+    return [{ level: 1, text: '大' }, { level: 2, text: '小' }]
+  }
+  const doc = '前 [[note#'
+  const result = await completionAt(doc, [...KNOWN], 'a/b.md', { noteHeadings })
+  assert.deepEqual(asked, ['a/note.md'], '同じ名前が2つあれば、同じフォルダーのノート')
+  assert.equal(result.from, doc.length)
+  assert.deepEqual(result.options.map((option) => [option.label, option.detail]), [['大', '見出し1'], ['小', '見出し2']])
+  await completionAt('[[b/note#小', [...KNOWN], 'a/b.md', { noteHeadings })
+  assert.equal(asked.at(-1), 'b/note.md')
+  // 読めなかったときは出さない。
+  assert.equal(await completionAt('[[only#', [...KNOWN], 'a/b.md', { noteHeadings: async () => null }), null)
+})
+
+test('[[開いているノート# は、今の中身の見出しを出す（保存前の見出しも）', async () => {
+  const doc = '# 保存前の見出し\n\n[[b#'
+  const result = await completionAt(doc, [...KNOWN], 'a/b.md', { noteHeadings: async () => { throw new Error('読まない') } })
+  assert.deepEqual(result.options.map((option) => option.label), ['保存前の見出し'])
 })
