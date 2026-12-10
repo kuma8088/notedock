@@ -13,6 +13,7 @@ import { createNote, readNote, writeNote } from './notes.mjs'
 import { isHiddenFile } from './platform.mjs'
 import { createTaskIndex, createTaskNote } from './tasks.mjs'
 import { createBacklinkIndex } from './backlinks.mjs'
+import { SEARCH_QUERY_MAX, createSearchIndex } from './search.mjs'
 import { TAG_NAME_MAX, createTagIndex } from './tags.mjs'
 import { TASK_FOLDER } from '../src/tasks.mjs'
 import { TAG_COLORS, isTagColor, tagColorName, withTagColor } from '../src/tag-colors.mjs'
@@ -122,7 +123,7 @@ export function statusOf(error) {
 
 // preferredPort は、--port なしで起動したときにVaultから決まる番号。違う番号で動いたら health の portMoved で知らせる。
 // lockNonce はロックと同じ値。起動情報のファイルに書き、どのロックの持ち主が書いたかを分かるようにする。終わってもファイルは消さない。
-export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUBLIC_DIR, sameAs, noToken = false, ticketMs = TICKET_MS, scanLimits = {}, backlinkOptions = {}, tagOptions = {}, trashRun = null, preferredPort, lockNonce = null, onShutdown = null }) {
+export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUBLIC_DIR, sameAs, noToken = false, ticketMs = TICKET_MS, scanLimits = {}, backlinkOptions = {}, tagOptions = {}, searchOptions = {}, trashRun = null, preferredPort, lockNonce = null, onShutdown = null }) {
   if (!stateDir) throw new Error('stateDir is required')
   if (!vaultDir) throw new Error('vaultDir is required')
   // VaultごとのファイルはvaultDir、全Vault共通の設定（見た目）はstateDirに置く。
@@ -154,6 +155,8 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
   const backlinks = createBacklinkIndex(root, { notes: () => notes(), ...backlinkOptions })
   // Vault で使われているタグの索引（# の補完とタグの欄）。tagOptions はテスト用に、待ち・前の答えを使う長さ・一度に読む件数を替えるため。
   const tagIndex = createTagIndex(root, { notes: () => notes(), ...tagOptions })
+  // 本文の検索（探す画面）。初めて探したときに本文の写しを作る。searchOptions はテスト用に、一度に読む件数・待ち・上限を替えるため。
+  const searchIndex = createSearchIndex(root, { notes: () => notes(), ...searchOptions })
   let notesCache = null
   let notesCachedAt = 0
   let notesCacheKey = ''
@@ -642,12 +645,20 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         return send(res, 200, await backlinks.query(rel))
       // Vault のタグ。name がなければ、タグの名前と件数の一覧（{ tags: [{ name, count }] }）。name があれば、そのタグを書いた
       // ノートの一覧（{ name, notes: [パス…] }）。どちらにも truncated（ノートが多すぎて一覧が途中まで）と
-      // loading（初めの読み込みか読み直しの途中で、読めた分だけの答え）を付ける。
+      // loading（初めの読み込みか読み直しの途中で、読めた分だけの答え）を付ける。一覧の形には、先頭のプロパティの別名も付ける
+      // （aliases: [{ path, aliases }]。0.1.13。探す画面と [[ の候補が使う）。
       case 'GET /api/tags': {
         if (!url.searchParams.has('name')) return send(res, 200, await tagIndex.tags())
         const name = url.searchParams.get('name')
         if (!name.trim() || name.length > TAG_NAME_MAX) return send(res, 400, { error: 'name' })
         return send(res, 200, await tagIndex.notesOf(name))
+      }
+      // 本文に q を含むノート（探す画面の「本文に含むノート」。0.1.13）。q は1文字以上 SEARCH_QUERY_MAX 文字まで、改行は入れない。
+      // 返り値：{ notes: [{ path, line, at, length, cutStart, cutEnd }], more（上限で切った）, truncated（ノートが多すぎて一覧が途中まで） }。
+      case 'GET /api/search': {
+        const q = url.searchParams.get('q') ?? ''
+        if (!q.trim() || q.length > SEARCH_QUERY_MAX || /[\r\n]/.test(q)) return send(res, 400, { error: 'q' })
+        return send(res, 200, await searchIndex.search(q))
       }
       // タスクのノートを Tasks/ に作る。目標のノートへのリンクは画面がエディターの変更として足す（サーバーは書き換えない）。
       case 'POST /api/tasks': {

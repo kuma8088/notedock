@@ -38,6 +38,7 @@ test('タグの名前と件数（そのタグを書いたノートの数）を�
       { name: '旅行', count: 1 },
       { name: '読書', count: 1 },
     ],
+    aliases: [],
     truncated: false,
     loading: false,
   })
@@ -341,7 +342,7 @@ test('GET /api/tags と GET /api/tags?name=…', async () => {
   try {
     const list = await call('GET', '/api/tags')
     assert.equal(list.status, 200)
-    assert.deepEqual(list.json, { tags: [{ name: '仕事', count: 2 }, { name: '読書', count: 1 }], truncated: false, loading: false })
+    assert.deepEqual(list.json, { tags: [{ name: '仕事', count: 2 }, { name: '読書', count: 1 }], aliases: [], truncated: false, loading: false })
     const one = await call('GET', `/api/tags?name=${encodeURIComponent('#仕事')}`)
     assert.equal(one.status, 200)
     assert.deepEqual(one.json, { name: '仕事', notes: ['Daily/b.md', 'a.md'], truncated: false, loading: false })
