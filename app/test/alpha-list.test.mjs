@@ -10,21 +10,22 @@ import { continueListMarkup } from '../src/list-enter.mjs'
 import { listItemStarts } from '../src/hanging.mjs'
 import { noteMarkdown } from '../src/markdown-ext.mjs'
 import { buildDecorations, noteContext } from '../src/preview.mjs'
+import { parsed } from './parsed.mjs'
 
 // | の位置にカーソルを置いた状態を作る。
 function make(text) {
   const at = text.indexOf('|')
   const doc = at < 0 ? text : text.slice(0, at) + text.slice(at + 1)
-  return EditorState.create({
+  return parsed(EditorState.create({
     doc,
     selection: EditorSelection.cursor(at < 0 ? doc.length : at),
     extensions: [noteMarkdown(), indentUnit.of('\t'), EditorState.tabSize.of(4), noteContext.of({ path: 'a.md', known: null })],
-  })
+  }))
 }
 
 function run(command, text) {
   let state = make(text)
-  const handled = command({ state, dispatch: (tr) => { state = tr.state } })
+  const handled = command({ state, dispatch: (tr) => { state = parsed(tr.state) } })
   const head = state.selection.main.head
   return { handled, text: state.doc.sliceString(0, head) + '|' + state.doc.sliceString(head) }
 }
@@ -223,7 +224,7 @@ test('「a. 」の項目そのものの Enter は今までどおり（英字の 
 test('「a. 」と「b. 」の間に空行を足しても、書き換えたあとと最初から読んだときで同じ（どちらも項目）', () => {
   const before = make('a. x\nb. y\n')
   ensureSyntaxTree(before, before.doc.length, 1e9)
-  const after = before.update({ changes: { from: 4, insert: '\n' } }).state
+  const after = parsed(before.update({ changes: { from: 4, insert: '\n' } }).state)
   assert.ok(alphaItemAt(after, 3))
   assert.ok(alphaItemAt(make(after.doc.toString()), 3))
 })
@@ -231,7 +232,7 @@ test('「a. 」と「b. 」の間に空行を足しても、書き換えたあ�
 const ME = '1. aaa\n\t1. 1111\n\t2. 222\n\t3. 333\n\t\ta. aaaa\n\t\t\t- child|'
 const enterTimes = (text, n) => {
   let state = make(text)
-  for (let i = 0; i < n; i++) enterChain({ state, dispatch: (tr) => { state = tr.state } })
+  for (let i = 0; i < n; i++) enterChain({ state, dispatch: (tr) => { state = parsed(tr.state) } })
   return state
 }
 const withCursor = (state) => state.doc.sliceString(0, state.selection.main.head) + '|' + state.doc.sliceString(state.selection.main.head)
@@ -242,10 +243,10 @@ test('本人の形：子の末尾で Enter を2回押すと「b. 」の項目に
   assert.ok(alphaItemAt(state, state.doc.lines), '「b. 」が項目')
   // 番号付きなら同じ操作で「2. 」になる。
   let numbered = make(ME.replace('a. aaaa', '1. aaaa'))
-  for (let i = 0; i < 2; i++) continueListMarkup({ state: numbered, dispatch: (tr) => { numbered = tr.state } })
+  for (let i = 0; i < 2; i++) continueListMarkup({ state: numbered, dispatch: (tr) => { numbered = parsed(tr.state) } })
   assert.equal(withCursor(numbered), withCursor(state).replace('a. aaaa', '1. aaaa').replace('b. |', '2. |'))
-  let next = state.update({ changes: { from: state.doc.length, insert: 'bbb' }, selection: { anchor: state.doc.length + 3 } }).state
-  enterChain({ state: next, dispatch: (tr) => { next = tr.state } })
+  let next = parsed(state.update({ changes: { from: state.doc.length, insert: 'bbb' }, selection: { anchor: state.doc.length + 3 } }).state)
+  enterChain({ state: next, dispatch: (tr) => { next = parsed(tr.state) } })
   assert.ok(withCursor(next).endsWith('\t\tb. bbb\n\t\tc. |'))
 })
 
@@ -303,9 +304,8 @@ test('書き換えたあとの読み方は、最初から読んだときと同�
   edits.push([nested, { from: nested.indexOf('bbbb') + 4, insert: 'x' }])
   edits.push([nested, { from: nested.indexOf('aaaa') + 4, insert: 'x' }])
   const dump = (state) => {
-    ensureSyntaxTree(state, state.doc.length, 1e9)
     const out = []
-    syntaxTree(state).iterate({ enter: (n) => { out.push(`${n.name}:${n.from}-${n.to}`) } })
+    ensureSyntaxTree(state, state.doc.length, 1e9).iterate({ enter: (n) => { out.push(`${n.name}:${n.from}-${n.to}`) } })
     return out.join(' ')
   }
   for (const [doc, change] of edits) {

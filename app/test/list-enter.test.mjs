@@ -9,6 +9,7 @@ import { alphaChildEnter, alphaListEnter } from '../src/alpha-list.mjs'
 import { continueListMarkup } from '../src/list-enter.mjs'
 import { noteMarkdown } from '../src/markdown-ext.mjs'
 import { noteContext } from '../src/preview.mjs'
+import { parsed } from './parsed.mjs'
 
 // リストで Enter を押したときの動き（0.1.11、A-004 log-041）。
 // 空の項目で Enter：空行を入れずに1段戻る。一番左なら記号・チェックボックス・番号を外す。
@@ -18,11 +19,11 @@ import { noteContext } from '../src/preview.mjs'
 function make(text) {
   const at = text.indexOf('|')
   const doc = at < 0 ? text : text.slice(0, at) + text.slice(at + 1)
-  return EditorState.create({
+  return parsed(EditorState.create({
     doc,
     selection: EditorSelection.cursor(at < 0 ? doc.length : at),
     extensions: [noteMarkdown(), indentUnit.of('\t'), EditorState.tabSize.of(4), noteContext.of({ path: 'a.md', known: null })],
-  })
+  }))
 }
 const show = (state) => state.doc.sliceString(0, state.selection.main.head) + '|' + state.doc.sliceString(state.selection.main.head)
 
@@ -34,7 +35,7 @@ function press(text, n, command = enter) {
   let state = make(text)
   const out = []
   for (let i = 0; i < n; i++) {
-    command({ state, dispatch: (tr) => { state = tr.state } })
+    command({ state, dispatch: (tr) => { state = parsed(tr.state) } })
     out.push(show(state))
   }
   return out
