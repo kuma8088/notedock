@@ -43,6 +43,9 @@ export function checkRequestShape({ period, date, now }) {
 // 置き場の中を見て決めた置き方の覚え。キーは置き場のフルパス。{ mtime, years: [[年のフォルダーのフルパス, mtime]], layout }。
 // フォルダーの更新時刻は、すぐ中のものが増えた・減った・名前が変わったときに変わる。置き場と年のフォルダーの更新時刻が前と同じなら、
 // 中を読み直さない（開くたび・カレンダーを描くたびに、数千件の置き場を読み直さないため）。
+// 覚えてから LAYOUT_RECHECK_MS たったら、更新時刻が同じでも読み直す（秒や2秒の単位でしか時刻を記録しないファイルシステムで、
+// 同じ秒のうちに中が変わったとき、古い答えを返し続けないため）。
+export const LAYOUT_RECHECK_MS = 60_000
 const layoutMemo = new Map()
 const DATED_NOTE = /^(\d{4}-\d{2}-\d{2})\.md$/
 const YEAR_DIR = /^\d{4}$/
@@ -59,7 +62,8 @@ function mtimeOf(full) {
 // settings.json の dailyLayout が nested か flat ならその値。値がないときは置き場の中を見て決める：すぐ中に日付の名前のノート
 // （YYYY-MM-DD.md）が1つ以上あり、どの年の <年>/Daily のフォルダーもなければ flat（Obsidian で1つのフォルダーに並べてきた人）。
 // それ以外（置き場がまだない、日付のノートがない、<年>/Daily がある）は nested。決めた結果は保存しない。
-export function dailyLayoutOf(vaultRoot, settings) {
+// now は試験で時刻を差し替えるため。
+export function dailyLayoutOf(vaultRoot, settings, now = Date.now()) {
   if (settings.dailyLayout === 'nested' || settings.dailyLayout === 'flat') return settings.dailyLayout
   let dir
   try {
@@ -70,7 +74,7 @@ export function dailyLayoutOf(vaultRoot, settings) {
   const top = mtimeOf(dir)
   if (top === null) return 'nested'
   const memo = layoutMemo.get(dir)
-  if (memo && memo.mtime === top && memo.years.every(([full, mtime]) => mtimeOf(full) === mtime)) return memo.layout
+  if (memo && now - memo.at < LAYOUT_RECHECK_MS && memo.mtime === top && memo.years.every(([full, mtime]) => mtimeOf(full) === mtime)) return memo.layout
   let entries
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true })
@@ -95,7 +99,7 @@ export function dailyLayoutOf(vaultRoot, settings) {
     }
   }
   const layout = dated && !daily ? 'flat' : 'nested'
-  layoutMemo.set(dir, { mtime: top, years, layout })
+  layoutMemo.set(dir, { mtime: top, years, layout, at: now })
   return layout
 }
 

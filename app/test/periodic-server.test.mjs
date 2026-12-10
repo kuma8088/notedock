@@ -4,6 +4,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 
 import { createApp } from '../server/app.mjs'
+import { LAYOUT_RECHECK_MS, dailyLayoutOf } from '../server/periodic.mjs'
 import { buildNote } from '../src/periodic.mjs'
 import { makeTempDir } from './tmp.mjs'
 
@@ -302,6 +303,26 @@ test('置き方を settings.json に決めてあれば、置き場の中に関�
     assert.equal(await layoutOf(b), 'flat')
     assert.equal((await b.post(dayOf('2026-12-10'))).json.path, 'Daily/2026-12-10.md')
   } finally { await b.close() }
+})
+
+test('更新時刻が同じでも、覚えてから LAYOUT_RECHECK_MS たったら置き場を読み直す（時刻を秒の単位でしか記録しないファイルシステムのため）', () => {
+  const root = fs.realpathSync(makeTempDir('periodic-recheck-'))
+  const dir = path.join(root, 'Daily')
+  fs.mkdirSync(dir)
+  fs.writeFileSync(path.join(dir, 'memo.md'), 'x')
+  // 置き場の更新時刻を決まった値にそろえる（中が変わっても、同じ時刻に戻せるように）。
+  const fixed = new Date('2026-12-10T00:00:00Z')
+  fs.utimesSync(dir, fixed, fixed)
+  const settings = { root: 'Daily', dailyLayout: null }
+  const t0 = 1_000_000
+  assert.equal(dailyLayoutOf(root, settings, t0), 'nested')
+  // 同じ秒のうちに日付のノートが増えた：更新時刻は前と同じ。
+  fs.writeFileSync(path.join(dir, '2026-12-09.md'), 'x')
+  fs.utimesSync(dir, fixed, fixed)
+  assert.equal(dailyLayoutOf(root, settings, t0 + 1000), 'nested')
+  assert.equal(dailyLayoutOf(root, settings, t0 + LAYOUT_RECHECK_MS - 1), 'nested')
+  assert.equal(dailyLayoutOf(root, settings, t0 + LAYOUT_RECHECK_MS), 'flat')
+  assert.equal(LAYOUT_RECHECK_MS, 60_000)
 })
 
 test('置き場の中が変わったら、覚えていた置き方を読み直す', async () => {

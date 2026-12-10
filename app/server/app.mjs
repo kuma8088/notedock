@@ -415,7 +415,7 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
     }
     // デイリーノートの置き方（dailyLayout）と、日付のノートのひな形（periodicTemplates）。0.1.14、A-004 log-048。settings.json では periodic.dailyLayout と periodic.templates。
     // 置き場（periodic）がないと決められない。periodicRoot: null と一緒に送ったときも同じ（null で消すだけなら、消すものがないので何もしない）。
-    // dailyLayout: null は既定の形（nested）に戻す。値が使えるかは、下の checkVaultSettings が確かめる。
+    // dailyLayout: null は項目を消す。消すと、サーバーが置き場の中を見て置き方を決める（periodic.mjs の dailyLayoutOf）。値が使えるかは、下の checkVaultSettings が確かめる。
     // periodicTemplates は種類ごとに混ぜる（{ daily: 'Templates/Daily.md' } はほかの種類のひな形を残す。種類の値を null にすると、その種類だけ消す）。
     // periodicTemplates: null は全部消す。periodicRoot を変えても、置き方とひな形は残る（上の { ...old, root }）。
     if (body.dailyLayout !== undefined || body.periodicTemplates !== undefined) {
