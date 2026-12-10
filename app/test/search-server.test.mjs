@@ -140,6 +140,9 @@ test('別名：文字列1つ、[a, b]、リストの3つの書き方を読む。
   assert.deepEqual(aliasesIn('本文\n---\naliases: 本文の中\n---\n'), [])
   assert.deepEqual(aliasesIn('---\naliases:\n---\n'), [])
   assert.deepEqual(aliasesIn('---\naliases: 閉じていない\n'), [])
+  assert.deepEqual(aliasesIn('---\naliases: 後ろに空白 \n---  \n本文\n'), ['後ろに空白'])
+  assert.deepEqual(aliasesIn('---\naliases: 長い線\n----\n'), [], '---- は閉じの行ではない')
+  assert.deepEqual(aliasesIn('---'), [])
   assert.deepEqual(aliasesIn('---\ntags: [a]\n---\naliases: 外\n'), [])
 })
 

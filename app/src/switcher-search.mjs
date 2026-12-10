@@ -15,9 +15,10 @@ export function aliasHits(aliases, needle, notes, shown) {
   return out
 }
 
-// 本文の結果（GET /api/search の notes）から、もう名前か別名で出したノートを除く。
-export function bodyHits(result, shown) {
-  return (Array.isArray(result?.notes) ? result.notes : []).filter((hit) => typeof hit?.path === 'string' && !shown.has(hit.path))
+// 本文の結果（GET /api/search の notes）のうち、パスのあるもの。名前や別名で上に出したノートも除かない
+// （サーバーは上限の50件で切って返すので、ここで除くと、本文にだけ語があるノートが出なくなる）。
+export function bodyHits(result) {
+  return (Array.isArray(result?.notes) ? result.notes : []).filter((hit) => typeof hit?.path === 'string')
 }
 
 // 結果の1行を、語の前・語・語のあとに分ける（語に色を付けるため）。切った行には … を添える。

@@ -3,12 +3,18 @@
 // サーバーのタグの索引（server/tags.mjs）がノートごとに読み、GET /api/tags の aliases で画面に渡す。
 import { parseFrontmatter } from './yaml-lite.mjs'
 
-// 先頭のプロパティのかたまり（1行目から、次の --- の行まで）。1行目が --- かは parseFrontmatter が確かめる。閉じの行がなければ null。
+// 先頭のプロパティのかたまり（1行目の --- から、閉じの --- の行まで）。なければ null。
+// タグの索引が全部のノートで呼ぶので、1行目が --- でないノート（ほとんどのノート）は、本文を分けずにすぐ返す。
 function frontmatterBlock(text) {
-  const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n')
-  const end = lines.findIndex((line, index) => index > 0 && line.trimEnd() === '---')
-  if (end < 0) return null
-  return lines.slice(0, end + 1).join('\n')
+  const source = String(text ?? '')
+  const first = source.indexOf('\n')
+  if (first < 0 || source.slice(0, first).trimEnd() !== '---') return null
+  const close = /\n---[ \t\r]*(?=\n|$)/g
+  close.lastIndex = first
+  const found = close.exec(source)
+  if (!found) return null
+  // 閉じの --- の直後まで（後ろの空白と \r は入れない。parseFrontmatter は最後の行が --- のものだけを読むため）。
+  return source.slice(0, found.index + 4).replace(/\r\n?/g, '\n')
 }
 
 export function aliasesIn(text) {

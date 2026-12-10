@@ -18,10 +18,10 @@ test('別名に打った文字を含むノートを返す。名前で出した�
   assert.deepEqual(aliasHits(ALIASES, 'ない', NOTES, new Set()), [])
 })
 
-test('本文の結果から、上に出したノートを除く', () => {
-  const result = { notes: [{ path: 'a.md', line: 'x' }, { path: 'b.md', line: 'y' }] }
-  assert.deepEqual(bodyHits(result, new Set(['a.md'])).map((hit) => hit.path), ['b.md'])
-  assert.deepEqual(bodyHits(null, new Set()), [])
+test('本文の結果は、パスのあるものを全部返す（上に出したノートも除かない）', () => {
+  const result = { notes: [{ path: 'a.md', line: 'x' }, { line: 'パスなし' }, { path: 'b.md', line: 'y' }] }
+  assert.deepEqual(bodyHits(result).map((hit) => hit.path), ['a.md', 'b.md'])
+  assert.deepEqual(bodyHits(null), [])
 })
 
 test('結果の行を、語の前・語・語のあとに分ける。切った行には … を添える', () => {

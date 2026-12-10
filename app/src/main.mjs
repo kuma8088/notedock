@@ -5261,7 +5261,9 @@ function renderSwitcher(query) {
     const item = document.createElement('li')
     item.className = 'switcher-missing'
     item.textContent = t('main.switcher.notFound', { vault: vaultLabel })
-    list.replaceChildren(item)
+    // 「TCP/IP」のように / を含む語でも、本文は探す。
+    list.replaceChildren(item, ...switcherBodyRows(fresh))
+    lastSwitcherQuery = query
     return
   }
   const createRow = Boolean(newPath)
@@ -5304,7 +5306,7 @@ function renderSwitcher(query) {
       return item
     }),
   )
-  if (!pasted && fresh) list.append(...switcherBodyRows(fresh, new Set(rows)))
+  if (!pasted && fresh) list.append(...switcherBodyRows(fresh))
   const items = [...list.children].filter((item) => item.dataset.path)
   const again = keep ? items.find((item) => item.dataset.path === keep && (item.dataset.create === 'true') === keepCreate) : null
   if (again) {
@@ -5338,8 +5340,9 @@ function searchSwitcherBody(query) {
   }, SWITCHER_SEARCH_MS)
 }
 
-// 「本文に含むノート」の見出しと行。まだ答えがなければ「探しています」と出し、問い合わせを始める。shown：上に出したノート。
-function switcherBodyRows(query, shown) {
+// 「本文に含むノート」の見出しと行。まだ答えがなければ「探しています」と出し、問い合わせを始める。
+// 名前で上に出したノートも、本文に語があれば出す（除くと、上限の50件で切ったあとに、本文にだけ語があるノートが出なくなるため）。
+function switcherBodyRows(query) {
   const heading = document.createElement('li')
   heading.className = 'switcher-heading'
   heading.setAttribute('role', 'presentation')
@@ -5353,7 +5356,7 @@ function switcherBodyRows(query, shown) {
   }
   // 読めなかったときは、見出しも出さない（名前で探す画面は、今までどおり使える）。
   if (switcherSearch.failed) return []
-  const hits = bodyHits(switcherSearch.result, shown)
+  const hits = bodyHits(switcherSearch.result)
   if (!hits.length) {
     const none = document.createElement('li')
     none.className = 'switcher-missing'
