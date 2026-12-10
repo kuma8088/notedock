@@ -28,7 +28,7 @@ Never write NoteDock's settings files (`settings.json`, `language.json`) yoursel
 Call `set_language` and `set_vault_settings` with no arguments. Each call only reads and changes nothing.
 
 - `set_language` returns `{"language": ...}`: `auto`, `en` or `ja`.
-- `set_vault_settings` returns `{"settings": ..., "errors": [...]}`. In `settings`, the daily note folder is `periodic.root`, how daily notes are laid out in it is `periodic.dailyLayout` (`flat`, or missing for the month folders), the image folder is `attachmentDir`, and the folders hidden from the file list are `unlisted`. A missing item means it isn't set.
+- `set_vault_settings` returns `{"settings": ..., "errors": [...]}`. In `settings`, the daily note folder is `periodic.root`, how daily notes are laid out in it is `periodic.dailyLayout` (`flat` means straight in the folder; `nested` or a missing value means the month folders), the image folder is `attachmentDir`, and the folders hidden from the file list are `unlisted`. A missing item means it isn't set.
 
 If `errors` is not empty, tell the user what it says before asking the questions.
 
@@ -102,7 +102,9 @@ Change only what the user asked to change. Leave out every item they want to kee
 
 Write folder paths relative to the notes folder, with `/` between folder names, and without a leading `/` or `..`.
 
-Send all of the `periodicRoot`, `dailyLayout`, `attachmentDir` and `unlisted` changes in one `set_vault_settings` call. When a user with no daily note folder yet chooses a folder and also asks for daily notes straight in the folder, send `periodicRoot` and `dailyLayout: "flat"` in that same call. If the answer has anything in `errors`, none of the changes in that call were saved, except when an error says the server is an older version: then only the item it names wasn't saved. Tell the user the reasons, ask again only about those items, and send the call again.
+Send all of the `periodicRoot`, `dailyLayout`, `attachmentDir` and `unlisted` changes in one `set_vault_settings` call. When a user with no daily note folder yet chooses a folder and also asks for daily notes straight in the folder, send `periodicRoot` and `dailyLayout: "flat"` in that same call. If the answer has anything in `errors`, none of the changes in that call were saved. Tell the user the reasons, ask again only about those items, and send the call again.
+
+An error that says the running server is an older version is different. Only the item it names wasn't saved, and the other changes in that call were saved. Don't send the call again. Tell the user that the item wasn't saved, and ask them to reopen the Claude app so the newer NoteDock server starts, then ask you again in the chat.
 
 ## 5. Tell the user what changed
 
