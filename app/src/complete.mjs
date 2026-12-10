@@ -49,6 +49,13 @@ export function findHeading(headings, anchor) {
 // 開いているノートなら今の中身から、ほかのノートなら保存した中身から見出しを拾う。ないノートなら候補を出さない。
 // #見出し#小見出し のように続けたときは、最後の # のあとに打った文字で絞る。
 // ないノートなら、読まずにすぐ null を返す。開いているノートならすぐ、ほかのノートなら読んでから（Promise で）返す。
+// 見出しの候補。ノートに書いてある順に並べる。最後の # のあとに打った文字を含むものだけに絞るのも自分で行い、
+// CodeMirror には並べ替えさせない（filter: false。validFor がないので、1文字ごとに出し直す）。大文字と小文字は区別しない。
+function headingOptions(list, typed, toOption) {
+  const query = typed.slice(typed.lastIndexOf('#') + 1).toLowerCase()
+  return list.filter((heading) => heading.text.toLowerCase().includes(query)).map(toOption)
+}
+
 function otherHeadings({ state, typed, from, path, set, noteHeadings }) {
   const target = resolveWikiTarget(path, typed.slice(0, typed.indexOf('#')), set)
   if (!target?.exists) return null
@@ -56,9 +63,8 @@ function otherHeadings({ state, typed, from, path, set, noteHeadings }) {
     Array.isArray(list)
       ? {
           from: from + typed.lastIndexOf('#') + 1,
-          validFor: /^[^[\]\n|#]*$/,
-          options: list.map((heading) => ({ label: heading.text, detail: t('complete.heading', { level: heading.level }), type: 'keyword', apply: applyWikiTarget })),
-          filter: true,
+          options: headingOptions(list, typed, (heading) => ({ label: heading.text, detail: t('complete.heading', { level: heading.level }), type: 'keyword', apply: applyWikiTarget })),
+          filter: false,
         }
       : null
   if (target.path === path) return toResult(headingsOf(state))
@@ -152,13 +158,13 @@ export function wikiLinkCompletion({ notes, known, currentPath, aliases = () => 
     if (typed.startsWith('#')) {
       return {
         from,
-        validFor: /^#[^[\]\n|]*$/,
-        options: headingsOf(context.state).map((heading) => ({
+        options: headingOptions(headingsOf(context.state), typed, (heading) => ({
           label: `#${heading.text}`,
           detail: t('complete.heading', { level: heading.level }),
           type: 'keyword',
           apply: applyWikiTarget,
         })),
+        filter: false,
       }
     }
     const path = currentPath()

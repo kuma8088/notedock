@@ -322,3 +322,22 @@ test('[[開いているノート# は、今の中身の見出しを出す（保�
   const result = await completionAt(doc, [...KNOWN], 'a/b.md', { noteHeadings: async () => { throw new Error('読まない') } })
   assert.deepEqual(result.options.map((option) => option.label), ['保存前の見出し'])
 })
+
+test('[[# と [[ノート# の見出しの候補は、ノートに書いてある順。打った文字で絞っても順のまま（CodeMirror に並べ替えさせない）', async () => {
+  const doc = '# 進め方\n\n## 概要\n\n## 残っていること\n\n## 目標の進め方\n\n'
+  const here = completionAt(doc + '[[#')
+  assert.equal(here.filter, false)
+  assert.equal(here.validFor, undefined, '1文字ごとに出し直す（絞り込みを自分で行うため）')
+  assert.deepEqual(here.options.map((option) => option.label), ['#進め方', '#概要', '#残っていること', '#目標の進め方'])
+  const narrowed = completionAt(doc + '[[#進め')
+  assert.equal(narrowed.filter, false)
+  assert.deepEqual(narrowed.options.map((option) => option.label), ['#進め方', '#目標の進め方'])
+  const noteHeadings = async () => [{ level: 1, text: 'Zeta' }, { level: 2, text: 'alpha' }, { level: 2, text: 'Beta ALPHA' }]
+  const other = await completionAt('[[only#', [...KNOWN], 'a/b.md', { noteHeadings })
+  assert.equal(other.filter, false)
+  assert.equal(other.validFor, undefined)
+  assert.deepEqual(other.options.map((option) => option.label), ['Zeta', 'alpha', 'Beta ALPHA'])
+  const otherNarrowed = await completionAt('[[only#ALP', [...KNOWN], 'a/b.md', { noteHeadings })
+  assert.deepEqual(otherNarrowed.options.map((option) => option.label), ['alpha', 'Beta ALPHA'], '大文字と小文字は区別しない')
+  assert.equal(otherNarrowed.from, '[[only#'.length)
+})
