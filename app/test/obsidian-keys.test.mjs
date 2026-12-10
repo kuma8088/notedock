@@ -167,6 +167,10 @@ test('Cmd+L とチェックのボタンは同じ処理を通り、作った形�
   assert.match(body, /if \(skipped > 0\) hint\(t\(mode === 'source' \? 'main\.taskLine\.hintSource' : 'main\.taskLine\.hint'\)\)/, 'ソースの表示では箱が出ないので、別の文')
   assert.equal(t('main.taskLine.hint'), 'タスクの行は、チェックボックスを押して完了にします')
   assert.equal(t('main.taskLine.hintSource'), 'タスクの行は、編集の表示でチェックボックスを押して完了にします')
+  // 英語の文も checkbox にそろえる（A-004 log-052 の7）
+  const en = fs.readFileSync(new URL('../src/i18n/main.mjs', import.meta.url), 'utf8')
+  assert.match(en, /'main\.taskLine\.hint': 'To complete a task line, click its checkbox',/)
+  assert.match(en, /'main\.taskLine\.hintSource': 'To complete a task line, click its checkbox in Edit view',/)
   assert.match(main, /\n  task: \(\) => toggleChecklist\(view\),\n/, 'チェックのボタン')
 })
 
