@@ -26,6 +26,7 @@ import {
   TableWidget,
   TaskAliasWidget,
   TaskRelatedWidget,
+  TaskStatusWidget,
   WikiLinkWidget,
 } from './widgets.mjs'
 
@@ -243,6 +244,14 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
   const relatedShown = related && !ctx.isTooltip && normalizeKey(related.path ?? '') === normalizeKey(ctx.path ?? '') ? related : null
   const taskLinks = []
   const taskMarkers = []
+  // 脚注の中身の行（0.1.15）。行を小さく薄くし、頭の「[^1]」は、行にカーソルがなければ括弧と ^ を隠して番号だけにする。
+  const footnoteLine = (from, to) => {
+    addLine(doc.lineAt(from).from, 'cm-footnote-def')
+    if (lineTouched(from)) return
+    hideRange(add, from, from + 2)
+    hideRange(add, to - 1, to)
+    add(from + 2, to - 1, Decoration.mark({ class: 'cm-footnote-label' }))
+  }
   const taskLocked = reading || checksLocked || typeof ctx.onTaskCheck !== 'function'
   const noteTaskLink = (node) => {
     if (!taskTable) return
@@ -401,6 +410,36 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
           add(from, to, Decoration.replace({ widget: new ImageWidget(href, alt, ctx) }))
           return false
         }
+        // 行末のブロックの ID「^abc-1」（0.1.15）。ノートの表示では薄く小さく、のぞくだけの表示では Obsidian の閲覧と同じく見せない。
+        case 'BlockId':
+          if (reading) hideRange(add, from, to)
+          else add(from, to, Decoration.mark({ class: 'cm-block-id' }))
+          return false
+        // 脚注（0.1.15）。本文の「[^1]」は小さく上付きの「1」にし、カーソルが触れていれば文字のまま。
+        case 'FootnoteRef':
+          if (touches(from, to)) return false
+          hideRange(add, from, from + 2)
+          hideRange(add, to - 1, to)
+          add(from + 2, to - 1, Decoration.mark({ class: 'cm-footnote-ref', attributes: { title: doc.sliceString(from, to) } }))
+          return false
+        case 'FootnoteLabel':
+          footnoteLine(from, to)
+          return false
+        // 中身が1語だけの「[^1]: 語」は、リンクの定義として読まれる。頭が [^ のものだけ、脚注の中身の行として出す。
+        case 'LinkReference': {
+          const label = node.node.getChild('LinkLabel')
+          if (label && doc.sliceString(label.from, label.from + 2) === '[^') footnoteLine(label.from, label.to)
+          return undefined
+        }
+        // ![[ノート]]（0.1.15）。中身は埋め込まず、[[ノート]] と同じリンクとして出す。カーソルが触れていれば文字のまま。
+        case 'NoteEmbed': {
+          if (touches(from, to)) {
+            add(from, to, Decoration.mark({ class: 'cm-url' }))
+            return false
+          }
+          add(from, to, Decoration.replace({ widget: new WikiLinkWidget(wikiLinkOf(doc.sliceString(from + 3, to - 2), ctx)) }))
+          return false
+        }
         // ![[画像.png]]。名前から画像の一覧（ctx.assets）で探した場所を渡す（一覧が変わったら描き直されるように）。
         case 'ImageEmbed': {
           if (touches(from, to)) {
@@ -463,6 +502,14 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
           const marker = task?.getChild('TaskMarker')
           if (marker) {
             if (!touches(from, marker.to)) hideRange(add, from, marker.from)
+            return undefined
+          }
+          // 「- [/] 」（途中）と「- [-] 」（取りやめ）は、見せるだけの箱にする（0.1.15）。取りやめは行の文字に取り消し線。
+          const status = taskStatusAfter(doc, to)
+          if (status) {
+            if (!touches(from, status.to)) hideRange(add, from, status.from)
+            if (!touches(status.from, status.to)) add(status.from, status.to, Decoration.replace({ widget: new TaskStatusWidget(status.kind) }))
+            if (status.kind === 'cancelled' && status.lineTo > status.to + 1) add(status.to + 1, status.lineTo, Decoration.mark({ class: 'cm-task-cancelled' }))
             return undefined
           }
           if (item?.parent?.name === 'BulletList') {
@@ -569,6 +616,17 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
   return Decoration.set(ranges, true)
 }
 
+// 箇条書きの記号のすぐあとの「[/]」か「[-]」（0.1.15。Obsidian の途中と取りやめ）。Markdown の読み取りではタスクにならないので、行の文字で見る。
+// markTo は記号の終わり。あれば { from, to, kind: 'progress' | 'cancelled', lineTo }、なければ null。
+const TASK_STATUS = /^[ \t]+\[([/-])\](?=[ \t]|$)/
+function taskStatusAfter(doc, markTo) {
+  const line = doc.lineAt(markTo)
+  const match = doc.sliceString(markTo, line.to).match(TASK_STATUS)
+  if (!match) return null
+  const from = markTo + match[0].length - 3
+  return { from, to: from + 3, kind: match[1] === '/' ? 'progress' : 'cancelled', lineTo: line.to }
+}
+
 // 本物のチェックボックス（- [ ] 〜）。0.1.4 と同じ見せ方。
 function addCheckbox(doc, marker, touches, add, checksLocked) {
   const { from, to, parentTo } = marker
@@ -632,6 +690,7 @@ export function hrefAt(state, pos) {
         return doc.sliceString(url.from, url.to)
       }
       if (node.name === 'WikiLink') return wikiLinkOf(doc.sliceString(node.from + 2, node.to - 2), state.facet(noteContext))?.href ?? null
+      if (node.name === 'NoteEmbed') return wikiLinkOf(doc.sliceString(node.from + 3, node.to - 2), state.facet(noteContext))?.href ?? null
       if (node.name === 'Autolink') {
         const url = node.getChild('URL')
         return url ? doc.sliceString(url.from, url.to) : null

@@ -21,6 +21,7 @@ export default {
     'task-side.loading': 'Loading',
     'task-side.truncated': 'There are many task notes, so only the first ones by name are shown',
     'task-side.unlinked': 'Unlinked tasks',
+    'task-side.howTo': 'Press “Make task” on a line in a note to make it a task and list it here. It’s the clipboard-with-plus icon in the formatting toolbar. Checkbox lines in notes (- [ ]) aren’t listed here.',
   },
   ja: {
     'task-side.title': 'タスク',
@@ -43,5 +44,6 @@ export default {
     'task-side.loading': '読み込んでいます',
     'task-side.truncated': 'タスクのノートが多いため、名前順で先頭の一部だけを出しています',
     'task-side.unlinked': 'リンクが外れたタスク',
+    'task-side.howTo': 'ノートの行で「タスクにする」を押すと、その行がタスクになって、ここに並びます。ボタンは、書式のボタンの段にある、クリップボードに＋が付いたアイコンです。ノートに書いたチェックボックスの行（- [ ]）は、ここには並びません。',
   },
 }

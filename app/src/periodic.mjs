@@ -107,8 +107,9 @@ export function periodicPanelShown(stored, noRoot, wide) {
 
 // 置き場が決まった・外れたときに、欄を出しておくか。want は periodicPanelShown の答え、shown は今出しているか。
 // 置き場が決まったときは、出ている欄を隠さない（狭い窓で欄から置き場を選んだ人の目の前で、欄が消えないように）。隠すのは置き場が外れたときだけ。
-export function periodicPanelAfterChange(want, shown, noRoot) {
-  return want || (shown && !noRoot)
+// narrow：640px 以下の窓（0.1.15）。閉じている欄は開かず、出ている欄（上の段のボタンで自分で出したもの）だけを残す。
+export function periodicPanelAfterChange(want, shown, noRoot, narrow = false) {
+  return (want && (!narrow || shown)) || (shown && !noRoot)
 }
 
 // layout はデイリーノートの置き方（DAILY_LAYOUTS）。週・月・四半期・年のノートは置き方で変わらない。

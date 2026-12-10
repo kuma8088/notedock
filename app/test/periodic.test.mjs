@@ -102,6 +102,17 @@ test('カレンダーと時間割の欄：置き場が決まっていないあ�
   assert.equal(periodicPanelShown(true, false, false), true)
 })
 
+test('periodicPanelAfterChange：640px 以下の窓では、閉じている欄を開かず、出ている欄（ボタンで自分で出したもの）は残す（0.1.15）', () => {
+  // 広い窓で出したことを覚えていても（want が true）、閉じていれば開かない。
+  assert.equal(periodicPanelAfterChange(true, false, false, true), false)
+  assert.equal(periodicPanelAfterChange(true, false, false, false), true, '広い窓では今までどおり開く')
+  // ボタンで出していれば残す。
+  assert.equal(periodicPanelAfterChange(true, true, false, true), true)
+  assert.equal(periodicPanelAfterChange(false, true, false, true), true)
+  // 置き場が外れたときは、狭い窓でも今までどおり隠す。
+  assert.equal(periodicPanelAfterChange(false, true, true, true), false)
+})
+
 test('カレンダーと時間割の欄：置き場があるときに出した値は、置き場がないときのキーに残らない', () => {
   assert.equal(panelKey('calendar-shown', false), 'calendar-shown')
   assert.notEqual(panelKey('calendar-shown', true), panelKey('calendar-shown', false))

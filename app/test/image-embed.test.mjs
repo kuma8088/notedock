@@ -52,8 +52,9 @@ function images(state) {
 test('読み取り：画像の拡張子の ![[ ]] だけを ImageEmbed にする', () => {
   const state = make('a ![[diagram.png]] b ![[x.PNG|200]] ![[e.jpg#outline|100]] ![[ノート]] ![[資料.pdf]] [[diagram.png]]\n\n`![[c.png]]`\n')
   assert.deepEqual(nodes(state, 'ImageEmbed'), ['![[diagram.png]]', '![[x.PNG|200]]', '![[e.jpg#outline|100]]'])
-  // ノートの埋め込みは今までどおり（0.1.12 で作る）。
-  assert.equal(nodes(state, 'Image').length, 2)
+  // ノートの埋め込みは NoteEmbed（0.1.15。note-embed.test.mjs）。
+  assert.equal(nodes(state, 'Image').length, 0)
+  assert.deepEqual(nodes(state, 'NoteEmbed'), ['![[ノート]]', '![[資料.pdf]]'])
   assert.deepEqual(nodes(state, 'WikiLink'), ['[[diagram.png]]'])
 })
 
@@ -174,7 +175,7 @@ function withFakeDocument(run) {
   }
 }
 
-test('表のマス：![[画像.jpg\\|320]] は幅つきの画像、見つからない名前は案内、ノートの埋め込みは文字のまま', () => {
+test('表のマス：![[画像.jpg\\|320]] は幅つきの画像、見つからない名前は案内、ノートの埋め込みはリンク（0.1.15）', () => {
   withFakeDocument(() => {
     const parts = renderInline('![[only.jpg\\|320]] / ![[ない.png]] / ![[ノート]]', { path: 'Home.md', assets: ASSETS })
     const [image, , missing, ...rest] = parts
@@ -183,7 +184,8 @@ test('表のマス：![[画像.jpg\\|320]] は幅つきの画像、見つから�
     assert.equal(img.attrs.width, '320')
     assert.match(img.attrs.src, /^\/api\/file\?path=notes%2Fpics%2Fonly\.JPG/)
     assert.equal(missing.textContent, '画像を開けません: ない.png')
-    assert.deepEqual(rest, [' / ', '![[ノート]]'], 'ノートの埋め込みは文字のまま')
+    assert.equal(rest[0], ' / ')
+    assert.deepEqual([rest[1].tag, rest[1].attrs['data-href'], rest[1].textContent], ['a', '/ノート.md', 'ノート'], 'ノートの埋め込みは [[ノート]] と同じリンク')
   })
 })
 

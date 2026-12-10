@@ -5,9 +5,10 @@ import { EditorState } from '@codemirror/state'
 
 import { listItemStarts } from '../src/hanging.mjs'
 import { noteMarkdown } from '../src/markdown-ext.mjs'
+import { parsed } from './parsed.mjs'
 
 function starts(doc) {
-  const state = EditorState.create({ doc, extensions: [noteMarkdown()] })
+  const state = parsed(EditorState.create({ doc, extensions: [noteMarkdown()] }))
   return listItemStarts(state).map(({ line, lead, text }) => [doc.slice(line, lead), doc.slice(lead, text), doc.slice(text, doc.indexOf('\n', text) < 0 ? undefined : doc.indexOf('\n', text))])
 }
 
@@ -39,13 +40,13 @@ test('段落、引用のふつうの文、コードの中は対象にしない',
 })
 
 test('本文のない項目も、項目の間のすき間と縦の線のために対象にする', () => {
-  const state = EditorState.create({ doc: '- \n\t-\n- 本文', extensions: [noteMarkdown()] })
+  const state = parsed(EditorState.create({ doc: '- \n\t-\n- 本文', extensions: [noteMarkdown()] }))
   assert.deepEqual(listItemStarts(state).map(({ line, text }) => text - line), [2, 2, 2])
 })
 
 test('引用の記号と字下げの境目（縦の線を引き始める位置）を返す', () => {
   const doc = '- 親\n\t- 子\n\t\t- 孫\n\n> - 引用の親\n> \t- 引用の子'
-  const state = EditorState.create({ doc, extensions: [noteMarkdown()] })
+  const state = parsed(EditorState.create({ doc, extensions: [noteMarkdown()] }))
   assert.deepEqual(listItemStarts(state).map(({ line, indent, lead }) => [doc.slice(line, indent), doc.slice(indent, lead)]), [
     ['', ''],
     ['', '\t'],
@@ -69,7 +70,7 @@ test('引用とコールアウトの中の項目は、引用の記号と字下�
 
 test('範囲を渡すと、その中で始まる項目だけを返す', () => {
   const doc = '- 一\n- 二\n- 三'
-  const state = EditorState.create({ doc, extensions: [noteMarkdown()] })
+  const state = parsed(EditorState.create({ doc, extensions: [noteMarkdown()] }))
   const from = doc.indexOf('- 二')
   assert.deepEqual(listItemStarts(state, from, from + 3).map((s) => s.line), [from])
 })

@@ -1,5 +1,5 @@
 // 設定の画面（0.1.8。0.1.9 で欄を分けた）。上から表示の言語の欄（A-004 log-024）、キーの割り当ての欄（BL-044。A-004 log-022）、
-// 初期設定のコマンド /notedock:setup の案内（A-004 log-030）。左の枠の上の段のボタンから開く。
+// Claude に頼める設定の例（0.1.15）、初期設定のコマンド /notedock:setup の案内（A-004 log-030）。左の枠の上の段のボタンから開く。
 // キーを読む・調べる・保存するのは main.mjs の currentHotkeys・checkHotkey・changeHotkey、言語を読む・保存するのは main.mjs の language で、ここは並べて見せるだけ。
 // 画面の文字は i18n/hotkey-settings.mjs の表にある。hotkeys.mjs が返す理由の文は、i18n/hotkeys.mjs の表にある。
 // 言語を選ぶと、main.mjs が書きかけを保存してから読み込み直す（0.1.9。A-004 log-029）。
@@ -168,6 +168,25 @@ export function periodicHint(layout) {
   return t(layout === 'flat' ? 'hotkey-settings.periodic.hintFlat' : 'hotkey-settings.periodic.hint')
 }
 
+// Claude に頼める設定の例（0.1.15。A-004 proposals.md の8）。見た目と Vault の設定は、この画面ではなく Claude のツールで変えるため。
+// hasRoot：デイリーノートの置き場が決まっているか。置き方とテンプレートは置き場が要るので、決まっていなければ出さない。
+// 置き場そのものの例は出さない（同じ画面の「デイリーノートの置き場」の欄で選べるので。0.1.15、A-004 本人の決定）。
+export function askExamples(hasRoot) {
+  const keys = ['color', 'fontSize', 'attachments', 'unlisted', ...(hasRoot ? ['dailyLayout', 'template'] : [])]
+  return keys.map((key) => t(`hotkey-settings.ask.${key}`))
+}
+
+// 例を押すと、pick(文) を呼ぶ（画面を閉じて、エディターのチャット欄に入れる。送りはしない）。
+function askSection(hasRoot, pick) {
+  const box = document.createElement('section')
+  box.className = 'settings-section settings-ask'
+  const list = document.createElement('div')
+  list.className = 'settings-ask-list'
+  for (const text of askExamples(hasRoot)) list.append(button(text, () => pick(text), 'settings-ask-example'))
+  box.append(heading(t('hotkey-settings.ask')), hint(t('hotkey-settings.ask.hint')), list)
+  return box
+}
+
 // 初期設定のコマンドの案内（A-004 log-030。帯やチャットでは知らせず、ここにだけ書く）。
 function setupSection() {
   const box = document.createElement('section')
@@ -180,7 +199,8 @@ function setupSection() {
 // 画面を開く。current() は { keys: コマンド → キーの Map, marks: コマンド → 印（hotkeys.mjs の hotkeyMarks）, written: hotkeys.mjs の writtenHotkeys }、check(id, key) と change(id, key) は main.mjs の checkHotkey と changeHotkey。
 // language は上の languageSection の形（main.mjs の language）。periodic は上の periodicSection の形。
 // 返り値の refresh() は、ほかから（右の枠、settings.json の読み直し）キーが変わったときに一覧を描き直す。onClose は閉じたときに呼ぶ。
-export function openHotkeySettings({ current, check, change, mac, language, periodic, onClose }) {
+// ask(文) は、Claude に頼める設定の例を押したときに、画面を閉じたあとで呼ぶ（main.mjs がエディターのチャット欄に入れる）。
+export function openHotkeySettings({ current, check, change, mac, language, periodic, ask, onClose }) {
   const dialog = document.createElement('dialog')
   dialog.className = 'note-ask hotkey-settings'
   dialog.setAttribute('aria-label', t('hotkey-settings.title'))
@@ -209,7 +229,11 @@ export function openHotkeySettings({ current, check, change, mac, language, peri
   const box = document.createElement('div')
   box.className = 'dialog-actions'
   box.append(button(t('hotkey-settings.close'), () => dialog.close(), 'primary'))
-  dialog.append(title, languageSection(language), periodicSection(periodic), keysBox, setupSection(), box)
+  const pick = (text) => {
+    dialog.close()
+    ask?.(text)
+  }
+  dialog.append(title, languageSection(language), periodicSection(periodic), keysBox, askSection(Boolean(periodic.current()), pick), setupSection(), box)
 
   // 読み取り中のコマンドの名前（なければ null）。保存を待つ間は busy。
   let capturing = null
