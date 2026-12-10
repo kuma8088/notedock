@@ -49,7 +49,7 @@ Write the questions and labels in the user's language. Keep each header to a wor
 
 Offer only the options below. Don't look at the folders in the notes folder to make more options: a user who wants another folder types it in the answer box.
 
-When an item already has a value the user chose before, the first option keeps it, such as `Keep Daily Notes` (`Daily Notes のまま` in Japanese). Then come the other options below, leaving out any option that is the same as the current value.
+When an item already has a value the user chose before (a display language of `en` or `ja`, a daily note folder, or an image folder), the first option keeps it, such as `Keep Daily Notes` (`Daily Notes のまま` in Japanese). Then come the options below. Leave one out only when it would choose the same language or folder as the keep option, for example `Daily Notes` when the folder is already `Daily Notes`. Always offer the options to choose the folder later and not to use daily notes, also when no daily note folder is set.
 
 1. **Display language** (header like "Language"). This is one setting for all of NoteDock, not just this folder. Options, in this order: `Auto` with "(Recommended)" added to the label (`自動（おすすめ）` in Japanese), then `English`, then `日本語`. In the description of Auto, say it shows Japanese when Claude Code's language setting is Japanese, and English otherwise. When the current setting is `auto`, Auto is the current value and needs no keep option. When it is `en` or `ja`, put the keep option first, as above.
 2. **Daily notes** (header like "Daily notes"). Options, in this order:
