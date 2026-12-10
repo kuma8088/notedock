@@ -56,7 +56,7 @@ When an item already has a value the user chose before (a display language of `e
    - `Daily Notes`: use a folder named `Daily Notes` at the top of the notes folder. In the description, say NoteDock creates it when the first daily note is made.
    - Choose the folder later on NoteDock's settings screen. In the description, say: press **Settings** (設定 in the Japanese interface) in the editor's top row, then the **Daily notes folder** field (デイリーノートの置き場 in the Japanese interface), click a folder and press **Use this folder** (この場所に決める).
    - Don't use daily notes. In the description, say that the button that opens today's note goes away, that the calendar and today's schedule are no longer shown on the right (they can still be opened with the buttons in the top row), and that any daily note template settings are removed too. Notes already in the folder stay.
-   In the question or its descriptions, say that inside the folder NoteDock uses a fixed layout: `<folder>/2026/Daily/2026-12-07.md` for daily notes, with `Weekly`, `Monthly` and `Quarterly` folders next to `Daily`.
+   In the question or its descriptions, say where NoteDock puts notes inside the folder: `<folder>/2026/Daily/12/2026-12-07.md` for daily notes (one folder for each month), with `Weekly`, `Monthly` and `Quarterly` folders next to `Daily`. Also say in one sentence that a user who wants daily notes straight in the folder, named by date as in Obsidian (`<folder>/2026-12-07.md`), can ask you in the chat to change that.
 3. **Pasted images** (header like "Images"). Options, in this order:
    - `attachments` with "(default)" added to the label (`attachments（既定）` in Japanese): images go in the `attachments` folder at the top of the notes folder. When no image folder is set, this is the current value, so it comes first and needs no keep option.
    - `assets`: images go in the `assets` folder at the top of the notes folder.
@@ -80,7 +80,9 @@ If you can't find AskUserQuestion, or the tool can't show questions in this chat
 Don't ask about anything else. In particular:
 
 - Shortcut keys are changed on NoteDock's settings screen, not here. If the user asks, tell them that.
-- The layout inside the daily note folder and the place of the `Tasks` folder (at the top of the notes folder) can't be changed. If the user asks, say so.
+- Don't ask how daily notes are laid out inside the folder. If the user asks for daily notes straight in the folder as in Obsidian, send `dailyLayout: "flat"`; to go back to the month folders, send `dailyLayout: null`.
+- Don't ask about templates for daily notes. A user who wants one can make it with you in the chat later and set it with `periodicTemplates`.
+- The place of the `Tasks` folder (at the top of the notes folder) can't be changed. If the user asks, say so.
 
 ## 4. Save the answers
 
@@ -103,4 +105,4 @@ Send all of the `periodicRoot`, `attachmentDir` and `unlisted` changes in one `s
 
 ## 5. Tell the user what changed
 
-In the user's language, list each setting you changed with its new value, and say which ones stayed as they were. If daily notes are now on, give the path where today's daily note will go, such as `Daily Notes/2026/Daily/2026-12-07.md` with today's date.
+In the user's language, list each setting you changed with its new value, and say which ones stayed as they were. If daily notes are now on, give the path where today's daily note will go, such as `Daily Notes/2026/Daily/12/2026-12-07.md` with today's date (or `Daily Notes/2026-12-07.md` when `dailyLayout` is `flat`).
