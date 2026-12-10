@@ -3,7 +3,7 @@ import path from 'node:path'
 
 import { checkHotkeys } from '../src/hotkeys.mjs'
 import { t as say } from '../src/i18n/index.mjs'
-import { PERIODS } from '../src/periodic.mjs'
+import { DAILY_LAYOUTS, PERIODS } from '../src/periodic.mjs'
 import { checkTagColors, tagColorTable } from '../src/tag-colors.mjs'
 import { TASK_SOON_DAYS, TASK_SOON_DAYS_MAX, TASK_SOON_DAYS_MIN, isSoonDays } from '../src/task-buckets.mjs'
 import { checkSegment, resolveFolderPath, resolveNotePath } from './paths.mjs'
@@ -90,7 +90,14 @@ export function checkVaultSettings(json, root) {
           }
         }
       }
-      result.periodic = { root: rel, templates }
+      // デイリーノートの置き方（0.1.14）。値がない・知らない値のときは null（置き場の中を見て決める。server/periodic.mjs の dailyLayoutOf）。
+      // 知らない値は、エラーを1件出す（ひな形の使えない値と同じく、デイリーノートは止めない）。
+      let dailyLayout = null
+      if (p.dailyLayout !== undefined) {
+        if (DAILY_LAYOUTS.includes(p.dailyLayout)) dailyLayout = p.dailyLayout
+        else result.errors.push(say('server.periodic.dailyLayoutInvalid', { value: String(p.dailyLayout) }))
+      }
+      result.periodic = { root: rel, templates, dailyLayout }
     }
   }
   if (json.unlisted !== undefined) {

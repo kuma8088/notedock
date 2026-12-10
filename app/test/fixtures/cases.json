@@ -4,7 +4,7 @@
   {
    "period": "daily",
    "date": "2026-11-08",
-   "path": "90_Periodic/2026/Daily/2026-11-08.md",
+   "path": "90_Periodic/2026/Daily/11/2026-11-08.md",
    "start": "2026-11-08",
    "parents": [
     "2026-W45",
@@ -53,7 +53,7 @@
   {
    "period": "daily",
    "date": "2026-12-28",
-   "path": "90_Periodic/2026/Daily/2026-12-28.md",
+   "path": "90_Periodic/2026/Daily/12/2026-12-28.md",
    "start": "2026-12-28",
    "parents": [
     "2026-W53",
@@ -102,7 +102,7 @@
   {
    "period": "daily",
    "date": "2026-12-31",
-   "path": "90_Periodic/2026/Daily/2026-12-31.md",
+   "path": "90_Periodic/2026/Daily/12/2026-12-31.md",
    "start": "2026-12-31",
    "parents": [
     "2026-W53",
@@ -151,7 +151,7 @@
   {
    "period": "daily",
    "date": "2027-01-01",
-   "path": "90_Periodic/2027/Daily/2027-01-01.md",
+   "path": "90_Periodic/2027/Daily/01/2027-01-01.md",
    "start": "2027-01-01",
    "parents": [
     "2026-W53",
@@ -200,7 +200,7 @@
   {
    "period": "daily",
    "date": "2027-01-03",
-   "path": "90_Periodic/2027/Daily/2027-01-03.md",
+   "path": "90_Periodic/2027/Daily/01/2027-01-03.md",
    "start": "2027-01-03",
    "parents": [
     "2026-W53",
@@ -249,7 +249,7 @@
   {
    "period": "daily",
    "date": "2027-01-04",
-   "path": "90_Periodic/2027/Daily/2027-01-04.md",
+   "path": "90_Periodic/2027/Daily/01/2027-01-04.md",
    "start": "2027-01-04",
    "parents": [
     "2027-W01",
@@ -298,7 +298,7 @@
   {
    "period": "daily",
    "date": "2020-12-31",
-   "path": "90_Periodic/2020/Daily/2020-12-31.md",
+   "path": "90_Periodic/2020/Daily/12/2020-12-31.md",
    "start": "2020-12-31",
    "parents": [
     "2020-W53",
@@ -347,7 +347,7 @@
   {
    "period": "daily",
    "date": "2024-02-29",
-   "path": "90_Periodic/2024/Daily/2024-02-29.md",
+   "path": "90_Periodic/2024/Daily/02/2024-02-29.md",
    "start": "2024-02-29",
    "parents": [
     "2024-W09",
@@ -396,7 +396,7 @@
   {
    "period": "daily",
    "date": "2026-01-01",
-   "path": "90_Periodic/2026/Daily/2026-01-01.md",
+   "path": "90_Periodic/2026/Daily/01/2026-01-01.md",
    "start": "2026-01-01",
    "parents": [
     "2026-W01",
@@ -445,7 +445,7 @@
   {
    "period": "daily",
    "date": "2026-03-31",
-   "path": "90_Periodic/2026/Daily/2026-03-31.md",
+   "path": "90_Periodic/2026/Daily/03/2026-03-31.md",
    "start": "2026-03-31",
    "parents": [
     "2026-W14",
@@ -494,7 +494,7 @@
   {
    "period": "daily",
    "date": "2026-04-01",
-   "path": "90_Periodic/2026/Daily/2026-04-01.md",
+   "path": "90_Periodic/2026/Daily/04/2026-04-01.md",
    "start": "2026-04-01",
    "parents": [
     "2026-W14",
@@ -543,7 +543,7 @@
   {
    "period": "daily",
    "date": "2026-06-30",
-   "path": "90_Periodic/2026/Daily/2026-06-30.md",
+   "path": "90_Periodic/2026/Daily/06/2026-06-30.md",
    "start": "2026-06-30",
    "parents": [
     "2026-W27",
@@ -592,7 +592,7 @@
   {
    "period": "daily",
    "date": "2026-07-01",
-   "path": "90_Periodic/2026/Daily/2026-07-01.md",
+   "path": "90_Periodic/2026/Daily/07/2026-07-01.md",
    "start": "2026-07-01",
    "parents": [
     "2026-W27",
@@ -641,7 +641,7 @@
   {
    "period": "daily",
    "date": "2026-09-30",
-   "path": "90_Periodic/2026/Daily/2026-09-30.md",
+   "path": "90_Periodic/2026/Daily/09/2026-09-30.md",
    "start": "2026-09-30",
    "parents": [
     "2026-W40",
@@ -690,7 +690,7 @@
   {
    "period": "daily",
    "date": "2026-10-01",
-   "path": "90_Periodic/2026/Daily/2026-10-01.md",
+   "path": "90_Periodic/2026/Daily/10/2026-10-01.md",
    "start": "2026-10-01",
    "parents": [
     "2026-W40",

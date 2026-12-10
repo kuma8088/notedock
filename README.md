@@ -171,17 +171,23 @@ To choose the folder, open the settings screen with the "Settings" button in the
 
 If you show the calendar with the "Calendar" button before choosing a folder, it shows "The folder for periodic notes isn't set. Choose one to open daily notes from the calendar." and a "Choose a folder" button.
 
-If you choose a different folder later, the notes in the old folder stay where they are. NoteDock doesn't move them. To stop using daily notes, press "Don't use" on the screen where you choose the folder, or ask Claude in the chat to remove the setting. When it's removed, the calendar, the schedule, and the button that opens today's note disappear. Either way, the template settings for periodic notes are removed too.
+If you choose a different folder later, the notes in the old folder stay where they are. NoteDock doesn't move them. To stop using daily notes, press "Don't use" on the screen where you choose the folder, or ask Claude in the chat to remove the setting. When it's removed, the calendar, the schedule, and the button that opens today's note disappear. Either way, the daily notes layout and the template settings for periodic notes are removed too.
 
-Inside that folder, NoteDock uses a fixed layout. This layout can't be changed.
+Inside that folder, NoteDock puts notes in these places:
 
-- Daily notes: `<folder>/2026/Daily/2026-12-07.md`
+- Daily notes: `<folder>/2026/Daily/12/2026-12-07.md` (one folder for each month, named `01` to `12`)
 - Weekly notes: `<folder>/2026/Weekly/2026-W50.md`
 - Monthly notes: `<folder>/2026/Monthly/2026-12.md`
 - Quarterly notes: `<folder>/2026/Quarterly/2026-Q4.md`
 - Yearly notes: `<folder>/2026/2026.md`
 
-Tasks are notes in the `Tasks` folder at the top of your notes folder. This location can't be changed either.
+Daily notes can also go straight into the folder, named by date as in Obsidian: `<folder>/2026-12-07.md`. If the folder you choose already has notes named by date straight inside it (such as `2026-12-06.md`) and no `<year>/Daily` folder, NoteDock keeps putting daily notes there without asking. So if you kept daily notes in one folder in Obsidian, choosing that folder is enough. But NoteDock 0.1.13 and earlier created `Daily`, `Weekly`, `Monthly`, and `Quarterly` folders in a year folder such as `<folder>/2026` each time it opened a note there, whether it was today's note or a daily, weekly, monthly, quarterly, or yearly note opened from the calendar. If that left a `Daily` folder in any year folder, NoteDock now uses the month folders. In that case, ask Claude in the chat to put daily notes straight into the folder. Otherwise NoteDock uses the month folders. To choose the layout yourself, ask Claude in the chat, for example "Put NoteDock's daily notes straight into the daily notes folder, as in Obsidian" or "Put NoteDock's daily notes in month folders." Your choice is then kept, whatever is in the folder. When daily notes go straight into the folder, opening a daily note doesn't create the `2026` folder. A folder such as `<folder>/2026/Weekly` is created only when you open a note that goes in it. Weekly, monthly, quarterly, and yearly notes stay in the places listed above.
+
+NoteDock looks for a daily note in three places: the month folder, `<folder>/2026/Daily/2026-12-07.md` (where version 0.1.13 and earlier put daily notes), and straight in the folder. If the note is in any of them, NoteDock opens it and shows it on the calendar, and doesn't make another one. A new daily note is made only in the place for the layout you chose. NoteDock doesn't move notes.
+
+To start new daily, weekly, monthly, quarterly, or yearly notes from a template, ask Claude in the chat, for example "Use Templates/Daily.md as the template for NoteDock's daily notes." With or without a template, a new note starts with links to its week, month, quarter, and year, such as `[[2026-W50]] [[2026-12]] [[2026-Q4]] [[2026]]`.
+
+Tasks are notes in the `Tasks` folder at the top of your notes folder. This location can't be changed.
 
 If you don't use tasks, hide the task list with the "Tasks" button. The "Calendar" and "Schedule" buttons hide and show the calendar and the schedule in the same way. The rest of the editor works the same.
 
@@ -212,7 +218,7 @@ NoteDock opens an Obsidian vault as it is, without moving or converting anything
 | `- [/]`, `- [-]` | Not checkboxes. Shown as list items |
 | `.canvas` files, images, and other files that aren't `.md` | Not in the file list. The file list shows only folders and `.md` notes. When you rename a note in NoteDock, the note's name inside `.canvas` files isn't updated; the old name stays there |
 | Backlinks | Press the "Outline" button. The "Backlinks" list under the headings shows the notes that link to the open note. Closing the outline hides it too. In a task note, the same notes appear in the "Related" section of the note instead. In the "Source" view, they appear in the list under the outline |
-| Daily notes in one folder (`Daily/2026-12-09.md`) | Not used by the calendar or the schedule. NoteDock uses its own layout (see "Daily notes and tasks" above) and doesn't read Obsidian's daily notes settings. If you choose `Daily` as the daily notes folder and then open today's note, it is created at `Daily/2026/Daily/2026-12-09.md`, along with empty `Weekly`, `Monthly`, and `Quarterly` folders in `Daily/2026` |
+| Daily notes in one folder (`Daily/2026-12-09.md`) | Choose `Daily` as the daily notes folder (see "Daily notes and tasks" above). Because the folder already has notes named by date straight inside it, NoteDock keeps putting daily notes there. If NoteDock 0.1.13 or earlier already created a `Daily/2026/Daily` folder there, NoteDock uses the month folders instead; then ask Claude in the chat to put daily notes straight into the folder. The calendar, the schedule, and the button that opens today's note use these notes, and new daily notes are made next to them, such as `Daily/2026-12-10.md`. No `2026` folder is created for daily notes. NoteDock doesn't read Obsidian's daily notes settings, so the file names must be dates like `2026-12-09.md` |
 
 ### Notion
 
@@ -667,17 +673,23 @@ NoteDock のツール（Claude が NoteDock の設定を変えるときに使う
 
 置き場を選ぶ前に「Calendar」のボタンでカレンダーを出すと、「The folder for periodic notes isn't set. Choose one to open daily notes from the calendar.」（日本語の表示では「日付のノートの置き場が決まっていません。置き場を選ぶと、カレンダーから日付のノートを開けます。」）という文と、「Choose a folder」（日本語の表示では「置き場を選ぶ」）のボタンが出ます。
 
-あとで置き場を別のフォルダーに決め直しても、前の置き場にあるノートはそのまま残ります。NoteDock はノートを移しません。デイリーノートを使うのをやめるときは、置き場を選ぶ画面で「Don't use」（日本語の表示では「使わない」）を押すか、チャットで Claude に置き場の設定を外すように頼みます。外すと、カレンダー、時間割、今日のノートを開くボタンが消えます。どちらのやり方でも、日付のノート（デイリーノートと、週・月・四半期・年のノート）のひな形の設定も一緒に消えます。
+あとで置き場を別のフォルダーに決め直しても、前の置き場にあるノートはそのまま残ります。NoteDock はノートを移しません。デイリーノートを使うのをやめるときは、置き場を選ぶ画面で「Don't use」（日本語の表示では「使わない」）を押すか、チャットで Claude に置き場の設定を外すように頼みます。外すと、カレンダー、時間割、今日のノートを開くボタンが消えます。どちらのやり方でも、デイリーノートの置き方と、日付のノート（デイリーノートと、週・月・四半期・年のノート）のテンプレートの設定も一緒に消えます。
 
-置き場のフォルダーの中では、ノートの場所が次のように決まっています。この決まりは変えられません。
+置き場のフォルダーの中では、ノートの場所が次のように決まっています。
 
-- デイリーノート：`<置き場>/2026/Daily/2026-12-07.md`
+- デイリーノート：`<置き場>/2026/Daily/12/2026-12-07.md`（月ごとに `01` から `12` のフォルダーに分けます）
 - 週のノート：`<置き場>/2026/Weekly/2026-W50.md`
 - 月のノート：`<置き場>/2026/Monthly/2026-12.md`
 - 四半期のノート：`<置き場>/2026/Quarterly/2026-Q4.md`
 - 年のノート：`<置き場>/2026/2026.md`
 
-タスクは、ノートのフォルダーのすぐ中にある `Tasks` フォルダーのノートです。この場所も変えられません。
+デイリーノートは、Obsidian と同じく、置き場のフォルダーの直下に日付の名前で並べることもできます（`<置き場>/2026-12-07.md`）。選んだフォルダーの直下に、日付の名前のノート（`2026-12-06.md` など）がもう並んでいて、`<年>/Daily` のフォルダーがなければ、NoteDock は聞かずにそのまま並べ続けます。Obsidian で1つのフォルダーにデイリーノートを並べてきた人は、そのフォルダーを選ぶだけで、今までどおりの並びになります。ただし、0.1.13 までの NoteDock は、今日のノートのボタンやカレンダーから日付のノート（デイリーノートと、週・月・四半期・年のノート）を開くたびに、`<置き場>/2026` のような年のフォルダーの中に `Daily`・`Weekly`・`Monthly`・`Quarterly` のフォルダーを作っていました。こうしてどこかの年に `Daily` のフォルダーができていると、月のフォルダーに分ける置き方になります。そのときは、チャットで Claude に直下に並べるよう頼んでください。それ以外のときは、月のフォルダーに分けます。自分で決めたいときは、チャットで Claude に「NoteDock のデイリーノートを、Obsidian と同じく置き場の直下に並べて」や「NoteDock のデイリーノートを月のフォルダーに分けて」のように頼みます。決めた置き方は、フォルダーの中に何があっても変わりません。直下に並べる置き方では、デイリーノートを開いても `2026` のフォルダーは作りません。`<置き場>/2026/Weekly` のようなフォルダーは、そこに入る週や月のノートを開いたときに、そのフォルダーだけを作ります。週・月・四半期・年のノートの場所は、上のとおりのままです。
+
+NoteDock は、デイリーノートを3つの場所で探します。月のフォルダー、0.1.13 までの NoteDock が作っていた `<置き場>/2026/Daily/2026-12-07.md`、置き場の直下、の3つです。どこかにあれば、そのノートを開き、カレンダーにも印を付けます。新しく作ることはしません。新しいデイリーノートを作るのは、選んでいる置き方の場所だけです。NoteDock がノートを移すことはありません。
+
+新しく作るデイリーノートや、週・月・四半期・年のノートを、テンプレートから作ることもできます。チャットで Claude に「NoteDock のデイリーノートのテンプレートを Templates/Daily.md にして」のように頼んでください。テンプレートがあってもなくても、新しいノートの先頭には、その週・月・四半期・年のノートへのリンクが `[[2026-W50]] [[2026-12]] [[2026-Q4]] [[2026]]` のように入ります。
+
+タスクは、ノートのフォルダーのすぐ中にある `Tasks` フォルダーのノートです。この場所は変えられません。
 
 タスクを使わないときは、「Tasks」（日本語の表示では「タスク」）のボタンでタスクの一覧を隠せます。カレンダーと時間割も、「Calendar」「Schedule」のボタンで、同じように出したり隠したりできます。ほかの機能は、そのまま使えます。
 
@@ -708,7 +720,7 @@ NoteDock は、Obsidian の Vault（ノートのフォルダー）を、移し�
 | `- [/]`、`- [-]` | チェックボックスにならず、箇条書きの行として出ます |
 | `.canvas` のファイル、画像など `.md` でないファイル | ファイルの一覧に出ません。一覧に出るのは、フォルダーと `.md` のノートだけです。NoteDock でノートの名前を変えても、`.canvas` のファイルの中の名前は書き換わらず、古い名前のまま残ります |
 | バックリンク | 「Outline」のボタンを押すと、目次の下の「Backlinks」（日本語の表示では「バックリンク」）の欄に、開いているノートへリンクしているノートが並びます。目次を閉じると、この欄も消えます。タスクのノートでは、この欄の代わりに、本文の「Related」（日本語の表示では「関連」）の欄に同じノートが並びます。「Source」（日本語の表示では「ソース」）の表示にしたときは、目次の下の欄に出ます |
-| 1つのフォルダーに並べたデイリーノート（`Daily/2026-12-09.md`） | カレンダーと時間割には使われません。NoteDock は、決まったノートの場所を使い（上の「デイリーノートとタスク」）、Obsidian のデイリーノートの設定は読みません。置き場に `Daily` を選んでから今日のノートを開くと、そのノートは `Daily/2026/Daily/2026-12-09.md` にでき、`Daily/2026` の中に空の `Weekly`、`Monthly`、`Quarterly` のフォルダーもできます |
+| 1つのフォルダーに並べたデイリーノート（`Daily/2026-12-09.md`） | 置き場に `Daily` を選びます（上の「デイリーノートとタスク」）。直下に日付の名前のノートが並んでいるので、NoteDock はそのまま並べ続けます。ただし、0.1.13 までの NoteDock がそこに `Daily/2026/Daily` を作っていると、月のフォルダーに分ける置き方になります。そのときは、チャットで Claude に直下に並べるよう頼みます。カレンダー、時間割、今日のノートを開くボタンがこのノートを使い、新しいデイリーノートも `Daily/2026-12-10.md` のように同じ所にできます。デイリーノートのために `2026` のフォルダーは作りません。NoteDock は Obsidian のデイリーノートの設定を読まないので、ファイルの名前は `2026-12-09.md` のような日付にしておきます |
 
 ### Notion
 

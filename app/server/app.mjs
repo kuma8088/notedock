@@ -18,8 +18,9 @@ import { TAG_NAME_MAX, createTagIndex } from './tags.mjs'
 import { TASK_FOLDER } from '../src/tasks.mjs'
 import { TAG_COLORS, isTagColor, tagColorName, withTagColor } from '../src/tag-colors.mjs'
 import { HOTKEY_COMMANDS, normalizeHotkey, withHotkey } from '../src/hotkeys.mjs'
+import { PERIODS } from '../src/periodic.mjs'
 import { t } from '../src/i18n/index.mjs'
-import { openPeriodic, periodicMonth } from './periodic.mjs'
+import { dailyLayoutOf, openPeriodic, periodicMonth } from './periodic.mjs'
 import { addRecent, readRecent } from './recent.mjs'
 import { replaceFile } from './durable.mjs'
 import { checkVaultSettings, readVaultSettings } from './vault-settings.mjs'
@@ -380,6 +381,9 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
     return { ok: true, json }
   }
 
+  // 置き場が決まっているときだけ、実際に使うデイリーノートの置き方を添える（settings.json に dailyLayout がなければ、置き場の中を見て決めた値。0.1.14）。
+  const layoutInUse = (checked) => (checked.periodic ? { dailyLayoutInUse: dailyLayoutOf(root, checked.periodic) } : {})
+
   async function putSettings(req, res) {
     let body
     try { body = JSON.parse(await readBody(req, MAX_JSON)) } catch (error) {
@@ -408,6 +412,38 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         const old = merged.periodic && typeof merged.periodic === 'object' && !Array.isArray(merged.periodic) ? merged.periodic : {}
         merged.periodic = { ...old, root: body.periodicRoot }
       } else typeErrors.push(t('server.periodicRoot.notText'))
+    }
+    // デイリーノートの置き方（dailyLayout）と、日付のノートのひな形（periodicTemplates）。0.1.14、A-004 log-048。settings.json では periodic.dailyLayout と periodic.templates。
+    // 置き場（periodic）がないと決められない。periodicRoot: null と一緒に送ったときも同じ（null で消すだけなら、消すものがないので何もしない）。
+    // dailyLayout: null は項目を消す。消すと、サーバーが置き場の中を見て置き方を決める（periodic.mjs の dailyLayoutOf）。値が使えるかは、下の checkVaultSettings が確かめる。
+    // periodicTemplates は種類ごとに混ぜる（{ daily: 'Templates/Daily.md' } はほかの種類のひな形を残す。種類の値を null にすると、その種類だけ消す）。
+    // periodicTemplates: null は全部消す。periodicRoot を変えても、置き方とひな形は残る（上の { ...old, root }）。
+    if (body.dailyLayout !== undefined || body.periodicTemplates !== undefined) {
+      const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
+      const sets = (body.dailyLayout !== undefined && body.dailyLayout !== null) || (body.periodicTemplates !== undefined && body.periodicTemplates !== null)
+      if (!isObject(merged.periodic)) {
+        if (sets) typeErrors.push(t('server.periodic.needsRoot'))
+      } else {
+        const next = { ...merged.periodic }
+        if (body.dailyLayout === null) delete next.dailyLayout
+        else if (body.dailyLayout !== undefined) next.dailyLayout = body.dailyLayout
+        const ask = body.periodicTemplates
+        if (ask === null) delete next.templates
+        else if (ask !== undefined && !isObject(ask)) typeErrors.push(t('server.periodicTemplates.notObject'))
+        // periodic.templates が手で壊されている（オブジェクトでない）ときは書き換えず、下の checkVaultSettings で理由を返す。
+        else if (ask !== undefined && (next.templates === undefined || isObject(next.templates))) {
+          const templates = { ...next.templates }
+          for (const [period, value] of Object.entries(ask)) {
+            if (!PERIODS.includes(period)) typeErrors.push(t('server.periodicTemplates.badKey', { period }))
+            else if (value === null) delete templates[period]
+            else if (typeof value === 'string' && value) templates[period] = value
+            else typeErrors.push(t('server.periodicTemplates.badValue', { period }))
+          }
+          if (Object.keys(templates).length) next.templates = templates
+          else delete next.templates
+        }
+        merged.periodic = next
+      }
     }
     // サイドバーのタスクの「直近」の日数。settings.json では tasks.soonDays。tasks のほかの項目は残す。
     if (body.taskSoonDays !== undefined) {
@@ -470,7 +506,7 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
     // （大きい Vault で、色を変えるたびにタグの欄が「読み込んでいます」に戻らないように）。
     // キーの割り当て（hotkey・hotkeys）も同じく、タグに入れるノートを変えない。
     if (Object.keys(body).some((key) => !['tagColor', 'hotkey', 'hotkeys'].includes(key))) tagIndex.invalidate()
-    return send(res, 200, { settings: merged, errors: [] })
+    return send(res, 200, { settings: merged, errors: [], ...layoutInUse(checkVaultSettings(merged, root)) })
   }
 
   // 止める指示。合言葉・x-note-editor: 1（checkRequest）・送った側のほうが新しいバージョン、がそろったときだけ受け付ける。
@@ -541,7 +577,8 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         const current = loadSettingsFile()
         // broken：settings.json を読めない（JSON が壊れているなど）。画面は、キーを既定に戻した理由として出す（0.1.8 BL-044）。
         if (!current.ok) return send(res, 200, { settings: {}, errors: current.errors, broken: true })
-        return send(res, 200, { settings: current.json, errors: checkVaultSettings(current.json, root).errors })
+        const checked = checkVaultSettings(current.json, root)
+        return send(res, 200, { settings: current.json, errors: checked.errors, ...layoutInUse(checked) })
       }
       case 'PUT /api/settings':
         return putSettings(req, res)

@@ -692,6 +692,83 @@ describe('Modとのやり取り', () => {
     assert.deepEqual(await res.json(), { settings: {}, errors: [] })
   })
 
+  // デイリーノートの置き方（dailyLayout）とひな形（periodicTemplates）。0.1.14、A-004 log-048。
+  test('dailyLayout と periodicTemplates：ほかの項目を変えても残り、periodicRoot: null で一緒に消える', async () => {
+    const start = { attachmentDir: 'img', periodic: { root: 'Days', templates: { weekly: 'T/w.md' } } }
+    fs.writeFileSync(path.join(mdir, 'settings.json'), JSON.stringify(start))
+    let res = await call('PUT', '/api/settings', { dailyLayout: 'flat', periodicTemplates: { daily: 'T/d.md' } })
+    assert.equal(res.status, 200)
+    // ひな形は種類ごとに混ぜる（weekly は残る）。
+    const set = { attachmentDir: 'img', periodic: { root: 'Days', templates: { weekly: 'T/w.md', daily: 'T/d.md' }, dailyLayout: 'flat' } }
+    assert.deepEqual(readJson('settings.json'), set)
+    // ほかの項目を変えても、置き方とひな形は残る。置き場を別のフォルダーにしても残る。
+    for (const body of [{ attachmentDir: 'pics' }, { unlisted: ['old'] }, { taskSoonDays: 5 }, { periodicRoot: 'Logs' }]) {
+      assert.equal((await call('PUT', '/api/settings', body)).status, 200, JSON.stringify(body))
+    }
+    const after = readJson('settings.json')
+    assert.deepEqual(after.periodic, { root: 'Logs', templates: { weekly: 'T/w.md', daily: 'T/d.md' }, dailyLayout: 'flat' })
+    // 種類の値を null にすると、その種類だけ消える。dailyLayout: null は既定の形に戻す（項目を消す）。
+    res = await call('PUT', '/api/settings', { dailyLayout: null, periodicTemplates: { weekly: null } })
+    assert.equal(res.status, 200)
+    assert.deepEqual(readJson('settings.json').periodic, { root: 'Logs', templates: { daily: 'T/d.md' } })
+    // periodicTemplates: null は全部消す。全部の種類を null にしたときも templates の項目ごと消す。
+    await call('PUT', '/api/settings', { periodicTemplates: null })
+    assert.deepEqual(readJson('settings.json').periodic, { root: 'Logs' })
+    await call('PUT', '/api/settings', { periodicTemplates: { daily: 'T/d.md' } })
+    await call('PUT', '/api/settings', { periodicTemplates: { daily: null } })
+    assert.deepEqual(readJson('settings.json').periodic, { root: 'Logs' })
+    // デイリーノートを使わない（periodicRoot: null）と、置き方とひな形も一緒に消える。
+    await call('PUT', '/api/settings', { dailyLayout: 'flat', periodicTemplates: { daily: 'T/d.md' } })
+    res = await call('PUT', '/api/settings', { periodicRoot: null })
+    assert.equal(res.status, 200)
+    assert.equal(readJson('settings.json').periodic, undefined)
+  })
+
+  test('dailyLayout と periodicTemplates：置き場がないときは断り、何も書かない', async () => {
+    const start = { attachmentDir: 'img' }
+    for (const body of [
+      { dailyLayout: 'flat' },
+      { periodicTemplates: { daily: 'T/d.md' } },
+      { attachmentDir: 'pics', dailyLayout: 'nested' },
+    ]) {
+      fs.writeFileSync(path.join(mdir, 'settings.json'), JSON.stringify(start))
+      const res = await call('PUT', '/api/settings', body)
+      assert.equal(res.status, 400, JSON.stringify(body))
+      assert.deepEqual((await res.json()).errors, ['dailyLayoutとperiodicTemplatesを決めるには、デイリーノートの置き場が要ります。先に、または同じ頼みでperiodicRootを決めてください'])
+      assert.deepEqual(readJson('settings.json'), start, JSON.stringify(body))
+    }
+    // 置き場を消すのと同じ頼みで置き方を決めようとしたときも断る。
+    fs.writeFileSync(path.join(mdir, 'settings.json'), JSON.stringify({ periodic: { root: 'Days' } }))
+    assert.equal((await call('PUT', '/api/settings', { periodicRoot: null, dailyLayout: 'flat' })).status, 400)
+    assert.deepEqual(readJson('settings.json'), { periodic: { root: 'Days' } })
+    // null（消す）だけなら、消すものがないので何もせず受け付ける。
+    fs.writeFileSync(path.join(mdir, 'settings.json'), JSON.stringify(start))
+    assert.equal((await call('PUT', '/api/settings', { dailyLayout: null, periodicTemplates: null })).status, 200)
+    assert.deepEqual(readJson('settings.json'), start)
+    // 同じ頼みで置き場も決めれば受け付ける。
+    assert.equal((await call('PUT', '/api/settings', { periodicRoot: 'Days', dailyLayout: 'flat' })).status, 200)
+    assert.deepEqual(readJson('settings.json'), { attachmentDir: 'img', periodic: { root: 'Days', dailyLayout: 'flat' } })
+  })
+
+  test('dailyLayout と periodicTemplates：使えない値は断り、何も書かない', async () => {
+    const start = { periodic: { root: 'Days', templates: { daily: 'T/d.md' } } }
+    const cases = [
+      [{ dailyLayout: 'monthly' }, 'periodic.dailyLayoutはnestedかflatにしてください：monthly'],
+      [{ dailyLayout: 1 }, 'periodic.dailyLayoutはnestedかflatにしてください：1'],
+      [{ periodicTemplates: 'T/d.md' }, 'periodicTemplatesはオブジェクトかnullにしてください'],
+      [{ periodicTemplates: { hourly: 'T/h.md' } }, 'periodicTemplatesのhourlyは、daily・weekly・monthly・quarterly・yearlyのどれでもありません'],
+      [{ periodicTemplates: { daily: '' } }, 'periodicTemplatesのdailyは、ノートの場所かnullにしてください'],
+      [{ periodicTemplates: { daily: '../x.md' } }, 'periodic.templatesのdailyの場所が使えません：../x.md'],
+    ]
+    for (const [body, error] of cases) {
+      fs.writeFileSync(path.join(mdir, 'settings.json'), JSON.stringify(start))
+      const res = await call('PUT', '/api/settings', body)
+      assert.equal(res.status, 400, JSON.stringify(body))
+      assert.ok((await res.json()).errors.includes(error), JSON.stringify(body))
+      assert.deepEqual(readJson('settings.json'), start, JSON.stringify(body))
+    }
+  })
+
   test('タグの色（tagColor）は1つのタグだけを変え、tasks.soonDays・tags のほかの項目・ほかのタグの色は残す', async () => {
     const start = { attachmentDir: 'img', tasks: { soonDays: 5 }, tags: { colors: { 読書: 'blue', Work: 'green' }, later: 'x' }, other: 1 }
     fs.writeFileSync(path.join(mdir, 'settings.json'), JSON.stringify(start))

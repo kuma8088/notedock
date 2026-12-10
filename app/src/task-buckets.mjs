@@ -248,11 +248,18 @@ export function dueView(task, baseDate) {
   return { text, overdue: span.end < baseDate && !isTaskDone(String(task?.status ?? '').trim()) }
 }
 
-// 開いているノートが <periodicRoot>/<年>/Daily/YYYY-MM-DD.md の形なら、その日付。
+// 開いているノートがデイリーノートなら、その日付。場所は3つ（0.1.14）：<periodicRoot>/<年>/Daily/<月>/YYYY-MM-DD.md、
+// 0.1.13 までの <periodicRoot>/<年>/Daily/YYYY-MM-DD.md、直下に並べる形の <periodicRoot>/YYYY-MM-DD.md。置き方の設定に関係なく、どれも認める。
 export function dailyDateOf(path, periodicRoot) {
   if (!periodicRoot || !path) return null
-  const match = String(path).match(/^(.*)\/(\d{4})\/Daily\/(\d{4}-\d{2}-\d{2})\.md$/)
-  return match && match[1] === periodicRoot && match[3].startsWith(match[2]) && isValidDate(match[3]) ? match[3] : null
+  const text = String(path)
+  if (!text.startsWith(`${periodicRoot}/`)) return null
+  const match = text.slice(periodicRoot.length + 1).match(/^(?:(\d{4})\/Daily\/(?:(\d{2})\/)?)?(\d{4}-\d{2}-\d{2})\.md$/)
+  if (!match || !isValidDate(match[3])) return null
+  const [, year, month, date] = match
+  if (year !== undefined && !date.startsWith(year)) return null
+  if (month !== undefined && date.slice(5, 7) !== month) return null
+  return date
 }
 
 // 覚えておいた開閉（サイドバーの task-side-folds）を、知っている区分と「リンクが外れたタスク」だけ取り出す。

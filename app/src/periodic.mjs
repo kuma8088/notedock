@@ -3,6 +3,12 @@
 
 export const PERIODS = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly']
 
+// デイリーノートの置き方（settings.json の periodic.dailyLayout。0.1.14、A-004 log-048）。
+// nested：置き場/2026/Daily/12/2026-12-10.md。flat：置き場/2026-12-10.md（Obsidian と同じ）。
+// settings.json に値がないときは、サーバーが置き場の中を見て決める（server/periodic.mjs の dailyLayoutOf。A-004 log-048 の6回目）。
+export const DAILY_LAYOUTS = ['nested', 'flat']
+export const DEFAULT_DAILY_LAYOUT = 'nested'
+
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 const DAY_MS = 86400000
 
@@ -56,7 +62,7 @@ export function periodInfo(period, date) {
   const monthName = `${Y}-${pad(m)}`
   const quarterName = `${Y}-Q${quarterOf(m)}`
   if (period === 'daily') {
-    return { name: date, folder: `${Y}/Daily`, start: date, parents: [weekName(isoWeek(date)), monthName, quarterName, Y] }
+    return { name: date, folder: `${Y}/Daily/${pad(m)}`, start: date, parents: [weekName(isoWeek(date)), monthName, quarterName, Y] }
   }
   if (period === 'weekly') {
     const wk = isoWeek(date)
@@ -105,9 +111,20 @@ export function periodicPanelAfterChange(want, shown, noRoot) {
   return want || (shown && !noRoot)
 }
 
-export function notePath(periodicRoot, period, date) {
+// layout はデイリーノートの置き方（DAILY_LAYOUTS）。週・月・四半期・年のノートは置き方で変わらない。
+export function notePath(periodicRoot, period, date, layout = DEFAULT_DAILY_LAYOUT) {
   const { name, folder } = periodInfo(period, date)
+  if (period === 'daily' && layout === 'flat') return `${periodicRoot}/${name}.md`
   return `${periodicRoot}/${folder}/${name}.md`
+}
+
+// その日のデイリーノートを探す場所。選んでいる置き方の場所を先に、ほかの2つ（月のフォルダー、0.1.13 までの 置き場/2026/Daily/、直下）をあとに並べる。
+// 新しく作るのは先頭の場所だけ。置き方を変えた人や、月のフォルダーへ移す前のノートも見つけて、同じ日のノートを2つ作らないため。
+export function dailyNotePaths(periodicRoot, date, layout = DEFAULT_DAILY_LAYOUT) {
+  const nested = notePath(periodicRoot, 'daily', date, 'nested')
+  const old = `${periodicRoot}/${date.slice(0, 4)}/Daily/${date}.md`
+  const flat = notePath(periodicRoot, 'daily', date, 'flat')
+  return layout === 'flat' ? [flat, nested, old] : [nested, old, flat]
 }
 
 export function monthGrid(month) {
@@ -270,15 +287,20 @@ const PERIOD_FOLDERS = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', q
 
 // ノートの場所が、日付のノートの置き場（<periodicRoot>/<年>/Weekly/2026-W10.md など）のどれかなら、その種類と期間。
 // 年のフォルダーと名前の年がそろっていて、名前が期間として成り立つときだけ。フォルダーの名前の大文字小文字は問わない。
-// 年のノートは <periodicRoot>/<年>/<年>.md。ほかは null。
+// 年のノートは <periodicRoot>/<年>/<年>.md。デイリーノートは3つの場所（<年>/Daily/<月>/、<年>/Daily/、置き場の直下）のどれでも認める
+// （月のフォルダーは名前の月とそろっているときだけ）。ほかは null。
 export function periodicNoteOf(periodicRoot, rel) {
   if (typeof periodicRoot !== 'string' || periodicRoot === '' || typeof rel !== 'string') return null
   const rootParts = periodicRoot.split('/').filter(Boolean)
   const parts = rel.split('/')
   const fold = (text) => text.normalize('NFC').toLowerCase()
-  if (parts.length < rootParts.length + 2) return null
+  if (parts.length < rootParts.length + 1) return null
   for (let i = 0; i < rootParts.length; i++) if (fold(parts[i]) !== fold(rootParts[i])) return null
   const rest = parts.slice(rootParts.length)
+  if (rest.length === 1) {
+    const name = /\.md$/i.test(rest[0]) ? rest[0].slice(0, -3) : ''
+    return isValidDate(name) ? { period: 'daily', name, start: name, end: name } : null
+  }
   const year = rest[0]
   if (!/^\d{4}$/.test(year)) return null
   const file = rest.at(-1)
@@ -287,6 +309,7 @@ export function periodicNoteOf(periodicRoot, rel) {
   let period = null
   if (rest.length === 2) period = name === year ? 'yearly' : null
   else if (rest.length === 3) period = Object.keys(PERIOD_FOLDERS).find((key) => fold(PERIOD_FOLDERS[key]) === fold(rest[1])) ?? null
+  else if (rest.length === 4 && fold(rest[1]) === fold(PERIOD_FOLDERS.daily) && rest[2] === name.slice(5, 7)) period = 'daily'
   if (!period || !name.startsWith(year)) return null
   const range = periodRange(period, name)
   return range ? { period, name, ...range } : null
