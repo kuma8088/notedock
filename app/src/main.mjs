@@ -1058,9 +1058,11 @@ async function uploadImage(file, target) {
 function linkAt(state, pos, side) {
   // [[ ]]は1つの部品として表示するので、位置は端に来る。マウスのある側を見る。
   let node = syntaxTree(state).resolveInner(pos, side)
-  while (node && node.name !== 'Link' && node.name !== 'WikiLink' && node.name !== 'Document') node = node.parent
-  if (node?.name === 'WikiLink') {
-    const link = wikiLinkOf(state.doc.sliceString(node.from + 2, node.to - 2), state.facet(noteContext))
+  while (node && node.name !== 'Link' && node.name !== 'WikiLink' && node.name !== 'NoteEmbed' && node.name !== 'Document') node = node.parent
+  if (node?.name === 'WikiLink' || node?.name === 'NoteEmbed') {
+    // ![[ノート]]（NoteEmbed）は頭の「!」の分だけ中身がずれる。
+    const inner = node.name === 'NoteEmbed' ? 3 : 2
+    const link = wikiLinkOf(state.doc.sliceString(node.from + inner, node.to - 2), state.facet(noteContext))
     return link?.href ? { href: link.href, from: node.from, to: node.to } : null
   }
   if (!node || node.name !== 'Link') return null
@@ -3299,6 +3301,9 @@ async function doMove(from, to, rename = false, confirm = false) {
   commitOpenField()
   await saver?.flush()
   const plan = await request('/api/move/plan', { method: 'POST', body: JSON.stringify({ from, to }) })
+  // 名前を変えるときの確かめの画面には、Obsidian の Canvas の中は書き換えないことを1行足す（A-004 proposals.md の23）。
+  // .canvas があるかはノートの一覧（GET /api/notes）では分からないので、いつも出す。
+  const canvasNote = rename ? [t('main.move.canvas')] : []
   let relink = false
   let skipPlan = false
   if (!plan.ok) {
@@ -3308,7 +3313,7 @@ async function doMove(from, to, rename = false, confirm = false) {
       return
     }
     // 一覧が途中までなので、リンクは確かめられない。書き換えずに動かすかだけを聞く。
-    const choice = await askChoice(t('main.move.truncated'), [{ label: t('main.move.withoutLinks'), value: 'move', primary: true }])
+    const choice = await askChoice([t('main.move.truncated'), ...canvasNote].join('\n'), [{ label: t('main.move.withoutLinks'), value: 'move', primary: true }])
     if (!choice) return
     skipPlan = true
   }
@@ -3328,7 +3333,7 @@ async function doMove(from, to, rename = false, confirm = false) {
     // 改行の形などが違って、このエディターでは書き換えられないノートも知らせる。
     if (unreadable.length) lines.push(tn('main.move.unreadable', unreadable.length, { names: someNames(unreadable) }))
     if (blocked.length) lines.push(tn('main.move.blocked', blocked.length, { names: someNames(blocked.map((change) => change.path)) }))
-    lines.push(...keptLinesText(kept, keptProps, keptLocked))
+    lines.push(...keptLinesText(kept, keptProps, keptLocked), ...canvasNote)
     const choice = await askChoice(lines.join('\n'), [
       { label: t(rename ? 'main.move.renameOnly' : 'main.move.moveOnly'), value: 'move' },
       ...(changes.length ? [{ label: t(rename ? 'main.move.renameRelink' : 'main.move.moveRelink'), value: 'relink', primary: true }] : []),

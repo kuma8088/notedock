@@ -1142,6 +1142,25 @@ a.cm-link-missing {
 }
 
 .cm-task-done { color: var(--muted); text-decoration: line-through; }
+/* 「- [/]」（途中）と「- [-]」（取りやめ）の箱（0.1.15）。本物のチェックボックスと同じ大きさで、途中は左半分を塗り、取りやめは横線。 */
+.cm-task-status {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 13px;
+  height: 13px;
+  margin: 0 0.35em 0 0;
+  vertical-align: -1px;
+  border: 1.5px solid var(--muted);
+  border-radius: 3px;
+}
+.cm-task-status-progress { border-color: var(--accent); background: linear-gradient(90deg, var(--accent) 50%, transparent 50%); }
+.cm-task-status-cancelled { background: linear-gradient(var(--muted), var(--muted)) center / 70% 1.5px no-repeat; }
+.cm-task-cancelled { color: var(--muted); text-decoration: line-through; }
+/* 行末のブロックの ID「^abc-1」と脚注（0.1.15）。ID は薄く小さく。本文の脚注は上付きの番号、中身の行は小さく薄く。 */
+.cm-block-id { color: var(--muted); opacity: 0.6; font-size: 0.8em; }
+.cm-footnote-ref { vertical-align: super; font-size: 0.72em; line-height: 0; color: var(--accent); }
+.cm-footnote-def { font-size: 0.9em; color: var(--muted); }
+.cm-footnote-label { vertical-align: super; font-size: 0.8em; line-height: 0; margin-right: 0.15em; }
 
 /* タスクへのリンクのチェックボックス（0.1.5 の K2）。行の頭のものは本物のチェックボックスと同じ大きさ。
    リンクの前のものは小さくし、本物のチェックボックスと並んでも、リンクに付いたほうがタスクだと分かるようにする。 */

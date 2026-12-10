@@ -41,7 +41,10 @@ const INLINE_RULES = [
     re: /!\[\[([^[\]\n]+)\]\]/,
     make: (m, r, ctx) => {
       const embed = imageEmbedOf(m[1], ctx)
-      return embed ? imageElement(embed.href, embed.alt, ctx, null, embed) : m[0]
+      if (embed) return imageElement(embed.href, embed.alt, ctx, null, embed)
+      // ![[ノート]] は、[[ノート]] と同じリンクとして出す（0.1.15）。
+      const link = wikiLinkOf(m[1], ctx)
+      return link ? wikiElement(link) : m[0]
     },
   },
   {
@@ -338,6 +341,25 @@ export class CheckboxWidget extends WidgetType {
   }
 }
 
+// 「- [/]」（途中）と「- [-]」（取りやめ）の箱（0.1.15。Obsidian と同じ意味）。見せるだけで、押しても文字は変えない。
+// 押すとカーソルが入り、[/] の文字が出て直せる（ignoreEvent が false）。
+export class TaskStatusWidget extends WidgetType {
+  constructor(kind) {
+    super()
+    this.kind = kind
+  }
+  eq(other) {
+    return other.kind === this.kind
+  }
+  toDOM() {
+    const label = t(`widgets.taskStatus.${this.kind}`)
+    return element('span', { class: `cm-task-status cm-task-status-${this.kind}`, role: 'img', 'aria-label': label, title: label })
+  }
+  ignoreEvent() {
+    return false
+  }
+}
+
 // タスクへのリンクを、タスクの状態どおりのチェックボックスとして見せる部品（チェックの連動、エイリアス型。0.1.5 の K2）。
 // 文書は変えない。押すと onCheck(view, path, done) を呼ぶだけで、見た目はタスクの一覧（照合の表）が変わってから変わる
 // （押してすぐの見た目は、呼ばれた側が表を入れ替えて変える。K3）。
@@ -416,7 +438,7 @@ function linkTargets(text, ctx) {
   if (!text || typeof ctx.path !== 'string') return ''
   return [...text.matchAll(/(!?)\[\[([^[\]\n]+)\]\]/g)]
     .map((m) => {
-      const found = m[1] ? imageEmbedOf(m[2], ctx) : wikiLinkOf(m[2], ctx)
+      const found = m[1] ? (imageEmbedOf(m[2], ctx) ?? wikiLinkOf(m[2], ctx)) : wikiLinkOf(m[2], ctx)
       return found ? `${found.href}|${found.missing}` : ''
     })
     .join('\n')

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 
+import { t } from '../src/i18n/index.mjs'
 import { createTaskSide } from '../src/task-side.mjs'
 
 // task-side.mjs が使う分だけの、小さな DOM のまね。
@@ -180,6 +181,17 @@ test('完了がなければ「完了」の区分は出さない。ほかの区�
   const keys = box.querySelectorAll('.task-section-head').map((n) => n.dataset.key)
   assert.deepEqual(keys, ['soon', 'week', 'month', 'later', 'none', 'unlinked'])
   assert.equal(box.querySelector('.task-side-soon').querySelector('.task-empty').textContent, 'ありません')
+})
+
+test('タスクが1件もないときだけ、作り方の一言を出す（ボタンの名前は「タスクにする」）', async () => {
+  await side.refresh(load({ tasks: [] }))
+  const howTo = box.querySelector('.task-side-howto')
+  assert.ok(howTo)
+  // 書式の段のボタンと、右クリックのメニューの名前と同じ言葉で書く。
+  assert.ok(howTo.textContent.includes(`「${t('html.tool-maketask.label')}」`))
+  assert.ok(howTo.textContent.includes(`「${t('main.menu.makeTask')}」`))
+  await side.refresh(load({ tasks: [task('いつか')] }))
+  assert.equal(box.querySelector('.task-side-howto'), null)
 })
 
 test('期日なしの完了も、来月以降の完了も「完了」に入る', async () => {

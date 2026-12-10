@@ -132,7 +132,7 @@ const WikiLink = {
 }
 
 // Obsidianの画像の埋め込み「![[画像.png]]」「![[画像.png|200]]」。名前が画像の拡張子で終わるときだけ読む。
-// 「![[ノート]]」（ノートの埋め込み）は読まず、今までどおり Image の処理に任せる。
+// 「![[ノート]]」（ノートの埋め込み）は読まず、下の NoteEmbed に任せる。
 const EXCLAMATION = 33
 const ImageEmbed = {
   defineNodes: [{ name: 'ImageEmbed' }],
@@ -151,6 +151,80 @@ const ImageEmbed = {
         const parsed = parseWikiLink(cx.slice(pos + 3, end))
         if (!parsed || !EMBED_IMAGE.test(parsed.file)) return -1
         return cx.addElement(cx.elt('ImageEmbed', pos, end + 2))
+      },
+    },
+  ],
+}
+
+// Obsidianのノートの埋め込み「![[ノート]]」「![[ノート#見出し]]」（0.1.15。A-004 proposals.md の11）。画像でないものだけ読む。
+// 中身は埋め込まず、プレビューでは [[ノート]] と同じリンクとして出す。「![[1]](URL)」は今までどおり画像の書き方として読む。
+const NoteEmbed = {
+  defineNodes: [{ name: 'NoteEmbed' }],
+  parseInline: [
+    {
+      name: 'NoteEmbed',
+      before: 'Image',
+      parse(cx, next, pos) {
+        if (next !== EXCLAMATION || cx.char(pos + 1) !== OPEN_BRACKET || cx.char(pos + 2) !== OPEN_BRACKET) return -1
+        let end = pos + 3
+        while (end < cx.end && cx.char(end) !== CLOSE_BRACKET) {
+          if (cx.char(end) === OPEN_BRACKET || cx.char(end) === NEWLINE) return -1
+          end += 1
+        }
+        if (cx.char(end) !== CLOSE_BRACKET || cx.char(end + 1) !== CLOSE_BRACKET || cx.char(end + 2) === OPEN_PAREN) return -1
+        const parsed = parseWikiLink(cx.slice(pos + 3, end))
+        if (!parsed || EMBED_IMAGE.test(parsed.file)) return -1
+        return cx.addElement(cx.elt('NoteEmbed', pos, end + 2))
+      },
+    },
+  ],
+}
+
+// Obsidianのブロックの ID「^abc-1」（0.1.15）。行の終わりにあり、前が空白か行の頭のときだけ。プレビューで目立たなくする。
+const CARET = 94
+const isIdChar = (ch) => (ch >= 48 && ch <= 57) || (ch >= 65 && ch <= 90) || (ch >= 97 && ch <= 122) || ch === 45
+const BlockId = {
+  defineNodes: [{ name: 'BlockId' }],
+  parseInline: [
+    {
+      name: 'BlockId',
+      parse(cx, next, pos) {
+        if (next !== CARET) return -1
+        const before = cx.char(pos - 1)
+        if (pos !== cx.offset && before !== 32 && before !== 9 && before !== NEWLINE) return -1
+        let end = pos + 1
+        while (end < cx.end && isIdChar(cx.char(end))) end += 1
+        if (end === pos + 1) return -1
+        let rest = end
+        while (rest < cx.end && (cx.char(rest) === 32 || cx.char(rest) === 9)) rest += 1
+        if (rest < cx.end && cx.char(rest) !== NEWLINE) return -1
+        return cx.addElement(cx.elt('BlockId', pos, end))
+      },
+    },
+  ],
+}
+
+// 脚注（0.1.15）。本文の「[^1]」は FootnoteRef、行の頭の「[^1]:」は FootnoteLabel（脚注の中身の行）。
+// 「[^1](URL)」は今までどおりリンクとして読む。中身が1語だけの「[^1]: 語」は、Markdown の読み取りがリンクの定義（LinkReference）にするので、プレビューの側で見分ける。
+const Footnote = {
+  defineNodes: [{ name: 'FootnoteRef' }, { name: 'FootnoteLabel' }],
+  parseInline: [
+    {
+      name: 'Footnote',
+      before: 'Link',
+      parse(cx, next, pos) {
+        if (next !== OPEN_BRACKET || cx.char(pos + 1) !== CARET) return -1
+        let end = pos + 2
+        while (end < cx.end) {
+          const ch = cx.char(end)
+          if (ch === CLOSE_BRACKET) break
+          if (ch === OPEN_BRACKET || ch === NEWLINE || ch === 32 || ch === 9) return -1
+          end += 1
+        }
+        if (end === pos + 2 || cx.char(end) !== CLOSE_BRACKET || cx.char(end + 1) === OPEN_PAREN) return -1
+        const lineStart = pos === cx.offset || cx.char(pos - 1) === NEWLINE
+        const name = lineStart && cx.char(end + 1) === 58 ? 'FootnoteLabel' : 'FootnoteRef'
+        return cx.addElement(cx.elt(name, pos, end + 1))
       },
     },
   ],
@@ -281,4 +355,4 @@ const EmptyBulletNotUnderline = {
 }
 
 // 英字の項目は、読み取りの部分（AlphaListSyntax）だけ。プレビューでは、たたむ範囲を足した AlphaList に入れ替える（markdown-ext.mjs）。
-export const noteSyntaxExtensions = [GFM, Frontmatter, MathBlock, InlineMath, ImageEmbed, WikiLink, Highlight, ObsidianComment, Tag, EmptyBulletNotUnderline, AlphaListSyntax]
+export const noteSyntaxExtensions = [GFM, Frontmatter, MathBlock, InlineMath, ImageEmbed, NoteEmbed, Footnote, BlockId, WikiLink, Highlight, ObsidianComment, Tag, EmptyBulletNotUnderline, AlphaListSyntax]
