@@ -7,6 +7,8 @@
 // waitMs まで待ち、終わらなければ読めた分だけで答えて loading: true を付ける。読み直しが終わってから freshMs の間は、
 // 読み直さずに前の答えを使う（ほかのアプリで足したタグが出るまで、そのぶん遅れる）。NoteDock がノートを書いたとき
 // （invalidate()）は、次の問い合わせで読み直す。
+// 同じ読み直しで、先頭のプロパティの aliases に書いた別名も覚える（0.1.13。探す画面と [[ の候補が使う。src/aliases.mjs）。
+import { aliasesIn } from '../src/aliases.mjs'
 import { tagKey, tagsInAsync } from '../src/tags.mjs'
 import { createNoteMemo } from './note-memo.mjs'
 
@@ -42,12 +44,13 @@ function pickName(variants) {
   return best
 }
 
-// 覚えているもの（rel → タグの名前の配列）から、タグごとのまとまりを作る。listed の一覧にないノートは入れない
+// 覚えているもの（rel → { tags: タグの名前の配列, aliases }）から、タグごとのまとまりを作る。listed の一覧にないノートは入れない
 // （読み直しの途中では、もうないノートや、一覧に出さないことにしたフォルダーの中のノートが、終わるまで覚えに残るため）。
 function buildGroups(entries, listed) {
   const allowed = new Set(listed?.known ?? [])
   const groups = new Map()
-  for (const [rel, names] of entries) {
+  for (const [rel, value] of entries) {
+    const names = value?.tags
     if (!allowed.has(rel) || !Array.isArray(names)) continue
     const keys = new Set()
     for (const name of names) {
@@ -71,6 +74,17 @@ function buildGroups(entries, listed) {
   return groups
 }
 
+// 別名を書いたノートの一覧（パスの順）。listed の一覧にないノートは入れない（buildGroups と同じ）。
+function buildAliases(entries, listed) {
+  const allowed = new Set(listed?.known ?? [])
+  const out = []
+  for (const [rel, value] of entries) {
+    if (!allowed.has(rel) || !Array.isArray(value?.aliases) || !value.aliases.length) continue
+    out.push({ path: rel, aliases: [...value.aliases] })
+  }
+  return out.sort((a, b) => plain(a.path, b.path))
+}
+
 // notes()：{ notes, truncated }（app.mjs の notes()）。batch・statBatch・pause は note-memo.mjs に渡す（テストで小さくする）。
 // freshMs：読み直しが終わってから、前の答えを使う長さ。waitMs：問い合わせが読み直しを待つ長さ（Infinity なら終わるまで）。
 // sliceMs：続けて読む時間の上限。タグは本文を全部読み取るので、1件が1ミリ秒ほど（10KB のノート）、大きいノートでは
@@ -81,14 +95,18 @@ export function createTagIndex(root, { notes, freshMs = 3000, waitMs = 300, batc
     const listed = notes()
     return { known: Array.isArray(listed?.notes) ? listed.notes : [], truncated: listed?.truncated === true }
   }
-  // 1つのノートで読み取りが失敗しても、索引の全部を失敗にしない（そのノートはタグなしとして覚える）。
+  // 1つのノートで読み取りが失敗しても、索引の全部を失敗にしない（そのノートはタグなし・別名なしとして覚える）。
   const yieldTurn = pause ?? (() => new Promise((resolve) => setTimeout(resolve, 0)))
   const extract = async (text) => {
+    let tags = []
+    let aliases = []
     try {
-      return await tagsInAsync(text, { pause: yieldTurn, sliceMs })
-    } catch {
-      return []
-    }
+      tags = await tagsInAsync(text, { pause: yieldTurn, sliceMs })
+    } catch {}
+    try {
+      aliases = aliasesIn(text)
+    } catch {}
+    return { tags, aliases }
   }
   const memo = createNoteMemo(root, { list, extract, batch, statBatch, sliceMs, pause })
   // 最後に読み直しが終わった時刻（0 はまだ一度も終わっていない）。
@@ -128,18 +146,19 @@ export function createTagIndex(root, { notes, freshMs = 3000, waitMs = 300, batc
     }
     const snap = memo.peek()
     if (!built || built.version !== snap.version || built.listed !== snap.listed) {
-      built = { version: snap.version, listed: snap.listed, groups: buildGroups(snap.entries, snap.listed) }
+      built = { version: snap.version, listed: snap.listed, groups: buildGroups(snap.entries, snap.listed), aliases: buildAliases(snap.entries, snap.listed) }
     }
     // loading：まだ一巡も読み終わっていない、または読み直しの途中（読めた分だけの答え）。
-    return { groups: built.groups, truncated: snap.listed?.truncated === true, loading: snap.completed === 0 || memo.busy() }
+    return { groups: built.groups, aliases: built.aliases, truncated: snap.listed?.truncated === true, loading: snap.completed === 0 || memo.busy() }
   }
 
   // タグの名前と件数（そのタグを書いたノートの数）。件数の多い順、同じなら名前の順。
+  // aliases：別名を書いたノートと、その別名（[{ path, aliases: [別名…] }]。パスの順）。
   async function tags() {
-    const { groups, truncated, loading } = await current()
+    const { groups, aliases, truncated, loading } = await current()
     const out = [...groups.values()].map((group) => ({ name: group.name, count: group.notes.length }))
     out.sort((a, b) => b.count - a.count || plain(a.name, b.name))
-    return { tags: out, truncated, loading }
+    return { tags: out, aliases, truncated, loading }
   }
 
   // そのタグを書いたノートの一覧（パスの順）。大文字小文字・濁点の持ち方・頭の # の違いは同じタグとする。

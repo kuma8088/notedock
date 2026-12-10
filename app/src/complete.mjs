@@ -45,6 +45,32 @@ export function findHeading(headings, anchor) {
   return found
 }
 
+// [[ノート#見出し の候補（0.1.13）。ノートは、リンクを押したときに開くノートと同じ解き方（resolveWikiTarget）で決める。
+// 開いているノートなら今の中身から、ほかのノートなら保存した中身から見出しを拾う。ないノートなら候補を出さない。
+// #見出し#小見出し のように続けたときは、最後の # のあとに打った文字で絞る。
+// ないノートなら、読まずにすぐ null を返す。開いているノートならすぐ、ほかのノートなら読んでから（Promise で）返す。
+// 見出しの候補。ノートに書いてある順に並べる。最後の # のあとに打った文字を含むものだけに絞るのも自分で行い、
+// CodeMirror には並べ替えさせない（filter: false。validFor がないので、1文字ごとに出し直す）。大文字と小文字は区別しない。
+function headingOptions(list, typed, toOption) {
+  const query = typed.slice(typed.lastIndexOf('#') + 1).toLowerCase()
+  return list.filter((heading) => heading.text.toLowerCase().includes(query)).map(toOption)
+}
+
+function otherHeadings({ state, typed, from, path, set, noteHeadings }) {
+  const target = resolveWikiTarget(path, typed.slice(0, typed.indexOf('#')), set)
+  if (!target?.exists) return null
+  const toResult = (list) =>
+    Array.isArray(list)
+      ? {
+          from: from + typed.lastIndexOf('#') + 1,
+          options: headingOptions(list, typed, (heading) => ({ label: heading.text, detail: t('complete.heading', { level: heading.level }), type: 'keyword', apply: applyWikiTarget })),
+          filter: false,
+        }
+      : null
+  if (target.path === path) return toResult(headingsOf(state))
+  return Promise.resolve(noteHeadings(target.path)).then(toResult, () => null)
+}
+
 // リンクの行き先を打つ「](」のあとに、ノート名と見出しの候補を出す。
 export function linkCompletion({ notes, currentPath }) {
   return (context) => {
@@ -106,40 +132,59 @@ function applyWikiTarget(view, completion, from, to) {
   })
 }
 
+// このノートから開いたときに note へ着く、一番短い書き方（名前だけ、一番上からのパス、/ 付きの順）。
+function shortTarget(path, note, set) {
+  const bare = note.replace(/\.md$/i, '')
+  return [bare.split('/').at(-1), bare, `/${bare}`].find((text) => resolveWikiTarget(path, text, set)?.path === note) ?? `/${bare}`
+}
+
+// 別名の候補を選んだら、[[本当の名前|別名]] と入れる（Obsidian と同じ。0.1.13、本人の決定 A-004 log-046）。
+function applyAlias(view, completion, from, to) {
+  applyWikiTarget(view, { ...completion, label: `${completion.target}|${completion.label}` }, from, to)
+}
+
+// [[ の中に書けない文字（] [ | と改行）と、見出しの区切りになる # を含む別名は、候補に出さない。
+const WIKI_UNSAFE = /[[\]|\n#]/
+
 // [[のあとに、ノート名の候補を出す。入れるのは、このノートから開いたときにそのノートへ着く一番短い書き方。
-export function wikiLinkCompletion({ notes, known, currentPath }) {
+// aliases()：先頭のプロパティの別名（GET /api/tags の aliases。[{ path, aliases }]）。別名も候補に出し、選んだら [[本当の名前|別名]] と入れる。
+// noteHeadings(path)：別のノートの見出し（[{ level, text }] を返す Promise。読めなければ null）。[[ノート# と打ったときに使う（0.1.13）。
+export function wikiLinkCompletion({ notes, known, currentPath, aliases = () => [], noteHeadings = async () => null }) {
   return (context) => {
     const match = context.matchBefore(/\[\[[^[\]\n|]*/)
     if (!match || insideCode(context.state, context.pos)) return null
     const typed = match.text.slice(2)
     const from = match.from + 2
     if (typed.startsWith('#')) {
+      // [[ノート# と同じく、最後の # のあとだけを置き換える（[[#親#子 で選んでも、親の見出しを消さない）。
       return {
-        from,
-        validFor: /^#[^[\]\n|]*$/,
-        options: headingsOf(context.state).map((heading) => ({
-          label: `#${heading.text}`,
+        from: from + typed.lastIndexOf('#') + 1,
+        options: headingOptions(headingsOf(context.state), typed, (heading) => ({
+          label: heading.text,
           detail: t('complete.heading', { level: heading.level }),
           type: 'keyword',
           apply: applyWikiTarget,
         })),
+        filter: false,
       }
     }
-    if (typed.includes('#')) return null
     const path = currentPath()
     const set = known()
-    return {
-      from,
-      validFor: /^[^[\]\n|#]*$/,
-      options: notes().map((note) => {
-        const bare = note.replace(/\.md$/i, '')
-        const parts = bare.split('/')
-        const name = parts.at(-1)
-        const label = [name, bare, `/${bare}`].find((text) => resolveWikiTarget(path, text, set)?.path === note) ?? `/${bare}`
-        return { label, displayLabel: name, detail: parts.slice(0, -1).join('/'), type: 'text', notePath: note, apply: applyWikiTarget }
-      }),
-      filter: true,
+    if (typed.includes('#')) return otherHeadings({ state: context.state, typed, from, path, set, noteHeadings })
+    const options = notes().map((note) => {
+      const parts = note.replace(/\.md$/i, '').split('/')
+      return { label: shortTarget(path, note, set), displayLabel: parts.at(-1), detail: parts.slice(0, -1).join('/'), type: 'text', notePath: note, apply: applyWikiTarget }
+    })
+    const listed = new Set(notes())
+    for (const entry of aliases() ?? []) {
+      if (typeof entry?.path !== 'string' || !listed.has(entry.path) || !Array.isArray(entry.aliases)) continue
+      const name = entry.path.split('/').at(-1).replace(/\.md$/i, '')
+      for (const alias of entry.aliases) {
+        if (typeof alias !== 'string' || !alias || WIKI_UNSAFE.test(alias)) continue
+        options.push({ label: alias, detail: t('complete.alias', { name }), type: 'text', notePath: entry.path, target: shortTarget(path, entry.path, set), apply: applyAlias })
+      }
     }
+    return { from, validFor: /^[^[\]\n|#]*$/, options, filter: true }
   }
 }
 

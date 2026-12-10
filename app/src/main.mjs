@@ -50,6 +50,7 @@ import { createSplit } from './split.mjs'
 import { calloutSpec, checklistSpec, codeBlockSpec, commentSpec, currentFormat, headingSpec, horizontalRuleSpec, inlineSpec, lineKindSpec, linkSpec, tableSpec } from './toolbar.mjs'
 import { createConnectionWatch, createVersionWatch, newerToShow } from './connection.mjs'
 import { linesFrom, selectedLines } from './lines.mjs'
+import { aliasHits, bodyHits, lineParts } from './switcher-search.mjs'
 import { applyMention, headingTarget, mentionCandidates, mentionQuery, sectionsOf, unwritableCount } from './mention.mjs'
 import { slashCandidates, slashQuery } from './slash.mjs'
 import { beginTableCell, historyStep, showMenu } from './widgets.mjs'
@@ -1133,7 +1134,7 @@ function extensionsFor(path, canEdit) {
     autocompletion({
       override: [
         linkCompletion({ notes: () => notes, currentPath: () => currentPath }),
-        wikiLinkCompletion({ notes: () => notes, known: () => known, currentPath: () => currentPath }),
+        wikiLinkCompletion({ notes: () => notes, known: () => known, currentPath: () => currentPath, aliases: () => aliasList, noteHeadings }),
         tagCompletion({ tags: () => tagList }),
       ],
       icons: false,
@@ -3024,6 +3025,8 @@ async function openIn(pane, path, { anchor = '', startMode = 'live', focus = fal
 // loading が消えたら止める。読み直しの途中に呼ばれたら、重ねて問い合わせずに印を付け、終わったあとにもう1回読む
 // （途中の問い合わせが、そのきっかけより前の一覧を返していることがあるため）。断られたとき・読めなかったときは、loading の読み直しを止める。
 let tagList = []
+// 先頭のプロパティの別名（GET /api/tags の aliases。[[ の候補と「探す」の画面が使う。0.1.13）。
+let aliasList = []
 let tagsTimer = null
 let tagsReading = false
 let tagsAgain = false
@@ -3042,6 +3045,7 @@ async function refreshTags() {
     const result = await request('/api/tags')
     if (!result.ok || !Array.isArray(result.data?.tags)) return
     tagList = result.data.tags
+    if (Array.isArray(result.data.aliases)) aliasList = result.data.aliases
     again = result.data.loading === true
   } catch {
     // 読めなかったときは、前の一覧のまま。次のきっかけで読み直す。
@@ -3051,6 +3055,23 @@ async function refreshTags() {
       tagsAgain = false
       refreshTags()
     } else if (again) tagsTimer = setTimeout(() => refreshTags(), TAGS_RETRY_MS)
+  }
+}
+
+// [[ノート# の候補に出す、別のノートの見出し（0.1.13）。保存した中身から拾い、NOTE_HEADINGS_FRESH_MS の間は覚えたものを使う
+// （打つたびに読み直さないため）。読めなければ null（候補を出さない）。
+const NOTE_HEADINGS_FRESH_MS = 5000
+const noteHeadingsSaved = new Map()
+async function noteHeadings(path) {
+  const got = noteHeadingsSaved.get(path)
+  if (got && Date.now() - got.at < NOTE_HEADINGS_FRESH_MS) return got.list
+  try {
+    const data = await api.read(path)
+    const list = sectionsOf(data?.text ?? '').map(({ level, text }) => ({ level, text }))
+    noteHeadingsSaved.set(path, { at: Date.now(), list })
+    return list
+  } catch {
+    return null
   }
 }
 
@@ -5203,6 +5224,9 @@ function openSwitcher() {
   const dialog = $('switcher')
   const input = $('switcher-input')
   input.value = ''
+  // 前に開いたときの本文の答えは使わない（そのあとでノートが変わっているかもしれないため）。
+  switcherSearch = { query: null, result: null, failed: false }
+  lastSwitcherQuery = null
   renderSwitcher('')
   if (!dialog.open) dialog.showModal()
   input.focus()
@@ -5225,20 +5249,31 @@ function renderSwitcher(query) {
     shown.push(note)
     if (shown.length >= 50) break
   }
+  // 別名が合ったノート（名前で出したノートは除く）。名前のノートのすぐ下に並べる。
+  const aliasRows = pasted ? [] : aliasHits(aliasList, needle, notes, seen)
   const fresh = query.trim()
   // 新しいノートは、いま開いているノートと同じフォルダーに作る。パスのように見える文字からは作らない。
   const newPath = pasted ? null : newNotePath(query, defaultNoteDir(currentPath, noteFolders(notes)), allNotes)
-  const rows = pasted ? [pasted] : [...shown]
+  const rows = pasted ? [pasted] : [...shown, ...aliasRows.map((hit) => hit.path)]
+  const aliasOf = new Map(aliasRows.map((hit) => [hit.path, hit.alias]))
   // パスを貼っても開けないときは、黙って空にせず理由を出す。
   if (!pasted && fresh.includes('/') && rows.length === 0) {
     const item = document.createElement('li')
     item.className = 'switcher-missing'
     item.textContent = t('main.switcher.notFound', { vault: vaultLabel })
-    list.replaceChildren(item)
+    // 「TCP/IP」のように / を含む語でも、本文は探す。
+    list.replaceChildren(item, ...switcherBodyRows(fresh))
+    lastSwitcherQuery = query
     return
   }
   const createRow = Boolean(newPath)
   if (createRow) rows.push(newPath)
+  // 本文の結果が届いて描き直すときは、選んでいた行を選んだままにする（Enter で開くものが、知らないうちに変わらないように）。
+  // 打った文字が変わったときは、今までどおり先頭を選ぶ。
+  const same = lastSwitcherQuery === query
+  lastSwitcherQuery = query
+  const keep = same ? list.querySelector('[aria-selected="true"]')?.dataset.path ?? null : null
+  const keepCreate = list.querySelector('[aria-selected="true"]')?.dataset.create === 'true'
   list.replaceChildren(
     ...rows.map((note, index) => {
       const item = document.createElement('li')
@@ -5262,7 +5297,8 @@ function renderSwitcher(query) {
       name.textContent = parts.at(-1).replace(/\.md$/i, '')
       const folder = document.createElement('span')
       folder.className = 'switcher-folder'
-      folder.textContent = parts.slice(0, -1).join('/')
+      const place = parts.slice(0, -1).join('/')
+      folder.textContent = aliasOf.has(note) ? [t('main.switcher.alias', { alias: aliasOf.get(note) }), place].filter(Boolean).join(' · ') : place
       item.append(name, folder)
       item.dataset.path = note
       item.setAttribute('aria-selected', String(index === 0))
@@ -5270,6 +5306,92 @@ function renderSwitcher(query) {
       return item
     }),
   )
+  if (!pasted && fresh) list.append(...switcherBodyRows(fresh))
+  const items = [...list.children].filter((item) => item.dataset.path)
+  const again = keep ? items.find((item) => item.dataset.path === keep && (item.dataset.create === 'true') === keepCreate) : null
+  if (again) {
+    for (const item of items) item.setAttribute('aria-selected', String(item === again))
+  }
+}
+
+// 本文の検索（GET /api/search）。打つたびに問い合わせず、SWITCHER_SEARCH_MS 待ってから聞く。答えは打った文字ごとに覚え、
+// 今の文字の答えでなければ捨てる（遅れて届いた前の答えで、一覧を描き直さない）。
+const SWITCHER_SEARCH_MS = 200
+let switcherSearch = { query: null, result: null, failed: false }
+let lastSwitcherQuery = null
+let switcherSearchTimer = null
+// 日本語入力の変換の途中か（compositionstart から compositionend まで）。途中は本文を問い合わせず、確定したときに1回聞く。
+let switcherComposing = false
+
+function searchSwitcherBody(query) {
+  clearTimeout(switcherSearchTimer)
+  switcherSearchTimer = setTimeout(async () => {
+    let result = null
+    let failed = false
+    try {
+      const got = await request(`/api/search?q=${encodeURIComponent(query)}`)
+      if (got.ok) result = got.data
+      else failed = true
+    } catch {
+      failed = true
+    }
+    const input = $('switcher-input')
+    if (!$('switcher').open || input.value.trim() !== query) return
+    switcherSearch = { query, result, failed }
+    renderSwitcher(input.value)
+  }, SWITCHER_SEARCH_MS)
+}
+
+// 「本文に含むノート」の見出しと行。まだ答えがなければ「探しています」と出し、問い合わせを始める。
+// 名前で上に出したノートも、本文に語があれば出す（除くと、上限の50件で切ったあとに、本文にだけ語があるノートが出なくなるため）。
+function switcherBodyRows(query) {
+  const heading = document.createElement('li')
+  heading.className = 'switcher-heading'
+  heading.setAttribute('role', 'presentation')
+  heading.textContent = t('main.switcher.body')
+  if (switcherSearch.query !== query) {
+    if (switcherComposing) clearTimeout(switcherSearchTimer)
+    else searchSwitcherBody(query)
+    const wait = document.createElement('li')
+    wait.className = 'switcher-missing'
+    wait.textContent = t('main.switcher.bodySearching')
+    return [heading, wait]
+  }
+  // 読めなかったときは、見出しも出さない（名前で探す画面は、今までどおり使える）。
+  if (switcherSearch.failed) return []
+  const hits = bodyHits(switcherSearch.result)
+  if (!hits.length) {
+    const none = document.createElement('li')
+    none.className = 'switcher-missing'
+    none.textContent = t('main.switcher.bodyNone')
+    return [heading, none]
+  }
+  const rows = hits.map((hit) => {
+    const item = document.createElement('li')
+    item.className = 'switcher-body'
+    const parts = hit.path.split('/')
+    const name = document.createElement('span')
+    name.className = 'switcher-name'
+    name.textContent = parts.at(-1).replace(/\.md$/i, '')
+    const line = document.createElement('span')
+    line.className = 'switcher-line'
+    const { before, word, after } = lineParts(hit)
+    const mark = document.createElement('mark')
+    mark.textContent = word
+    line.append(before, mark, after)
+    item.append(name, line)
+    item.dataset.path = hit.path
+    item.setAttribute('aria-selected', 'false')
+    item.addEventListener('click', () => chooseSwitcher(hit.path))
+    return item
+  })
+  if (switcherSearch.result?.more) {
+    const more = document.createElement('li')
+    more.className = 'switcher-missing'
+    more.textContent = t('main.switcher.bodyMore', { count: switcherSearch.result.notes.length })
+    rows.push(more)
+  }
+  return [heading, ...rows]
 }
 
 function chooseSwitcher(path) {
@@ -5351,7 +5473,8 @@ async function createFromSwitcher(path) {
 }
 
 function moveSwitcher(delta) {
-  const items = [...$('switcher-list').children]
+  // 見出しや「探しています」の行は選ばない。
+  const items = [...$('switcher-list').children].filter((item) => item.dataset.path)
   if (!items.length) return
   const index = items.findIndex((item) => item.getAttribute('aria-selected') === 'true')
   const next = Math.max(0, Math.min(items.length - 1, index + delta))
@@ -5520,6 +5643,14 @@ function bindLeftChrome() {
   $('open-hotkeys').addEventListener('click', openHotkeys)
   bindSplit()
   $('switcher-input').addEventListener('input', (event) => renderSwitcher(event.target.value))
+  $('switcher-input').addEventListener('compositionstart', () => {
+    switcherComposing = true
+    clearTimeout(switcherSearchTimer)
+  })
+  $('switcher-input').addEventListener('compositionend', (event) => {
+    switcherComposing = false
+    renderSwitcher(event.target.value)
+  })
   $('switcher-input').addEventListener('keydown', (event) => {
     if (event.isComposing) return
     if (event.key === 'ArrowDown') {
