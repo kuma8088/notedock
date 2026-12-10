@@ -17,6 +17,7 @@ The screenshot shows the editor opened with a test notes folder. In the desktop 
 - Pick up changes that Claude or other apps such as Obsidian make to your notes. When you save a note in NoteDock, the content from before is kept as a backup for 1 to 30 days. When another app changes the note open in the editor, what the editor had is kept for 7 days. A note that isn't open in the editor gets no backup when Claude or another app changes it
 - Open daily notes (one note for each day) from the calendar. Today's schedule lists the events you write in today's daily note. Tasks are kept as one note per task
 - Follow `[[links]]` and see which notes link to the open note (Backlinks). Obsidian callouts and `![[image.png]]` images are shown too
+- Find a note with "Find" by its name, by an alias written in `aliases` in its properties, or by text in the note. Notes that contain the text are listed under "Notes containing this text", each with the line that contains it
 
 How each kind of Obsidian syntax looks in NoteDock is listed in "Coming from Obsidian or Notion" below.
 
@@ -193,7 +194,8 @@ NoteDock opens an Obsidian vault as it is, without moving or converting anything
 | What you wrote in Obsidian | How NoteDock shows it |
 |---|---|
 | `[[Note]]`, `[[Note\|alias]]`, `[[folder/Note]]`, Markdown links | Shown as links. Clicking one opens the note. A link with an alias shows the alias |
-| `[[Note#Heading]]` | Shown as "Note > Heading". Clicking it opens the note |
+| `[[Note#Heading]]` | Shown as "Note > Heading". Clicking it opens the note. When you type `[[Note#`, the headings of that note are suggested |
+| `aliases` in the properties | "Find" and the suggestions after `[[` show the note for its aliases too. Choosing an alias after `[[` inserts `[[Note\|alias]]`, as in Obsidian |
 | `[[Note#^block]]` | Clicking it opens the note. The `^block` mark at the end of the target line stays visible as text |
 | `![[image.png]]`, `![[image.png\|200]]`, `![[image.png\|200x100]]` | Shown as images. `\|200` sets the width, and `\|200x100` sets the width and height. An image is found by its name even when it's in another folder. If it can't be found, "Can't open image: image.png" appears |
 | `![[Note]]`, `![[Note#Heading]]` | Not embedded. Shown as text |
@@ -509,6 +511,7 @@ NoteDock の画面は、英語で出るのが基本です。日本語にも切�
 - Claude や Obsidian などのほかのアプリがノートを書き換えると、NoteDock はそれに気づいて取り込みます。NoteDock でノートを保存したときは、保存する前の中身がバックアップとして1〜30日残ります。エディターで開いているノートをほかのアプリが書き換えたときは、エディターにあった中身が7日残ります。エディターで開いていないノートを Claude やほかのアプリが書き換えても、バックアップは残りません
 - カレンダーからデイリーノート（日付ごとに1つ作るノート）を開けます。今日の時間割には、今日のデイリーノートに書いた予定が並びます。タスクは1件を1つのノートにして管理します
 - `[[リンク]]` をたどれます。開いているノートへリンクしているノート（バックリンク）も見られます。Obsidian の callout と `![[画像.png]]` の画像も、そのまま表示します
+- 「探す」で、ノートの名前のほかに、先頭のプロパティの `aliases` に書いた別名や、本文の語でもノートを探せます。本文に語を含むノートは「本文に含むノート」の下に並び、語を含む行も一緒に出ます
 
 Obsidian のそれぞれの書き方が NoteDock でどう見えるかは、下の「Obsidian や Notion から来た人へ」に表でまとめています。
 
@@ -687,7 +690,8 @@ NoteDock は、Obsidian の Vault（ノートのフォルダー）を、移し�
 | Obsidian での書き方 | NoteDock での見え方 |
 |---|---|
 | `[[ノート]]`、`[[ノート\|別名]]`、`[[フォルダー/ノート]]`、Markdown のリンク | リンクとして出ます。押すとそのノートが開きます。別名を付けたリンクは別名で出ます |
-| `[[ノート#見出し]]` | 「ノート > 見出し」と出ます。押すとそのノートが開きます |
+| `[[ノート#見出し]]` | 「ノート > 見出し」と出ます。押すとそのノートが開きます。`[[ノート#` と打つと、そのノートの見出しが候補に出ます |
+| 先頭のプロパティの `aliases` | 「探す」と、`[[` のあとの候補に、別名でも出ます。`[[` のあとで別名を選ぶと、Obsidian と同じく `[[ノート\|別名]]` と入ります |
 | `[[ノート#^ブロック]]` | 押すとそのノートが開きます。飛び先の行の末尾にある `^ブロック` は、文字のまま見えます |
 | `![[画像.png]]`、`![[画像.png\|200]]`、`![[画像.png\|200x100]]` | 画像として出ます。`\|200` は幅、`\|200x100` は幅と高さです。画像がほかのフォルダーにあっても、名前で探して出します。見つからないときは「Can't open image: 画像.png」（日本語の表示では「画像を開けません: 画像.png」）と出ます |
 | `![[ノート]]`、`![[ノート#見出し]]` | 埋め込まれず、文字のまま出ます |
