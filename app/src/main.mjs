@@ -5320,6 +5320,8 @@ const SWITCHER_SEARCH_MS = 200
 let switcherSearch = { query: null, result: null, failed: false }
 let lastSwitcherQuery = null
 let switcherSearchTimer = null
+// 日本語入力の変換の途中か（compositionstart から compositionend まで）。途中は本文を問い合わせず、確定したときに1回聞く。
+let switcherComposing = false
 
 function searchSwitcherBody(query) {
   clearTimeout(switcherSearchTimer)
@@ -5348,7 +5350,8 @@ function switcherBodyRows(query) {
   heading.setAttribute('role', 'presentation')
   heading.textContent = t('main.switcher.body')
   if (switcherSearch.query !== query) {
-    searchSwitcherBody(query)
+    if (switcherComposing) clearTimeout(switcherSearchTimer)
+    else searchSwitcherBody(query)
     const wait = document.createElement('li')
     wait.className = 'switcher-missing'
     wait.textContent = t('main.switcher.bodySearching')
@@ -5640,6 +5643,14 @@ function bindLeftChrome() {
   $('open-hotkeys').addEventListener('click', openHotkeys)
   bindSplit()
   $('switcher-input').addEventListener('input', (event) => renderSwitcher(event.target.value))
+  $('switcher-input').addEventListener('compositionstart', () => {
+    switcherComposing = true
+    clearTimeout(switcherSearchTimer)
+  })
+  $('switcher-input').addEventListener('compositionend', (event) => {
+    switcherComposing = false
+    renderSwitcher(event.target.value)
+  })
   $('switcher-input').addEventListener('keydown', (event) => {
     if (event.isComposing) return
     if (event.key === 'ArrowDown') {
