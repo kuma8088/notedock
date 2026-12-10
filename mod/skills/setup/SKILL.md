@@ -62,7 +62,7 @@ Write the questions and labels in the user's language. Keep each header to a wor
    - If a folder is set: keep it, with the folder in the label, such as `Keep Journal`.
    - Up to 2 folders from step 3 that suit daily notes. If no folder is set and none suits, offer `Journal` as a new folder instead (NoteDock makes it when the first daily note is created).
    - Choose the folder later on NoteDock's settings screen. In the description, say: press **Settings** (設定 in the Japanese interface) in the editor's top row, then the **Daily notes folder** field (デイリーノートの置き場 in the Japanese interface), click a folder and press **Use this folder** (この場所に決める).
-   - Don't use daily notes. In the description, say that the calendar, today's schedule and the button that opens today's note use daily notes.
+   - Don't use daily notes. In the description, say that the button that opens today's note goes away, that the calendar and today's schedule are no longer shown on the right (they can still be opened with the buttons in the top row), and that any daily note template settings are removed too. Notes already in the folder stay.
    In the question or its descriptions, say that inside the folder NoteDock uses a fixed layout: `<folder>/2026/Daily/2026-12-07.md` for daily notes, with `Weekly`, `Monthly` and `Quarterly` folders next to `Daily`.
 3. **Pasted images** (header like "Images"). The settings screen can't set this one, so offer folders here. Up to 4 options:
    - If a folder is set: keep it, such as `Keep assets/images`.
