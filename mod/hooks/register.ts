@@ -1536,7 +1536,9 @@ export function createNotedock(opts: { version?: string } = {}) {
     use: Io = io,
   ): Promise<{ problem: string } | { url: string; path: string; port: number; chat: string | null; app: boolean }> {
     if (!use) return { problem: text('en', 'register.press') }
-    await refreshBase(false)
+    // 予備のチャットのフォルダーの取り直しは /note のときだけ（このチャットの口で読む）。ツールが登録されているのは、
+    // フォルダーが決まって開いたあとなので、ツールからは決まった判定をそのまま使う。
+    if (use === io) await refreshBase(false)
     const b = await getBase()
     if (b.kind === 'skip') return { problem: say('register.noteSkip') }
     if (b.kind === 'problem') return { problem: b.text }

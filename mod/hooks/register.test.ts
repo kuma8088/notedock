@@ -1851,29 +1851,28 @@ test('開くノートのツール：読み書きは呼び出しのフックの�
   x.dirs.add(VDIR)
   await x.start()
   await x.advance(6000)
-  const used: string[] = []
-  const spy = (io: any, who: string) => ({
-    ...io,
-    findRunning: async (...a: any[]) => { used.push(`${who} findRunning`); return io.findRunning(...a) },
-    readServerInfo: async (...a: any[]) => { used.push(`${who} readServerInfo`); return io.readServerInfo(...a) },
-    surfaces: async (...a: any[]) => { used.push(`${who} surfaces`); return io.surfaces(...a) },
-    write: async (p: string, s: string) => { used.push(`${who} write`); return io.write(p, s) },
-  })
-  const chat = { findRunning: x.io.findRunning, readServerInfo: x.io.readServerInfo, surfaces: x.io.surfaces, write: x.io.write }
-  const chatSpy = spy(chat, 'chat')
-  Object.assign(x.io, { findRunning: chatSpy.findRunning, readServerInfo: chatSpy.readServerInfo, surfaces: chatSpy.surfaces, write: chatSpy.write })
-  const callIo = spy({ ...x.io, ...chat }, 'call')
+  // このチャットの口（x.io）の全部のメソッドを見張る。呼び出しの口は、同じ働きの別の入れ物にする。
+  const chatCalls: string[] = []
+  const callCalls: string[] = []
+  const orig: Record<string, any> = {}
+  for (const k of Object.keys(x.io)) if (typeof (x.io as any)[k] === 'function') orig[k] = (x.io as any)[k]
+  const callIo: any = {}
+  for (const [k, fn] of Object.entries(orig)) {
+    ;(x.io as any)[k] = (...a: any[]) => (chatCalls.push(k), fn(...a))
+    callIo[k] = (...a: any[]) => (callCalls.push(k), fn(...a))
+  }
   const r = await x.nd.useTool('open', { path: 'Home.md' }, callIo)
   expect(r.isError).toBeUndefined()
   expect(r.result).toContain('#c=KEY1&s=')
-  const during = used.splice(0)
-  expect(during).toContain('call findRunning')
-  expect(during).toContain('call readServerInfo')
-  expect(during).toContain('call write') // このチャットの番号の印（link.json）も、呼び出しの口で書く
-  expect(during.filter(u => u.startsWith('chat '))).toEqual([])
+  expect(callCalls).toContain('findRunning')
+  expect(callCalls).toContain('readServerInfo')
+  expect(callCalls).toContain('write') // このチャットの番号の印（link.json）も、呼び出しの口で書く
+  // 裏の見回りのタイマーを置くこと（after・every）だけは、このチャットの口のまま。待つものは何も読まない。
+  expect(chatCalls.filter(k => k !== 'after' && k !== 'every')).toEqual([])
   // /note は、今までどおりこのチャットの口で読む。
+  callCalls.length = 0
   const n = await x.nd.note('Home.md')
   expect(n.text).toContain('#c=KEY1')
-  expect(used).toContain('chat findRunning')
-  expect(used.filter(u => u.startsWith('call '))).toEqual([])
+  expect(chatCalls).toContain('findRunning')
+  expect(callCalls).toEqual([])
 })
