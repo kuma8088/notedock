@@ -6,7 +6,8 @@ import { parseFrontmatter } from './yaml-lite.mjs'
 // 先頭のプロパティのかたまり（1行目の --- から、閉じの --- の行まで）。なければ null。
 // タグの索引が全部のノートで呼ぶので、1行目が --- でないノート（ほとんどのノート）は、本文を分けずにすぐ返す。
 function frontmatterBlock(text) {
-  const source = String(text ?? '')
+  // 先頭の BOM は外す（readNote は BOM を残して返す）。
+  const source = String(text ?? '').replace(/^\uFEFF/, '')
   const first = source.indexOf('\n')
   if (first < 0 || source.slice(0, first).trimEnd() !== '---') return null
   const close = /\n---[ \t\r]*(?=\n|$)/g
@@ -17,12 +18,42 @@ function frontmatterBlock(text) {
   return source.slice(0, found.index + 4).replace(/\r\n?/g, '\n')
 }
 
+// aliases: [a, "b, c", 'd'] の [ ] の中を、引用符の外のカンマで分ける。引用符は外し、"…" の中の \" と \\ は戻す、'…' の中の '' は ' に戻す。
+function flowItems(line) {
+  const inner = line.slice(line.indexOf('[') + 1, line.lastIndexOf(']'))
+  const out = []
+  let current = ''
+  let quote = null
+  for (let i = 0; i < inner.length; i++) {
+    const char = inner[i]
+    if (quote === '"') {
+      if (char === '\\' && i + 1 < inner.length) current += inner[++i]
+      else if (char === '"') quote = null
+      else current += char
+    } else if (quote === "'") {
+      if (char === "'" && inner[i + 1] === "'") current += inner[++i]
+      else if (char === "'") quote = null
+      else current += char
+    } else if ((char === '"' || char === "'") && current.trim() === '') {
+      current = ''
+      quote = char
+    } else if (char === ',') {
+      out.push(current)
+      current = ''
+    } else current += char
+  }
+  out.push(current)
+  return out
+}
+
 export function aliasesIn(text) {
   const block = frontmatterBlock(text)
   if (!block) return []
-  const item = parseFrontmatter(block).items.find((candidate) => candidate.key.toLowerCase() === 'aliases')
+  const { items, lines } = parseFrontmatter(block)
+  const item = items.find((candidate) => candidate.key.toLowerCase() === 'aliases')
   if (!item) return []
-  const values = Array.isArray(item.value) ? item.value : [item.value]
+  // [a, "b, c"] の形は、引用符の中のカンマで分けないよう、行を読み直す（parseFrontmatter はカンマで分ける）。
+  const values = item.flow ? flowItems(lines[item.start]) : Array.isArray(item.value) ? item.value : [item.value]
   const out = []
   for (const value of values) {
     const name = String(value ?? '').trim().normalize('NFC')

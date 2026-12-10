@@ -137,7 +137,7 @@ function applyAlias(view, completion, from, to) {
   applyWikiTarget(view, { ...completion, label: `${completion.target}|${completion.label}` }, from, to)
 }
 
-// [[ の中に書けない文字（] [ | と改行）を含む別名は、候補に出さない。
+// [[ の中に書けない文字（] [ | と改行）と、見出しの区切りになる # を含む別名は、候補に出さない。
 const WIKI_UNSAFE = /[[\]|\n#]/
 
 // [[のあとに、ノート名の候補を出す。入れるのは、このノートから開いたときにそのノートへ着く一番短い書き方。

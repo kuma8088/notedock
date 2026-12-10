@@ -143,6 +143,9 @@ test('別名：文字列1つ、[a, b]、リストの3つの書き方を読む。
   assert.deepEqual(aliasesIn('---\naliases: 後ろに空白 \n---  \n本文\n'), ['後ろに空白'])
   assert.deepEqual(aliasesIn('---\naliases: 長い線\n----\n'), [], '---- は閉じの行ではない')
   assert.deepEqual(aliasesIn('---'), [])
+  assert.deepEqual(aliasesIn('---\naliases: ["Alpha, Inc", \'B, C\', D, "引用\\"符"]\n---\n'), ['Alpha, Inc', 'B, C', 'D', '引用"符'], '引用符の中のカンマで分けない')
+  assert.deepEqual(aliasesIn("---\naliases: ['It''s']\n---\n"), ["It's"])
+  assert.deepEqual(aliasesIn('\uFEFF---\naliases: BOM付き\n---\n'), ['BOM付き'], '先頭の BOM を外す')
   assert.deepEqual(aliasesIn('---\ntags: [a]\n---\naliases: 外\n'), [])
 })
 
