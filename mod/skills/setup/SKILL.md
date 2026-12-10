@@ -45,15 +45,15 @@ Ask all of the questions in one AskUserQuestion call. If the user already gave s
 - Don't add an "Other", "Skip" or "None" option. The tool adds a box where the user can type their own answer, and the user can also leave a question unanswered.
 - Use only plain choice questions (with `options`). Don't use other question kinds.
 
-Write the questions and labels in the user's language. Keep each header to a word or two. The answer comes back as the label text, so put the exact folder path in the label of each folder option (for example `Journal`).
+Write the questions and labels in the user's language. Keep each header to a word or two. The answer comes back as the label text, so put the exact folder path in the label of each folder option (for example `Daily Notes`).
 
 Offer only the options below. Don't look at the folders in the notes folder to make more options: a user who wants another folder types it in the answer box.
 
-When an item already has a value the user chose before, the first option keeps it, such as `Keep Journal` (`Journal のまま` in Japanese). Then come the other options below, leaving out any option that is the same as the current value.
+When an item already has a value the user chose before, the first option keeps it, such as `Keep Daily Notes` (`Daily Notes のまま` in Japanese). Then come the other options below, leaving out any option that is the same as the current value.
 
 1. **Display language** (header like "Language"). This is one setting for all of NoteDock, not just this folder. Options, in this order: `Auto` with "(Recommended)" added to the label (`自動（おすすめ）` in Japanese), then `English`, then `日本語`. In the description of Auto, say it shows Japanese when Claude Code's language setting is Japanese, and English otherwise. When the current setting is `auto`, Auto is the current value and needs no keep option. When it is `en` or `ja`, put the keep option first, as above.
 2. **Daily notes** (header like "Daily notes"). Options, in this order:
-   - `Journal`: use a folder named `Journal` at the top of the notes folder. In the description, say NoteDock creates it when the first daily note is made.
+   - `Daily Notes`: use a folder named `Daily Notes` at the top of the notes folder. In the description, say NoteDock creates it when the first daily note is made.
    - Choose the folder later on NoteDock's settings screen. In the description, say: press **Settings** (設定 in the Japanese interface) in the editor's top row, then the **Daily notes folder** field (デイリーノートの置き場 in the Japanese interface), click a folder and press **Use this folder** (この場所に決める).
    - Don't use daily notes. In the description, say that the button that opens today's note goes away, that the calendar and today's schedule are no longer shown on the right (they can still be opened with the buttons in the top row), and that any daily note template settings are removed too. Notes already in the folder stay.
    In the question or its descriptions, say that inside the folder NoteDock uses a fixed layout: `<folder>/2026/Daily/2026-12-07.md` for daily notes, with `Weekly`, `Monthly` and `Quarterly` folders next to `Daily`.
@@ -89,7 +89,7 @@ Change only what the user asked to change. Leave out every item they want to kee
 | Answer | What to send |
 | --- | --- |
 | A display language | `set_language` with `language`: `auto`, `en` or `ja` |
-| Use daily notes, in a folder | `periodicRoot`: that folder, such as `"Journal"` |
+| Use daily notes, in a folder | `periodicRoot`: that folder, such as `"Daily Notes"` |
 | Choose the daily note folder later on the settings screen | Nothing. Tell the user where the field is, as in the option's description |
 | Don't use daily notes | `periodicRoot: null`. This removes the setting and hides the button that opens today's note |
 | An image folder | `attachmentDir`: that folder, such as `"assets/images"` |
@@ -103,4 +103,4 @@ Send all of the `periodicRoot`, `attachmentDir` and `unlisted` changes in one `s
 
 ## 5. Tell the user what changed
 
-In the user's language, list each setting you changed with its new value, and say which ones stayed as they were. If daily notes are now on, give the path where today's daily note will go, such as `Journal/2026/Daily/2026-12-07.md` with today's date.
+In the user's language, list each setting you changed with its new value, and say which ones stayed as they were. If daily notes are now on, give the path where today's daily note will go, such as `Daily Notes/2026/Daily/2026-12-07.md` with today's date.
