@@ -1480,6 +1480,10 @@ dialog::backdrop { background: rgb(0 0 0 / 30%); }
 .hotkey-settings .settings-language-note { margin: 6px 0 0; }
 .hotkey-settings .settings-language-note:empty { display: none; }
 .hotkey-settings .settings-setup .settings-hint { margin: 0; }
+/* Claude に頼める設定の例（0.1.15）。押すとチャット欄に入る。1つずつ1行の枠にし、長い文は枠の中で折り返す。 */
+.hotkey-settings .settings-ask-list { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.hotkey-settings .settings-ask-example { display: block; width: 100%; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; font-size: 13px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.hotkey-settings .settings-ask-example:hover { background: var(--hover); }
 /* デイリーノートの置き場の欄（A-004 log-038）。押すとフォルダーを選ぶ画面が開くので、選ぶ欄（select）と同じ見た目にして右に › を出す。 */
 .hotkey-settings .settings-field { display: block; width: 100%; padding: 6px 28px 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; position: relative; cursor: pointer; }
 .hotkey-settings .settings-field::after { content: '›'; position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); }

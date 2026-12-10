@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { duplicateSummary, periodicHint, resetTargets, settingsNoteRows } from '../src/hotkey-settings.mjs'
+import { askExamples, duplicateSummary, periodicHint, resetTargets, settingsNoteRows } from '../src/hotkey-settings.mjs'
 import { HOTKEY_COMMANDS, hotkeyMarks, resolveHotkeys, writtenHotkeys } from '../src/hotkeys.mjs'
 import { language, setLanguage } from '../src/i18n/index.mjs'
 
@@ -18,6 +18,30 @@ const liveMarks = (pairs) => {
   for (const [id, key] of Object.entries(pairs)) keys.set(id, key)
   return hotkeyMarks(keys, new Map(), MAC)
 }
+
+test('askExamples：Claude に頼める設定の例。置き場が決まっていれば置き方とテンプレート、なければ置き場の例（0.1.15）', () => {
+  const withRoot = askExamples(true)
+  assert.deepEqual(withRoot.slice(0, 4), [
+    'NoteDock の色を、落ち着いた緑にして',
+    'NoteDock の本文の文字を少し大きくして',
+    'NoteDock で貼った画像は attachments フォルダーに置いて',
+    'NoteDock のファイルの一覧に、archive フォルダーを出さないで',
+  ])
+  assert.ok(withRoot.some((text) => text.includes('置き場の直下')))
+  assert.ok(withRoot.some((text) => text.includes('テンプレート')))
+  assert.ok(!withRoot.some((text) => text.includes('置き場を')))
+  const noRoot = askExamples(false)
+  assert.ok(!noRoot.some((text) => text.includes('置き場の直下') || text.includes('テンプレート')))
+  assert.ok(noRoot.some((text) => text.includes('置き場を Journal フォルダーにして')))
+  const before = language()
+  try {
+    setLanguage('en')
+    assert.equal(askExamples(true).length, 6)
+    assert.ok(askExamples(false).every((text) => /^[\x20-\x7e’]+$/.test(text)), '英語の画面では英語の例')
+  } finally {
+    setLanguage(before)
+  }
+})
 
 test('periodicHint：置き場の欄の説明は、置き方に合わせてデイリーノートの場所を出す（0.1.14）', () => {
   assert.ok(periodicHint('nested').includes('「年/Daily/月/日付.md」'))

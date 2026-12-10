@@ -1567,6 +1567,9 @@ function setupMentions(input, commandsOf) {
 const CHEVRON_UP = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10 8 5.5 12.5 10"/></svg>'
 const CHEVRON_DOWN = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6 8 10.5 12.5 6"/></svg>'
 
+// 設定画面の「Claude に頼める設定」の例を、エディターのチャット欄に入れる（0.1.15）。setupChatBox が作る。
+let putInChat = null
+
 // チャット枠はいつも出す。前は ?chat=1 のときだけ出していたが、開き方によっては付かず、枠が消えていた（2026-11-08）。
 function setupChatBox() {
   const panel = $('chat-panel')
@@ -1680,6 +1683,16 @@ function setupChatBox() {
     document.body.classList.toggle('chat-on', !folded && panel.dataset.dock.startsWith('bottom'))
     if (!folded) refreshOwner()
     if (!folded && focus) input.focus()
+  }
+  // たたんでいれば開き、文を入れて、送る前に直せるようにカーソルを文の終わりに置く。送らない。
+  // 書きかけの文があれば消さず、次の行に足す。
+  putInChat = (text) => {
+    setFolded(false)
+    const before = input.value.replace(/\s+$/, '')
+    input.value = before ? `${before}\n${text}` : text
+    sizeInput()
+    input.focus()
+    input.setSelectionRange(input.value.length, input.value.length)
   }
   $('chat-fold').addEventListener('click', () => setFolded(true))
   opener.addEventListener('click', () => {
@@ -4777,7 +4790,7 @@ async function openHotkeys() {
     layout: () => periodicState?.dailyLayout,
     choose: choosePeriodicRoot,
   }
-  hotkeySettings = openHotkeySettings({ current: currentHotkeys, check: checkHotkey, change: changeHotkey, mac: IS_MAC, language: languageChoice, periodic, onClose: () => { hotkeySettings = null } })
+  hotkeySettings = openHotkeySettings({ current: currentHotkeys, check: checkHotkey, change: changeHotkey, mac: IS_MAC, language: languageChoice, periodic, ask: (text) => putInChat?.(text), onClose: () => { hotkeySettings = null } })
 }
 
 // 使えなかったキーの理由を、閉じるボタン付きのお知らせで出す。文が前と同じなら出し直さない。右の枠では出さない（左が同じ設定を読んで出す）。
@@ -6092,21 +6105,23 @@ async function start() {
     return
   }
   filesOpen = new Set(storage.get(`files-open:${vaultName}`, []))
-  $('files').hidden = !storage.get('files-shown', innerWidth >= NARROW_WIDTH)
-  await refreshNotes()
+  // 640px 以下の窓では、右の列が本文に重なる。広い窓で出したことを覚えていても、開いたときは右の列を閉じておく
+  // （覚えた値は書き換えない。上の段のボタンで出せる。A-004 proposals.md の24）。
   const narrow = isNarrow()
+  $('files').hidden = narrow || !storage.get('files-shown', innerWidth >= NARROW_WIDTH)
+  await refreshNotes()
   timelineDefault = !narrow
   // 置き場が決まっているかを先に知ってから、カレンダーと時間割の欄を出すか決める（A-004 log-038）。今日のノートのボタンもここで決まる。
   await drawCalendar()
-  showCalendar(calendarOn(), { remember: false })
-  showTimeline(timelineOn(), { remember: false })
+  showCalendar(!narrow && calendarOn(), { remember: false })
+  showTimeline(!narrow && timelineOn(), { remember: false })
   timelineSide.start()
-  const tasksShown = storage.get('tasks-shown', !narrow)
+  const tasksShown = !narrow && storage.get('tasks-shown', true)
   const tasksLoad = showTasksSide(tasksShown, { remember: false })
   // サイドバーを隠していても、タスクへのリンクのチェックボックスの表のために一覧を読む（K3）。
   if (!tasksShown) refreshTaskSide()
   // タグの欄は、覚えた値がなければ広い窓でも隠す（本人の決定、2026-11-30）。隠しているときは /api/tags を読まない。
-  const tagsLoad = showTagsSide(tagsShownAtStart(storage), { remember: false })
+  const tagsLoad = showTagsSide(!narrow && tagsShownAtStart(storage), { remember: false })
   // 境目を動かして覚えた欄の高さの割合は、上の showTagsSide などが、ノートを開く前に当てている。
   // 出している欄の最初の読み込みを待つ（隠している欄は待たない）。その前に開いたノートの行は、届いたときに見せ直す。
   revealAfterLoad(Promise.all([tasksLoad, tagsLoad]))
@@ -6122,7 +6137,7 @@ async function start() {
       state: EditorState.create({ doc: '', extensions: [EditorView.editable.of(false)] }),
       parent: $('editor'),
     })
-    if ($('files').hidden) showFiles(true)
+    if ($('files').hidden && !narrow) showFiles(true)
     await loadRecent()
     renderStart()
   }
