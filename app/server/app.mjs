@@ -502,8 +502,7 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
     // 一覧に出さないフォルダーが変わると、タグに入れるノートも変わる。タグの色だけの変更は、タグに入れるノートを変えないので読み直させない
     // （大きい Vault で、色を変えるたびにタグの欄が「読み込んでいます」に戻らないように）。
     // キーの割り当て（hotkey・hotkeys）も同じく、タグに入れるノートを変えない。
-    // 置き方とひな形（dailyLayout・periodicTemplates）も、タグに入れるノートを変えない。
-    if (Object.keys(body).some((key) => !['tagColor', 'hotkey', 'hotkeys', 'dailyLayout', 'periodicTemplates'].includes(key))) tagIndex.invalidate()
+    if (Object.keys(body).some((key) => !['tagColor', 'hotkey', 'hotkeys'].includes(key))) tagIndex.invalidate()
     return send(res, 200, { settings: merged, errors: [] })
   }
 

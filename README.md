@@ -218,7 +218,7 @@ NoteDock opens an Obsidian vault as it is, without moving or converting anything
 | `- [/]`, `- [-]` | Not checkboxes. Shown as list items |
 | `.canvas` files, images, and other files that aren't `.md` | Not in the file list. The file list shows only folders and `.md` notes. When you rename a note in NoteDock, the note's name inside `.canvas` files isn't updated; the old name stays there |
 | Backlinks | Press the "Outline" button. The "Backlinks" list under the headings shows the notes that link to the open note. Closing the outline hides it too. In a task note, the same notes appear in the "Related" section of the note instead. In the "Source" view, they appear in the list under the outline |
-| Daily notes in one folder (`Daily/2026-12-09.md`) | Choose `Daily` as the daily notes folder, then ask Claude in the chat to put daily notes straight into the folder, as in Obsidian (see "Daily notes and tasks" above). The calendar, the schedule, and the button that opens today's note then use these notes, and new daily notes are made next to them. NoteDock doesn't read Obsidian's daily notes settings, so the file names must be dates like `2026-12-09.md`. Without that request, the notes you already have are still found, but a new daily note is made at `Daily/2026/Daily/12/2026-12-10.md`, along with empty `Weekly`, `Monthly`, and `Quarterly` folders in `Daily/2026` |
+| Daily notes in one folder (`Daily/2026-12-09.md`) | Choose `Daily` as the daily notes folder, then ask Claude in the chat to put daily notes straight into the folder, as in Obsidian (see "Daily notes and tasks" above). The calendar, the schedule, and the button that opens today's note then use these notes, and new daily notes are made next to them. NoteDock doesn't read Obsidian's daily notes settings, so the file names must be dates like `2026-12-09.md`. Without that request, the notes you already have are still found and opened. But opening a daily note creates empty `Daily`, `Weekly`, `Monthly`, and `Quarterly` folders in `Daily/2026`, and a new daily note is made at `Daily/2026/Daily/12/2026-12-10.md` |
 
 ### Notion
 
@@ -720,7 +720,7 @@ NoteDock は、Obsidian の Vault（ノートのフォルダー）を、移し�
 | `- [/]`、`- [-]` | チェックボックスにならず、箇条書きの行として出ます |
 | `.canvas` のファイル、画像など `.md` でないファイル | ファイルの一覧に出ません。一覧に出るのは、フォルダーと `.md` のノートだけです。NoteDock でノートの名前を変えても、`.canvas` のファイルの中の名前は書き換わらず、古い名前のまま残ります |
 | バックリンク | 「Outline」のボタンを押すと、目次の下の「Backlinks」（日本語の表示では「バックリンク」）の欄に、開いているノートへリンクしているノートが並びます。目次を閉じると、この欄も消えます。タスクのノートでは、この欄の代わりに、本文の「Related」（日本語の表示では「関連」）の欄に同じノートが並びます。「Source」（日本語の表示では「ソース」）の表示にしたときは、目次の下の欄に出ます |
-| 1つのフォルダーに並べたデイリーノート（`Daily/2026-12-09.md`） | 置き場に `Daily` を選び、チャットで Claude に、Obsidian と同じく置き場の直下に並べるよう頼みます（上の「デイリーノートとタスク」）。そうすると、カレンダー、時間割、今日のノートを開くボタンがこのノートを使い、新しいデイリーノートも同じ所にできます。NoteDock は Obsidian のデイリーノートの設定を読まないので、ファイルの名前は `2026-12-09.md` のような日付にしておきます。頼まないままでも、今あるノートは見つけて開きます。ただし、新しいデイリーノートは `Daily/2026/Daily/12/2026-12-10.md` にでき、`Daily/2026` の中に空の `Weekly`、`Monthly`、`Quarterly` のフォルダーもできます |
+| 1つのフォルダーに並べたデイリーノート（`Daily/2026-12-09.md`） | 置き場に `Daily` を選び、チャットで Claude に、Obsidian と同じく置き場の直下に並べるよう頼みます（上の「デイリーノートとタスク」）。そうすると、カレンダー、時間割、今日のノートを開くボタンがこのノートを使い、新しいデイリーノートも同じ所にできます。NoteDock は Obsidian のデイリーノートの設定を読まないので、ファイルの名前は `2026-12-09.md` のような日付にしておきます。頼まないままでも、今あるノートは見つけて開きます。ただし、デイリーノートを開くと `Daily/2026` の中に空の `Daily`、`Weekly`、`Monthly`、`Quarterly` のフォルダーができ、新しいデイリーノートは `Daily/2026/Daily/12/2026-12-10.md` にできます |
 
 ### Notion
 
