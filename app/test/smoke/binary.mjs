@@ -533,14 +533,23 @@ async function main(argv) {
     // ノートの大きさを混ぜる。ふつうのノート3000件、Markdown の読み取りで1件10ミリ秒を超える中くらいのノート50件（同じフォルダーに並べ、
     // 件数だけで区切ると1回に止まる長さが延びるようにする）、軽い読み方になる長い段落と行（リンクが並ぶ 3MB の段落と 1MB の引用、
     // $ の金額が並ぶ6万文字ほどの1行）。
-    // 上限は、Apple シリコンの Mac（darwin-arm64）では150ミリ秒。そこでは、いちばん長い待ちは36〜66ミリ秒（3MB のノートを読んで数える所）
-    // だったので、2倍あまりの余裕をとる。時間で区切る処理（sliceMs）を外すと中くらいのノートの所で800ミリ秒ほど、大きいノートを
-    // Markdown の読み取りだけで読むと8秒ほど止まったので、この上限で分かる。
-    // Intel の Mac と Windows では、まだ測った値がない（リリースの Actions で初めて動く）。そこで値をログに出し、落とすのは大きく外れた
-    // ときだけにする（500ミリ秒。止まる処理を足したときの数百ミリ秒〜数秒は分かり、遅いパソコンの数倍の揺れでは落ちない）。
-    // 最初のリリースで出た値を見て、決め直す。
-    const ARM_MAC = process.platform === 'darwin' && process.arch === 'arm64'
-    const TAGS_WAIT_LIMIT_MS = ARM_MAC ? 150 : 500
+    // 上限は、いちばん長い待ちを、索引にかかった時間と比べて決める（索引の時間の0.2倍。ただし100ミリ秒より短くはしない）。
+    // 前は決まった長さ（Apple シリコンの Mac で150ミリ秒、ほかは500ミリ秒）にしていたが、遅い実行機で1回目に落ちた
+    // （0.1.5〜0.1.10 の release-server.yml で、実行機の種類ごとのジョブに数えて6回。どれも流し直すと通った）。
+    // いちばん長い待ちは、3MB のノートを軽く読む所の区切れない1手で、その長さは実行機の速さで変わる（Deno 2.9.8 の Apple シリコンで
+    // 約28ミリ秒、優先度を下げて効率コアで動かすと160〜280ミリ秒）。遅い実行機では索引の時間も延びるので、比で見る。
+    // 4500行にしたあとは、中くらいのノート1件を区切らずに読む所が最長になることもある（計測では切り分けていない）。
+    // いちばん長い待ちを索引の時間で割った値は、今の中身（中くらいのノート4500行）では、手元の Apple シリコンで0.02〜0.04、
+    // ほかの作業が同時に動いていたときに0.08〜0.093、効率コアで0.03〜0.04だった。0.2倍の上限は、その最大の約2倍になる。
+    // Actions の記録の最大0.15は、中くらいのノートが1500行だったころの値（4種類の実行機で、落ちた回も含む）で、4500行では
+    // まだ測っていない。
+    // 止まる処理を足したときは、次の長さ待たせるので分かる（手元の Apple シリコンでの値）。順番を譲らない（setTimeout を
+    // Promise.resolve や setImmediate にした）と、索引のほぼ全部（0.96倍）。時間で区切る処理（sliceMs）を外すと、中くらいのノート
+    // 50件を続けて読むので0.47〜0.49倍（効率コアでは0.31〜0.62倍）。軽い読み方（LONG_LINE と LONG_BLOCK）を両方外すと、3MB の
+    // ノートで約7.8秒（0.48〜0.49倍）。中くらいのノートは、sliceMs を外したときの差が出るように4500行にした。
+    // 外した版のいちばん小さい値（sliceMs を外して効率コアで動かした0.31倍）は、上限の約1.5倍になる。
+    const TAGS_WAIT_SHARE = 0.2
+    const TAGS_WAIT_FLOOR_MS = 100
     await item('tags-yield', async () => {
       const many = path.join(vault, 'many-tags')
       const count = 3000
@@ -552,7 +561,7 @@ async function main(argv) {
       }
       const heavy = path.join(many, 'heavy')
       fs.mkdirSync(heavy)
-      const medium = '本文の行です。 #中くらい と **太字** と [x](y.md) と `code`。\n'.repeat(1500)
+      const medium = '本文の行です。 #中くらい と **太字** と [x](y.md) と `code`。\n'.repeat(4500)
       for (let i = 0; i < 50; i++) fs.writeFileSync(path.join(heavy, `h${String(i).padStart(2, '0')}.md`), medium)
       const repeat = (unit, bytes) => unit.repeat(Math.ceil(bytes / Buffer.byteLength(unit)))
       fs.writeFileSync(path.join(many, 'big-para.md'), repeat('[文字](https://example.com/a) ', 3_000_000) + ' #大きい段落\n')
@@ -594,7 +603,8 @@ async function main(argv) {
         }
         await poll
         const longest = waits.length ? Math.max(...waits) : null
-        console.log(`INFO tags-yield: ${process.platform}-${process.arch} index of ${count} notes took ${indexMs} ms; ${waits.length} note requests while loading, longest ${longest} ms (limit ${TAGS_WAIT_LIMIT_MS} ms); first answer loading=${first?.json?.loading}`)
+        const limit = Math.max(TAGS_WAIT_FLOOR_MS, Math.round(indexMs * TAGS_WAIT_SHARE))
+        console.log(`INFO tags-yield: ${process.platform}-${process.arch} index of ${count} notes took ${indexMs} ms; ${waits.length} note requests while loading, longest ${longest} ms (limit ${limit} ms); first answer loading=${first?.json?.loading}`)
         check(last.status === 200 && Array.isArray(last.json?.tags), `tags: ${last.status} ${last.text.slice(0, 200)}`)
         check(last.json.loading === false, 'tags still loading after 120 s')
         const work = last.json.tags.find((t) => t.name === '仕事')
@@ -608,8 +618,7 @@ async function main(argv) {
         check(!last.json.tags.some((t) => t.name === 'コード' || t.name === 'リンク'), 'counted a tag inside code or link text')
         if (!waits.length) return `SKIP the index was built before the probe was sent (${indexMs} ms)`
         check(first.json?.loading === true, 'the first answer was not marked as loading')
-        check(longest * 2 < indexMs, `a note request waited more than half of the index time (longest ${longest} ms, index ${indexMs} ms)`)
-        check(longest < TAGS_WAIT_LIMIT_MS, `a note request waited ${longest} ms (limit ${TAGS_WAIT_LIMIT_MS} ms, index ${indexMs} ms)`)
+        check(longest < limit, `a note request waited ${longest} ms (limit ${limit} ms = ${TAGS_WAIT_SHARE} of the index time ${indexMs} ms, at least ${TAGS_WAIT_FLOOR_MS} ms)`)
       } finally {
         fs.rmSync(many, { recursive: true, force: true })
       }
