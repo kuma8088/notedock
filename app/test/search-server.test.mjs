@@ -143,6 +143,24 @@ test('別名：文字列1つ、[a, b]、リストの3つの書き方を読む。
   assert.deepEqual(aliasesIn('---\ntags: [a]\n---\naliases: 外\n'), [])
 })
 
+test('読み直しの途中の答えには、一覧から外れたノート（ほかのアプリで消した）の別名を入れない', async () => {
+  const root = makeRoot()
+  for (let i = 0; i < 4; i++) put(root, `n${i}.md`, `---\naliases: 別名${i}\n---\n`)
+  let gate = null
+  const index = createTagIndex(root, { notes: () => scanVault(root), waitMs: 0, freshMs: 0, sliceMs: null, batch: 1, pause: async () => { if (gate) await gate.promise } })
+  while (index.busy() || (await index.tags()).loading) await new Promise((resolve) => setTimeout(resolve, 2))
+  assert.equal((await index.tags()).aliases.length, 4)
+  fs.rmSync(path.join(root, 'n3.md'))
+  put(root, 'n0.md', '---\naliases: 書き換えた\n---\n')
+  let release
+  gate = { promise: new Promise((resolve) => { release = resolve }) }
+  const partial = await index.tags()
+  assert.equal(partial.loading, true)
+  assert.deepEqual(partial.aliases.map((entry) => entry.aliases[0]), ['書き換えた', '別名1', '別名2'])
+  gate = null
+  release()
+})
+
 test('GET /api/tags の一覧に、別名を書いたノートと別名を付ける（隠しと unlisted は入れない）', async () => {
   const root = makeRoot()
   put(root, 'b.md', '---\naliases: [ベータ]\n---\n#t\n')

@@ -3,10 +3,9 @@
 // サーバーのタグの索引（server/tags.mjs）がノートごとに読み、GET /api/tags の aliases で画面に渡す。
 import { parseFrontmatter } from './yaml-lite.mjs'
 
-// 先頭のプロパティのかたまり（1行目の --- から、閉じの --- まで）。なければ null。
+// 先頭のプロパティのかたまり（1行目から、次の --- の行まで）。1行目が --- かは parseFrontmatter が確かめる。閉じの行がなければ null。
 function frontmatterBlock(text) {
   const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n')
-  if (lines[0]?.trimEnd() !== '---') return null
   const end = lines.findIndex((line, index) => index > 0 && line.trimEnd() === '---')
   if (end < 0) return null
   return lines.slice(0, end + 1).join('\n')

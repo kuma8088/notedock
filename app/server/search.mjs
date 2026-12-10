@@ -32,10 +32,8 @@ export function snippetAt(text, index, length) {
     from = Math.max(start, index - SNIPPET_BEFORE)
     to = Math.min(end, Math.max(from + SNIPPET_MAX, index + length))
   }
-  // CRLF の行は、行の終わりの \r を落とす。
-  let line = text.slice(from, to)
-  if (line.endsWith('\r')) line = line.slice(0, -1)
-  return { line, at: index - from, length, cutStart: from > start, cutEnd: to < end }
+  // 改行は readNote が \n にそろえている。
+  return { line: text.slice(from, to), at: index - from, length, cutStart: from > start, cutEnd: to < end }
 }
 
 // notes()：{ notes, truncated }（app.mjs の notes()）。batch・statBatch・pause・sliceMs は note-memo.mjs に渡す（テストで小さくする）。
