@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { HostInfo } from './platform'
-import { APPEARANCE_TOOL, LANGUAGE_TOOL, setAppearance, setLanguage, setVaultSettings, VAULT_SETTINGS_TOOL, type ToolIo } from './tools'
+import { APPEARANCE_TOOL, LANGUAGE_TOOL, setAppearance, setLanguage, setVaultSettings, unsavedPeriodicKeys, VAULT_SETTINGS_TOOL, type ToolIo } from './tools'
 import { VERSION } from './release'
 
 // ツールの中身は $ を使わない。読む・書く・差し替える・問い合わせるは、代役の口で確かめる。
@@ -165,6 +165,44 @@ test('Vaultの設定：デイリーノートの置き方とひな形も、その
   const schema = (VAULT_SETTINGS_TOOL.inputSchema as any).properties
   expect(schema.dailyLayout.enum).toEqual(['nested', 'flat', null])
   expect(Object.keys(schema.periodicTemplates.properties)).toEqual(['daily', 'weekly', 'monthly', 'quarterly', 'yearly'])
+})
+
+test('Vaultの設定：古いサーバーが dailyLayout・periodicTemplates を黙って捨てたら、errors で知らせる（0.1.14）', async () => {
+  // 0.1.13 までのサーバー：知らない項目を捨て、ほかの項目だけ保存して 200 を返す。
+  const old = { settings: { attachmentDir: 'img', periodic: { root: 'daily' } }, errors: [] }
+  const x = fake({ reply: { status: 200, text: JSON.stringify(old) } })
+  const r = await setVaultSettings(x.io, ctx, { attachmentDir: 'img', dailyLayout: 'flat', periodicTemplates: { daily: 'T/d.md' } })
+  expect(r.isError).toBe(true)
+  const out = JSON.parse(r.result)
+  expect(out.settings).toEqual(old.settings)
+  expect(out.errors.length).toBe(2)
+  expect(out.errors[0]).toContain('older version')
+  expect(out.errors[0]).toContain('dailyLayout was not saved')
+  expect(out.errors[1]).toContain('periodicTemplates was not saved')
+  // 新しいサーバー：送った値が入っていれば、知らせない。
+  const saved = { settings: { periodic: { root: 'daily', dailyLayout: 'flat', templates: { daily: 'T/d.md', weekly: 'T/w.md' } } }, errors: [] }
+  const y = fake({ reply: { status: 200, text: JSON.stringify(saved) } })
+  const r2 = await setVaultSettings(y.io, ctx, { dailyLayout: 'flat', periodicTemplates: { daily: 'T/d.md' } })
+  expect(r2.isError).toBeUndefined()
+  expect(JSON.parse(r2.result).errors).toEqual([])
+})
+
+test('unsavedPeriodicKeys：送った値と、返ってきた settings.periodic を照らす', () => {
+  const s = (periodic: unknown) => ({ periodic })
+  expect(unsavedPeriodicKeys({ attachmentDir: 'img' }, s(undefined))).toEqual([])
+  expect(unsavedPeriodicKeys({ dailyLayout: 'flat' }, s({ root: 'd', dailyLayout: 'flat' }))).toEqual([])
+  expect(unsavedPeriodicKeys({ dailyLayout: 'flat' }, s({ root: 'd' }))).toEqual(['dailyLayout'])
+  expect(unsavedPeriodicKeys({ dailyLayout: 'nested' }, s({ root: 'd' }))).toEqual(['dailyLayout'])
+  // null（消す）は、残っていなければよい。
+  expect(unsavedPeriodicKeys({ dailyLayout: null }, s({ root: 'd' }))).toEqual([])
+  expect(unsavedPeriodicKeys({ dailyLayout: null }, s({ root: 'd', dailyLayout: 'flat' }))).toEqual(['dailyLayout'])
+  expect(unsavedPeriodicKeys({ periodicTemplates: { daily: 'a.md', weekly: null } }, s({ root: 'd', templates: { daily: 'a.md' } }))).toEqual([])
+  expect(unsavedPeriodicKeys({ periodicTemplates: { daily: 'a.md', weekly: null } }, s({ root: 'd', templates: { daily: 'a.md', weekly: 'w.md' } }))).toEqual(['periodicTemplates'])
+  expect(unsavedPeriodicKeys({ periodicTemplates: { daily: 'a.md' } }, s({ root: 'd' }))).toEqual(['periodicTemplates'])
+  expect(unsavedPeriodicKeys({ periodicTemplates: null }, s({ root: 'd' }))).toEqual([])
+  expect(unsavedPeriodicKeys({ periodicTemplates: null }, s({ root: 'd', templates: { daily: 'a.md' } }))).toEqual(['periodicTemplates'])
+  // 置き場を消すのと一緒に null を送ったとき（periodic ごとなくなる）も、知らせない。
+  expect(unsavedPeriodicKeys({ periodicRoot: null, dailyLayout: null, periodicTemplates: null }, {})).toEqual([])
 })
 
 test('Vaultの設定：何も指定しなければ GET で今の設定を返す', async () => {

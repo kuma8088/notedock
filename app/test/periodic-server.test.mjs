@@ -200,6 +200,8 @@ test('既定の形で、月のフォルダーになく前の場所（年/Daily/�
     // カレンダーの「ノートがある日」の印は、3つの場所のどれにあっても付く。
     const month = await t.get('2026-12')
     assert.deepEqual(month.json.days, ['2026-12-01', '2026-12-02', '2026-12-03'])
+    // 置き方も返す（設定画面の説明が使う）。
+    assert.equal(month.json.dailyLayout, 'nested')
   } finally { await t.close() }
 })
 
@@ -239,6 +241,7 @@ test('直下に並べる形では、デイリーノートを直下に作り、�
       assert.deepEqual((await u.post(dayOf('2026-12-02'))).json, { path: '90_Periodic/2026/Daily/2026-12-02.md', created: false })
       assert.deepEqual(fs.readdirSync(path.join(u.root, '90_Periodic/2026')), ['Daily'])
       assert.deepEqual((await u.get('2026-12')).json.days, ['2026-12-01', '2026-12-02'])
+      assert.equal((await u.get('2026-12')).json.dailyLayout, 'flat')
     } finally { await u.close() }
   } finally { await t.close() }
 })
@@ -291,7 +294,7 @@ test('月のカレンダーにノートの有無を知らせ、何も書き込�
     const before = listAll(t.root)
     const r = await t.get('2026-11')
     assert.equal(r.status, 200)
-    assert.deepEqual(r.json, { periodicRoot: 'Periodic', days: ['2026-11-08'], weeks: ['2026-W45'], month: true, quarter: false, year: false })
+    assert.deepEqual(r.json, { periodicRoot: 'Periodic', dailyLayout: 'nested', days: ['2026-11-08'], weeks: ['2026-W45'], month: true, quarter: false, year: false })
     assert.deepEqual(listAll(t.root), before)
   } finally { await t.close() }
 })

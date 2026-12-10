@@ -4769,6 +4769,7 @@ async function openHotkeys() {
   if (hotkeySettings) return
   const periodic = {
     current: () => (typeof periodicState?.periodicRoot === 'string' ? periodicState.periodicRoot : null),
+    layout: () => periodicState?.dailyLayout,
     choose: choosePeriodicRoot,
   }
   hotkeySettings = openHotkeySettings({ current: currentHotkeys, check: checkHotkey, change: changeHotkey, mac: IS_MAC, language: languageChoice, periodic, onClose: () => { hotkeySettings = null } })

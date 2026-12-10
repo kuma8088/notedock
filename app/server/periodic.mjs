@@ -97,6 +97,8 @@ export function periodicMonth(vaultRoot, month, settings) {
   const first = `${month}-01`
   return {
     periodicRoot,
+    // 設定画面の置き場の説明を、置き方に合わせて出すため（0.1.14）。
+    dailyLayout: settings.dailyLayout,
     days: grid.days.filter((day) => has('daily', day)),
     weeks: grid.weeks.filter((week) => has('weekly', week.start)).map((week) => week.name),
     month: has('monthly', first),

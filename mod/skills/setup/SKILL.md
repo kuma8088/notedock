@@ -28,7 +28,7 @@ Never write NoteDock's settings files (`settings.json`, `language.json`) yoursel
 Call `set_language` and `set_vault_settings` with no arguments. Each call only reads and changes nothing.
 
 - `set_language` returns `{"language": ...}`: `auto`, `en` or `ja`.
-- `set_vault_settings` returns `{"settings": ..., "errors": [...]}`. In `settings`, the daily note folder is `periodic.root`, the image folder is `attachmentDir`, and the folders hidden from the file list are `unlisted`. A missing item means it isn't set.
+- `set_vault_settings` returns `{"settings": ..., "errors": [...]}`. In `settings`, the daily note folder is `periodic.root`, how daily notes are laid out in it is `periodic.dailyLayout` (`flat`, or missing for the month folders), the image folder is `attachmentDir`, and the folders hidden from the file list are `unlisted`. A missing item means it isn't set.
 
 If `errors` is not empty, tell the user what it says before asking the questions.
 
@@ -57,6 +57,7 @@ When an item already has a value the user chose before (a display language of `e
    - Choose the folder later on NoteDock's settings screen. In the description, say: press **Settings** (設定 in the Japanese interface) in the editor's top row, then the **Daily notes folder** field (デイリーノートの置き場 in the Japanese interface), click a folder and press **Use this folder** (この場所に決める).
    - Don't use daily notes. In the description, say that the button that opens today's note goes away, that the calendar and today's schedule are no longer shown on the right (they can still be opened with the buttons in the top row), and that the daily note layout and any daily note template settings are removed too. Notes already in the folder stay.
    In the question or its descriptions, say where NoteDock puts notes inside the folder: `<folder>/2026/Daily/12/2026-12-07.md` for daily notes (one folder for each month), with `Weekly`, `Monthly` and `Quarterly` folders next to `Daily`. Also say in one sentence that a user who wants daily notes straight in the folder, named by date as in Obsidian (`<folder>/2026-12-07.md`), can ask you in the chat to change that.
+   If `periodic.dailyLayout` is already `flat`, say instead that daily notes go straight in the folder (`<folder>/2026-12-07.md`), with `Weekly`, `Monthly` and `Quarterly` folders in `<folder>/2026`, and that the user can ask you in the chat to go back to the month folders.
 3. **Pasted images** (header like "Images"). Options, in this order:
    - `attachments` with "(default)" added to the label (`attachments（既定）` in Japanese): images go in the `attachments` folder at the top of the notes folder. When no image folder is set, this is the current value, so it comes first and needs no keep option.
    - `assets`: images go in the `assets` folder at the top of the notes folder.
@@ -101,7 +102,7 @@ Change only what the user asked to change. Leave out every item they want to kee
 
 Write folder paths relative to the notes folder, with `/` between folder names, and without a leading `/` or `..`.
 
-Send all of the `periodicRoot`, `attachmentDir` and `unlisted` changes in one `set_vault_settings` call. If the answer has anything in `errors`, none of the changes in that call were saved. Tell the user the reasons, ask again only about those items, and send the call again.
+Send all of the `periodicRoot`, `dailyLayout`, `attachmentDir` and `unlisted` changes in one `set_vault_settings` call. When a user with no daily note folder yet chooses a folder and also asks for daily notes straight in the folder, send `periodicRoot` and `dailyLayout: "flat"` in that same call. If the answer has anything in `errors`, none of the changes in that call were saved, except when an error says the server is an older version: then only the item it names wasn't saved. Tell the user the reasons, ask again only about those items, and send the call again.
 
 ## 5. Tell the user what changed
 

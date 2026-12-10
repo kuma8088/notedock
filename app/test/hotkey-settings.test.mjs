@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { duplicateSummary, resetTargets, settingsNoteRows } from '../src/hotkey-settings.mjs'
+import { duplicateSummary, periodicHint, resetTargets, settingsNoteRows } from '../src/hotkey-settings.mjs'
 import { HOTKEY_COMMANDS, hotkeyMarks, resolveHotkeys, writtenHotkeys } from '../src/hotkeys.mjs'
 import { language, setLanguage } from '../src/i18n/index.mjs'
 
@@ -18,6 +18,23 @@ const liveMarks = (pairs) => {
   for (const [id, key] of Object.entries(pairs)) keys.set(id, key)
   return hotkeyMarks(keys, new Map(), MAC)
 }
+
+test('periodicHint：置き場の欄の説明は、置き方に合わせてデイリーノートの場所を出す（0.1.14）', () => {
+  assert.ok(periodicHint('nested').includes('「年/Daily/月/日付.md」'))
+  assert.ok(periodicHint(undefined).includes('「年/Daily/月/日付.md」'))
+  assert.ok(periodicHint('flat').includes('すぐ中に「日付.md」'))
+  assert.ok(!periodicHint('flat').includes('年/Daily'))
+  // 「使わない」を押したあと画面で起きることも書く。
+  for (const layout of ['nested', 'flat']) assert.ok(periodicHint(layout).includes('今日のノートのボタンが消え、カレンダーと時間割の欄も隠れます。ノートはそのまま残ります。'), layout)
+  const before = language()
+  try {
+    setLanguage('en')
+    assert.ok(periodicHint('nested').includes('Year/Daily/Month/Date.md'))
+    assert.ok(periodicHint('flat').includes('straight inside it, named by date (Date.md)'))
+  } finally {
+    setLanguage(before)
+  }
+})
 
 test('duplicateSummary：開いた時点で、重複している行の名前を一覧の上にまとめる。届かないキーの印は数えない', () => {
   // 既定のままでも届かないキーの印は4行あるが、重複ではない。

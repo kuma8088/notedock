@@ -120,7 +120,7 @@ function languageSection(language) {
 }
 
 // デイリーノートの置き場の欄（A-004 log-038）。今の置き場を押せる欄に出し、押すと Vault の中のフォルダーから選ぶ画面を開く。
-// periodic は { current() → 置き場のフォルダーか null, choose() → { ok: true, root } か { ok: false, why } か null（やめた） }。
+// periodic は { current() → 置き場のフォルダーか null, layout() → デイリーノートの置き方（'nested' か 'flat'）, choose() → { ok: true, root } か { ok: false, why } か null（やめた） }。
 // 選ぶ画面と保存は main.mjs の choosePeriodicRoot（カレンダーと時間割の欄の「置き場を選ぶ」のボタンと同じもの）。
 function periodicSection(periodic) {
   const box = document.createElement('section')
@@ -129,10 +129,12 @@ function periodicSection(periodic) {
   title.id = 'settings-periodic-title'
   const field = button('', () => choose(), 'settings-field')
   field.setAttribute('aria-describedby', title.id)
+  const text = hint('')
   const show = () => {
     const root = periodic.current()
     field.textContent = root ? `${root}/` : t('hotkey-settings.periodic.unset')
     field.dataset.unset = root ? 'false' : 'true'
+    text.textContent = periodicHint(periodic.layout?.())
   }
   const note = document.createElement('p')
   note.className = 'hotkey-message settings-periodic-note'
@@ -157,8 +159,13 @@ function periodicSection(periodic) {
     note.textContent = result.root ? t('hotkey-settings.periodic.saved', { place: `${result.root}/` }) : t('hotkey-settings.periodic.off')
   }
   show()
-  box.append(title, field, hint(t('hotkey-settings.periodic.hint')), note)
+  box.append(title, field, text, note)
   return box
+}
+
+// 置き場の欄の説明。デイリーノートの場所は置き方（0.1.14）に合わせる。flat 以外は既定の形（年/Daily/月/日付.md）。
+export function periodicHint(layout) {
+  return t(layout === 'flat' ? 'hotkey-settings.periodic.hintFlat' : 'hotkey-settings.periodic.hint')
 }
 
 // 初期設定のコマンドの案内（A-004 log-030。帯やチャットでは知らせず、ここにだけ書く）。

@@ -57,7 +57,7 @@ export const VAULT_SETTINGS_TOOL = {
   description:
     `View or change the settings of the vault open in ${PRODUCT}. ` +
     'These settings can be changed: where pasted images go (attachmentDir), where daily notes go (periodicRoot), how daily notes are laid out in that folder (dailyLayout), the templates for new daily, weekly, monthly, quarterly and yearly notes (periodicTemplates), and folders hidden from the file list (unlisted). Set any of them to null to remove it. With no arguments, returns the current settings. ' +
-    'dailyLayout and periodicTemplates need a daily notes folder: send periodicRoot first, or in the same call. periodicRoot: null also removes dailyLayout and periodicTemplates. Changing periodicRoot to another folder keeps them. ' +
+    'dailyLayout and periodicTemplates need a daily notes folder: send periodicRoot first, or in the same call. periodicRoot: null also removes dailyLayout and periodicTemplates. Changing periodicRoot to another folder keeps them. If the running server is too old to save them, errors says so. ' +
     ASK_ONLY +
     'Items you leave out stay as they are. If a value is invalid, or another item in settings.json has an error, the change is rejected and the reasons are returned in errors.',
   isDeferred: true,
@@ -159,9 +159,29 @@ export async function setVaultSettings(io: ToolIo, ctx: ToolContext, input: Reco
       if (Array.isArray(r.json.errors)) out.errors = r.json.errors
     }
     if (!r.ok && out.errors.length === 0) out.errors = [refused(r.status)]
+    // 0.1.13 までのサーバーは dailyLayout と periodicTemplates を知らず、黙って捨てて成功を返す。返ってきた settings に入っていなければ知らせる。
+    const unsaved = r.ok ? unsavedPeriodicKeys(body, out.settings) : []
+    if (unsaved.length > 0) out.errors = [...out.errors, ...unsaved.map(key => olderServer(key))]
     const result = JSON.stringify(out)
-    return r.ok ? { result } : { isError: true, result }
+    return r.ok && unsaved.length === 0 ? { result } : { isError: true, result }
   })
+}
+
+const olderServer = (key: string) =>
+  `The running ${PRODUCT} server is an older version that doesn't know ${key}, so ${key} was not saved. Any other changes in this call were saved. Try again after the server is updated (for example, after restarting the Claude app).`
+
+// 送った dailyLayout・periodicTemplates が、返ってきた settings.periodic に入っていない項目の名前。null（消す）は、残っていないかを見る。
+export function unsavedPeriodicKeys(body: Record<string, unknown>, settings: unknown): string[] {
+  const periodic = isObject(settings) && isObject(settings.periodic) ? settings.periodic : {}
+  const out: string[] = []
+  if (body.dailyLayout !== undefined && (periodic.dailyLayout ?? null) !== body.dailyLayout) out.push('dailyLayout')
+  const ask = body.periodicTemplates
+  if (ask !== undefined) {
+    const saved = isObject(periodic.templates) ? periodic.templates : {}
+    const ok = ask === null ? periodic.templates === undefined : isObject(ask) && Object.entries(ask).every(([kind, value]) => (saved[kind] ?? null) === value)
+    if (!ok) out.push('periodicTemplates')
+  }
+  return out
 }
 
 // 表示の言語（NoteDock 全体で1つ。本人の決定 A-004 log-026）。Modは language.json を直接書かない。
