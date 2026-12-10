@@ -33,7 +33,10 @@ test('スキルの文の先頭に name と description がある', () => {
 })
 
 test('スキルの文の行のリンクの例は、taskLinkText の書く形と同じ', () => {
+  // デイリーノートの3つの場所（0.1.14：月のフォルダー、0.1.13 までの場所、置き場の直下）で、../ の数が違う。
+  has(taskLinkText('Tasks/2026-11-29-買い物.md', '90_Periodic/2026/Daily/11/2026-11-29.md'))
   has(taskLinkText('Tasks/2026-11-29-買い物.md', '90_Periodic/2026/Daily/2026-11-29.md'))
+  has(taskLinkText('Tasks/2026-11-29-買い物.md', '90_Periodic/2026-11-29.md'))
   has(taskLinkText('Tasks/2026-11-29-買い物.md', 'メモ.md'))
   has(taskLinkText('Tasks/2026-11-29-子.md', 'Tasks/2026-11-28-親.md'))
   has(taskLinkText('Tasks/2026-11-29-会議 (A) の準備.md', '90_Periodic/2026/Weekly/2026-W48.md'))
@@ -49,8 +52,8 @@ test('スキルの文のファイル名・置き場所・項目の名前・statu
 })
 
 test('スキルの文の、作ったばかりのタスクのノートの例は、デイリーノートから作ったときの buildTaskNote と同じ', () => {
-  const source = taskSourceOf({ path: '90_Periodic/2026/Daily/2026-11-29.md', text: '', periodicRoot: '90_Periodic' })
-  assert.deepEqual(source, { kind: 'note', goal: '90_Periodic/2026/Daily/2026-11-29.md', parent: '', due: '' })
+  const source = taskSourceOf({ path: '90_Periodic/2026/Daily/11/2026-11-29.md', text: '', periodicRoot: '90_Periodic' })
+  assert.deepEqual(source, { kind: 'note', goal: '90_Periodic/2026/Daily/11/2026-11-29.md', parent: '', due: '' })
   has(buildTaskNote({ title: '買い物', goal: source.goal }))
 })
 
@@ -80,7 +83,7 @@ test('スキルの文の、題名の空白をまとめる例は、taskFileName �
   assert.equal(name, '2026-11-29-週次 レビュー.md')
   assert.equal(taskFileName('週次\t' + ZENKAKU_SPACE + ' レビュー', '2026-11-29'), name)
   has('`' + name + '`')
-  const link = taskLinkText(TASK_FOLDER + '/' + name, '90_Periodic/2026/Daily/2026-11-29.md')
+  const link = taskLinkText(TASK_FOLDER + '/' + name, '90_Periodic/2026/Daily/11/2026-11-29.md')
   assert.ok(link.includes('週次%20レビュー.md'), link)
   has('`' + link + '`')
   assert.ok(!skill.includes(ZENKAKU_SPACE), 'スキルの文に全角の空白を書かない（例を写した AI がそのまま使わないように）')

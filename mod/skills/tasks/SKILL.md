@@ -14,7 +14,7 @@ When you create a task or mark one done in chat, use the same format as NoteDock
 - Task notes go in the `Tasks` folder at the top of the vault. Subfolders are fine. NoteDock only collects notes in this folder that have `type: task`. If a folder whose name differs only in case, such as `tasks`, already exists, use that folder.
 - The file name is "creation date-title.md", for example `Tasks/2026-11-29-買い物.md`. If a note with that name already exists, add a number: `2026-11-29-買い物-2.md`, `-3`, and so on.
 - To make the file name from the title, remove `# | [ ] \ < > " ? * ^` and backticks, and replace `/` and `:` with `-`. For example, the title "6/4 19:00 に連絡" becomes `2026-11-29-6-4 19-00 に連絡.md`.
-- Collapse whitespace in the title, including full-width spaces and tabs, into a single half-width space. For example, a title with a full-width space between "週次" and "レビュー" becomes `2026-11-29-週次 レビュー.md`, and the link on a line in the daily note `90_Periodic/2026/Daily/2026-11-29.md` is `[→Task](../../../Tasks/2026-11-29-週次%20レビュー.md)`. If you leave the full-width space in, NoteDock can't read the link as a task link.
+- Collapse whitespace in the title, including full-width spaces and tabs, into a single half-width space. For example, a title with a full-width space between "週次" and "レビュー" becomes `2026-11-29-週次 レビュー.md`, and the link on a line in the daily note `90_Periodic/2026/Daily/11/2026-11-29.md` is `[→Task](../../../../Tasks/2026-11-29-週次%20レビュー.md)`. If you leave the full-width space in, NoteDock can't read the link as a task link.
 - Other clean-ups (removing bold markers, shortening long titles, and so on) are optional. The note is still read as a task even if its name differs from the one **Make task** would create. A file name that is too long can't be created, though, so keep titles short.
 
 A newly created task note starts like this:
@@ -26,7 +26,7 @@ type: task
 status: Not started
 start:
 due:
-goal: "90_Periodic/2026/Daily/2026-11-29.md"
+goal: "90_Periodic/2026/Daily/11/2026-11-29.md"
 ---
 ```
 
@@ -54,7 +54,8 @@ NoteDock can also read the `[[ ]]` form, such as `goal: "[[2026-W48]]"`, but don
 
 At the end of the line you turned into a task, add one half-width space and a `[→Task](…)` link. Inside the parentheses goes the relative path from the note that holds the line to the task note. Count how many folders below the top of the vault that note's folder is, add that many `../`, then add `Tasks/…`.
 
-- On a line in `90_Periodic/2026/Daily/2026-11-29.md`, write `[→Task](../../../Tasks/2026-11-29-買い物.md)`.
+- On a line in the daily note `90_Periodic/2026/Daily/11/2026-11-29.md`, write `[→Task](../../../../Tasks/2026-11-29-買い物.md)`.
+- Daily notes can be in three places, and each needs a different number of `../`. Count the folders of the note the line is actually in. In `90_Periodic/2026/Daily/2026-11-29.md` (where NoteDock 0.1.13 and earlier put daily notes), write `[→Task](../../../Tasks/2026-11-29-買い物.md)`. In `90_Periodic/2026-11-29.md` (daily notes straight in the daily notes folder, as in Obsidian), write `[→Task](../Tasks/2026-11-29-買い物.md)`.
 - On a line in `メモ.md` at the top of the vault, write `[→Task](Tasks/2026-11-29-買い物.md)`.
 - On a line in the task note `Tasks/2026-11-28-親.md`, write `[→Task](2026-11-29-子.md)`. Both notes are in the `Tasks` folder, so only the file name is needed. `../Tasks/2026-11-29-子.md` points to the same note, but NoteDock writes just the file name.
 - On a line in the task note `Tasks/sub/2026-11-28-親.md`, in a subfolder of `Tasks`, NoteDock writes the shorter `[→Task](../2026-11-29-子.md)`. `../../Tasks/2026-11-29-子.md`, counted as above, points to the same note.
