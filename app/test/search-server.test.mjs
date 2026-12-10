@@ -58,7 +58,7 @@ test('長い行は語のまわりで切る（語は切らない）', () => {
   const got = snippetAt(text, 500, 1)
   assert.equal(got.line.slice(got.at, got.at + 1), '語')
   assert.equal(got.line.length, 160)
-  assert.equal(got.at, 40)
+  assert.equal(got.at, 16)
   assert.equal(got.cutStart, true)
   assert.equal(got.cutEnd, true)
   // 語が上限より長くても、語の終わりまで入れる。

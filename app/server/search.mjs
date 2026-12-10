@@ -13,7 +13,8 @@ export const SEARCH_LIMIT = 50
 export const SEARCH_QUERY_MAX = 200
 // 結果に添える行の長さ。長い行は、語の前を SNIPPET_BEFORE 文字まで、全体を SNIPPET_MAX 文字までにする。
 const SNIPPET_MAX = 160
-const SNIPPET_BEFORE = 40
+// 語の前は短めにする（狭い窓で、行の終わりが … で切れても、語が見えるように）。
+const SNIPPET_BEFORE = 16
 
 const yieldTurn = () => new Promise((resolve) => setTimeout(resolve, 0))
 
