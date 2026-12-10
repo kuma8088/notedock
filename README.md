@@ -17,6 +17,7 @@ The screenshot shows the editor opened with a test notes folder. In the desktop 
 - Pick up changes that Claude or other apps such as Obsidian make to your notes. When you save a note in NoteDock, the content from before is kept as a backup for 1 to 30 days. When another app changes the note open in the editor, what the editor had is kept for 7 days. A note that isn't open in the editor gets no backup when Claude or another app changes it
 - Open daily notes (one note for each day) from the calendar. Today's schedule lists the events you write in today's daily note. Tasks are kept as one note per task
 - Follow `[[links]]` and see which notes link to the open note (Backlinks). Obsidian callouts and `![[image.png]]` images are shown too
+- Ask Claude in the chat to show a note in the editor, for example "Summarize this week's meetings into a note and show it in NoteDock"
 - Find a note with "Find" by its name, by an alias written in `aliases` in its properties, or by text in the note. Notes that contain the text are listed under "Notes containing this text", each with the line that contains it
 
 How each kind of Obsidian syntax looks in NoteDock is listed in "Coming from Obsidian or Notion" below.
@@ -119,7 +120,7 @@ If you'd like Claude to walk you through NoteDock's settings, type `/notedock:se
 
 If buttons can't be shown in the chat, Claude asks the same questions in one message instead, with a letter for each option, so you can answer briefly, like "1a 2c". Claude doesn't ask about folders to hide from the file list. If you want to hide some, ask Claude in the chat.
 
-You don't have to use it. NoteDock works without it, and you can ask Claude in the chat to change any of these settings later. Claude doesn't ask about shortcut keys, so change those on the editor's settings screen. The settings screen also mentions this command.
+You don't have to use it. NoteDock works without it, and you can ask Claude in the chat to change any of these settings later. Claude doesn't ask about shortcut keys, so change those on the editor's settings screen. The settings screen also mentions this command. Under "Ask Claude to change other settings", the settings screen lists examples of what you can ask, such as colors, text size, and where pasted images go. Clicking one closes the settings screen and puts it in the editor's chat box. It isn't sent until you send it, so you can edit it first.
 
 NoteDock's tools reach Claude only after you press "Open note", and even then they can take up to about 20 seconds. If you run `/notedock:setup` right after pressing the button, Claude waits and searches for the tools again, for about a minute at most. If they still haven't arrived, Claude asks you to press "Open note" and run the command again.
 
@@ -169,6 +170,8 @@ The calendar, today's schedule, and the button that opens today's note all use d
 
 To choose the folder, open the settings screen with the "Settings" button in the top row of the editor and press the "Daily notes folder" field. The folders in your notes folder appear. Click a folder, then press "Use this folder". If the editor was opened in a wide window, the calendar and the schedule then appear. They don't appear if the editor was opened in a narrow window (widening it afterward doesn't change this), or while the outline is shown. If they don't appear, show them with the "Calendar" and "Schedule" buttons. You can also choose the folder with `/notedock:setup`, or ask Claude in the chat, for example "Put NoteDock's daily notes in the Journal folder."
 
+When the editor is opened in a window 640 pixels wide or narrower, the right column (the calendar, the schedule, the task list, the tag list, and the file list) starts closed so that it doesn't cover the note, even if you showed those lists before. Show them with the buttons in the top row. In a wider window, they appear again the way you left them.
+
 If you show the calendar with the "Calendar" button before choosing a folder, it shows "The folder for periodic notes isn't set. Choose one to open daily notes from the calendar." and a "Choose a folder" button.
 
 If you choose a different folder later, the notes in the old folder stay where they are. NoteDock doesn't move them. To stop using daily notes, press "Don't use" on the screen where you choose the folder, or ask Claude in the chat to remove the setting. When it's removed, the calendar, the schedule, and the button that opens today's note disappear. Either way, the daily notes layout and the template settings for periodic notes are removed too.
@@ -202,21 +205,22 @@ NoteDock opens an Obsidian vault as it is, without moving or converting anything
 | `[[Note]]`, `[[Note\|alias]]`, `[[folder/Note]]`, Markdown links | Shown as links. Clicking one opens the note. A link with an alias shows the alias |
 | `[[Note#Heading]]` | Shown as "Note > Heading". Clicking it opens the note. When you type `[[Note#`, the headings of that note are suggested |
 | `aliases` in the properties | "Find" and the suggestions after `[[` show the note for its aliases too. Choosing an alias after `[[` inserts `[[Note\|alias]]`, as in Obsidian |
-| `[[Note#^block]]` | Clicking it opens the note. The `^block` mark at the end of the target line stays visible as text |
+| `[[Note#^block]]` | Clicking it opens the note. The `^block` mark at the end of the target line is shown in small, faint text |
 | `![[image.png]]`, `![[image.png\|200]]`, `![[image.png\|200x100]]` | Shown as images. `\|200` sets the width, and `\|200x100` sets the width and height. An image is found by its name even when it's in another folder. If it can't be found, "Can't open image: image.png" appears |
-| `![[Note]]`, `![[Note#Heading]]` | Not embedded. Shown as text |
+| `![[Note]]`, `![[Note#Heading]]` | Shown as links, the same as `[[Note]]` and `[[Note#Heading]]`. Clicking one opens the note. The note's content isn't embedded |
 | Callouts such as `> [!note]`, `> [!tip] Title`, and `> [!info]` | Shown as boxes with their titles. Obsidian's types share a few colors (for example, info looks like note, and question looks like warning). Types that Obsidian doesn't have are shown as note boxes |
 | Foldable callouts (`> [!note]-`, `> [!note]+`) | Shown as boxes, always open |
 | Properties at the top of a note | Folded into "Properties (4)" (the number of properties) |
 | `#tag`, `#nested/tag` | Shown as tags |
 | `==highlight==`, `~~strikethrough~~`, `$math$`, Mermaid diagrams | Shown with formatting |
 | `%%comment%%` | Shown in faint text |
-| Footnotes (`[^1]`), inline fields (`rating:: 5`) | Shown as text |
+| Footnotes (`[^1]` and `[^1]: text`) | `[^1]` in the text is shown as a small raised number. A `[^1]: text` line is shown in smaller, faint text, starting with the raised number |
+| Inline fields (`rating:: 5`) | Shown as text |
 | Dataview and Tasks query blocks | Shown as code blocks. They don't turn into tables or task lists |
 | `- [ ]` lines with Tasks plugin emoji (📅 ⏫ 🔁 ✅) | The checkbox is shown. The emoji and dates stay as text |
-| `- [ ]` lines in any note | Not added to NoteDock's task list. The task list shows only notes in the `Tasks` folder (see "Daily notes and tasks" above) |
-| `- [/]`, `- [-]` | Not checkboxes. Shown as list items |
-| `.canvas` files, images, and other files that aren't `.md` | Not in the file list. The file list shows only folders and `.md` notes. When you rename a note in NoteDock, the note's name inside `.canvas` files isn't updated; the old name stays there |
+| `- [ ]` lines in any note | Not added to NoteDock's task list. The task list shows only notes in the `Tasks` folder (see "Daily notes and tasks" above). While there are no task notes, the task list says how to make one |
+| `- [/]`, `- [-]` | Shown as boxes. `[/]` (in progress) is half filled. `[-]` (cancelled) has a dash, and the text is struck through. Clicking the box doesn't change it. To change it, click the line and edit the characters |
+| `.canvas` files, images, and other files that aren't `.md` | Not in the file list. The file list shows only folders and `.md` notes. When you rename a note in NoteDock, the note's name inside `.canvas` files isn't updated; the old name stays there. When other notes link to the note, the screen that asks whether to update links also says so |
 | Backlinks | Press the "Outline" button. The "Backlinks" list under the headings shows the notes that link to the open note. Closing the outline hides it too. In a task note, the same notes appear in the "Related" section of the note instead. In the "Source" view, they appear in the list under the outline |
 | Daily notes in one folder (`Daily/2026-12-09.md`) | Choose `Daily` as the daily notes folder (see "Daily notes and tasks" above). Because the folder already has notes named by date straight inside it, NoteDock keeps putting daily notes there. If NoteDock 0.1.13 or earlier already created a `Daily/2026/Daily` folder there, NoteDock uses the month folders instead; then ask Claude in the chat to put daily notes straight into the folder. The calendar, the schedule, and the button that opens today's note use these notes, and new daily notes are made next to them, such as `Daily/2026-12-10.md`. No `2026` folder is created for daily notes. NoteDock doesn't read Obsidian's daily notes settings, so the file names must be dates like `2026-12-09.md` |
 
@@ -386,7 +390,7 @@ NoteDock uses these plugin features:
 | Reading the chat's conversation | Showing recent conversation in the editor's chat box |
 | Reading and running the slash command list | Listing skills and your own commands when you type `/` in the editor's chat box, and running the one you choose and send just as if you had typed it in the message box. Commands built into Claude Code (such as `/clear`) and MCP commands aren't run |
 | Adding message box suggestions | Showing the lines selected in the editor as a suggestion when you type `@` in the terminal version's message box |
-| Adding tools | Letting Claude change the editor's appearance and per-folder settings for you. Used only when you ask |
+| Adding tools | Letting Claude change the editor's appearance and per-folder settings, and switch the note shown in the editor, for you. Used only when you ask |
 | Skills | Reading the rules Claude follows when it creates or completes tasks in a chat (notedock:tasks) |
 | Reading and writing files | Writing settings and state in the data folder. Reading the note lines you point to with `@` in the chat box from your notes folder |
 | Reading environment variables (settings values held by the OS) | Finding the data folder's location and the OS and CPU type |
@@ -517,6 +521,7 @@ NoteDock の画面は、英語で出るのが基本です。日本語にも切�
 - Claude や Obsidian などのほかのアプリがノートを書き換えると、NoteDock はそれに気づいて取り込みます。NoteDock でノートを保存したときは、保存する前の中身がバックアップとして1〜30日残ります。エディターで開いているノートをほかのアプリが書き換えたときは、エディターにあった中身が7日残ります。エディターで開いていないノートを Claude やほかのアプリが書き換えても、バックアップは残りません
 - カレンダーからデイリーノート（日付ごとに1つ作るノート）を開けます。今日の時間割には、今日のデイリーノートに書いた予定が並びます。タスクは1件を1つのノートにして管理します
 - `[[リンク]]` をたどれます。開いているノートへリンクしているノート（バックリンク）も見られます。Obsidian の callout と `![[画像.png]]` の画像も、そのまま表示します
+- チャットで Claude に「今週の打ち合わせをノートにまとめて、NoteDock で開いて」のように頼むと、そのノートをエディターで開いてくれます
 - 「探す」で、ノートの名前のほかに、先頭のプロパティの `aliases` に書いた別名や、本文の言葉でもノートを探せます。本文にその言葉を含むノートは「本文に含むノート」の下に並び、その言葉を含む本文の行も一緒に出ます
 
 Obsidian のそれぞれの書き方が NoteDock でどう見えるかは、下の「Obsidian や Notion から来た人へ」に表でまとめています。
@@ -619,7 +624,7 @@ NoteDock の設定を Claude に聞かれながら決めたいときは、Claude
 
 チャットにボタンを出せないときは、Claude が同じことを1つの返事で聞きます。選択肢に a、b、c が付くので、「1a 2c」のように短く答えられます。ファイルの一覧に出さないフォルダーは聞きません。隠したいフォルダーがあれば、チャットで Claude に頼んでください。
 
-`/notedock:setup` を使わなくても、NoteDock は動きます。どの設定も、あとからチャットで Claude に頼んで変えられます。ショートカットのキーは聞かれないので、エディターの設定の画面で変えてください。設定の画面にも、このコマンドの案内があります。
+`/notedock:setup` を使わなくても、NoteDock は動きます。どの設定も、あとからチャットで Claude に頼んで変えられます。ショートカットのキーは聞かれないので、エディターの設定の画面で変えてください。設定の画面にも、このコマンドの案内があります。設定の画面の「Ask Claude to change other settings」（日本語の表示では「Claude に頼める設定」）には、色、文字の大きさ、貼った画像の置き場など、Claude に頼める設定の例が並びます。例を押すと、設定の画面が閉じて、その文がエディターのチャット欄に入ります。送るまでは送られないので、直してから送れます。
 
 NoteDock のツール（Claude が NoteDock の設定を変えるときに使う機能）は、「Open note」を押したあとで Claude に届きます。押してから届くまでに、20秒ほどかかることがあります。押してすぐに `/notedock:setup` を打つと、Claude は少し待ってからツールを探し直します。待つのは長くて1分ほどです。それでも届かないときは、「Open note」を押してからもう一度コマンドを打つように、Claude が案内します。
 
@@ -671,6 +676,8 @@ NoteDock のツール（Claude が NoteDock の設定を変えるときに使う
 
 置き場を選ぶときは、エディターの上の段の「Settings」のボタンで設定の画面を開き、「Daily notes folder」（日本語の表示では「デイリーノートの置き場」）の欄を押します。ノートのフォルダーの中のフォルダーが並ぶので、使うフォルダーを押してから「Use this folder」（日本語の表示では「この場所に決める」）を押します。エディターを広いウィンドウで開いていれば、これでカレンダーと時間割の欄が出ます。エディターを狭いウィンドウで開いたときは出ません。あとからウィンドウを広げても同じです。「Outline」（日本語の表示では「目次」）のボタンで目次を出しているあいだも出ません。出ないときは、「Calendar」「Schedule」（日本語の表示では「カレンダー」「時間割」）のボタンで出してください。`/notedock:setup` で選ぶこともできますし、チャットで Claude に「NoteDock のデイリーノートの置き場を Journal フォルダーにして」のように頼んでもかまいません。
 
+エディターを幅640ピクセル以下のウィンドウで開いたときは、右の列（カレンダー、時間割、タスクとタグの一覧、ファイルの一覧）を閉じた状態で始めます。前に出していても同じです。右の列がノートの上に重ならないようにするためです。出すときは、上の段のボタンを押してください。もっと広いウィンドウで開くと、前に出していたとおりに出ます。
+
 置き場を選ぶ前に「Calendar」のボタンでカレンダーを出すと、「The folder for periodic notes isn't set. Choose one to open daily notes from the calendar.」（日本語の表示では「日付のノートの置き場が決まっていません。置き場を選ぶと、カレンダーから日付のノートを開けます。」）という文と、「Choose a folder」（日本語の表示では「置き場を選ぶ」）のボタンが出ます。
 
 あとで置き場を別のフォルダーに決め直しても、前の置き場にあるノートはそのまま残ります。NoteDock はノートを移しません。デイリーノートを使うのをやめるときは、置き場を選ぶ画面で「Don't use」（日本語の表示では「使わない」）を押すか、チャットで Claude に置き場の設定を外すように頼みます。外すと、カレンダー、時間割、今日のノートを開くボタンが消えます。どちらのやり方でも、デイリーノートの置き方と、日付のノート（デイリーノートと、週・月・四半期・年のノート）のテンプレートの設定も一緒に消えます。
@@ -704,21 +711,22 @@ NoteDock は、Obsidian の Vault（ノートのフォルダー）を、移し�
 | `[[ノート]]`、`[[ノート\|別名]]`、`[[フォルダー/ノート]]`、Markdown のリンク | リンクとして出ます。押すとそのノートが開きます。別名を付けたリンクは別名で出ます |
 | `[[ノート#見出し]]` | 「ノート > 見出し」と出ます。押すとそのノートが開きます。`[[ノート#` と打つと、そのノートの見出しが候補に出ます |
 | 先頭のプロパティの `aliases` | 「探す」と、`[[` のあとの候補に、別名でも出ます。`[[` のあとで別名を選ぶと、Obsidian と同じく `[[ノート\|別名]]` と入ります |
-| `[[ノート#^ブロック]]` | 押すとそのノートが開きます。飛び先の行の末尾にある `^ブロック` は、文字のまま見えます |
+| `[[ノート#^ブロック]]` | 押すとそのノートが開きます。飛び先の行の末尾にある `^ブロック` は、小さく薄い文字で出ます |
 | `![[画像.png]]`、`![[画像.png\|200]]`、`![[画像.png\|200x100]]` | 画像として出ます。`\|200` は幅、`\|200x100` は幅と高さです。画像がほかのフォルダーにあっても、名前で探して出します。見つからないときは「Can't open image: 画像.png」（日本語の表示では「画像を開けません: 画像.png」）と出ます |
-| `![[ノート]]`、`![[ノート#見出し]]` | 埋め込まれず、文字のまま出ます |
+| `![[ノート]]`、`![[ノート#見出し]]` | `[[ノート]]`、`[[ノート#見出し]]` と同じリンクとして出ます。押すとそのノートが開きます。ノートの中身は埋め込みません |
 | `> [!note]`、`> [!tip] 題`、`> [!info]` などの callout | 題の付いた囲みで出ます。Obsidian の種類は、いくつかの色にまとめて出します（たとえば info は note と、question は warning と同じ見た目です）。Obsidian にない種類は、note の囲みで出ます |
 | たためる callout（`> [!note]-`、`> [!note]+`） | 囲みで出ます。いつも開いたままです |
 | ノートの先頭のプロパティ | 「Properties (4)」（日本語の表示では「ノートの情報（4）」。数はプロパティの数）にたたまれて出ます |
 | `#タグ`、`#入れ子/タグ` | タグとして出ます |
 | `==ハイライト==`、`~~取り消し線~~`、`$数式$`、Mermaid の図 | 書式どおりに出ます |
 | `%%コメント%%` | 薄い文字で出ます |
-| 脚注（`[^1]`）、インラインのフィールド（`rating:: 5`） | 文字のまま出ます |
+| 脚注（`[^1]` と `[^1]: 文`） | 本文の `[^1]` は、小さく上に寄せた番号で出ます。`[^1]: 文` の行は、上に寄せた番号から始まる、小さく薄い文字の行で出ます |
+| インラインのフィールド（`rating:: 5`） | 文字のまま出ます |
 | Dataview と Tasks のコードブロック | コードブロックとして出ます。表やタスクの一覧にはなりません |
 | Tasks のプラグインの絵文字（📅 ⏫ 🔁 ✅）を付けた `- [ ]` の行 | チェックボックスは出ます。絵文字と日付は文字のままです |
-| ノートの中の `- [ ]` の行 | NoteDock のタスクの一覧には入りません。タスクの一覧に出るのは、`Tasks` フォルダーのノートだけです（上の「デイリーノートとタスク」） |
-| `- [/]`、`- [-]` | チェックボックスにならず、箇条書きの行として出ます |
-| `.canvas` のファイル、画像など `.md` でないファイル | ファイルの一覧に出ません。一覧に出るのは、フォルダーと `.md` のノートだけです。NoteDock でノートの名前を変えても、`.canvas` のファイルの中の名前は書き換わらず、古い名前のまま残ります |
+| ノートの中の `- [ ]` の行 | NoteDock のタスクの一覧には入りません。タスクの一覧に出るのは、`Tasks` フォルダーのノートだけです（上の「デイリーノートとタスク」）。タスクのノートがまだないあいだは、タスクの一覧に作り方が出ます |
+| `- [/]`、`- [-]` | 箱で出ます。`[/]`（途中）は箱の半分が塗られ、`[-]`（取りやめ）は箱に横線が入って、文字に取り消し線が付きます。箱を押しても変わりません。変えるときは、行を押して文字を書き換えます |
+| `.canvas` のファイル、画像など `.md` でないファイル | ファイルの一覧に出ません。一覧に出るのは、フォルダーと `.md` のノートだけです。NoteDock でノートの名前を変えても、`.canvas` のファイルの中の名前は書き換わらず、古い名前のまま残ります。ほかのノートからリンクされているノートなら、リンクも書き換えるかを聞く画面にも、そのことが出ます |
 | バックリンク | 「Outline」のボタンを押すと、目次の下の「Backlinks」（日本語の表示では「バックリンク」）の欄に、開いているノートへリンクしているノートが並びます。目次を閉じると、この欄も消えます。タスクのノートでは、この欄の代わりに、本文の「Related」（日本語の表示では「関連」）の欄に同じノートが並びます。「Source」（日本語の表示では「ソース」）の表示にしたときは、目次の下の欄に出ます |
 | 1つのフォルダーに並べたデイリーノート（`Daily/2026-12-09.md`） | 置き場に `Daily` を選びます（上の「デイリーノートとタスク」）。直下に日付の名前のノートが並んでいるので、NoteDock はそのまま並べ続けます。ただし、0.1.13 までの NoteDock がそこに `Daily/2026/Daily` を作っていると、月のフォルダーに分ける置き方になります。そのときは、チャットで Claude に直下に並べるよう頼みます。カレンダー、時間割、今日のノートを開くボタンがこのノートを使い、新しいデイリーノートも `Daily/2026-12-10.md` のように同じ所にできます。デイリーノートのために `2026` のフォルダーは作りません。NoteDock は Obsidian のデイリーノートの設定を読まないので、ファイルの名前は `2026-12-09.md` のような日付にしておきます |
 
@@ -888,7 +896,7 @@ NoteDock が使っているプラグインの機能は、次のとおりです�
 | チャットの会話を読む | エディターのチャット欄に、最近の会話を並べる |
 | スラッシュコマンドの一覧を読む・動かす | エディターのチャット欄で `/` を打ったときに、スキルと自分で作ったコマンドを一覧に出す。選んで送ったものを、あなたが入力欄で打ったのと同じように動かす。Claude Code に最初から入っているコマンド（`/clear` など）と MCP のものは動かさない |
 | 入力欄の候補を足す | ターミナル版の入力欄で `@` を打ったとき、エディターで選んでいる行を候補に出す |
-| ツールを追加する | Claude に頼んで、エディターの見た目やフォルダーごとの設定を変えられるようにする。あなたが頼んだときだけ使う |
+| ツールを追加する | Claude に頼んで、エディターの見た目やフォルダーごとの設定を変えたり、エディターで開くノートを切り替えたりできるようにする。あなたが頼んだときだけ使う |
 | スキル | Claude がチャットでタスクを作る・完了にするときの決まり（notedock:tasks）を読む |
 | ファイルを読む・書く | データフォルダーの中に、設定や状態を書く。チャット欄の `@` で参照したノートの行を、ノートのフォルダーから読む |
 | 環境変数（OS が持っている設定の値）を読む | データフォルダーの場所と、OS や CPU の種類を調べる |
