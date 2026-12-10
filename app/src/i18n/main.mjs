@@ -279,7 +279,7 @@ export default {
     'main.callout.caution': '🛑 Caution（注意）',
     'main.askPropertyName': '追加する項目の名前',
     'main.taskLine.hint': 'タスクの行は、チェックボックスを押して完了にします',
-    'main.taskLine.hintSource': 'タスクの行は、編集の表示でチェックボックスを押して完了にします',
+    'main.taskLine.hintSource': 'タスクの行は、「編集」の表示でチェックボックスを押して完了にします',
     'main.cm.find': '検索',
     'main.cm.replaceField': '置換',
     'main.cm.next': '次へ',

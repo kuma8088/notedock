@@ -193,11 +193,17 @@ test('タスクが1件もないときだけ、作り方の一言を出す（ボ�
   // ボタンは書式の段にあり、名前が出ないアイコンだけなので、段とアイコンの印を書く（0.1.15）。段は幅で折り返すので、位置では書かない。
   assert.ok(howTo.textContent.includes('書式のボタンの段'))
   assert.ok(howTo.textContent.includes('クリップボードに＋が付いたアイコン'))
+  // 押すと何が起きるか（その行がタスクになる）と、ノートに書いたチェックボックスの行は並ばないことも書く
+  assert.ok(howTo.textContent.includes('その行がタスクになって'))
+  assert.ok(howTo.textContent.includes('チェックボックスの行（- [ ]）は、ここには並びません'))
   const before = language()
   try {
     setLanguage('en')
-    assert.ok(t('task-side.howTo').includes('“Make task” in the formatting toolbar'))
-    assert.ok(t('task-side.howTo').includes('a clipboard and a plus sign'))
+    const en = t('task-side.howTo')
+    assert.ok(en.includes('“Make task”'))
+    assert.ok(en.includes('make it a task'))
+    assert.ok(en.includes('clipboard-with-plus icon in the formatting toolbar'))
+    assert.ok(en.includes('Checkbox lines in notes (- [ ]) aren’t listed here'))
   } finally {
     setLanguage(before)
   }
