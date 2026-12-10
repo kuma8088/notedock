@@ -70,7 +70,7 @@ export const VAULT_SETTINGS_TOOL = {
         type: ['string', 'null'],
         enum: ['nested', 'flat', null],
         description:
-          'How daily notes are laid out in the daily notes folder. nested (the default): <folder>/2026/Daily/12/2026-12-10.md. flat: <folder>/2026-12-10.md, as in Obsidian. Weekly, monthly, quarterly and yearly notes stay in <folder>/2026/Weekly and so on either way. null goes back to nested. Notes are not moved; daily notes already in the other places are still found',
+          'How daily notes are laid out in the daily notes folder. nested: <folder>/2026/Daily/12/2026-12-10.md. flat: <folder>/2026-12-10.md, as in Obsidian. Weekly, monthly, quarterly and yearly notes stay in <folder>/2026/Weekly and so on either way. null (or not set) lets NoteDock decide from the folder: flat when the folder already has date-named notes such as 2026-12-10.md straight inside it and no <year>/Daily folder, nested otherwise. The answer includes dailyLayoutInUse, the layout actually used. Notes are not moved; daily notes already in the other places are still found',
       },
       periodicTemplates: {
         type: ['object', 'null'],
@@ -153,9 +153,11 @@ export async function setVaultSettings(io: ToolIo, ctx: ToolContext, input: Reco
   const body: Record<string, unknown> = {}
   for (const key of SETTING_KEYS) if (input[key] !== undefined) body[key] = input[key]
   return askServer(io, ctx, '/api/settings', Object.keys(body).length > 0 ? body : null, r => {
-    const out: { settings?: unknown; errors: unknown[] } = { errors: [] }
+    const out: { settings?: unknown; dailyLayoutInUse?: unknown; errors: unknown[] } = { errors: [] }
     if (isObject(r.json)) {
       if (r.json.settings !== undefined) out.settings = r.json.settings
+      // 実際に使うデイリーノートの置き方（0.1.14。settings.json に dailyLayout がなければ、サーバーが置き場の中を見て決めた値）。
+      if (r.json.dailyLayoutInUse !== undefined) out.dailyLayoutInUse = r.json.dailyLayoutInUse
       if (Array.isArray(r.json.errors)) out.errors = r.json.errors
     }
     if (!r.ok && out.errors.length === 0) out.errors = [refused(r.status)]

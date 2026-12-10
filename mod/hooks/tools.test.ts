@@ -187,6 +187,15 @@ test('Vaultの設定：古いサーバーが dailyLayout・periodicTemplates を
   expect(JSON.parse(r2.result).errors).toEqual([])
 })
 
+test('Vaultの設定：実際に使うデイリーノートの置き方（dailyLayoutInUse）を、サーバーの答えのまま返す（0.1.14）', async () => {
+  const answer = { settings: { periodic: { root: 'Daily' } }, dailyLayoutInUse: 'flat', errors: [] }
+  const x = fake({ reply: { status: 200, text: JSON.stringify(answer) } })
+  expect(JSON.parse((await setVaultSettings(x.io, ctx, {})).result)).toEqual(answer)
+  // 置き場がなければ、サーバーは付けないので、返す答えにも入れない。
+  const y = fake({ reply: { status: 200, text: JSON.stringify({ settings: {}, errors: [] }) } })
+  expect(JSON.parse((await setVaultSettings(y.io, ctx, {})).result)).toEqual({ settings: {}, errors: [] })
+})
+
 test('unsavedPeriodicKeys：送った値と、返ってきた settings.periodic を照らす', () => {
   const s = (periodic: unknown) => ({ periodic })
   expect(unsavedPeriodicKeys({ attachmentDir: 'img' }, s(undefined))).toEqual([])

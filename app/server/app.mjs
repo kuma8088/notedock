@@ -20,7 +20,7 @@ import { TAG_COLORS, isTagColor, tagColorName, withTagColor } from '../src/tag-c
 import { HOTKEY_COMMANDS, normalizeHotkey, withHotkey } from '../src/hotkeys.mjs'
 import { PERIODS } from '../src/periodic.mjs'
 import { t } from '../src/i18n/index.mjs'
-import { openPeriodic, periodicMonth } from './periodic.mjs'
+import { dailyLayoutOf, openPeriodic, periodicMonth } from './periodic.mjs'
 import { addRecent, readRecent } from './recent.mjs'
 import { replaceFile } from './durable.mjs'
 import { checkVaultSettings, readVaultSettings } from './vault-settings.mjs'
@@ -381,6 +381,9 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
     return { ok: true, json }
   }
 
+  // 置き場が決まっているときだけ、実際に使うデイリーノートの置き方を添える（settings.json に dailyLayout がなければ、置き場の中を見て決めた値。0.1.14）。
+  const layoutInUse = (checked) => (checked.periodic ? { dailyLayoutInUse: dailyLayoutOf(root, checked.periodic) } : {})
+
   async function putSettings(req, res) {
     let body
     try { body = JSON.parse(await readBody(req, MAX_JSON)) } catch (error) {
@@ -503,7 +506,7 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
     // （大きい Vault で、色を変えるたびにタグの欄が「読み込んでいます」に戻らないように）。
     // キーの割り当て（hotkey・hotkeys）も同じく、タグに入れるノートを変えない。
     if (Object.keys(body).some((key) => !['tagColor', 'hotkey', 'hotkeys'].includes(key))) tagIndex.invalidate()
-    return send(res, 200, { settings: merged, errors: [] })
+    return send(res, 200, { settings: merged, errors: [], ...layoutInUse(checkVaultSettings(merged, root)) })
   }
 
   // 止める指示。合言葉・x-note-editor: 1（checkRequest）・送った側のほうが新しいバージョン、がそろったときだけ受け付ける。
@@ -574,7 +577,8 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         const current = loadSettingsFile()
         // broken：settings.json を読めない（JSON が壊れているなど）。画面は、キーを既定に戻した理由として出す（0.1.8 BL-044）。
         if (!current.ok) return send(res, 200, { settings: {}, errors: current.errors, broken: true })
-        return send(res, 200, { settings: current.json, errors: checkVaultSettings(current.json, root).errors })
+        const checked = checkVaultSettings(current.json, root)
+        return send(res, 200, { settings: current.json, errors: checked.errors, ...layoutInUse(checked) })
       }
       case 'PUT /api/settings':
         return putSettings(req, res)

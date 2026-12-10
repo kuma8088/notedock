@@ -33,7 +33,7 @@ async function setup({ settings, files = {} } = {}) {
     return { status: res.status, json: await res.json() }
   }
   const close = () => new Promise((r) => { server.closeAllConnections(); server.close(r) })
-  return { root, vaultDir, post, get, close, put }
+  return { root, vaultDir, post, get, close, put, base }
 }
 
 function listAll(dir, prefix = '') {
@@ -243,6 +243,79 @@ test('直下に並べる形では、デイリーノートを直下に作り、�
       assert.deepEqual((await u.get('2026-12')).json.days, ['2026-12-01', '2026-12-02'])
       assert.equal((await u.get('2026-12')).json.dailyLayout, 'flat')
     } finally { await u.close() }
+  } finally { await t.close() }
+})
+
+// ---- 置き方が決まっていないときは、置き場の中を見て決める（0.1.14、A-004 log-048 の6回目） ----
+
+const D = { periodic: { root: 'Daily' } }
+const layoutOf = async (t) => (await t.get('2026-12')).json.dailyLayout
+
+test('置き方の値がなく、置き場のすぐ中に日付のノートがあり <年>/Daily がなければ、直下の形にする（Obsidian の並び）', async () => {
+  const t = await setup({ settings: D, files: { 'Daily/2026-12-09.md': 'obsidian' } })
+  try {
+    assert.equal(await layoutOf(t), 'flat')
+    const r = await t.post(dayOf('2026-12-10'))
+    assert.deepEqual(r.json, { path: 'Daily/2026-12-10.md', created: true })
+    assert.deepEqual(listAll(path.join(t.root, 'Daily')), ['2026-12-09.md', '2026-12-10.md'])
+    // 設定の口も、実際に使う置き方を添える。settings.json には書かない。
+    const s = await fetch(t.base + '/api/settings', { headers: { 'x-note-editor': '1' } }).then((x) => x.json())
+    assert.equal(s.dailyLayoutInUse, 'flat')
+    assert.deepEqual(s.settings, D)
+    const put = await fetch(t.base + '/api/settings', { method: 'PUT', headers: { 'x-note-editor': '1' }, body: JSON.stringify({ attachmentDir: 'img' }) }).then((x) => x.json())
+    assert.equal(put.dailyLayoutInUse, 'flat')
+    assert.equal(put.settings.periodic.dailyLayout, undefined)
+  } finally { await t.close() }
+})
+
+test('置き方の値がなく、すぐ中に日付のノートが0件なら、年と月の形にする', async () => {
+  for (const files of [{ 'a.md': 'x' }, { 'Daily/memo.md': 'x' }, { 'Daily/2026-02-30.md': 'ありえない日' }, { 'Daily/sub/2026-12-09.md': '下のフォルダー' }]) {
+    const t = await setup({ settings: D, files })
+    try {
+      assert.equal(await layoutOf(t), 'nested', JSON.stringify(files))
+      assert.equal((await t.post(dayOf('2026-12-10'))).json.path, 'Daily/2026/Daily/12/2026-12-10.md', JSON.stringify(files))
+    } finally { await t.close() }
+  }
+})
+
+test('置き方の値がなく、すぐ中に日付のノートがあっても、どこかの年に <年>/Daily があれば、年と月の形にする', async () => {
+  const t = await setup({ settings: D, files: { 'Daily/2026-12-09.md': 'x', 'Daily/2025/Daily/2025-12-31.md': 'y' } })
+  try {
+    assert.equal(await layoutOf(t), 'nested')
+    assert.equal((await t.post(dayOf('2026-12-10'))).json.path, 'Daily/2026/Daily/12/2026-12-10.md')
+  } finally { await t.close() }
+  // 年のフォルダーがあっても、Daily がなければ（週のノートだけ）直下の形のまま。
+  const u = await setup({ settings: D, files: { 'Daily/2026-12-09.md': 'x', 'Daily/2026/Weekly/2026-W50.md': 'w' } })
+  try {
+    assert.equal(await layoutOf(u), 'flat')
+  } finally { await u.close() }
+})
+
+test('置き方を settings.json に決めてあれば、置き場の中に関係なくその値に従う', async () => {
+  const a = await setup({ settings: { periodic: { root: 'Daily', dailyLayout: 'nested' } }, files: { 'Daily/2026-12-09.md': 'x' } })
+  try {
+    assert.equal(await layoutOf(a), 'nested')
+    assert.equal((await a.post(dayOf('2026-12-10'))).json.path, 'Daily/2026/Daily/12/2026-12-10.md')
+  } finally { await a.close() }
+  const b = await setup({ settings: { periodic: { root: 'Daily', dailyLayout: 'flat' } }, files: { 'Daily/2026/Daily/12/2026-12-01.md': 'x' } })
+  try {
+    assert.equal(await layoutOf(b), 'flat')
+    assert.equal((await b.post(dayOf('2026-12-10'))).json.path, 'Daily/2026-12-10.md')
+  } finally { await b.close() }
+})
+
+test('置き場の中が変わったら、覚えていた置き方を読み直す', async () => {
+  const t = await setup({ settings: D, files: { 'Daily/memo.md': 'x' } })
+  try {
+    assert.equal(await layoutOf(t), 'nested')
+    // すぐ中に日付のノートが増えた（置き場のフォルダーの更新時刻が変わる）。
+    t.put('Daily/2026-12-09.md', 'x')
+    assert.equal(await layoutOf(t), 'flat')
+    // 年のフォルダーの中に Daily ができた（年のフォルダーの更新時刻が変わる）。先に年のフォルダーだけを作って覚えさせる。
+    fs.mkdirSync(path.join(t.root, 'Daily/2026/Weekly'), { recursive: true })
+    assert.equal(await layoutOf(t), 'flat')
+    fs.mkdirSync(path.join(t.root, 'Daily/2026/Daily'))
+    assert.equal(await layoutOf(t), 'nested')
   } finally { await t.close() }
 })
 

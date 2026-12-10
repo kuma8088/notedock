@@ -4,7 +4,8 @@
 export const PERIODS = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly']
 
 // デイリーノートの置き方（settings.json の periodic.dailyLayout。0.1.14、A-004 log-048）。
-// nested（既定）：置き場/2026/Daily/12/2026-12-10.md。flat：置き場/2026-12-10.md（Obsidian と同じ）。
+// nested：置き場/2026/Daily/12/2026-12-10.md。flat：置き場/2026-12-10.md（Obsidian と同じ）。
+// settings.json に値がないときは、サーバーが置き場の中を見て決める（server/periodic.mjs の dailyLayoutOf。A-004 log-048 の6回目）。
 export const DAILY_LAYOUTS = ['nested', 'flat']
 export const DEFAULT_DAILY_LAYOUT = 'nested'
 

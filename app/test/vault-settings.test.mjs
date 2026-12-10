@@ -45,7 +45,7 @@ test('すべての項目を読む。知らない項目は無視する', () => {
   }))
   const s = readVaultSettings(dir, dir)
   assert.equal(s.attachmentDir, 'img')
-  assert.deepEqual(s.periodic, { root: 'Days', templates: { daily: 'templates/daily.md' }, dailyLayout: 'nested' })
+  assert.deepEqual(s.periodic, { root: 'Days', templates: { daily: 'templates/daily.md' }, dailyLayout: null })
   assert.deepEqual([...s.unlisted], ['archives'])
   assert.deepEqual(s.errors, [])
 })
@@ -167,11 +167,12 @@ test('checkVaultSettings はファイルを読まずに同じ確認をする', (
   const dir = makeTempDir('vs-check-')
   const ok = checkVaultSettings({ attachmentDir: 'img', unlisted: ['archives'], periodic: { root: 'Days' } }, dir)
   assert.equal(ok.attachmentDir, 'img')
-  assert.deepEqual(ok.periodic, { root: 'Days', templates: {}, dailyLayout: 'nested' })
-  // デイリーノートの置き方（0.1.14）。知らない値はエラー1件で、既定の形のまま動かす。
+  assert.deepEqual(ok.periodic, { root: 'Days', templates: {}, dailyLayout: null })
+  // デイリーノートの置き方（0.1.14）。値がない・知らない値は null（サーバーが置き場の中を見て決める）。知らない値はエラー1件。
   assert.equal(checkVaultSettings({ periodic: { root: 'Days', dailyLayout: 'flat' } }, dir).periodic.dailyLayout, 'flat')
+  assert.equal(checkVaultSettings({ periodic: { root: 'Days', dailyLayout: 'nested' } }, dir).periodic.dailyLayout, 'nested')
   const odd = checkVaultSettings({ periodic: { root: 'Days', dailyLayout: 'monthly' } }, dir)
-  assert.equal(odd.periodic.dailyLayout, 'nested')
+  assert.equal(odd.periodic.dailyLayout, null)
   assert.deepEqual(odd.errors, ['periodic.dailyLayoutはnestedかflatにしてください：monthly'])
   assert.deepEqual([...ok.unlisted], ['archives'])
   assert.deepEqual(ok.errors, [])
@@ -221,7 +222,7 @@ test('日数を PUT しても、periodic・attachmentDir・unlisted・知らな�
     const res = await putJson(t, { taskSoonDays: 5 })
     assert.equal(res.status, 200)
     assert.deepEqual(readSettings(t), { ...FULL, tasks: { soonDays: 5 } })
-    assert.deepEqual(res.json, { settings: { ...FULL, tasks: { soonDays: 5 } }, errors: [] })
+    assert.deepEqual(res.json, { settings: { ...FULL, tasks: { soonDays: 5 } }, errors: [], dailyLayoutInUse: 'nested' })
     // tasks の中のほかの項目も残る。
     t.write({ ...FULL, tasks: { soonDays: 2, later: 'x' } })
     assert.equal((await putJson(t, { taskSoonDays: 0 })).status, 200)
