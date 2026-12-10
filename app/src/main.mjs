@@ -3746,7 +3746,8 @@ function ensureRightPeriodicRoot() {
   return rightRootLoad
 }
 
-// 開いているノートが <periodicRoot>/<年>/Daily/YYYY-MM-DD.md の形なら、その日付。
+// 開いているノートがデイリーノートなら、その日付。場所は3つ（<periodicRoot>/<年>/Daily/<月>/、0.1.13 までの <periodicRoot>/<年>/Daily/、
+// 直下に並べる形の <periodicRoot>/）のどれでもよい（dailyDateOf）。
 function openDateOf(path = currentPath) {
   return dailyDateOf(path, periodicState?.periodicRoot ?? (PANE === 'right' ? (rightPeriodicRoot ?? null) : null))
 }
