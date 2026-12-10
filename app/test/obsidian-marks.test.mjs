@@ -105,3 +105,34 @@ test('- [/] と - [-]：折り返した2行目は、箱のあとの文字の先�
   const state = EditorState.create({ doc, extensions: [noteMarkdown()] })
   assert.deepEqual(listItemStarts(state).map(({ text }) => doc.slice(text, doc.indexOf('\n', text) < 0 ? undefined : doc.indexOf('\n', text))), ['途中', '取りやめ', '[?] ほか'])
 })
+
+test('コードブロック・行内コード・表の中では、[^1]、^id、![[ノート]]、- [/] が当たらない（表の ![[ノート]] だけは [[ノート]] と同じくリンク）', () => {
+  const doc = [
+    '```',
+    '[^1] と ![[Note]] ^abc',
+    '- [/] 途中',
+    '```',
+    '',
+    '行内 `[^1] ![[Note]] ^abc` と `- [/] x`',
+    '',
+    '| 名前 | メモ |',
+    '|---|---|',
+    '| x ^abc | y[^1] |',
+    '| - [/] z | ![[Note]] |',
+    '',
+    'end',
+  ].join('\n')
+  const state = make(doc)
+  assert.deepEqual(nodes(state, 'BlockId'), [])
+  assert.deepEqual(nodes(state, 'FootnoteRef'), [])
+  assert.deepEqual(nodes(state, 'FootnoteLabel'), [])
+  assert.deepEqual(widgets(state, TaskStatusWidget), [])
+  // ![[Note]] は、コードの中では読まず、表のマスでは [[Note]] と同じく読む（表は部品で描き、マスの中はリンクで出す）。
+  assert.deepEqual(nodes(state, 'NoteEmbed'), ['![[Note]]'])
+})
+
+test('表のあとの段落では、^id と [^1] を今までどおり読む（表の読み取りの印が残らない）', () => {
+  const state = make('| a | b |\n|---|---|\n| x ^in | y |\n\n表のあと[^2] ^after\n\nend')
+  assert.deepEqual(nodes(state, 'BlockId'), ['^after'])
+  assert.deepEqual(nodes(state, 'FootnoteRef'), ['[^2]'])
+})

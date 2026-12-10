@@ -5094,8 +5094,12 @@ function applyPeriodicPanels() {
   if (PANE === 'right') return
   const noRoot = noPeriodicRoot === true
   const outline = !$('outline').hidden
-  const calendar = periodicPanelAfterChange(calendarOn(), outline ? calendarUnderOutline : !$('calendar').hidden, noRoot)
-  const timeline = periodicPanelAfterChange(timelineOn(), outline ? timelineUnderOutline : !$('timeline').hidden, noRoot)
+  const calendarShown = outline ? calendarUnderOutline : !$('calendar').hidden
+  const timelineShown = outline ? timelineUnderOutline : !$('timeline').hidden
+  // 640px 以下の窓では、閉じている欄をここでは開かない（開いたときに閉じて始めるのと同じ。A-004 proposals.md の24）。
+  // 上の段のボタンで自分で出した欄は、出ているので残す。覚えた値は書き換えない。
+  const calendar = periodicPanelAfterChange(calendarOn(), calendarShown, noRoot, isNarrow())
+  const timeline = periodicPanelAfterChange(timelineOn(), timelineShown, noRoot, isNarrow())
   // 出ている欄を残したときは、出したものとして覚える（時間割の読み直しと予定の知らせ、次に開いたときが、出している欄に合うように）。
   if (calendar && !calendarOn()) storage.set(panelKey('calendar-shown', noRoot), true)
   if (timeline && !timelineOn()) storage.set(panelKey('timeline-shown', noRoot), true)

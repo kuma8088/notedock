@@ -17,7 +17,7 @@ The screenshot shows the editor opened with a test notes folder. In the desktop 
 - Pick up changes that Claude or other apps such as Obsidian make to your notes. When you save a note in NoteDock, the content from before is kept as a backup for 1 to 30 days. When another app changes the note open in the editor, what the editor had is kept for 7 days. A note that isn't open in the editor gets no backup when Claude or another app changes it
 - Open daily notes (one note for each day) from the calendar. Today's schedule lists the events you write in today's daily note. Tasks are kept as one note per task
 - Follow `[[links]]` and see which notes link to the open note (Backlinks). Obsidian callouts and `![[image.png]]` images are shown too
-- Ask Claude in the chat to show a note in the editor, for example "Summarize this week's meetings into a note and show it in NoteDock"
+- Ask Claude in the chat to show a note in the editor, for example "Summarize this week's meetings into a note and show it in NoteDock". This works in the Claude desktop app, in a chat where you have pressed "Open note". It hasn't been tried in the actual desktop app yet
 - Find a note with "Find" by its name, by an alias written in `aliases` in its properties, or by text in the note. Notes that contain the text are listed under "Notes containing this text", each with the line that contains it
 
 How each kind of Obsidian syntax looks in NoteDock is listed in "Coming from Obsidian or Notion" below.
@@ -170,7 +170,7 @@ The calendar, today's schedule, and the button that opens today's note all use d
 
 To choose the folder, open the settings screen with the "Settings" button in the top row of the editor and press the "Daily notes folder" field. The folders in your notes folder appear. Click a folder, then press "Use this folder". If the editor was opened in a wide window, the calendar and the schedule then appear. They don't appear if the editor was opened in a narrow window (widening it afterward doesn't change this), or while the outline is shown. If they don't appear, show them with the "Calendar" and "Schedule" buttons. You can also choose the folder with `/notedock:setup`, or ask Claude in the chat, for example "Put NoteDock's daily notes in the Journal folder."
 
-When the editor is opened in a window 640 pixels wide or narrower, the right column (the calendar, the schedule, the task list, the tag list, and the file list) starts closed so that it doesn't cover the note, even if you showed those lists before. Show them with the buttons in the top row. In a wider window, they appear again the way you left them.
+When the editor is opened in a window 640 pixels wide or narrower, the right column (the calendar, the schedule, the task list, the tag list, and the file list) starts closed so that it doesn't cover the note, even if you showed those lists before. Show them with the buttons in the top row. Choosing the daily notes folder later in the narrow window doesn't open a closed calendar or schedule either. In a wider window, they appear again the way you left them.
 
 If you show the calendar with the "Calendar" button before choosing a folder, it shows "The folder for periodic notes isn't set. Choose one to open daily notes from the calendar." and a "Choose a folder" button.
 
@@ -214,7 +214,7 @@ NoteDock opens an Obsidian vault as it is, without moving or converting anything
 | `#tag`, `#nested/tag` | Shown as tags |
 | `==highlight==`, `~~strikethrough~~`, `$math$`, Mermaid diagrams | Shown with formatting |
 | `%%comment%%` | Shown in faint text |
-| Footnotes (`[^1]` and `[^1]: text`) | `[^1]` in the text is shown as a small raised number. A `[^1]: text` line is shown in smaller, faint text, starting with the raised number |
+| Footnotes (`[^1]` and `[^1]: text`) | `[^1]` in the text is shown as a small raised number. A `[^1]: text` line is shown in smaller, faint text, starting with the raised number. Inside a table cell, `[^1]` is shown as text |
 | Inline fields (`rating:: 5`) | Shown as text |
 | Dataview and Tasks query blocks | Shown as code blocks. They don't turn into tables or task lists |
 | `- [ ]` lines with Tasks plugin emoji (📅 ⏫ 🔁 ✅) | The checkbox is shown. The emoji and dates stay as text |
@@ -521,7 +521,7 @@ NoteDock の画面は、英語で出るのが基本です。日本語にも切�
 - Claude や Obsidian などのほかのアプリがノートを書き換えると、NoteDock はそれに気づいて取り込みます。NoteDock でノートを保存したときは、保存する前の中身がバックアップとして1〜30日残ります。エディターで開いているノートをほかのアプリが書き換えたときは、エディターにあった中身が7日残ります。エディターで開いていないノートを Claude やほかのアプリが書き換えても、バックアップは残りません
 - カレンダーからデイリーノート（日付ごとに1つ作るノート）を開けます。今日の時間割には、今日のデイリーノートに書いた予定が並びます。タスクは1件を1つのノートにして管理します
 - `[[リンク]]` をたどれます。開いているノートへリンクしているノート（バックリンク）も見られます。Obsidian の callout と `![[画像.png]]` の画像も、そのまま表示します
-- チャットで Claude に「今週の打ち合わせをノートにまとめて、NoteDock で開いて」のように頼むと、そのノートをエディターで開いてくれます
+- チャットで Claude に「今週の打ち合わせをノートにまとめて、NoteDock で開いて」のように頼むと、そのノートをエディターで開いてくれます。使えるのは Claude のデスクトップアプリで、そのチャットで「Open note」を押したあとです。実際のデスクトップアプリでは、まだ試していません
 - 「探す」で、ノートの名前のほかに、先頭のプロパティの `aliases` に書いた別名や、本文の言葉でもノートを探せます。本文にその言葉を含むノートは「本文に含むノート」の下に並び、その言葉を含む本文の行も一緒に出ます
 
 Obsidian のそれぞれの書き方が NoteDock でどう見えるかは、下の「Obsidian や Notion から来た人へ」に表でまとめています。
@@ -676,7 +676,7 @@ NoteDock のツール（Claude が NoteDock の設定を変えるときに使う
 
 置き場を選ぶときは、エディターの上の段の「Settings」のボタンで設定の画面を開き、「Daily notes folder」（日本語の表示では「デイリーノートの置き場」）の欄を押します。ノートのフォルダーの中のフォルダーが並ぶので、使うフォルダーを押してから「Use this folder」（日本語の表示では「この場所に決める」）を押します。エディターを広いウィンドウで開いていれば、これでカレンダーと時間割の欄が出ます。エディターを狭いウィンドウで開いたときは出ません。あとからウィンドウを広げても同じです。「Outline」（日本語の表示では「目次」）のボタンで目次を出しているあいだも出ません。出ないときは、「Calendar」「Schedule」（日本語の表示では「カレンダー」「時間割」）のボタンで出してください。`/notedock:setup` で選ぶこともできますし、チャットで Claude に「NoteDock のデイリーノートの置き場を Journal フォルダーにして」のように頼んでもかまいません。
 
-エディターを幅640ピクセル以下のウィンドウで開いたときは、右の列（カレンダー、時間割、タスクとタグの一覧、ファイルの一覧）を閉じた状態で始めます。前に出していても同じです。右の列がノートの上に重ならないようにするためです。出すときは、上の段のボタンを押してください。もっと広いウィンドウで開くと、前に出していたとおりに出ます。
+エディターを幅640ピクセル以下のウィンドウで開いたときは、右の列（カレンダー、時間割、タスクとタグの一覧、ファイルの一覧）を閉じた状態で始めます。前に出していても同じです。右の列がノートの上に重ならないようにするためです。出すときは、上の段のボタンを押してください。狭いウィンドウのまま、あとからデイリーノートの置き場を決めたときも、閉じているカレンダーと時間割は開きません。もっと広いウィンドウで開くと、前に出していたとおりに出ます。
 
 置き場を選ぶ前に「Calendar」のボタンでカレンダーを出すと、「The folder for periodic notes isn't set. Choose one to open daily notes from the calendar.」（日本語の表示では「日付のノートの置き場が決まっていません。置き場を選ぶと、カレンダーから日付のノートを開けます。」）という文と、「Choose a folder」（日本語の表示では「置き場を選ぶ」）のボタンが出ます。
 
@@ -720,7 +720,7 @@ NoteDock は、Obsidian の Vault（ノートのフォルダー）を、移し�
 | `#タグ`、`#入れ子/タグ` | タグとして出ます |
 | `==ハイライト==`、`~~取り消し線~~`、`$数式$`、Mermaid の図 | 書式どおりに出ます |
 | `%%コメント%%` | 薄い文字で出ます |
-| 脚注（`[^1]` と `[^1]: 文`） | 本文の `[^1]` は、小さく上に寄せた番号で出ます。`[^1]: 文` の行は、上に寄せた番号から始まる、小さく薄い文字の行で出ます |
+| 脚注（`[^1]` と `[^1]: 文`） | 本文の `[^1]` は、小さく上に寄せた番号で出ます。`[^1]: 文` の行は、上に寄せた番号から始まる、小さく薄い文字の行で出ます。表のマスの中の `[^1]` は、文字のまま出ます |
 | インラインのフィールド（`rating:: 5`） | 文字のまま出ます |
 | Dataview と Tasks のコードブロック | コードブロックとして出ます。表やタスクの一覧にはなりません |
 | Tasks のプラグインの絵文字（📅 ⏫ 🔁 ✅）を付けた `- [ ]` の行 | チェックボックスは出ます。絵文字と日付は文字のままです |

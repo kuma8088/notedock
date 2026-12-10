@@ -1845,3 +1845,35 @@ test('開くノートのツール：サーバーが止まっていれば、リ�
   expect(r.isError).toBe(true)
   expect(r.result).toContain('Open note')
 })
+
+test('開くノートのツール：読み書きは呼び出しのフックの口（callIo）で行い、/note はこのチャットの口のまま', async () => {
+  const x = world({ opened: true, installed: true, running: true, realTools: true })
+  x.dirs.add(VDIR)
+  await x.start()
+  await x.advance(6000)
+  const used: string[] = []
+  const spy = (io: any, who: string) => ({
+    ...io,
+    findRunning: async (...a: any[]) => { used.push(`${who} findRunning`); return io.findRunning(...a) },
+    readServerInfo: async (...a: any[]) => { used.push(`${who} readServerInfo`); return io.readServerInfo(...a) },
+    surfaces: async (...a: any[]) => { used.push(`${who} surfaces`); return io.surfaces(...a) },
+    write: async (p: string, s: string) => { used.push(`${who} write`); return io.write(p, s) },
+  })
+  const chat = { findRunning: x.io.findRunning, readServerInfo: x.io.readServerInfo, surfaces: x.io.surfaces, write: x.io.write }
+  const chatSpy = spy(chat, 'chat')
+  Object.assign(x.io, { findRunning: chatSpy.findRunning, readServerInfo: chatSpy.readServerInfo, surfaces: chatSpy.surfaces, write: chatSpy.write })
+  const callIo = spy({ ...x.io, ...chat }, 'call')
+  const r = await x.nd.useTool('open', { path: 'Home.md' }, callIo)
+  expect(r.isError).toBeUndefined()
+  expect(r.result).toContain('#c=KEY1&s=')
+  const during = used.splice(0)
+  expect(during).toContain('call findRunning')
+  expect(during).toContain('call readServerInfo')
+  expect(during).toContain('call write') // このチャットの番号の印（link.json）も、呼び出しの口で書く
+  expect(during.filter(u => u.startsWith('chat '))).toEqual([])
+  // /note は、今までどおりこのチャットの口で読む。
+  const n = await x.nd.note('Home.md')
+  expect(n.text).toContain('#c=KEY1')
+  expect(used).toContain('chat findRunning')
+  expect(used.filter(u => u.startsWith('call '))).toEqual([])
+})
