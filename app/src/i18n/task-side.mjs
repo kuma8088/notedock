@@ -21,7 +21,7 @@ export default {
     'task-side.loading': 'Loading',
     'task-side.truncated': 'There are many task notes, so only the first ones by name are shown',
     'task-side.unlinked': 'Unlinked tasks',
-    'task-side.howTo': 'Put the cursor on a line in a note and press “Make task” to add it here. - [ ] lines in notes aren’t listed here.',
+    'task-side.howTo': 'Put the cursor on a line in a note and press “Make task” in the formatting toolbar to add it here. It’s the button with a clipboard and a plus sign. - [ ] lines in notes aren’t listed here.',
   },
   ja: {
     'task-side.title': 'タスク',
@@ -44,6 +44,6 @@ export default {
     'task-side.loading': '読み込んでいます',
     'task-side.truncated': 'タスクのノートが多いため、名前順で先頭の一部だけを出しています',
     'task-side.unlinked': 'リンクが外れたタスク',
-    'task-side.howTo': 'ノートの行にカーソルを置いて「タスクにする」を押すと、ここに並びます。ノートの中の - [ ] の行は、ここには並びません。',
+    'task-side.howTo': 'ノートの行にカーソルを置き、書式のボタンの段にある「タスクにする」を押すと、ここに並びます。クリップボードに＋が付いたアイコンのボタンです。ノートの中の - [ ] の行は、ここには並びません。',
   },
 }

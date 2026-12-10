@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 
-import { t } from '../src/i18n/index.mjs'
+import { language, setLanguage, t } from '../src/i18n/index.mjs'
 import { createTaskSide } from '../src/task-side.mjs'
 
 // task-side.mjs が使う分だけの、小さな DOM のまね。
@@ -190,6 +190,17 @@ test('タスクが1件もないときだけ、作り方の一言を出す（ボ�
   // 書式の段のボタンと、右クリックのメニューの名前と同じ言葉で書く。
   assert.ok(howTo.textContent.includes(`「${t('html.tool-maketask.label')}」`))
   assert.ok(howTo.textContent.includes(`「${t('main.menu.makeTask')}」`))
+  // ボタンは書式の段にあり、名前が出ないアイコンだけなので、段とアイコンの印を書く（0.1.15）。段は幅で折り返すので、位置では書かない。
+  assert.ok(howTo.textContent.includes('書式のボタンの段'))
+  assert.ok(howTo.textContent.includes('クリップボードに＋が付いたアイコン'))
+  const before = language()
+  try {
+    setLanguage('en')
+    assert.ok(t('task-side.howTo').includes('“Make task” in the formatting toolbar'))
+    assert.ok(t('task-side.howTo').includes('a clipboard and a plus sign'))
+  } finally {
+    setLanguage(before)
+  }
   await side.refresh(load({ tasks: [task('いつか')] }))
   assert.equal(box.querySelector('.task-side-howto'), null)
 })

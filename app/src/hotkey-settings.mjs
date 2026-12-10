@@ -169,9 +169,10 @@ export function periodicHint(layout) {
 }
 
 // Claude に頼める設定の例（0.1.15。A-004 proposals.md の8）。見た目と Vault の設定は、この画面ではなく Claude のツールで変えるため。
-// hasRoot：デイリーノートの置き場が決まっているか。置き方とテンプレートは置き場が要るので、決まっていなければ代わりに置き場の例を出す。
+// hasRoot：デイリーノートの置き場が決まっているか。置き方とテンプレートは置き場が要るので、決まっていなければ出さない。
+// 置き場そのものの例は出さない（同じ画面の「デイリーノートの置き場」の欄で選べるので。0.1.15、A-004 本人の決定）。
 export function askExamples(hasRoot) {
-  const keys = ['color', 'fontSize', 'attachments', 'unlisted', ...(hasRoot ? ['dailyLayout', 'template'] : ['periodicRoot'])]
+  const keys = ['color', 'fontSize', 'attachments', 'unlisted', ...(hasRoot ? ['dailyLayout', 'template'] : [])]
   return keys.map((key) => t(`hotkey-settings.ask.${key}`))
 }
 

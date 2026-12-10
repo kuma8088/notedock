@@ -165,8 +165,8 @@ test('Cmd+L とチェックのボタンは同じ処理を通り、作った形�
   assert.match(body, /checklistSpec\(target\.state, \(line\) => madeTaskLine\(target\.state, line\)\)/)
   assert.match(body, /if \(spec\) target\.dispatch\(spec/)
   assert.match(body, /if \(skipped > 0\) hint\(t\(mode === 'source' \? 'main\.taskLine\.hintSource' : 'main\.taskLine\.hint'\)\)/, 'ソースの表示では箱が出ないので、別の文')
-  assert.equal(t('main.taskLine.hint'), 'タスクの行は、箱を押して完了にします')
-  assert.equal(t('main.taskLine.hintSource'), 'タスクの行は、編集の表示で箱を押して完了にします')
+  assert.equal(t('main.taskLine.hint'), 'タスクの行は、チェックボックスを押して完了にします')
+  assert.equal(t('main.taskLine.hintSource'), 'タスクの行は、編集の表示でチェックボックスを押して完了にします')
   assert.match(main, /\n  task: \(\) => toggleChecklist\(view\),\n/, 'チェックのボタン')
 })
 
