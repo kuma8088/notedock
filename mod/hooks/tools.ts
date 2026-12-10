@@ -56,7 +56,8 @@ export const VAULT_SETTINGS_TOOL = {
   name: 'set_vault_settings',
   description:
     `View or change the settings of the vault open in ${PRODUCT}. ` +
-    'Three settings can be changed: where pasted images go (attachmentDir), where daily notes go (periodicRoot), and folders hidden from the file list (unlisted). Set any of them to null to remove it. With no arguments, returns the current settings. ' +
+    'These settings can be changed: where pasted images go (attachmentDir), where daily notes go (periodicRoot), how daily notes are laid out in that folder (dailyLayout), the templates for new daily, weekly, monthly, quarterly and yearly notes (periodicTemplates), and folders hidden from the file list (unlisted). Set any of them to null to remove it. With no arguments, returns the current settings. ' +
+    'dailyLayout and periodicTemplates need a daily notes folder: send periodicRoot first, or in the same call. periodicRoot: null also removes dailyLayout and periodicTemplates. Changing periodicRoot to another folder keeps them. If the running server is too old to save them, errors says so. ' +
     ASK_ONLY +
     'Items you leave out stay as they are. If a value is invalid, or another item in settings.json has an error, the change is rejected and the reasons are returned in errors.',
   isDeferred: true,
@@ -65,6 +66,18 @@ export const VAULT_SETTINGS_TOOL = {
     properties: {
       attachmentDir: { type: ['string', 'null'], description: 'Where pasted images go, relative to the vault folder (e.g. assets/images). null removes it' },
       periodicRoot: { type: ['string', 'null'], description: "Where daily notes go, relative to the vault folder (e.g. daily). null removes it (and hides the Today's note button)" },
+      dailyLayout: {
+        type: ['string', 'null'],
+        enum: ['nested', 'flat', null],
+        description:
+          'How daily notes are laid out in the daily notes folder. nested: <folder>/2026/Daily/12/2026-12-10.md. flat: <folder>/2026-12-10.md, as in Obsidian. Weekly, monthly, quarterly and yearly notes stay in <folder>/2026/Weekly and so on either way. null (or not set) lets NoteDock decide from the folder: flat when the folder already has date-named notes such as 2026-12-10.md straight inside it and no <year>/Daily folder, nested otherwise. The answer includes dailyLayoutInUse, the layout actually used. Notes are not moved; daily notes already in the other places are still found',
+      },
+      periodicTemplates: {
+        type: ['object', 'null'],
+        properties: Object.fromEntries(['daily', 'weekly', 'monthly', 'quarterly', 'yearly'].map(p => [p, { type: ['string', 'null'] }])),
+        description:
+          'Templates for new notes, by kind: daily, weekly, monthly, quarterly, yearly. Each value is the path of a note relative to the vault folder (e.g. Templates/Daily.md), or null to remove that kind. Kinds you leave out stay as they are. null removes all templates. A new note starts with links to its week, month, quarter and year, with or without a template',
+      },
       unlisted: {
         type: ['array', 'null'],
         items: { type: 'string' },
@@ -89,7 +102,7 @@ export const LANGUAGE_TOOL = {
   },
 }
 
-const SETTING_KEYS = ['attachmentDir', 'periodicRoot', 'unlisted'] as const
+const SETTING_KEYS = ['attachmentDir', 'periodicRoot', 'dailyLayout', 'periodicTemplates', 'unlisted'] as const
 const LANGUAGES = ['auto', 'en', 'ja']
 
 function errorText(e: unknown): string {
@@ -140,15 +153,37 @@ export async function setVaultSettings(io: ToolIo, ctx: ToolContext, input: Reco
   const body: Record<string, unknown> = {}
   for (const key of SETTING_KEYS) if (input[key] !== undefined) body[key] = input[key]
   return askServer(io, ctx, '/api/settings', Object.keys(body).length > 0 ? body : null, r => {
-    const out: { settings?: unknown; errors: unknown[] } = { errors: [] }
+    const out: { settings?: unknown; dailyLayoutInUse?: unknown; errors: unknown[] } = { errors: [] }
     if (isObject(r.json)) {
       if (r.json.settings !== undefined) out.settings = r.json.settings
+      // 実際に使うデイリーノートの置き方（0.1.14。settings.json に dailyLayout がなければ、サーバーが置き場の中を見て決めた値）。
+      if (r.json.dailyLayoutInUse !== undefined) out.dailyLayoutInUse = r.json.dailyLayoutInUse
       if (Array.isArray(r.json.errors)) out.errors = r.json.errors
     }
     if (!r.ok && out.errors.length === 0) out.errors = [refused(r.status)]
+    // 0.1.13 までのサーバーは dailyLayout と periodicTemplates を知らず、黙って捨てて成功を返す。返ってきた settings に入っていなければ知らせる。
+    const unsaved = r.ok ? unsavedPeriodicKeys(body, out.settings) : []
+    if (unsaved.length > 0) out.errors = [...out.errors, ...unsaved.map(key => olderServer(key))]
     const result = JSON.stringify(out)
-    return r.ok ? { result } : { isError: true, result }
+    return r.ok && unsaved.length === 0 ? { result } : { isError: true, result }
   })
+}
+
+const olderServer = (key: string) =>
+  `The running ${PRODUCT} server is an older version that doesn't know ${key}, so ${key} was not saved. Any other changes in this call were saved. Try again after the server is updated (for example, after restarting the Claude app).`
+
+// 送った dailyLayout・periodicTemplates が、返ってきた settings.periodic に入っていない項目の名前。null（消す）は、残っていないかを見る。
+export function unsavedPeriodicKeys(body: Record<string, unknown>, settings: unknown): string[] {
+  const periodic = isObject(settings) && isObject(settings.periodic) ? settings.periodic : {}
+  const out: string[] = []
+  if (body.dailyLayout !== undefined && (periodic.dailyLayout ?? null) !== body.dailyLayout) out.push('dailyLayout')
+  const ask = body.periodicTemplates
+  if (ask !== undefined) {
+    const saved = isObject(periodic.templates) ? periodic.templates : {}
+    const ok = ask === null ? periodic.templates === undefined : isObject(ask) && Object.entries(ask).every(([kind, value]) => (saved[kind] ?? null) === value)
+    if (!ok) out.push('periodicTemplates')
+  }
+  return out
 }
 
 // 表示の言語（NoteDock 全体で1つ。本人の決定 A-004 log-026）。Modは language.json を直接書かない。

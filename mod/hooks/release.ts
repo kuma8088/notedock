@@ -1,10 +1,10 @@
 // このファイルは scripts/write-release.mjs が作る。手で直さない。
 import type { Target } from './target'
-export const VERSION = "0.1.13"
-export const BASE_URL = "https://github.com/kuma8088/notedock/releases/download/server-v0.1.13/"
+export const VERSION = "0.1.14"
+export const BASE_URL = "https://github.com/kuma8088/notedock/releases/download/server-v0.1.14/"
 export const ASSETS: Partial<Record<Target, { file: string; size: number; sha256: string }>> = {
-  "aarch64-apple-darwin": { file: "notedock-server-aarch64-apple-darwin", size: 78331490, sha256: "a29a1646fbd4f6d8e00ff20dfd37165388cc3e196390dcda624d6005b4c59c78" },
-  "x86_64-apple-darwin": { file: "notedock-server-x86_64-apple-darwin", size: 90623594, sha256: "87e9290182a74fa9b116e2c3f6b337bb2733e5e04b29e3cb7340216a3c3eff28" },
-  "aarch64-pc-windows-msvc": { file: "notedock-server-aarch64-pc-windows-msvc.exe", size: 83627533, sha256: "767dbf0776e68238e23c7eca2a3e04acd3d661a9df92c3f92aa67e81414d0e12" },
-  "x86_64-pc-windows-msvc": { file: "notedock-server-x86_64-pc-windows-msvc.exe", size: 90493964, sha256: "2d5a6d9f80ebe4be78d690a4efc8acd4e553b3f87091c66184984c5876b16e59" },
+  "aarch64-apple-darwin": { file: "notedock-server-aarch64-apple-darwin", size: 78397538, sha256: "22269d7edfbaeaff06a7de8b83ba41736190f5940caa7701e23facb00fdd2b0a" },
+  "x86_64-apple-darwin": { file: "notedock-server-x86_64-apple-darwin", size: 90640997, sha256: "59539f1f7df61fbb826d437d3b36befcacf90be3ca556551506878a7463e75b5" },
+  "aarch64-pc-windows-msvc": { file: "notedock-server-aarch64-pc-windows-msvc.exe", size: 83644936, sha256: "826e29f0263e95565333373cf9b25aac235004e4421beb11c04cc8228cea7ee1" },
+  "x86_64-pc-windows-msvc": { file: "notedock-server-x86_64-pc-windows-msvc.exe", size: 90511367, sha256: "552bbb1a2795144aa88c73fc9a7b3d9a86d2eaf5022a4f6b8e9c5ed403332d56" },
 }
