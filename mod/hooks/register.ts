@@ -1604,9 +1604,13 @@ export function createNotedock(opts: { version?: string } = {}) {
     let path = pathOf(b.root, b.host.os)
     if (path === null) return { problem: say('register.press') }
     // サブフォルダーで始めたチャットで上の階層の Vault を開いているとき、相対の場所は、まずチャットのフォルダーから見た場所を探す（0.1.17、A-004 log-067 の3A）。
-    // そこになければ Vault のいちばん上から見た場所のまま（両方にあればチャットのフォルダーのほう。どちらにもなければ、「作りますか」もいちばん上に作る）。
+    // そこになく Vault のいちばん上から見た場所にあれば、そちらを開く。両方にあればチャットのフォルダーのほう。
+    // どちらにもなければチャットのフォルダーから見た場所にし、「作りますか」もそこに作る（0.1.16 と同じ場所。A-004 log-068 の2A）。
     const near = path && relative && b.chat !== b.root ? underChat(path, b.chat, b.root) : null
-    if (near && (await use.exists(joinPath(b.host.os, b.root, ...near.split('/'))).catch(() => false))) path = near
+    if (near) {
+      const has = (p: string) => use.exists(joinPath(b.host.os, b.root, ...p.split('/'))).catch(() => false)
+      if ((await has(near)) || !(await has(path))) path = near
+    }
     if (!vaultId) {
       // ダウンロードはしない。置いてあるファイルだけを使う。
       const have = await use.installedBinary(b.host, lang)

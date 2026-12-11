@@ -1804,13 +1804,13 @@ test('上の Vault の相対の場所：チャットのフォルダーになく 
   expect(noteOf((await x.nd.useTool('open', { path: 'top' })).result)).toBe('top.md')
 })
 
-test('上の Vault の相対の場所：両方にあればチャットのフォルダーのほう。どちらにもなければ Vault のいちばん上から見た場所（作るのもそこ）', async () => {
+test('上の Vault の相対の場所：両方にあればチャットのフォルダーのほう。どちらにもなければチャットのフォルダーから見た場所（0.1.16 と同じく、作るのもそこ。A-004 log-068 の2A）', async () => {
   const { x } = await subChat()
   x.files.set(`${ROOT}/sub/both.md`, '')
   x.files.set(`${ROOT}/both.md`, '')
   expect(noteOf((await x.nd.note('both.md')).text)).toBe('sub/both.md')
-  expect(noteOf((await x.nd.note('none.md')).text)).toBe('none.md')
-  expect(noteOf((await x.nd.useTool('open', { path: 'none.md' })).result)).toBe('none.md')
+  expect(noteOf((await x.nd.note('none.md')).text)).toBe('sub/none.md')
+  expect(noteOf((await x.nd.useTool('open', { path: 'new/none' })).result)).toBe('sub/new/none.md')
 })
 
 test('上の Vault の相対の場所：.. を含む場所はチャットのフォルダーを探さず、今と同じに扱う。絶対パスも今と同じ', async () => {
