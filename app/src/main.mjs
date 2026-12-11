@@ -60,7 +60,7 @@ import { outlineLinksView } from './outline-links.mjs'
 import { checkNewTask, dailyDateOf } from './task-buckets.mjs'
 import { createTaskSide } from './task-side.mjs'
 import { createTagSide, tagsShownAtStart } from './tag-side.mjs'
-import { SPLIT_PANELS, dragCascade, dragPair, mergeSplit, parseSplit, sharesFor, sharesFromSizes, splitRange } from './side-split.mjs'
+import { SPLIT_PANELS, chatRoom, dragCascade, dragPair, mergeSplit, parseSplit, sharesFor, sharesFromSizes, splitRange } from './side-split.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sameOpenNote, propLinkTarget, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
 import { keptLinesText } from './relink.mjs'
 import { canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, menuHint, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, taskLinkCount, goneFromList, trashedWith, undoFailedText, undoneText } from './task-convert.mjs'
@@ -1655,7 +1655,19 @@ function setupChatBox() {
     storage.set('chat-dock', dock)
     drawExpand()
     document.body.classList.toggle('chat-on', !panel.hidden && dock.startsWith('bottom'))
+    syncRoom()
   }
+  // 右下に開いたチャット欄が右の列の下に重なる分だけ、右の列の下を空ける（0.1.16、BL-063）。
+  // 高さは決まった値ではなく、そのときのチャット欄の位置と大きさで測る（会話を広げる、入力欄が伸びる、大きさを変える、たたむ、で変わる）。
+  const side = $('side')
+  const syncRoom = () => {
+    const room = panel.hidden || panel.dataset.dragging ? 0 : chatRoom(side.getBoundingClientRect(), panel.getBoundingClientRect())
+    document.body.style.setProperty('--chat-room', `${room}px`)
+  }
+  const roomWatch = new ResizeObserver(syncRoom)
+  roomWatch.observe(panel)
+  roomWatch.observe(side)
+  window.addEventListener('resize', syncRoom)
   // 読み上げのラベルは「会話」で固定し、開いているかは aria-expanded で伝える（ラベルも切り替えると二重に読まれる）。
   // マウスを乗せたときの説明（title）は、押すと何が起きるかを書く。
   const drawExpand = () => {
@@ -1676,13 +1688,15 @@ function setupChatBox() {
       refreshLog()
     }
   }
-  const setFolded = (folded, focus = false) => {
+  // remember: false は、開いたときに狭い窓でたたむときだけ（覚えた値は書き換えない。右の列と同じ）。
+  const setFolded = (folded, focus = false, remember = true) => {
     panel.hidden = folded
     opener.hidden = !folded
-    storage.set('chat-folded', folded)
+    if (remember) storage.set('chat-folded', folded)
     document.body.classList.toggle('chat-on', !folded && panel.dataset.dock.startsWith('bottom'))
     if (!folded) refreshOwner()
     if (!folded && focus) input.focus()
+    syncRoom()
   }
   // たたんでいれば開き、文を入れて、送る前に直せるようにカーソルを文の終わりに置く。送らない。
   // 書きかけの文があれば消さず、次の行に足す。
@@ -2066,7 +2080,10 @@ function setupChatBox() {
     }
   })
   place(dockOf())
-  setFolded(storage.get('chat-folded', false))
+  // 640px 以下の窓では、チャット欄が本文の下を隠すので、たたんで始める（A-004 log-058）。広い窓で開いていたことは覚えたまま。
+  // 自分で開いたり、たたんだりしたときは、どの幅でも覚える（右の列の上の段のボタンと同じ）。
+  const narrowStart = isNarrow()
+  setFolded(narrowStart || storage.get('chat-folded', false), false, !narrowStart)
   setExpanded(storage.get('chat-expanded', false))
   // 読み込み直したときは、送ったまま返事がまだの文を待ち続け、届いていて見ていない返事は知らせる。
   request('/api/chat-reply')
@@ -6132,7 +6149,8 @@ async function start() {
   const params = new URLSearchParams(location.search)
   const path = params.get('note')
   if (path) {
-    await openNote(path, { push: false, anchor: decodeURIComponent(location.hash.slice(1)) })
+    // 見出しは、Mod の open_note のリンクでは anchor= で届く（# は鍵を引き換えたときに消えるため。0.1.16）。
+    await openNote(path, { push: false, anchor: params.get('anchor') || decodeURIComponent(location.hash.slice(1)) })
   } else {
     if (params.get('today') === '1') await openPeriodicNote('daily', todayText(), { ask: false })
   }

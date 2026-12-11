@@ -261,14 +261,15 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
       if (data.truncated) parts.push(el('p', 'task-panel-note', t('task-side.truncated')))
       // タスクが1件もないときは、作り方を一言出す（ノートの中の - [ ] の行は、ここには入らないため。A-004 proposals.md の18）。
       // 「ありません」と同じ薄い文字にする（件数が多すぎるときの知らせのような、注意の色にはしない）。
+      // 0件のあいだは案内だけを出し、空の区分は並べない（0.1.16）。
       else if (data.tasks.length === 0) parts.push(el('p', 'task-empty task-side-howto', t('task-side.howTo')))
-      for (const key of TASK_SECTIONS) {
+      for (const key of data.tasks.length === 0 ? [] : TASK_SECTIONS) {
         // 完了は、あるときだけ出す。
         if (key === 'done' && model.done.length === 0) continue
         const soon = key === 'soon' ? { extra: soonField(), note: soonNote } : {}
         parts.push(fold(key, taskSectionLabel(key), model[key], (task, row) => item(task, date, row), soon))
       }
-      parts.push(fold('unlinked', t('task-side.unlinked'), model.unlinked, (task, row) => item(task, date, { ...row, trash: true })))
+      if (data.tasks.length > 0) parts.push(fold('unlinked', t('task-side.unlinked'), model.unlinked, (task, row) => item(task, date, { ...row, trash: true })))
     }
     box.replaceChildren(...parts)
     box.scrollTop = scroll

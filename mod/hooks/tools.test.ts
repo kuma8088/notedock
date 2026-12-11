@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { HostInfo } from './platform'
-import { APPEARANCE_TOOL, LANGUAGE_TOOL, OPEN_NOTE_TOOL, openNoteAnswer, openNotePath, setAppearance, setLanguage, setVaultSettings, unsavedPeriodicKeys, VAULT_SETTINGS_TOOL, type ToolIo } from './tools'
+import { APPEARANCE_TOOL, LANGUAGE_TOOL, OPEN_NOTE_TOOL, openNoteAnchor, openNoteAnswer, openNotePath, setAppearance, setLanguage, setVaultSettings, unsavedPeriodicKeys, VAULT_SETTINGS_TOOL, type ToolIo } from './tools'
 import { VERSION } from './release'
 
 // ツールの中身は $ を使わない。読む・書く・差し替える・問い合わせるは、代役の口で確かめる。
@@ -420,6 +420,19 @@ test('開くノートのツール：場所は Vault から見た / 区切りに�
   expect(openNotePath(['a.md'], '/V/notes', 'darwin')).toBe(null)
   // 大文字と小文字は、Mac では Vault の外として扱う（/note と同じ）。
   expect(openNotePath('/v/notes/x.md', '/V/notes', 'darwin')).toBe(null)
+})
+
+test('開くノートのツール：「ノート#見出し」は # の前をノートの場所に、後ろを見出しにする（0.1.16）', () => {
+  expect(openNotePath('会議メモ#決めたこと', '/V/notes', 'darwin')).toBe('会議メモ.md')
+  expect(openNotePath('a/会議メモ.md#決めたこと', '/V/notes', 'darwin')).toBe('a/会議メモ.md')
+  expect(openNotePath('/V/notes/a#見出し', '/V/notes', 'darwin')).toBe('a.md')
+  expect(openNotePath('#見出し', '/V/notes', 'darwin')).toBe(null)
+  expect(openNoteAnchor('会議メモ#決めたこと')).toBe('決めたこと')
+  expect(openNoteAnchor(' 会議メモ# 決めたこと ')).toBe('決めたこと')
+  expect(openNoteAnchor('会議メモ#A#B')).toBe('A#B')
+  expect(openNoteAnchor('会議メモ.md')).toBe('')
+  expect(openNoteAnchor('会議メモ#')).toBe('')
+  expect(openNoteAnchor(undefined)).toBe('')
 })
 
 test('開くノートのツール：結果はブラウザパネルで開くことだけを頼み、ノートの場所はリンクの中にだけ入る', () => {

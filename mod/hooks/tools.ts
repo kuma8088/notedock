@@ -127,9 +127,10 @@ export const MSG_BAD_NOTE_PATH = `Give the path of a note inside the vault open 
 
 // open_note の path を、Vault から見た「/」区切りの場所に直す。Vault の中の絶対パスは中の場所にする。
 // 空、文字でない、Vault の外（.. を含む、Vault の外の絶対パス）は null。.md がなければ足す。
+// 「ノート#見出し」の # より後ろは見出しなので、場所には入れない（openNoteAnchor。0.1.16）。
 export function openNotePath(input: unknown, root: string, os: Os): string | null {
   if (typeof input !== 'string') return null
-  const typed = input.trim()
+  const typed = input.split('#')[0].trim()
   if (!typed) return null
   const parts = (p: string) => p.split(/[\\/]+/).filter(part => part !== '' && part !== '.')
   const same = (a: string, b: string) => (os === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b)
@@ -142,6 +143,13 @@ export function openNotePath(input: unknown, root: string, os: Os): string | nul
   if (rest.length === 0 || rest.some(part => part === '..')) return null
   const path = rest.join('/')
   return /\.md$/i.test(path) ? path : `${path}.md`
+}
+
+// open_note の path の、最初の # より後ろ（見出し）。なければ ''。
+export function openNoteAnchor(input: unknown): string {
+  if (typeof input !== 'string') return ''
+  const at = input.indexOf('#')
+  return at < 0 ? '' : input.slice(at + 1).trim()
 }
 
 // open_note の結果。Claude に読ませる文なので英語。開いているノートの場所は、リンクの中にだけ入れる（ツールに渡された文を、指示の文に混ぜない）。
