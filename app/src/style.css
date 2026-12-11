@@ -1588,7 +1588,9 @@ body[data-locked] #chat-open {
 
 /* 右と真ん中の置き場所は、右の列が出ていればその左の端から測る（0.1.16、BL-063）。左の置き場所は、上の幅の決まりで右の列に届かない。 */
 [data-dock='top-left'] { left: 16px; top: 56px; }
-[data-dock='top-right'] { right: calc(var(--chat-side, 0px) + 16px); top: 56px; }
+/* 右上は、書式のボタンの段より下に置く（0.1.17。--chat-top は main.mjs の setupChatBox が測る。段が隠れているときは 56px）。 */
+[data-dock='top-right'] { right: calc(var(--chat-side, 0px) + 16px); top: var(--chat-top, 56px); }
+#chat-panel[data-dock='top-right'] { max-height: calc(100vh - var(--chat-top, 56px) - 16px); }
 [data-dock='bottom-left'] { left: 16px; bottom: 16px; }
 [data-dock='bottom-center'] { left: calc((100vw - var(--chat-side, 0px)) / 2); bottom: 16px; transform: translateX(-50%); }
 [data-dock='bottom-right'] { right: calc(var(--chat-side, 0px) + 16px); bottom: 16px; }
