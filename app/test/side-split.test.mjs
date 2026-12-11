@@ -224,7 +224,9 @@ test('チャット欄の置き場所：右上と左上は書式のボタンの�
   assert.match(css, /#chat-panel\[data-dock\^='top'\] \{ max-height: calc\(100vh - var\(--chat-y\) - 16px\); \}/)
   assert.match(css, /\[data-dock='top-left'\] \{ left: 16px; top: var\(--chat-y\); \}/)
   assert.match(css, /\[data-dock='top-right'\] \{ right: calc\(var\(--chat-side, 0px\) \+ 16px\); top: var\(--chat-y\); \}/)
-  assert.equal((css.match(/--chat-top/g) ?? []).length, 1)
+  // たたんだボタン（高さ約30px）には、ボタンが入る分だけの上限をかける。開いたチャット欄の 160px をかけると、低い窓で検索の欄の下に隠れる（2回目のレビュー）。
+  assert.match(css, /#chat-open\[data-dock\^='top'\] \{ --chat-y: min\(var\(--chat-top, 56px\), calc\(100vh - 45px\)\); \}/)
+  assert.equal((css.match(/--chat-top/g) ?? []).length, 2)
   // 高さが足りないときは、会話の欄と「つながっていません」の案内が縮んでスクロールし、見出しの行と入力欄は縮まない。
   assert.match(css, /#chat-owner \{[^}]*min-height: 0;[^}]*overflow-y: auto;/)
   // 上にたたんだボタンは知らせ（toast）の高さに来るので、開いたチャット欄を上に置いたときと同じく、知らせを下に出す。

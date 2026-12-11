@@ -1594,6 +1594,8 @@ body[data-locked] #chat-open {
 /* 低い窓では、置く高さを窓の下から 160px（見出しの行と入力欄が入る高さ）までにとどめ、入力欄が窓の外に出ないようにする（0.1.17 のレビュー）。
    このときは、段や検索の欄の下の端に少し重なることがある。 */
 [data-dock^='top'] { --chat-y: min(var(--chat-top, 56px), calc(100vh - 160px)); }
+/* たたんだボタンは高さ約30px なので、窓の下から 45px までにとどめる。開いたチャット欄の 160px をかけると、低い窓で検索の欄の下に隠れる（0.1.17 の2回目のレビュー）。 */
+#chat-open[data-dock^='top'] { --chat-y: min(var(--chat-top, 56px), calc(100vh - 45px)); }
 [data-dock='top-left'] { left: 16px; top: var(--chat-y); }
 [data-dock='top-right'] { right: calc(var(--chat-side, 0px) + 16px); top: var(--chat-y); }
 #chat-panel[data-dock^='top'] { max-height: calc(100vh - var(--chat-y) - 16px); }
