@@ -1788,8 +1788,12 @@ test('上の Vault の相対の場所：チャットのフォルダーにあれ�
   const { x } = await subChat()
   x.files.set(`${ROOT}/sub/resources/x.md`, '')
   expect(noteOf((await x.nd.note('resources/x.md')).text)).toBe('sub/resources/x.md')
-  const r = await x.nd.useTool('open', { path: 'resources/x.md#決めたこと' })
+  // open_note は、ほかの読み書きと同じく、呼び出しのフックの口（callIo）でノートがあるかを見る。
+  const seen: string[] = []
+  const callIo: any = { ...x.io, exists: async (p: string) => (seen.push(p), x.io.exists(p)) }
+  const r = await x.nd.useTool('open', { path: 'resources/x.md#決めたこと' }, callIo)
   expect(noteOf(r.result)).toBe('sub/resources/x.md')
+  expect(seen.filter(p => p.endsWith('.md'))).toEqual([`${ROOT}/sub/resources/x.md`])
   expect(r.result).toContain('anchor=%E6%B1%BA')
 })
 
