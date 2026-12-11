@@ -147,9 +147,8 @@ export function layoutHeights(shares, room, mins = {}) {
 }
 
 // 右下に開いたエディターのチャット欄が右の列の下に重なる高さ（0.1.16、BL-063）。右の列の下を、この分だけ空ける。
-// side と chat は getBoundingClientRect の値。横に重ならない、どちらかが出ていない（幅が0）、上に置いたチャット欄（真ん中が右の列の真ん中より上）は 0。
+// side と chat は getBoundingClientRect の値。横に重ならない（どちらかが出ていなくて幅が0のときも）、上に置いたチャット欄（真ん中が右の列の真ん中より上）は 0。
 export function chatRoom(side, chat, gap = 8) {
-  if (side.right <= side.left || chat.right <= chat.left) return 0
   if (chat.right <= side.left || chat.left >= side.right) return 0
   if (chat.top + chat.bottom < side.top + side.bottom) return 0
   return Math.max(0, Math.ceil(side.bottom - chat.top + gap))

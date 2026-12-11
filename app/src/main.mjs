@@ -1663,6 +1663,7 @@ function setupChatBox() {
   const syncRoom = () => {
     const room = panel.hidden || panel.dataset.dragging ? 0 : chatRoom(side.getBoundingClientRect(), panel.getBoundingClientRect())
     document.body.style.setProperty('--chat-room', `${room}px`)
+    document.body.classList.toggle('chat-room', room > 0)
   }
   const roomWatch = new ResizeObserver(syncRoom)
   roomWatch.observe(panel)

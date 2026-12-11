@@ -578,6 +578,13 @@ body.paste-ready #editor::after {
    カレンダーは縮まないので、会話を広げたときのように空けきれないときは、右の列ごとスクロールする。 */
 body:not([data-pane='right']) #side {
   padding-bottom: var(--chat-room, 0px);
+  /* 開いているノートの行を見せ直すときなど、中の行を動かして見せるときも、チャット欄の上で止める。 */
+  scroll-padding-bottom: var(--chat-room, 0px);
+}
+/* 空けているあいだは、時間割を 18em、タスクとタグの欄を見出しと2行ほど、ファイルの一覧を5行までしか縮めない
+   （低い窓と同じく見出しだけまで縮めると、タスクの案内が読めない）。入らない分は、右の列ごとスクロールして読む。 */
+body.chat-room:not([data-pane='right']) #side-panels {
+  min-height: calc(var(--panels) * var(--panel-min) + var(--files-on) * var(--files-min) + var(--timeline-on) * var(--timeline-basis));
 }
 
 /* カレンダーの下の欄（時間割・タスク・タグ・知らせ・ファイルの一覧）を入れる枠（0.1.5 M3。時間割は 0.1.7 から）。カレンダーの下の残りの高さを、そのまま使う。
