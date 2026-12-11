@@ -3,12 +3,13 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import type { Band } from '../types'
+import type { Band, ChatLinks } from '../types'
 import { chatFile, hexOf, hideKeys, isSentText, lineMention, linkDir, MAX_TEXT, newLinkText, quoteForPrompt, readMentions, titleFrom, withNote, type EditorState } from './chat'
 import { summarizeTranscript } from './chat-log'
 import { builtinNames, chatCommands, commandOfTurn, findCommand, parseSlash, sameCommand, type ChatCommand } from './commands'
 import { compareVersions, ensureBinary, installedBinary, newerMod, onlyNewerInstalled, removeOldVersions } from './install'
 import { resolveLang, text, type Lang } from './i18n'
+import { addNoteDockLinks } from './links'
 import { editorUrl, openPrompt, retryPrompt } from './open'
 import { markOpened, readOpened, saveRefresh, type OpenedEntry, type RefreshEntry } from './opened'
 import { baseName, canonicalRoot, hostInfo, joinPath, makeStateDirCmd, moveCmd, PRODUCT, refusedReason, rootKey, runCmd, type HostInfo, type Os } from './platform'
@@ -94,6 +95,7 @@ export type Io = {
   startServer: (host: HostInfo, bin: string, root: string, vaultId: string, lang?: Lang) => Promise<Started>
   readServerInfo: (host: HostInfo, vaultId: string) => Promise<ServerInfo | null>
   setBand: (band: Band) => Promise<void>
+  setLinks: (links: ChatLinks) => Promise<void> // 返事の中のノートのリンクに「NoteDock」を足すための値（0.1.17）
   registerTools: (ctx: ToolContext) => Promise<ToolFailure[] | void> // 断られたツールの名前と理由（空なら全部登録できた）
   randomLink: () => string // 推測できない番号（このチャットとエディターを結び付ける）
   hashLink: (raw: string) => Promise<string> // 番号のハッシュ（結び付けのフォルダーの名前）
@@ -112,6 +114,7 @@ export type Io = {
 }
 
 const bandAtom = atom({ plugin: 'notedock', key: 'band' } as const, null)
+const linksAtom = atom({ plugin: 'notedock', key: 'chatLinks' } as const, null)
 const LINK_RE = /^[A-Za-z0-9_-]{43}$/ // 乱数（32バイト）を base64url にした形
 const FOLDER_RE = /^[0-9a-f]{64}$/ // 結び付けのフォルダーの名前（乱数のハッシュ）
 const BIND_KEEP = 5 // 同時に使える結び付けの合図の数（開き直しや /note を重ねたとき）
@@ -152,6 +155,7 @@ export function ioFor($: Host, over: Partial<Io> = {}): Io {
     startServer: (host, bin, root, id, lang) => startServer($, host, bin, root, id, lang),
     readServerInfo: (host, id) => readServerInfo($, host, id),
     setBand: band => update($, bandAtom, () => band),
+    setLinks: links => update($, linksAtom, () => links),
     registerTools: ctx => registerTools($, ctx),
     randomLink: () => {
       const bytes = new Uint8Array(32)
@@ -231,7 +235,7 @@ export function bandTree(band: Exclude<Band, null>, ui: any, press: (today: bool
 type Base =
   | { kind: 'skip' } // 何もしない（場所をたどれない、ホームなど）
   | { kind: 'problem'; text: string } // 帯に理由だけを出す
-  | { kind: 'ok'; host: HostInfo; root: string; key: string }
+  | { kind: 'ok'; host: HostInfo; root: string; key: string; raw: string } // raw はチャットのフォルダーの書き方のまま（たどる前）
 
 // Modが送った「開いてください」の頼み。
 type Sent = {
@@ -305,6 +309,7 @@ export function createNotedock(opts: { version?: string } = {}) {
   let busy = false // 押したあと、button か problem に戻るまで true（二度押しを受け付けない）
   let queued: { today: boolean; req: number } | null = null
   let shown = 'null'
+  let linksShown: string | undefined // 最後に書いた chatLinks（undefined は、まだ書いていない）
   let sent: Sent | null = null
   // 表示の言語（0.1.8）。帯・知らせ・/note の返事・エディターのチャット欄に書く文に使う。
   // 始まったときは Claude Code の language だけで決め、保存フォルダーが分かってからは language.json（NoteDock 全体の設定）も読む（refreshLang）。
@@ -422,6 +427,26 @@ export function createNotedock(opts: { version?: string } = {}) {
     await io.setBand(band && { ...band })
   }
 
+  // 返事の中のノートのリンクの後ろに「NoteDock」のリンクを足すための値を書く（0.1.17、BL-069、A-004 log-066）。
+  // 値を入れるのは、このチャットで NoteDock を開いていて、サーバーが動いているときだけ。「このチャットで開いている」は、
+  // このチャットの番号（link）があること：帯の「ノートを開く」、/note、open_note のどれかで、このチャットが鍵つきのリンクを出した。
+  // アプリのブラウザーのパネルは、このチャットで開いたサーバーのタブにだけ localhost のリンクを送るので、ほかのチャットでは出さない。
+  async function renderLinks(): Promise<void> {
+    let value: ChatLinks = null
+    if (stage === 'screen' && base?.kind === 'ok' && active && link && watchState?.kind === 'running') {
+      const roots = base.raw && base.raw !== base.root ? [base.root, base.raw] : [base.root]
+      value = { port: watchState.running.port, roots, os: base.host.os, lang }
+    }
+    const s = JSON.stringify(value)
+    if (s === linksShown) return
+    linksShown = s
+    try {
+      await io.setLinks(value)
+    } catch {
+      linksShown = undefined // 書けなければ、次の見回りで書き直す
+    }
+  }
+
   function getBase(): Promise<Base> {
     basePromise ??= computeBase().then(b => (base = b))
     return basePromise
@@ -439,7 +464,7 @@ export function createNotedock(opts: { version?: string } = {}) {
     const why = refusedReason(root, host)
     if (why === 'network') return { kind: 'problem', text: say('register.network') }
     if (why === 'broad') return { kind: 'skip' }
-    return { kind: 'ok', host, root, key: rootKey(root, host.os) }
+    return { kind: 'ok', host, root, key: rootKey(root, host.os), raw }
   }
 
   // 予備のチャット（~/.claude/spares/ で始まり、メッセージを送ると選んだフォルダーへ移る）では、
@@ -1344,6 +1369,7 @@ export function createNotedock(opts: { version?: string } = {}) {
     }
     if (sent && pressStage === 'opening' && t - sent.at >= OPEN_WAIT_MS) await finishOpening()
     if ((notice && t >= notice.until) || (replaceNote && replaceNote.until !== 0 && t >= replaceNote.until)) await render()
+    await renderLinks()
   }
 
   return {
@@ -1594,6 +1620,16 @@ export function wire(on: Parameters<Register>[0], nd: ReturnType<typeof createNo
       },
       nd.lang(),
     ) as any
+  })
+
+  // 返事の中の、Vault の中のノートへのリンクの後ろに「NoteDock」のリンクを足す（0.1.17、BL-069）。デスクトップアプリだけ。
+  // 書き換えるのは描き方だけで、保存された返事は変わらない。値（chatLinks）を読むので、値が変われば描き直される。
+  on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
+    if (e.surface !== 'desktop') return next(e)
+    const at = ((await read($, linksAtom)) ?? null) as ChatLinks
+    if (!at) return next(e)
+    const text = addNoteDockLinks(e.props.text, at)
+    return text === e.props.text ? next(e) : next({ ...e, props: { ...e.props, text } })
   })
 
   on('command.run', { command: 'note' }, async (_$, e) => nd.note(e.args ?? ''))
