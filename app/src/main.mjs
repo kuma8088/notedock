@@ -1671,6 +1671,19 @@ function setupChatBox() {
   for (const column of columns) sideWatch.observe(column)
   window.addEventListener('resize', syncSide)
   syncSide()
+  // 右上に置いたチャット欄とたたんだときのボタンは、書式のボタンの段より下に置く（0.1.17、A-004 log-064・log-065）。0.1.16 で右の列の左へ動かしたため、段の右の端のボタンを隠していた。
+  // 段は幅が狭いと折り返して高くなるので、下の端を測って --chat-top に入れる（style.css の [data-dock='top-right']）。段が隠れているときは 0.1.16 と同じ 56px。
+  const toolbar = $('toolbar')
+  const syncTop = () => {
+    const bottom = toolbar.hidden ? 0 : toolbar.getBoundingClientRect().bottom
+    document.body.style.setProperty('--chat-top', bottom ? `${Math.ceil(bottom) + 8}px` : '')
+  }
+  const topWatch = new ResizeObserver(syncTop)
+  topWatch.observe(toolbar)
+  topWatch.observe($('bar'))
+  topWatch.observe($('update-notice')) // 段のすぐ上に出る新しい版の知らせ。出ると段の大きさは変わらずに下へずれる
+  window.addEventListener('resize', syncTop)
+  syncTop()
   // 本文の下の余白（style.css の --chat-pad）を、下に置いたチャット欄の実際の高さに合わせる（0.1.16、A-004 log-060）。本文を一番下までスクロールすれば、最後の行がチャット欄の上に出る。
   // たたんでいるあいだは「Claude」のボタンの上の端まで（ボタンの高さと窓の下の端からの間で約 45px）の余白をとり、最後の行がボタンにかからない所まで出せるようにする（A-004 log-061）。
   // 会話を広げた、入力欄が伸びた、高さを変えたとき（チャット欄の大きさが変わる）と、窓の大きさが変わったとき、置き場所を変えたとき、開いたとき・たたんだときに合わせ直す。

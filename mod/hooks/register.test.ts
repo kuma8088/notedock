@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { bandTree, createNotedock, ioFor, notePathFrom, wire } from './register'
+import { pickVault } from './opened'
 import { readServerInfo, vaultDirOf } from './server'
 
 // テストの `$` には env・process・fs が無いので、使う分だけの代役を作る。
@@ -1680,6 +1681,87 @@ test('差し替えたら、古いフォルダーで調べた Vault の ID を捨
   claim(x)
   await x.nd.note('Home.md')
   expect(x.vaultRoots[x.vaultRoots.length - 1]).toBe(ROOT)
+})
+
+
+// 0.1.17、BL-068：サブフォルダーで始めたチャットでも、上の階層で開いたことのある Vault を開く（A-004 log-062・log-065）。
+const SUB = `${ROOT}/sub`
+const opened = (...keys: string[]) => JSON.stringify(Object.fromEntries(keys.map(k => [k, { at: 1 }])))
+
+test('上の Vault：サブフォルダーで始めたチャットで押すと、上の階層の Vault を開き、今日のノートのボタンと Vault の設定を使う', async () => {
+  const x = world({ root: SUB, opened: true, installed: true, running: true })
+  x.dirs.add(SUB)
+  x.files.set(`${VDIR}/settings.json`, JSON.stringify({ periodic: { root: '90_Periodic' } }))
+  await x.start()
+  await x.advance(6000)
+  // 押す前から、上の階層の Vault の見張りを始めている（上の階層のチャットと同じ）
+  expect(x.vaultRoots.length).toBeGreaterThan(0)
+  expect(x.vaultRoots.every(r => r === ROOT)).toBe(true)
+  expect(x.band()).toEqual({ kind: 'button', today: true })
+  await pressAndSend(x, true)
+  expect(x.prompts.length).toBe(1)
+  expect(x.prompts[0]?.text).toContain('today=1')
+  // opened.json にはサブフォルダーを足さない
+  expect(Object.keys(x.json(`${STATE}/opened.json`))).toEqual([ROOT])
+  expect(x.vaultRoots.every(r => r === ROOT)).toBe(true)
+})
+
+test('上の Vault：記録にチャットのフォルダーと上の階層の両方があれば、上の階層を開く', async () => {
+  const x = world({ root: SUB, installed: true })
+  x.dirs.add(SUB)
+  x.files.set(`${STATE}/opened.json`, opened(SUB, ROOT))
+  await x.start()
+  await x.advance(6000)
+  expect(x.vaultRoots.length).toBeGreaterThan(0)
+  expect(x.vaultRoots.every(r => r === ROOT)).toBe(true)
+})
+
+test('上の Vault：上の階層に記録がなければ、今と同じくチャットのフォルダーを開いて記録する', async () => {
+  const x = world({ root: SUB })
+  x.dirs.add(SUB)
+  await x.start()
+  await pressAndSend(x)
+  expect(Object.keys(x.json(`${STATE}/opened.json`))).toEqual([SUB])
+  expect(x.vaultRoots[x.vaultRoots.length - 1]).toBe(SUB)
+})
+
+test('上の Vault：チャットを始めたあとでほかのチャットが上の階層を開いていれば、押したときに上の階層へ差し替える', async () => {
+  const x = world({ root: SUB })
+  x.dirs.add(SUB)
+  await x.start()
+  x.files.set(`${STATE}/opened.json`, opened(ROOT))
+  await pressAndSend(x)
+  expect(Object.keys(x.json(`${STATE}/opened.json`))).toEqual([ROOT])
+  expect(x.vaultRoots[x.vaultRoots.length - 1]).toBe(ROOT)
+})
+
+test('上の Vault：上の階層をたどるときに、フォルダーを読みに行かない（stat の回数がチャットのフォルダーで始めたときと同じ）', async () => {
+  const top = world({ opened: true })
+  await top.start()
+  const sub = world({ root: SUB, opened: true })
+  sub.dirs.add(SUB)
+  await sub.start()
+  expect(sub.counts.stat).toBe(top.counts.stat)
+})
+
+test('上の Vault の選び方：いちばん上を選び、区切りの途中では当てない。広すぎるフォルダーは記録にあっても選ばない', () => {
+  const mac = { os: 'darwin' as const, home: '/Users/u', stateDir: STATE, target: 'aarch64-apple-darwin' as const, systemRoot: null }
+  const rec = (...keys: string[]) => Object.fromEntries(keys.map(k => [k, { at: 1 }]))
+  expect(pickVault('/V/notes/a/b', mac, rec('/V/notes/a', '/V/notes'))).toBe('/V/notes')
+  expect(pickVault('/V/notes/a/b', mac, rec('/V/notes/a'))).toBe('/V/notes/a')
+  expect(pickVault('/V/notes/a/b', mac, rec('/V/notes/a/b'))).toBe('/V/notes/a/b')
+  expect(pickVault('/V/notes/a/b', mac, {})).toBe('/V/notes/a/b')
+  expect(pickVault('/V/notes2/a', mac, rec('/V/notes'))).toBe('/V/notes2/a')
+  expect(pickVault('/Users/u/work/a', mac, rec('/Users/u', '/Users', '/'))).toBe('/Users/u/work/a')
+  expect(pickVault('/Users/u/work/a', mac, rec('/Users/u', '/Users/u/work'))).toBe('/Users/u/work')
+})
+
+test('上の Vault の選び方：Windows は記録の小文字のキーで照らし、返す場所はチャットのフォルダーの書き方のまま', () => {
+  const win = { os: 'win32' as const, home: 'C:\\Users\\u', stateDir: 'C:\\Users\\u\\AppData\\Local\\NoteDock', target: 'x86_64-pc-windows-msvc' as const, systemRoot: 'C:\\Windows' }
+  const rec = (...keys: string[]) => Object.fromEntries(keys.map(k => [k, { at: 1 }]))
+  expect(pickVault('C:\\Users\\u\\Notes\\Sub', win, rec('c:\\users\\u\\notes'))).toBe('C:\\Users\\u\\Notes')
+  expect(pickVault('C:\\Users\\u\\Notes\\Sub', win, rec('c:\\users\\u', 'c:\\', 'c:'))).toBe('C:\\Users\\u\\Notes\\Sub')
+  expect(pickVault('D:\\Vault\\Sub', win, rec('d:\\vault'))).toBe('D:\\Vault')
 })
 
 

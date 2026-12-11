@@ -200,7 +200,7 @@ test('chatSideWidth：出ている列のいちばん左の端から、窓の右�
 
 test('チャット欄の置き場所：右と真ん中の置き場所と幅は --chat-side を使い、main.mjs は右の列と目次を見張って --chat-side を入れる', () => {
   const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-  assert.match(css, /\[data-dock='top-right'\] \{ right: calc\(var\(--chat-side, 0px\) \+ 16px\); top: 56px; \}/)
+  assert.match(css, /\[data-dock='top-right'\] \{ right: calc\(var\(--chat-side, 0px\) \+ 16px\); top: var\(--chat-top, 56px\); \}/)
   assert.match(css, /\[data-dock='bottom-right'\] \{ right: calc\(var\(--chat-side, 0px\) \+ 16px\); bottom: 16px; \}/)
   assert.match(css, /\[data-dock='bottom-center'\] \{ left: calc\(\(100vw - var\(--chat-side, 0px\)\) \/ 2\);/)
   assert.match(css, /#chat-panel \{[^}]*width: min\(var\(--chat-width, 460px\), calc\(100vw - var\(--chat-side, 0px\) - 32px\)\);/)
@@ -215,6 +215,25 @@ test('チャット欄の置き場所：右と真ん中の置き場所と幅は -
   assert.match(main, /chatSide = chatSideWidth\(innerWidth, rects\)/)
   assert.match(main, /setProperty\('--chat-side', `\$\{chatSide\}px`\)/)
   assert.match(main, /window\.addEventListener\('resize', syncSide\)/)
+})
+
+test('チャット欄の置き場所：右上だけは書式のボタンの段の下の端（--chat-top）から置き、高さもその分を引く。ほかの置き場所は 0.1.16 のまま（0.1.17、A-004 log-064・log-065）', () => {
+  const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  assert.match(css, /#chat-panel\[data-dock='top-right'\] \{ max-height: calc\(100vh - var\(--chat-top, 56px\) - 16px\); \}/)
+  assert.match(css, /\[data-dock='top-left'\] \{ left: 16px; top: 56px; \}/)
+  assert.equal((css.match(/--chat-top/g) ?? []).length, 2)
+  // 右上にたたんだボタンは知らせ（toast）の高さに来るので、開いたチャット欄を上に置いたときと同じく、知らせを下に出す。
+  assert.match(css, /body:has\(#chat-open\[data-dock='top-right'\]:not\(\[hidden\]\)\) #toast \{ top: auto; bottom: 18px; \}/)
+  assert.match(css, /body\.paste-ready:has\(#chat-open\[data-dock='top-right'\]:not\(\[hidden\]\)\) #toast \{ bottom: 64px; \}/)
+  const main = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8')
+  // 段が隠れていれば変数を消して 56px に戻す。出ていれば段の下の端から 8px 下。
+  assert.match(main, /const bottom = toolbar\.hidden \? 0 : toolbar\.getBoundingClientRect\(\)\.bottom/)
+  assert.match(main, /setProperty\('--chat-top', bottom \? `\$\{Math\.ceil\(bottom\) \+ 8\}px` : ''\)/)
+  // 段の折り返し（窓の幅）と、段の出し入れで測り直す。
+  assert.match(main, /topWatch\.observe\(toolbar\)/)
+  assert.match(main, /topWatch\.observe\(\$\('bar'\)\)/)
+  assert.match(main, /topWatch\.observe\(\$\('update-notice'\)\)/)
+  assert.match(main, /window\.addEventListener\('resize', syncTop\)/)
 })
 
 test('chatSideWidth：列が出ていない（幅が0）ときは 0。チャット欄は今までどおり窓の端から置く', () => {
