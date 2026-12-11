@@ -61,6 +61,7 @@ export async function markOpened($: Host, host: HostInfo, key: string, patch: Pa
 // フォルダーの差し替えの記録：<保存フォルダー>/refresh.json。
 // 予備のチャット（~/.claude/spares/ で始まり、あとで選んだフォルダーへ移る）で、押したときにフォルダーを取り直して
 // 差し替えたことを残す。修正が効いたかを、あとから本人の手を借りずに確かめるため。最新の REFRESH_KEEP 件だけ残す。
+// 0.1.17 からは、チャットを始めたあとに上の階層のフォルダーが opened.json に入り、押したときに上の Vault へ差し替えたときも残す。
 export type RefreshEntry = { at: number; from: string; to: string }
 export const REFRESH_KEEP = 20
 
