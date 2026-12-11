@@ -112,12 +112,13 @@ export const OPEN_NOTE_TOOL = {
     `Show a note in the ${PRODUCT} editor in the browser panel. Give the path of the note relative to the vault folder. ` +
     ASK_ONLY +
     'The request may come together with other work in the same message, for example "Summarize this week\'s meetings into a note and show it". ' +
+    'To jump to a heading, give the path with .md, then # and the heading (e.g. Meetings/2026-12-10.md#Decisions). If the whole path ends with .md, it is taken as the name of the note even when it contains .md#. ' +
     'This tool does not read or change notes. It returns an address: open it in the browser panel and do nothing else. If the note does not exist, the editor asks the user whether to create it.',
   isDeferred: true,
   inputSchema: {
     type: 'object',
     properties: {
-      path: { type: 'string', description: 'Path of the note relative to the vault folder (e.g. Meetings/2026-12-10.md). .md may be left out' },
+      path: { type: 'string', description: 'Path of the note relative to the vault folder (e.g. Meetings/2026-12-10.md). .md may be left out. To jump to a heading, write .md, then # and the heading (e.g. Meetings/2026-12-10.md#Decisions). Without .md#, the whole text is taken as the name of the note. If the whole path ends with .md, it is taken as the name of the note even when it contains .md#' },
     },
     required: ['path'],
   },
@@ -127,8 +128,12 @@ export const MSG_BAD_NOTE_PATH = `Give the path of a note inside the vault open 
 
 // open_note の path を、Vault から見た「/」区切りの場所に直す。Vault の中の絶対パスは中の場所にする。
 // 空、文字でない、Vault の外（.. を含む、Vault の外の絶対パス）は null。.md がなければ足す。
+// 「ノート.md#見出し」の .md# より後ろは見出しなので、場所には入れない（openNoteAnchor。0.1.16）。
 export function openNotePath(input: unknown, root: string, os: Os): string | null {
-  if (typeof input !== 'string') return null
+  return typeof input === 'string' ? notePathOf(splitNoteAnchor(input)[0], root, os) : null
+}
+
+function notePathOf(input: string, root: string, os: Os): string | null {
   const typed = input.trim()
   if (!typed) return null
   const parts = (p: string) => p.split(/[\\/]+/).filter(part => part !== '' && part !== '.')
@@ -142,6 +147,19 @@ export function openNotePath(input: unknown, root: string, os: Os): string | nul
   if (rest.length === 0 || rest.some(part => part === '..')) return null
   const path = rest.join('/')
   return /\.md$/i.test(path) ? path : `${path}.md`
+}
+
+// open_note の path の見出し（なければ ''）。
+export function openNoteAnchor(input: unknown): string {
+  return typeof input === 'string' ? splitNoteAnchor(input)[1].trim() : ''
+}
+
+// 見出しとして分けるのは「.md#」があるときだけ（0.1.16、A-004 log-059）。最初の .md# で分ける（見出しの中には / や .md# も書けるため）。
+// .md で終わる場所（名前に .md# が入ったノート）と、.md# のない場所は、0.1.15 と同じく全体をノートの名前にする（名前とフォルダーには # も使えるため）。
+function splitNoteAnchor(input: string): [string, string] {
+  if (/\.md\s*$/i.test(input)) return [input, '']
+  const md = input.toLowerCase().indexOf('.md#')
+  return md < 0 ? [input, ''] : [input.slice(0, md + 3), input.slice(md + 4)]
 }
 
 // open_note の結果。Claude に読ませる文なので英語。開いているノートの場所は、リンクの中にだけ入れる（ツールに渡された文を、指示の文に混ぜない）。
