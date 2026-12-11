@@ -12,6 +12,7 @@ import { breaksFrontmatter, editableExtensions, endQuietAfterClick, focusEndsQui
 import { cursorQuiet, hiddenRanges, keyEndsQuiet, noteContext, previewField, quietAfter, setComposing, setCursorQuiet, setMode, togglePropsPanel, typingStart } from '../src/preview.mjs'
 import { WikiLinkWidget } from '../src/widgets.mjs'
 import htmlText from '../src/i18n/html.mjs'
+import { parsed } from './parsed.mjs'
 
 // 閲覧の表示をなくした（2026-11-25）。画面に、閲覧へ切り替えるボタンやキーの案内が戻っていないことを確かめる。
 test('表示の切り替えのボタンは「編集」と「ソース」の2つだけ', () => {
@@ -79,11 +80,11 @@ test('貼り付けた先がどこか（入力欄か、本文か）を調べる',
 const FRONT = /^---\n[\s\S]*?\n---(?:\n|$)/
 function opened(doc, { editable = true } = {}) {
   const front = doc.match(FRONT)
-  let state = EditorState.create({
+  let state = parsed(EditorState.create({
     doc,
     selection: EditorSelection.cursor(front ? Math.min(front[0].length, doc.length) : 0),
     extensions: [noteMarkdown(), noteContext.of({ path: 'a/b.md', known: new Set(['b.md']), editable }), previewField, editableExtensions(editable)],
-  })
+  }))
   state = state.update({ selection: { anchor: typingStart(state, state.selection.main.head) } }).state
   return state.update({ effects: setCursorQuiet.of(true) }).state
 }
@@ -102,7 +103,7 @@ const wikiWidgets = (state) => {
 
 test('開いた直後は、カーソルが先頭にあっても記号を出さない（見出し・太字・先頭の [[ ]]）', () => {
   // 印がなければ、カーソルの行の記号が見える（ふつうの編集の動き）。
-  const plain = EditorState.create({ doc: '# 見出し\n\n本文', extensions: [noteMarkdown(), noteContext.of({ path: 'a/b.md', known: new Set() }), previewField] })
+  const plain = parsed(EditorState.create({ doc: '# 見出し\n\n本文', extensions: [noteMarkdown(), noteContext.of({ path: 'a/b.md', known: new Set() }), previewField] }))
   assert.equal(cursorQuiet(plain), false)
   assert.deepEqual(hiddenRanges(plain), [])
   // 印があれば、見出しの # も、太字の ** も隠れる。
@@ -433,7 +434,7 @@ test('Cmd+V でノートを開く処理は左右どちらの枠でも使い、�
 // ノートの情報の欄（frontmatter）を、編集の表示のキーで壊さない（欄の何もない所を押してから Backspace で「---T」になった不具合）。
 const TASK = '---\ntitle: "試しの課題"\nstatus: 未着手\nstart:\ndue:\n---\nT\n'
 function guarded(doc, anchor, mode = 'live') {
-  const state = EditorState.create({ doc, selection: { anchor }, extensions: [noteMarkdown(), noteContext.of({ path: 'a.md', known: new Set() }), previewField, frontmatterGuard] })
+  const state = parsed(EditorState.create({ doc, selection: { anchor }, extensions: [noteMarkdown(), noteContext.of({ path: 'a.md', known: new Set() }), previewField, frontmatterGuard] }))
   return mode === 'live' ? state : state.update({ effects: setMode.of(mode) }).state
 }
 // キーで本文を書き換えたときの本文（エディターのコマンドと同じ変更）。
@@ -603,7 +604,7 @@ test('欄だけのノート：閉じの --- のすぐあとで打った文字は
 // 日本語の変換中の変更を止めると、エディターの「変換中」の状態が戻らず、自動保存が止まり続けた（再レビューの指摘）。
 // 変換中は止めずに覚えておき、変換が終わったとき（setComposing(false) と同じ変更）に、欄を壊していたら取り消す。
 function composeEditor(doc, anchor) {
-  return EditorState.create({ doc, selection: { anchor }, extensions: [noteMarkdown(), noteContext.of({ path: 'a.md', known: new Set() }), previewField, frontmatterGuard, history()] })
+  return parsed(EditorState.create({ doc, selection: { anchor }, extensions: [noteMarkdown(), noteContext.of({ path: 'a.md', known: new Set() }), previewField, frontmatterGuard, history()] }))
 }
 // エディターの変換（compositionstart で setComposing(true)、DOM の変更は input.type.compose、終わりに frontmatterRepair と setComposing(false)）と同じ順の変更。
 function compose(state, steps) {
@@ -676,7 +677,7 @@ test('日本語の変換：ソースの表示と読み取り専用では、欄�
   assert.equal(frontmatterRepair(state), null)
   assert.equal(compose(source, [{ changes: { from: end, insert: 'あ' }, selection: { anchor: end + 1 } }]).doc.toString(), broken)
   // 読み取り専用（編集できないノート）でも覚えない。
-  const locked = EditorState.create({ doc: TASK, selection: { anchor: end }, extensions: [noteMarkdown(), noteContext.of({ path: 'a.md', known: new Set() }), previewField, frontmatterGuard, history(), EditorState.readOnly.of(true)] })
+  const locked = parsed(EditorState.create({ doc: TASK, selection: { anchor: end }, extensions: [noteMarkdown(), noteContext.of({ path: 'a.md', known: new Set() }), previewField, frontmatterGuard, history(), EditorState.readOnly.of(true)] }))
   assert.equal(compose(locked, [{ changes: { from: end, insert: 'あ' } }]).doc.toString(), broken)
   // 編集の表示では、今までどおり取り消す。
   assert.equal(compose(composeEditor(TASK, end), [{ changes: { from: end, insert: 'あ' }, selection: { anchor: end + 1 } }]).doc.toString(), TASK)

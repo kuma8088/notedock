@@ -13,6 +13,7 @@ import { noteContext, previewField } from '../src/preview.mjs'
 import { ImageWidget, renderInline } from '../src/widgets.mjs'
 import { scanVault } from '../server/paths.mjs'
 import { makeTempDir } from './tmp.mjs'
+import { parsed } from './parsed.mjs'
 
 const ASSETS = new Set([
   'attachments/diagram.png',
@@ -24,11 +25,11 @@ const ASSETS = new Set([
 ])
 
 function make(doc, { cursor = doc.length, path = 'notes/a.md', assets = ASSETS } = {}) {
-  return EditorState.create({
+  return parsed(EditorState.create({
     doc,
     selection: EditorSelection.cursor(cursor),
     extensions: [noteMarkdown(), noteContext.of({ path, known: new Set(), assets }), previewField],
-  })
+  }))
 }
 
 function nodes(state, name) {

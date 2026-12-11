@@ -9,6 +9,7 @@ import { parseWikiLink, resolveHref, resolveWikiTarget, wikiLinkOf } from '../sr
 import { noteMarkdown } from '../src/markdown-ext.mjs'
 import { noteContext, previewField, setMode } from '../src/preview.mjs'
 import { WikiLinkWidget } from '../src/widgets.mjs'
+import { parsed } from './parsed.mjs'
 
 const KNOWN = new Set([
   'Home.md',
@@ -25,11 +26,11 @@ const KNOWN = new Set([
 ])
 
 function make(doc, { cursor = doc.length, path = 'a/b.md', known = KNOWN } = {}) {
-  return EditorState.create({
+  return parsed(EditorState.create({
     doc,
     selection: EditorSelection.cursor(cursor),
     extensions: [noteMarkdown(), noteContext.of({ path, known }), previewField],
-  })
+  }))
 }
 
 function wikiNodes(state) {

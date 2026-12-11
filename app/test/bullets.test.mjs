@@ -6,13 +6,14 @@ import { EditorSelection, EditorState } from '@codemirror/state'
 import { noteMarkdown } from '../src/markdown-ext.mjs'
 import { buildDecorations, noteContext } from '../src/preview.mjs'
 import { BulletWidget } from '../src/widgets.mjs'
+import { parsed } from './parsed.mjs'
 
 function bullets(doc, cursor = doc.length) {
-  const state = EditorState.create({
+  const state = parsed(EditorState.create({
     doc,
     selection: EditorSelection.cursor(cursor),
     extensions: [noteMarkdown(), noteContext.of({ path: 'a.md', known: null })],
-  })
+  }))
   const out = []
   buildDecorations(state, { mode: 'reading' }).between(0, doc.length, (from, to, deco) => {
     if (deco.spec.widget instanceof BulletWidget) out.push([state.doc.lineAt(from).number, deco.spec.widget.symbol])

@@ -6,6 +6,7 @@ import { EditorSelection, EditorState } from '@codemirror/state'
 
 import { hashContext, headingNames, mergeTags, nextHashMark, tagChoices, tagCompletion } from '../src/complete.mjs'
 import { noteMarkdown } from '../src/markdown-ext.mjs'
+import { parsed } from './parsed.mjs'
 
 // # の補完（M2）。候補の出し方は DOM に頼らないので、本物の CompletionContext で確かめる。
 // 印の移り変わり（nextHashMark）もここで確かめる。キー（Enter・Tab・矢印）と見た目は、EditorView が要る（node には DOM がない）ので、
@@ -20,7 +21,7 @@ const SERVER = [
 ]
 
 function make(doc, cursor = doc.length) {
-  return EditorState.create({ doc, selection: EditorSelection.cursor(cursor), extensions: [noteMarkdown()] })
+  return parsed(EditorState.create({ doc, selection: EditorSelection.cursor(cursor), extensions: [noteMarkdown()] }))
 }
 
 function complete(doc, { server = SERVER, cursor = doc.length } = {}) {

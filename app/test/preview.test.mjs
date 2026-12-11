@@ -17,13 +17,14 @@ import { buildTaskTable, withTaskStatus } from '../src/task-check.mjs'
 import { addColumn, addRow, deleteRow, parseTable, replaceCell, setAlign, sortRows, splitRow } from '../src/table-model.mjs'
 import { CalloutTitleWidget, CheckboxWidget, CodeCopyWidget, FrontmatterWidget, TaskAliasWidget, TaskRelatedWidget, TableWidget, cleanCss, hasExternalRef, imagePlan, isExternalHref, keepHref, samePropLinks } from '../src/widgets.mjs'
 import { deleteProperty, inferType, parseFrontmatter, renameProperty, setProperty } from '../src/yaml-lite.mjs'
+import { parsed } from './parsed.mjs'
 
 function make(doc, cursor = doc.length) {
-  return EditorState.create({
+  return parsed(EditorState.create({
     doc,
     selection: EditorSelection.cursor(cursor),
     extensions: [noteMarkdown(), noteContext.of({ path: 'a/b.md', known: new Set(['a/c.md']) }), previewField],
-  })
+  }))
 }
 
 test('太字の記号はふだん隠れ、カーソルが入ると見える', () => {
@@ -213,11 +214,11 @@ test('編集できないノート（読み取り専用）は編集の表示で�
   const at = text.indexOf('太字')
   const editableState = make(text, at)
   assert.deepEqual(hiddenRanges(editableState), ['# '])
-  const locked = EditorState.create({
+  const locked = parsed(EditorState.create({
     doc: text,
     selection: EditorSelection.cursor(at),
     extensions: [noteMarkdown(), noteContext.of({ path: 'a/b.md', known: new Set(), editable: false }), previewField, EditorState.readOnly.of(true)],
-  })
+  }))
   assert.deepEqual(hiddenRanges(locked), ['# ', '**', '**'])
 })
 
@@ -350,11 +351,11 @@ test('引用や箇条書きの中の表は、部品にせず文字のまま見�
 
 test('編集できないノートでは、表とチェックを変えられないようにする', () => {
   const text = '| a | b |\n| --- | --- |\n| 1 | 2 |\n\n- [ ] 項目\n\n次の行'
-  const locked = EditorState.create({
+  const locked = parsed(EditorState.create({
     doc: text,
     selection: EditorSelection.cursor(text.length),
     extensions: [noteMarkdown(), noteContext.of({ path: 'a/b.md', known: new Set(), editable: false }), previewField, EditorState.readOnly.of(true)],
-  })
+  }))
   assert.equal(widgetsOf(locked, TableWidget)[0].readOnly, true)
   assert.equal(widgetsOf(locked, CheckboxWidget)[0].readOnly, true)
   // 編集できるノート（編集の表示）では、表もチェックも変えられる。
@@ -367,11 +368,11 @@ test('プロパティ欄：ノートが編集できるか・動かしている�
   const text = '---\ntitle: "x"\ntype: task\nstatus: 未着手\nstart:\ndue: 2026-11-30\n---\n本文'
   // ノートが編集できれば、画面も編集できる（main.mjs が使う modes.mjs の editableExtensions）。
   const stateOf = ({ editable, busy = false }) => {
-    const base = EditorState.create({
+    const base = parsed(EditorState.create({
       doc: text,
       selection: EditorSelection.cursor(text.length),
       extensions: [noteMarkdown(), noteContext.of({ path: 'a/b.md', known: new Set(), editable }), previewField, editableExtensions(editable)],
-    })
+    }))
     return base.update({ effects: [setMode.of('live'), togglePropsPanel.of(true), setNoteBusy.of(busy)] }).state
   }
   const widgetOf = (opts) => {
@@ -606,11 +607,11 @@ const aliasKnown = new Set(['Tasks/a.md', 'Tasks/d.md', 'Notes/x.md', 'Notes/oth
 function makeTasks(doc, { cursor = doc.length, table = aliasTasks, editable = true, onTaskCheck = () => {}, path = 'Notes/x.md', withField = true } = {}) {
   const ctx = { path, known: aliasKnown, editable }
   if (onTaskCheck) ctx.onTaskCheck = onTaskCheck
-  return EditorState.create({
+  return parsed(EditorState.create({
     doc,
     selection: EditorSelection.cursor(cursor),
     extensions: [noteMarkdown(), noteContext.of(ctx), ...(withField ? [taskTableField.init(() => table)] : []), previewField],
-  })
+  }))
 }
 
 // 飾りを、テストで比べやすい形にする。
@@ -823,7 +824,7 @@ test('W：デイリーノートの [→タスク](../../../Tasks/…) の行は�
   const line = '- 買い物 [→タスク](../../../Tasks/2026-11-29-買い物%20%28急ぎ%29%20%231.md)'
   const at = (doc, path) => {
     const ctx = { path, known: new Set([DAY, '90_Periodic/2026/2026.md', 'Tasks/2026-11-29-買い物 (急ぎ) #1.md', 'Tasks/2026-11-29-古.md']), editable: true, onTaskCheck: () => {} }
-    return taskDecos(EditorState.create({ doc, selection: EditorSelection.cursor(doc.length), extensions: [noteMarkdown(), noteContext.of(ctx), taskTableField.init(() => table), previewField] }))
+    return taskDecos(parsed(EditorState.create({ doc, selection: EditorSelection.cursor(doc.length), extensions: [noteMarkdown(), noteContext.of(ctx), taskTableField.init(() => table), previewField] })))
   }
   const day = at(line + '\n\n次', DAY)
   assert.deepEqual(day.alias.map((item) => [item.from, item.path, item.inline]), [[2, 'Tasks/2026-11-29-買い物 (急ぎ) #1.md', false]])
@@ -842,11 +843,11 @@ test('W：デイリーノートの [→タスク](../../../Tasks/…) の行は�
 test('N1：タスクのノートのプロパティ欄に、goal・parent の行き先が渡る。タスクでないノートには渡らない', () => {
   const known = new Set(['Tasks/x.md', 'Tasks/親.md', '90_Periodic/2026/Weekly/2026-W48.md', 'Notes/a b (1).md'])
   const stateOf = (doc, { open = true, k = known } = {}) => {
-    const base = EditorState.create({
+    const base = parsed(EditorState.create({
       doc,
       selection: EditorSelection.cursor(doc.length),
       extensions: [noteMarkdown(), noteContext.of({ path: 'Tasks/x.md', known: k, editable: true }), previewField, editableExtensions(true)],
-    })
+    }))
     return base.update({ effects: [setMode.of('live'), togglePropsPanel.of(open)] }).state
   }
   const task = '---\ntitle: "x"\ntype: task\nstatus: 未着手\ngoal: "90_Periodic/2026/Weekly/2026-W48.md"\nparent: "[[Tasks/親|親のタスク]]"\n---\n本文'
@@ -876,11 +877,11 @@ test('N1：タスクのノートのプロパティ欄に、goal・parent の行�
 test('N1：goal・parent の行き先が変われば eq は false、同じなら true（読み直しで描き直さない）', () => {
   const doc = '---\ntype: task\nparent: "Tasks/親.md"\n---\n本文'
   const widgetWith = (known) => {
-    const base = EditorState.create({
+    const base = parsed(EditorState.create({
       doc,
       selection: EditorSelection.cursor(doc.length),
       extensions: [noteMarkdown(), noteContext.of({ path: 'Tasks/x.md', known, editable: true }), previewField, editableExtensions(true)],
-    })
+    }))
     return widgetsOf(base.update({ effects: [setMode.of('live'), togglePropsPanel.of(true)] }).state, FrontmatterWidget)[0]
   }
   const before = widgetWith(new Set(['Tasks/x.md']))
@@ -912,11 +913,11 @@ const RELATED_TASK = '---\ntitle: "x"\ntype: task\nstatus: 未着手\n---\n本�
 const relatedModel = (notes = ['Notes/a.md'], path = 'Tasks/x.md') =>
   relatedView(path, { taskList: { tasks: [{ path: 'Tasks/x.md', title: 'x', status: '未着手' }], truncated: false }, links: { notes, truncated: false } })
 function relatedState(doc, { path = 'Tasks/x.md', model = relatedModel(), tooltip = false, cursor = doc.length, open = true, field = true } = {}) {
-  const base = EditorState.create({
+  const base = parsed(EditorState.create({
     doc,
     selection: EditorSelection.cursor(cursor),
     extensions: [noteMarkdown(), noteContext.of({ path, known: new Set(), editable: true, ...(tooltip ? { isTooltip: true } : {}) }), ...(field ? [taskRelatedField] : []), previewField, editableExtensions(true)],
-  })
+  }))
   return base.update({ effects: [setMode.of(tooltip ? 'reading' : 'live'), togglePropsPanel.of(open), setTaskRelated.of(model)] }).state
 }
 function relatedAt(state) {
@@ -953,7 +954,7 @@ test('N2b：タスクのノートだけに出る。小窓・ソースの表示�
   // 中身を渡していない（null）
   assert.equal(relatedAt(relatedState(RELATED_TASK, { model: null })).length, 0)
   // 欄そのものがない状態（チャット欄など）
-  const bare = EditorState.create({ doc: RELATED_TASK, extensions: [noteMarkdown(), noteContext.of({ path: 'Tasks/x.md', known: new Set() }), previewField] })
+  const bare = parsed(EditorState.create({ doc: RELATED_TASK, extensions: [noteMarkdown(), noteContext.of({ path: 'Tasks/x.md', known: new Set() }), previewField] }))
   assert.equal(relatedAt(bare.update({ effects: setMode.of('live') }).state).length, 0)
   // ほかのノートの中身
   assert.equal(relatedAt(relatedState(RELATED_TASK, { model: relatedModel(['Notes/a.md'], 'Tasks/y.md') })).length, 0)
@@ -979,11 +980,11 @@ test('N2b：中身が同じなら入れ替えず eq が true、変われば描�
 // ---- タグの色（0.1.5 M4） ----
 
 function makeTagged(doc, colors, { cursor = doc.length } = {}) {
-  return EditorState.create({
+  return parsed(EditorState.create({
     doc,
     selection: EditorSelection.cursor(cursor),
     extensions: [noteMarkdown(), noteContext.of({ path: 'a.md', known: null }), tagColorsField.init(() => colors), previewField],
-  })
+  }))
 }
 
 function tagClasses(state) {
@@ -1040,7 +1041,7 @@ test('タグの色：表を入れ替えると描き直す。中身が同じ表�
 function makeCode(doc, { cursor = doc.length, mode = 'live', onCodeCopy = () => {} } = {}) {
   const ctx = { path: 'a/b.md', known: new Set() }
   if (onCodeCopy) ctx.onCodeCopy = onCodeCopy
-  let state = EditorState.create({ doc, selection: EditorSelection.cursor(cursor), extensions: [noteMarkdown(), noteContext.of(ctx), previewField] })
+  let state = parsed(EditorState.create({ doc, selection: EditorSelection.cursor(cursor), extensions: [noteMarkdown(), noteContext.of(ctx), previewField] }))
   if (mode !== 'live') state = state.update({ effects: setMode.of(mode) }).state
   return state
 }
