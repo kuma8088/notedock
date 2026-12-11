@@ -147,6 +147,13 @@ test('返事のリンク：. で始まるフォルダーやファイルと node_
   expect(addNoteDockLinks('[x](/Users/u/notes/a.b/c.md)', MAC)).toBe(`[x](/Users/u/notes/a.b/c.md)${nd('a.b/c.md')}`)
 })
 
+test('返事のリンク：字下げしたコードのかたまりは、空行をはさまずに続く行も中に入れる。リストのあとでも、ふつうの段落で区切れていればコードのかたまり', () => {
+  const cont = ['', '    a = 1', '    [b](/Users/u/notes/b.md)'].join('\n')
+  expect(addNoteDockLinks(cont, MAC)).toBe(cont)
+  const afterList = ['- 項目', '', '段落', '', '    [c](/Users/u/notes/c.md)'].join('\n')
+  expect(addNoteDockLinks(afterList, MAC)).toBe(afterList)
+})
+
 // 値があるときの書き換えは register.test.ts の「フックのつなぎ：返事を描くときは…」で確かめる（テストの環境では、Mod の $.state に値を入れられないため）。
 test('返事を描くとき：値がなければ、デスクトップでもほかでも、受け取ったまま下に渡す（フックは落ちない）', async ($, on) => {
   const seen: any[] = []
