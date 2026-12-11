@@ -433,6 +433,12 @@ test('開くノートのツール：「ノート#見出し」は # の前をノ�
   expect(openNoteAnchor('会議メモ.md')).toBe('')
   expect(openNoteAnchor('会議メモ#')).toBe('')
   expect(openNoteAnchor(undefined)).toBe('')
+  // 名前に # が入ったノート（「タスクにする」で作る名前など）は、.md で終わればそのまま開く。.md# のあとだけを見出しにする。
+  expect(openNotePath('Tasks/2026-11-29-買い物 (急ぎ) #1.md', '/V/notes', 'darwin')).toBe('Tasks/2026-11-29-買い物 (急ぎ) #1.md')
+  expect(openNoteAnchor('Tasks/2026-11-29-買い物 (急ぎ) #1.md')).toBe('')
+  expect(openNotePath('Tasks/買い物 #1.md#決めたこと', '/V/notes', 'darwin')).toBe('Tasks/買い物 #1.md')
+  expect(openNoteAnchor('Tasks/買い物 #1.md#決めたこと')).toBe('決めたこと')
+  expect(openNotePath('a.MD#見出し', '/V/notes', 'darwin')).toBe('a.MD')
 })
 
 test('開くノートのツール：結果はブラウザパネルで開くことだけを頼み、ノートの場所はリンクの中にだけ入る', () => {

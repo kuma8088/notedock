@@ -1661,7 +1661,7 @@ function setupChatBox() {
   // 高さは決まった値ではなく、そのときのチャット欄の位置と大きさで測る（会話を広げる、入力欄が伸びる、大きさを変える、たたむ、で変わる）。
   const side = $('side')
   const syncRoom = () => {
-    const room = panel.hidden || panel.dataset.dragging ? 0 : chatRoom(side.getBoundingClientRect(), panel.getBoundingClientRect())
+    const room = panel.hidden || panel.dataset.dragging ? 0 : chatRoom(side.getBoundingClientRect(), panel.getBoundingClientRect(), panel.dataset.dock)
     document.body.style.setProperty('--chat-room', `${room}px`)
     document.body.classList.toggle('chat-room', room > 0)
   }

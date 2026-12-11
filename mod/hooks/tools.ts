@@ -130,7 +130,7 @@ export const MSG_BAD_NOTE_PATH = `Give the path of a note inside the vault open 
 // 「ノート#見出し」の # より後ろは見出しなので、場所には入れない（openNoteAnchor。0.1.16）。
 export function openNotePath(input: unknown, root: string, os: Os): string | null {
   if (typeof input !== 'string') return null
-  const typed = input.split('#')[0].trim()
+  const typed = splitNoteAnchor(input)[0].trim()
   if (!typed) return null
   const parts = (p: string) => p.split(/[\\/]+/).filter(part => part !== '' && part !== '.')
   const same = (a: string, b: string) => (os === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b)
@@ -145,11 +145,18 @@ export function openNotePath(input: unknown, root: string, os: Os): string | nul
   return /\.md$/i.test(path) ? path : `${path}.md`
 }
 
-// open_note の path の、最初の # より後ろ（見出し）。なければ ''。
+// open_note の path の見出し（なければ ''）。
 export function openNoteAnchor(input: unknown): string {
-  if (typeof input !== 'string') return ''
+  return typeof input === 'string' ? splitNoteAnchor(input)[1].trim() : ''
+}
+
+// ノートの名前にも # は使えるので、「.md#」があればそこで分け、.md で終わる場所は分けない。どちらでもなければ最初の # で分ける。
+function splitNoteAnchor(input: string): [string, string] {
+  const md = input.toLowerCase().indexOf('.md#')
+  if (md >= 0) return [input.slice(0, md + 3), input.slice(md + 4)]
+  if (/\.md\s*$/i.test(input)) return [input, '']
   const at = input.indexOf('#')
-  return at < 0 ? '' : input.slice(at + 1).trim()
+  return at < 0 ? [input, ''] : [input.slice(0, at), input.slice(at + 1)]
 }
 
 // open_note の結果。Claude に読ませる文なので英語。開いているノートの場所は、リンクの中にだけ入れる（ツールに渡された文を、指示の文に混ぜない）。

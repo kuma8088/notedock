@@ -189,23 +189,26 @@ test('読み上げの値：時間割の境目は下の欄を順に押し縮め�
 test('chatRoom：チャット欄が右の列に重なる高さに、間の 8px を足す', () => {
   const side = { left: 1000, right: 1280, top: 80, bottom: 800 }
   // たたんだ会話（高さ 198）、広げた会話（高さ 620）。下の 16px も含めて空ける。
-  assert.equal(chatRoom(side, { left: 804, right: 1264, top: 586, bottom: 784 }), 222)
-  assert.equal(chatRoom(side, { left: 804, right: 1264, top: 164, bottom: 784 }), 644)
+  assert.equal(chatRoom(side, { left: 804, right: 1264, top: 586, bottom: 784 }, 'bottom-right'), 222)
+  assert.equal(chatRoom(side, { left: 804, right: 1264, top: 164, bottom: 784 }, 'bottom-right'), 644)
   // 小数は切り上げる（行の下の端が1px 隠れないように）。
-  assert.equal(chatRoom(side, { left: 804, right: 1264, top: 586.4, bottom: 784 }), 222)
+  assert.equal(chatRoom(side, { left: 804, right: 1264, top: 586.4, bottom: 784 }, 'bottom-right'), 222)
 })
 
 test('chatRoom：横に重ならない（左下・真ん中に置いた）チャット欄や、右の列より下にあるときは空けない', () => {
   const side = { left: 1000, right: 1280, top: 80, bottom: 800 }
-  assert.equal(chatRoom(side, { left: 16, right: 476, top: 586, bottom: 784 }), 0)
-  assert.equal(chatRoom(side, { left: 410, right: 1000, top: 586, bottom: 784 }), 0)
-  assert.equal(chatRoom(side, { left: 804, right: 1264, top: 820, bottom: 900 }), 0)
+  assert.equal(chatRoom(side, { left: 16, right: 476, top: 586, bottom: 784 }, 'bottom-left'), 0)
+  assert.equal(chatRoom(side, { left: 410, right: 1000, top: 586, bottom: 784 }, 'bottom-center'), 0)
+  assert.equal(chatRoom(side, { left: 804, right: 1264, top: 820, bottom: 900 }, 'bottom-right'), 0)
   // 右の列かチャット欄が出ていない（大きさが0）ときも空けない。
-  assert.equal(chatRoom({ left: 0, right: 0, top: 0, bottom: 0 }, { left: 804, right: 1264, top: 586, bottom: 784 }), 0)
-  assert.equal(chatRoom(side, { left: 0, right: 0, top: 0, bottom: 0 }), 0)
+  assert.equal(chatRoom({ left: 0, right: 0, top: 0, bottom: 0 }, { left: 804, right: 1264, top: 586, bottom: 784 }, 'bottom-right'), 0)
+  assert.equal(chatRoom(side, { left: 0, right: 0, top: 0, bottom: 0 }, 'bottom-right'), 0)
 })
 
-test('chatRoom：上に置いたチャット欄は、右の列の下を空けない', () => {
+test('chatRoom：上に置いたチャット欄は、右の列の下を空けない。下に置いた欄は、窓いっぱいまで伸びても空ける', () => {
   const side = { left: 1000, right: 1280, top: 80, bottom: 800 }
-  assert.equal(chatRoom(side, { left: 804, right: 1264, top: 56, bottom: 254 }), 0)
+  assert.equal(chatRoom(side, { left: 804, right: 1264, top: 56, bottom: 254 }, 'top-right'), 0)
+  assert.equal(chatRoom(side, { left: 804, right: 1264, top: 56, bottom: 676 }, 'top-right'), 0)
+  // 会話を広げて入力欄に何行も打つと、上の端が 56 まで来る（真ん中は右の列の真ん中より上になる）。
+  assert.equal(chatRoom(side, { left: 804, right: 1264, top: 56, bottom: 784 }, 'bottom-right'), 752)
 })
