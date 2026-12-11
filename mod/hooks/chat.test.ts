@@ -990,6 +990,22 @@ test('プラグインのスキルは名前だけでも動かす（プラグイ�
   expect(x.json('reply.json').for).toBe(at)
 })
 
+test('上の Vault（0.1.17、BL-068）：サブフォルダーで始めたチャットで /名前 に添える @ の行も、Vault の場所つきで読む', async () => {
+  const files = new Map<string, string>()
+  files.set('/Users/u/Library/Application Support/NoteDock/opened.json', JSON.stringify({ '/V/notes': { at: 1 } }))
+  const x = await opened({ root: '/V/notes/sub', files, commands: COMMANDS })
+  x.dirs.add('/V/notes')
+  x.files.set('/V/notes/memo.md', '行1\n行2\n')
+  x.editor({ path: 'Home.md', root: '/V/notes', updatedAt: x.now(), sendChat: { text: '/backlog 直す @memo.md#L2', at: x.now() } })
+  await x.advance(1500)
+  x.runs[0]?.resolve({})
+  await x.advance(0)
+  const context = await x.nd.promptSubmit({ text: '/backlog 直す @memo.md#L2', command: { name: 'backlog' }, origin: { kind: 'plugin', name: 'notedock' } })
+  expect(context).toContain('@/V/notes/memo.md#L2')
+  expect(context).toContain('2\t行2')
+})
+
+
 test('最初から入っているコマンド・MCP・/note・無い名前・場所で始まる文は動かさず、理由を返す', async () => {
   const x = await opened({ commands: COMMANDS })
   for (const text of ['/clear', '/simplify', '/note Home.md', '/nothing', '/Users/u/a.md を見て']) {
