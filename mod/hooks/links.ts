@@ -87,7 +87,7 @@ function readLink(line: string, start: number): { href: string; end: number } | 
     else if (c === '[') depth++
     else if (c === ']' && --depth === 0) break
   }
-  if (i >= line.length || line[i + 1] !== '(') return null
+  if (line[i + 1] !== '(') return null // ] で閉じていなければ i は行の終わりで、ここで落ちる
   let j = i + 2
   while (line[j] === ' ') j++
   let href: string
@@ -129,12 +129,8 @@ function readLink(line: string, start: number): { href: string; end: number } | 
 // 相対の場所、http(s)、mailto、# だけのリンクには足さない。場所の読み取りは open_note と同じ決まり（notePathOf）。
 export function noteOfHref(href: string, at: Pick<Target, 'roots' | 'os'>): string | null {
   let h = href.trim()
-  if (/^file:\/\//i.test(h)) {
-    h = h.slice('file://'.length)
-    if (!h.startsWith('/')) return null // file://サーバー名/… は読まない
-    h = h.replace(/^\/(?=[A-Za-z]:)/, '') // file:///C:/… は C:/…
-  }
-  if (!/^(\/(?!\/)|[A-Za-z]:[\\/])/.test(h)) return null
+  if (/^file:\/\//i.test(h)) h = h.slice('file://'.length) // file:///C:/… は /C:/… のまま notePathOf が読む。file://サーバー名/… は下で落ちる
+  if (!/^(\/|[A-Za-z]:[\\/])/.test(h)) return null
   // a.md#見出し・a.md#L12 の # より後ろは使わない（ノートを開くだけ）。
   if (!/\.md$/i.test(h)) {
     const k = h.toLowerCase().indexOf('.md#')
