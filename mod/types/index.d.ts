@@ -8,17 +8,12 @@ export type Band =
   | { kind: 'problem'; text: string; button: boolean } // 理由。button が true なら「ノートを開く」も出す
   | null
 
-// 返事の中のノートのリンクの後ろに「NoteDock」のリンクを足すときに使う値（0.1.17、BL-069）。null なら足さない。
-// roots は Vault の場所（たどった先の場所と、チャットのフォルダーの書き方が違えば両方）。合言葉や鍵は入れない。
-export type ChatLinks = { port: number; roots: string[]; os: 'darwin' | 'win32'; lang: 'en' | 'ja' } | null
-
 declare module 'claude-code' {
   interface PluginState {
     notedock: {
       band: Band
       // このチャットとエディターを結び付ける番号（推測できない43文字）。Modを読み込み直しても残す。null は、まだ作っていない・チャットが終わった。
       chatLink: string | null
-      chatLinks: ChatLinks
     }
   }
 }

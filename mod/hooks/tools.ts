@@ -133,8 +133,7 @@ export function openNotePath(input: unknown, root: string, os: Os): string | nul
   return typeof input === 'string' ? notePathOf(splitNoteAnchor(input)[0], root, os) : null
 }
 
-// 返事の中のリンクの場所の読み取り（links.ts）にも使う。
-export function notePathOf(input: string, root: string, os: Os): string | null {
+function notePathOf(input: string, root: string, os: Os): string | null {
   const typed = input.trim()
   if (!typed) return null
   const parts = (p: string) => p.split(/[\\/]+/).filter(part => part !== '' && part !== '.')
