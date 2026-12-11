@@ -26,18 +26,18 @@ How each kind of Obsidian syntax looks in NoteDock is listed in "Coming from Obs
 
 - **This is a preview release.** It is still in development and may behave unexpectedly.
 - **Try it on a copy of your notes first.** Don't start with the notes folder you use every day. If that folder is managed with Git, though, you can undo any changes, so it's fine to use it as is.
-- It works only in the desktop app's **Code tab**, on Mac and Windows. The Code tab needs a paid plan (see "Requirements" below).
+- It works only in the desktop app's **Code tab**. NoteDock officially supports Macs with Apple silicon. Intel Macs aren't supported. Windows is experimental (see "Windows (experimental)" below). The Code tab needs a paid plan (see "Requirements" below).
 - **The author has checked the installation steps only with an Ultra plan account connected to GitHub.** If you can't choose NoteDock on claude.ai, install it from the zip file instead (see "If that doesn't work" below).
 
 ## Requirements
 
-- The Claude desktop app (Mac or Windows)
+- The Claude desktop app on a Mac with Apple silicon (for Windows, see "Windows (experimental)" below)
 - A Claude plan that includes Claude Code: Pro or higher. The Free plan doesn't include it
 - Nothing else to install, such as Node.js
 
 The Code tab is where you use Claude Code in the desktop app. You choose a folder on your computer, and Claude reads and edits the files in it. NoteDock runs only in this tab, so you need a plan that includes Claude Code. According to the [official pricing page](https://claude.com/pricing), as of December 2026 Pro costs $20 a month billed monthly, or $17 a month billed annually ($200 up front). Check that page for current prices.
 
-The editor relies on a server that runs on your computer. This README calls it "the editor server". The server is distributed as a single executable file, called "the server executable" here. There are four builds: Mac (Apple silicon and Intel) and Windows (x64 and ARM64). How far each one has been tested is described in "Tested environments" below.
+The editor relies on a server that runs on your computer. This README calls it "the editor server". The server is distributed as a single executable file, called "the server executable" here. There are four builds: Mac (Apple silicon and Intel) and Windows (x64 and ARM64). NoteDock officially supports only Macs with Apple silicon. The Intel Mac build is released, but Intel Macs aren't supported. For the Windows builds, see "Windows (experimental)" below. How far each one has been tested is described in "Tested environments" below.
 
 NoteDock doesn't work in these environments:
 
@@ -47,8 +47,6 @@ NoteDock doesn't work in these environments:
 It also doesn't work in the following folders. Open the folder that contains your notes instead.
 
 - Your home folder itself, `/`, and `/Users`
-- The top of a drive, such as `C:\`, and `C:\Users`
-- Network shares on Windows whose paths start with `\\`
 
 ## Installation
 
@@ -256,18 +254,17 @@ When you press "Open note" in step 6, the server of the old version stops and th
 
 Even with "Sync automatically" on, new versions don't necessarily install themselves in the desktop app. When a new version comes out, don't wait for it to arrive on its own. Update with the steps above.
 
-The rest of this section records what the author saw when trying this out. The update on claude.ai was done only once, after which the author checked on the Mac and Windows desktop apps whether each one switched over.
+The rest of this section records what the author saw when trying this out. The update on claude.ai was done only once, after which the author checked on the Mac and Windows desktop apps whether each one switched over. What the author saw on Windows is in "Windows (experimental)" below.
 
 - After choosing "Check for updates", the `notedock` row in the "Manage marketplaces" list showed "1 notice". Opening it showed a warning that began "Executable files or settings may differ …". The author ignored the warning and carried on, and the switch worked
-- After choosing "Check for updates", the update took about 7 minutes to reach the desktop app on Windows and about 26 minutes on Mac
-- On Windows, Notedock had been left open under "Customize" → "Plugins" in the desktop app, and it still showed the old version number after the update had arrived. Whether reopening it changes the number hasn't been checked. There is also no known way yet to tell in the desktop app whether an update has arrived
-- On Mac, the first press of "Open note" didn't switch versions, but a second press a few minutes later did. The first press was in a chat that the AI the author works with had opened from outside the app; the author opened that chat in the desktop app and pressed the button right away. The cause is unknown. On Windows, pressing it in a chat opened with "New" in the desktop app switched versions on the first press
+- After choosing "Check for updates", the update took about 26 minutes to reach the desktop app on Mac
+- There is no known way yet to tell in the desktop app whether an update has arrived
+- On Mac, the first press of "Open note" didn't switch versions, but a second press a few minutes later did. The first press was in a chat that the AI the author works with had opened from outside the app; the author opened that chat in the desktop app and pressed the button right away. The cause is unknown
 - "Sync automatically", which is in the "…" menu from step 2, was left on as in the installation steps. Even so, the new version still hadn't been installed in the desktop app after about eight and a half hours. Whether it behaves differently when turned off hasn't been tested
 - On Mac, in the author's environment, an editor from the old version had been left open. Without reloading the page, it connected to the new version's server as is. However, this editor hadn't been opened with "Open note". The AI the author works with had reopened it with a link carrying a one-time token
-- On Windows, a chat started on the old version was left open and watched for about 3 minutes. The server neither started twice nor stopped and restarted. However, the editor tab was no longer in that chat's browser panel. When this started, and whether the update caused it, is unknown
 - The old version's executable was gone within 2 minutes of the switch
 
-Separately from the update above, when the author updated to 0.1.9 on Mac with the desktop app left open, `/notedock:setup`, which 0.1.9 added, didn't appear in the "/" menu of the message box. After quitting the app and opening it again, it appeared. This was tried once, and not on Windows. Step 5 comes from this.
+Separately from the update above, when the author updated to 0.1.9 on Mac with the desktop app left open, `/notedock:setup`, which 0.1.9 added, didn't appear in the "/" menu of the message box. After quitting the app and opening it again, it appeared. This was tried once. Step 5 comes from this.
 
 How to update when you installed from a zip file hasn't been checked yet.
 
@@ -285,9 +282,7 @@ Chats started after removal no longer load NoteDock.
 Even after you remove NoteDock, the contents of its data folder stay on your computer. The data folder is where NoteDock keeps its own files: settings, note backups, the server executable, conversation history from the editor's chat box, and so on. The chat box is where you write messages to Claude from the editor. The data folder is here:
 
 - Mac: `~/Library/Application Support/NoteDock`
-- Windows: `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\NoteDock`
-
-The Windows desktop app is installed the same way as Microsoft Store apps. Because of this, Windows redirects what NoteDock writes to `%LOCALAPPDATA%\NoteDock` and stores it in the location above. When looking for it in File Explorer, look in the location above.
+- Windows: see "Windows (experimental)" below
 
 | What stays | Location in the data folder | How long it stays |
 |---|---|---|
@@ -325,7 +320,7 @@ To delete the data folder:
 1. Quit the desktop app (this stops the editor server)
 2. Move the whole data folder to the Trash
    - Mac: from Finder's menu, choose "Go" → "Go to Folder…", paste `~/Library/Application Support` into the field that appears, open it, and move the NoteDock folder inside to the Trash
-   - Windows: paste `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local` into File Explorer's address bar, open it, and delete the NoteDock folder
+   - Windows: see "Windows (experimental)" below
 
 Deleting the data folder doesn't delete your notes. Your notes are in your own notes folder.
 
@@ -334,9 +329,7 @@ Deleting the data folder doesn't delete your notes. Your notes are in your own n
 When you delete a note in the editor, it isn't erased right away. It moves to one of these places.
 
 - **Mac**: it goes to the Mac Trash. To restore it, open the Trash in Finder, select the note, and press "Put Back". This feature uses `/usr/bin/trash`, a command that comes with macOS. The command was added in macOS 15, so on older versions of macOS notes can't be deleted (the note stays where it is)
-- **Windows**: it moves to a folder named `.trash` directly under your notes folder. The folder structure inside matches the original folders. To restore a note, move it back to its original place in File Explorer. The contents of `.trash` aren't deleted automatically, so delete them yourself when you no longer need them
-
-NoteDock doesn't use the Windows Recycle Bin because it can sometimes delete files permanently without asking, for example when a file is large.
+- **Windows**: see "Windows (experimental)" below
 
 ## Troubleshooting
 
@@ -351,7 +344,7 @@ NoteDock doesn't use the Windows Recycle Bin because it can sometimes delete fil
 
 ### "This computer can't compute file checksums"
 
-The "checksums" in this message are the hash values explained above. To calculate hash values, NoteDock uses `/usr/bin/shasum` on Mac and `certutil.exe` on Windows. Both commands come with the OS. This message appears when antivirus software or company settings block these commands. Ask the administrator of your computer.
+The "checksums" in this message are the hash values explained above. To calculate hash values, NoteDock uses `/usr/bin/shasum`, which comes with macOS (for Windows, see "Windows (experimental)" below). This message appears when antivirus software or company settings block this command. Ask the administrator of your computer.
 
 ### "Couldn't check the vault with the server file"
 
@@ -400,7 +393,7 @@ NoteDock uses these plugin features:
 The commands that come with the OS are used for:
 
 - Downloading the server executable (`curl`)
-- Calculating hash values (`shasum` on Mac, `certutil` on Windows)
+- Calculating hash values (`shasum` on Mac, `certutil` on Windows, see "Windows (experimental)")
 - Making the downloaded file executable
 
 NoteDock connects to the internet only to download the server executable from GitHub. This download uses `curl`, mentioned above. Nothing reaches the author.
@@ -410,7 +403,7 @@ NoteDock connects to the internet only to download the server executable from Gi
 - The server executable isn't signed with a developer identity registered with Apple or Microsoft. Its contents are verified with the hash value described above
 - It accepts connections only from this computer. Other computers can't connect
 - It refuses reads and writes from other websites you have open, after checking where each request comes from
-- Using the server requires a token (a secret string that grants access to the server). The token is stored in `server.json`; there is one such file for each notes folder, inside `vaults` in the data folder. On Mac, the file is readable only by you. On Windows, it is protected by being stored inside your user folder
+- Using the server requires a token (a secret string that grants access to the server). The token is stored in `server.json`; there is one such file for each notes folder, inside `vaults` in the data folder. On Mac, the file is readable only by you
 - The link that opens the editor carries a one-time token. This token expires after 10 minutes. The link stays in the chat history, but a token that has already been used can't open the editor
 - The link also carries a signal, another token, that ties the editor's chat box to that chat. The signal can also be used only once, and it expires after 15 minutes. The editor exchanges the signal for a key, a token used only in that tab, and uses the key to decide where the chat box sends messages
 - Images from the internet in a note aren't loaded right away. A button starting with "Show external image:" appears in place of the image, and the image loads only when you press it. For diagrams, the button is "Load external content: diagram". Loading an image lets the server that hosts it see your IP address
@@ -434,24 +427,21 @@ If you find a security problem (a vulnerability), see [SECURITY.md](SECURITY.md)
 NoteDock has been tested in these environments:
 
 - An Apple silicon Mac, used for real through the desktop app
-- Windows 11 (ARM64), used for real through the desktop app. This is Windows running in Parallels Desktop on an Apple silicon Mac
-- The x64 server executable was tested on this ARM64 Windows using emulation (a mechanism that imitates x64)
+
+What has been tried on Windows is in "Windows (experimental)" below.
 
 For each release, GitHub Actions tests each of the four server executables, one at a time, in a matching environment.
 
-For 0.1.0, the following was also checked in Parallels Desktop virtual machines (macOS and the Windows 11 above):
+For 0.1.0, the following was also checked in Parallels Desktop virtual machines (macOS, and the Windows 11 described in "Windows (experimental)"):
 
 - On Mac, no Gatekeeper warning appeared when the server executable was downloaded and started. The file NoteDock downloaded didn't carry the mark that shows it came from the internet (`com.apple.quarantine`). What happens when the file does carry this mark hasn't been checked
-- On Windows 11 (ARM64), no SmartScreen warning appeared and Windows Defender didn't block anything. While Defender kept scanning, the note was saved 10 times, and all 10 saves succeeded. This test used an administrator user, with Smart App Control off
 - Force-quitting the app also stopped the editor server. The last saved note wasn't damaged. Unsaved input was lost
 - With the editor open in four folders at once, notes, backups, and chat box conversations didn't get mixed up. Folders with the same name are treated as separate folders if they're in different locations. However, the chat box title shows only the folder name, so folders with the same name are hard to tell apart by title. From 0.1.1, the title also shows the chat's first message
 - When the same note was written to in NoteDock and Obsidian one after the other, neither side's content was lost. NoteDock noticed the change made in Obsidian and picked it up
 
 These environments and uses haven't been tested on real machines yet:
 
-- An x64 Windows PC (checked only by GitHub Actions at release time)
-- An Intel Mac (checked only by GitHub Actions at release time)
-- Windows with Smart App Control on, and use by a non-administrator user
+- An Intel Mac. Intel Macs aren't supported. The Intel Mac server executable is checked only by GitHub Actions at release time
 - Computers running antivirus software or OneDrive
 - Using the claude.ai installation steps with an account that hasn't connected claude.ai to GitHub, or on plans other than Ultra, such as Pro. The author installed NoteDock from claude.ai on the web, using an Ultra plan account connected to GitHub. The installed plugin reached the Windows and Mac desktop apps and worked in both
 - Changing the same part of the same note in NoteDock and Obsidian at the same time
@@ -459,6 +449,34 @@ These environments and uses haven't been tested on real machines yet:
 ### Do repeated builds produce the same file?
 
 At release time, the server executable is built twice, and the two results are compared to see whether they're the same file (whether their hash values match). The result is posted in the description of each release in Releases. This comparison is between two builds made in the same environment with the same cache (the place where previously downloaded files are kept). Whether a rebuild on a different computer gives the same result hasn't been verified.
+
+## Windows (experimental)
+
+NoteDock officially supports Macs with Apple silicon. Windows is experimental. The server executables for Windows (x64 and ARM64) are still built and released with every version, but they aren't tested on Windows for each version. Tests on Windows will be done later.
+
+What's different on Windows:
+
+- It doesn't work at the top of a drive, such as `C:\`, in `C:\Users`, or in network shares whose paths start with `\\`
+- The data folder is `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\NoteDock`. The Windows desktop app is installed the same way as Microsoft Store apps. Because of this, Windows redirects what NoteDock writes to `%LOCALAPPDATA%\NoteDock` and stores it in that location. When looking for it in File Explorer, look in that location
+- To delete the data folder, quit the desktop app, paste `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local` into File Explorer's address bar, open it, and delete the NoteDock folder
+- A note you delete in the editor moves to a folder named `.trash` directly under your notes folder. The folder structure inside matches the original folders. To restore a note, move it back to its original place in File Explorer. The contents of `.trash` aren't deleted automatically, so delete them yourself when you no longer need them. NoteDock doesn't use the Windows Recycle Bin because it can sometimes delete files permanently without asking, for example when a file is large
+- To calculate hash values, NoteDock uses `certutil.exe`, which comes with Windows. If antivirus software or company settings block it, "This computer can't compute file checksums" appears
+- The token file (`server.json`) is protected by being stored inside your user folder
+
+What the author has tried on Windows:
+
+- Windows 11 (ARM64), used for real through the desktop app. This is Windows running in Parallels Desktop on an Apple silicon Mac
+- The x64 server executable was tested on this ARM64 Windows using emulation (a mechanism that imitates x64)
+- For 0.1.0, no SmartScreen warning appeared on this Windows 11 and Windows Defender didn't block anything. While Defender kept scanning, the note was saved 10 times, and all 10 saves succeeded. This test used an administrator user, with Smart App Control off
+- During the update recorded in "Updating", the update took about 7 minutes to reach the desktop app on Windows
+- In the same update, Notedock had been left open under "Customize" → "Plugins" in the desktop app, and it still showed the old version number after the update had arrived. Whether reopening it changes the number hasn't been checked
+- In the same update, pressing "Open note" in a chat opened with "New" in the desktop app switched versions on the first press
+- In the same update, a chat started on the old version was left open and watched for about 3 minutes. The server neither started twice nor stopped and restarted. However, the editor tab was no longer in that chat's browser panel. When this started, and whether the update caused it, is unknown
+
+Not tested yet:
+
+- An x64 Windows PC (checked only by GitHub Actions at release time)
+- Windows with Smart App Control on, and use by a non-administrator user
 
 ## For developers
 
@@ -530,18 +548,18 @@ Obsidian のそれぞれの書き方が NoteDock でどう見えるかは、下�
 
 - **これはプレビュー版です。** まだ開発の途中なので、思わぬ動きをすることがあります。
 - **最初は、ノートのコピーで試してください。** ふだん使っているノートのフォルダーで、いきなり試すのはやめてください。ただ、Git で管理しているフォルダーなら元に戻せるので、そのままでも大丈夫です。
-- 使えるのは、デスクトップアプリの **Code タブ**だけです。Mac と Windows で使えます。Code タブを使うには、有料のプランが要ります（下の「必要なもの」）。
+- 使えるのは、デスクトップアプリの **Code タブ**だけです。正式に対応しているのは、Apple シリコンの Mac です。Intel の Mac は動作保証の外です。Windows は試験中です（下の「Windows（試験中）」）。Code タブを使うには、有料のプランが要ります（下の「必要なもの」）。
 - **入れる手順を作者が確かめたのは、GitHub と連携した Ultra プランのアカウントだけです。** claude.ai で NoteDock を選べないときは、zip ファイルから入れてください（下の「うまくいかないとき」）。
 
 ## 必要なもの
 
-- Claude のデスクトップアプリ（Mac か Windows）
+- Apple シリコンの Mac で動く、Claude のデスクトップアプリ（Windows は下の「Windows（試験中）」）
 - Claude Code が使える Claude のプラン。Pro 以上が要ります。Free のプランでは使えません
 - Node.js などを別に入れる必要はありません
 
 Code タブは、デスクトップアプリで Claude Code を使う画面です。パソコンのフォルダーを1つ選ぶと、Claude がそのフォルダーの中のファイルを読んだり書き換えたりします。NoteDock はこの画面でしか動かないので、Claude Code が使えるプランが要ります。[公式の料金のページ](https://claude.com/pricing)によると、2026年12月の時点で、Pro は月払いなら月20ドル、年払いなら月17ドル（最初に200ドルを払う）です。今の値段は、このページで確かめてください。
 
-エディターは、パソコンの中で動くサーバーを使います。ここでは「エディターのサーバー」と呼びます。このサーバーは1つの実行ファイルにまとめて配布していて、そのファイルを「サーバーの実行ファイル」と呼びます。Mac（Apple シリコン、Intel）と Windows（x64、ARM64）の4種類を用意しています。どこまで動作確認したかは、下の「動作確認した環境」に書いています。
+エディターは、パソコンの中で動くサーバーを使います。ここでは「エディターのサーバー」と呼びます。このサーバーは1つの実行ファイルにまとめて配布していて、そのファイルを「サーバーの実行ファイル」と呼びます。Mac（Apple シリコン、Intel）と Windows（x64、ARM64）の4種類を用意しています。正式に対応しているのは、Apple シリコンの Mac だけです。Intel の Mac 用も配っていますが、Intel の Mac は動作保証の外です。Windows 用は、下の「Windows（試験中）」を見てください。どこまで動作確認したかは、下の「動作確認した環境」に書いています。
 
 次の環境では使えません。
 
@@ -551,8 +569,6 @@ Code タブは、デスクトップアプリで Claude Code を使う画面で�
 次のフォルダーでも使えません。ノートを入れたフォルダーを開いて使ってください。
 
 - ホームフォルダーそのもの、`/`、`/Users`
-- `C:\` のようなドライブのルートと、`C:\Users`
-- Windows の、`\\` で始まるネットワーク上の共有フォルダー
 
 ## 入れ方
 
@@ -762,18 +778,17 @@ claude.ai から入れた場合は、次の手順で更新します。
 
 「Sync automatically」をオンにしていても、デスクトップアプリに新しいバージョンが自動で入るとは限りません。新しいバージョンが出たときは、自動で入るのを待たずに、上の手順で更新してください。
 
-ここからは、作者が実際に試したときの記録です。claude.ai で更新したのは1回だけで、そのあと Mac と Windows のデスクトップアプリで、それぞれ切り替わるかを確かめました。
+ここからは、作者が実際に試したときの記録です。claude.ai で更新したのは1回だけで、そのあと Mac と Windows のデスクトップアプリで、それぞれ切り替わるかを確かめました。Windows での記録は、下の「Windows（試験中）」に書いています。
 
 - 「Check for updates」を選んだあと、「Manage marketplaces」の一覧の `notedock` の行に「1 notice」と表示されました。開くと「Executable files or settings may differ …」という注意が書いてありました。その注意は気にせず手順を続けたところ、切り替わりました
-- 「Check for updates」を選んでから、更新がデスクトップアプリに反映されるまで、Windows で約7分、Mac で約26分かかりました
-- Windows では、デスクトップアプリの「Customize」→「Plugins」で Notedock を開いたままにしていたところ、更新が反映されたあとも、古いバージョン番号が出ていました。開き直せば番号が変わるのかは、確かめていません。デスクトップアプリで更新が反映されたかを見分ける方法も、まだ分かっていません
-- Mac では、1回目に「Open note」を押したときは切り替わらず、数分後に押し直した2回目で切り替わりました。1回目に押したのは、作者が作業に使っている AI がアプリの外から開いたチャットです。そのチャットをデスクトップアプリで開いて、すぐに押していました。原因は分かっていません。Windows では、デスクトップアプリの「New」から開いたチャットで押したところ、1回で切り替わりました
+- 「Check for updates」を選んでから、更新が Mac のデスクトップアプリに反映されるまで、約26分かかりました
+- デスクトップアプリで更新が反映されたかを見分ける方法は、まだ分かっていません
+- Mac では、1回目に「Open note」を押したときは切り替わらず、数分後に押し直した2回目で切り替わりました。1回目に押したのは、作者が作業に使っている AI がアプリの外から開いたチャットです。そのチャットをデスクトップアプリで開いて、すぐに押していました。原因は分かっていません
 - 手順2の「…」の中にある「Sync automatically」という設定は、入れるときの手順どおり、オンのままにしていました。ただ、約8時間半たっても、デスクトップアプリに新しいバージョンは入りませんでした。オフのときと違いがあるかは試していません
 - Mac では、作者の環境で、古いバージョンのエディターを開いたままにしていました。ページを読み込み直さなくても、そのまま新しいバージョンのサーバーにつながっていました。ただ、このエディターは「Open note」から開いたものではなく、作者が作業に使っている AI が、ワンタイムトークンの付いたリンクで開き直したものです
-- Windows では、古いバージョンで始めたチャットを開いたまま、3分ほど様子を見ました。サーバーが二重に起動することも、止まって再起動することもありませんでした。ただ、そのチャットのブラウザパネルには、エディターのタブが残っていませんでした。いつからそうだったのか、更新が原因かどうかは分かっていません
 - 古いバージョンの実行ファイルは、切り替わってから2分以内になくなっていました
 
-上の記録とは別に、作者が Mac でデスクトップアプリを開いたまま 0.1.9 に更新したところ、0.1.9 で足した `/notedock:setup` が入力欄の「/」のメニューに出ませんでした。アプリを一度終了して開き直すと出ました。試したのは1回だけで、Windows では試していません。手順5は、このときの結果から足しました。
+上の記録とは別に、作者が Mac でデスクトップアプリを開いたまま 0.1.9 に更新したところ、0.1.9 で足した `/notedock:setup` が入力欄の「/」のメニューに出ませんでした。アプリを一度終了して開き直すと出ました。試したのは1回だけです。手順5は、このときの結果から足しました。
 
 zip ファイルから入れた場合の更新のしかたは、まだ確かめていません。
 
@@ -791,9 +806,7 @@ zip ファイルから入れた場合の更新のしかたは、まだ確かめ�
 NoteDock を削除しても、データフォルダーの中身はパソコンに残ります。データフォルダーは、NoteDock が自分のファイルを置くフォルダーです。設定、ノートのバックアップ、サーバーの実行ファイル、エディターのチャット欄での会話の記録などを置いています。チャット欄は、エディターから Claude にメッセージを書く欄です。データフォルダーの場所は次のとおりです。
 
 - Mac：`~/Library/Application Support/NoteDock`
-- Windows：`%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\NoteDock`
-
-Windows のデスクトップアプリは、Microsoft Store のアプリと同じ方式で入っています。そのため、NoteDock が `%LOCALAPPDATA%\NoteDock` に書いたものを、Windows が上の場所に移して保存します。エクスプローラーで探すときは、上の場所を見てください。
+- Windows：下の「Windows（試験中）」を見てください
 
 `vaults` の中には、ノートのフォルダーごとに1つずつフォルダーがあります。
 
@@ -831,7 +844,7 @@ Windows のデスクトップアプリは、Microsoft Store のアプリと同�
 1. デスクトップアプリを終了します（エディターのサーバーが止まります）
 2. データフォルダーを、フォルダーごとゴミ箱に入れます
    - Mac：Finder のメニューの「移動」→「フォルダへ移動…」を選び、出てきた欄に `~/Library/Application Support` を貼り付けて開き、中の NoteDock のフォルダーをゴミ箱に入れます
-   - Windows：エクスプローラーのアドレス欄に `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local` を貼り付けて開き、NoteDock のフォルダーを削除します
+   - Windows：下の「Windows（試験中）」を見てください
 
 データフォルダーを消しても、ノートそのものは消えません。ノートは、あなたのノートのフォルダーの中にあります。
 
@@ -840,9 +853,7 @@ Windows のデスクトップアプリは、Microsoft Store のアプリと同�
 エディターでノートを削除すると、すぐには消えずに、次の場所へ移ります。
 
 - **Mac**：Mac のゴミ箱に入ります。戻すときは、Finder でゴミ箱を開き、ノートを選んで「戻す」を押します。この機能は、Mac に標準で入っている `/usr/bin/trash` というコマンドを使います。このコマンドは macOS 15 から入っているので、それより古い macOS では削除できません（ノートはそのまま残ります）
-- **Windows**：ノートのフォルダーのすぐ下にある `.trash` というフォルダーに移ります。中のフォルダー構成は、元のフォルダーと同じです。戻すときは、エクスプローラーでそのノートを元の場所に移します。`.trash` の中身は自動では消えないので、要らなくなったら自分で削除してください
-
-Windows のごみ箱を使わないのは、ファイルが大きいときなどに、確認なしで完全に消してしまう場合があるからです。
+- **Windows**：下の「Windows（試験中）」を見てください
 
 ## 困ったとき
 
@@ -857,7 +868,7 @@ Windows のごみ箱を使わないのは、ファイルが大きいときなど
 
 ### 「This computer can't compute file checksums」と出る
 
-日本語の表示では「このパソコンでファイルの指紋を調べられません」と出ます。このメッセージの「checksums」と、日本語の表示の「指紋」は、上で説明したハッシュ値のことです。ハッシュ値の計算には、Mac では `/usr/bin/shasum`、Windows では `certutil.exe` を使います。どちらも OS に標準で入っているコマンドです。このメッセージが出るのは、ウイルス対策ソフトや会社の設定で、これらのコマンドがブロックされているときです。パソコンの管理者に聞いてください。
+日本語の表示では「このパソコンでファイルの指紋を調べられません」と出ます。このメッセージの「checksums」と、日本語の表示の「指紋」は、上で説明したハッシュ値のことです。ハッシュ値の計算には、macOS に標準で入っている `/usr/bin/shasum` を使います（Windows は下の「Windows（試験中）」）。このメッセージが出るのは、ウイルス対策ソフトや会社の設定で、このコマンドがブロックされているときです。パソコンの管理者に聞いてください。
 
 ### 「Couldn't check the vault with the server file」と出る
 
@@ -906,7 +917,7 @@ NoteDock が使っているプラグインの機能は、次のとおりです�
 OS に標準で入っているコマンドは、次のことに使います。
 
 - サーバーの実行ファイルのダウンロード（`curl`）
-- ハッシュ値の計算（Mac は `shasum`、Windows は `certutil`）
+- ハッシュ値の計算（Mac は `shasum`、Windows は `certutil`。Windows は「Windows（試験中）」）
 - ダウンロードしたファイルを、実行できるようにする設定
 
 インターネットにつなぐのは、サーバーの実行ファイルを GitHub からダウンロードするときだけです。このダウンロードには、上の `curl` を使います。作者のところには何も届きません。
@@ -916,7 +927,7 @@ OS に標準で入っているコマンドは、次のことに使います。
 - サーバーの実行ファイルには、Apple や Microsoft に登録した開発元の署名を付けていません。中身が正しいかは、上のハッシュ値で確かめています
 - このパソコンの中からの接続だけを受け付けます。ほかのパソコンからはつなげません
 - 開いているほかの Web サイトからの読み書きは、接続元を確認して断ります
-- サーバーを使うには、トークン（サーバーを使うための秘密の文字列）が要ります。トークンは `server.json` に書いてあり、このファイルはデータフォルダーの `vaults` の中に、ノートのフォルダーごとに1つずつあります。Mac では、あなただけが読めるようにしてあります。Windows では、あなたのユーザーフォルダーの中に置くことで守っています
+- サーバーを使うには、トークン（サーバーを使うための秘密の文字列）が要ります。トークンは `server.json` に書いてあり、このファイルはデータフォルダーの `vaults` の中に、ノートのフォルダーごとに1つずつあります。Mac では、あなただけが読めるようにしてあります
 - エディターを開くリンクには、使い捨てのトークン（ワンタイムトークン）が付きます。このトークンは10分で使えなくなります。リンクはチャットの記録に残りますが、一度使ったトークンでは開けません
 - 開くリンクには、結び付け用のトークンも付きます。エディターのチャット欄を、そのチャットに結び付けるためのものです。これも一度しか使えず、15分で使えなくなります。エディターは、結び付け用のトークンを、そのタブの中だけで使うタブ用のトークンと引き換えて、チャット欄の送り先を決めます
 - ノートに貼ったネット上の画像は、すぐには読み込みません。画像の場所に「Show external image:」（日本語の表示では「外部の画像を表示：」）で始まるボタンが出て、それを押したときだけ読み込みます。図の場合は「Load external content: diagram」（日本語の表示では「外部の画像などを読み込む：図」）というボタンです。読み込むと、画像を置いているサーバーに、あなたの IP アドレスが伝わります
@@ -940,23 +951,21 @@ OS に標準で入っているコマンドは、次のことに使います。
 次の環境で動作確認しました。
 
 - Apple シリコンの Mac で、デスクトップアプリから実際に使いました
-- Windows 11（ARM64）で、デスクトップアプリから実際に使いました。Apple シリコンの Mac の Parallels Desktop で動かしている Windows です
-- x64 用のサーバーの実行ファイルは、この ARM64 の Windows の上で、x64 をまねて動かす仕組み（エミュレーション）を使って動作確認しました
+
+Windows で試したことは、下の「Windows（試験中）」に書いています。
 
 リリースのときは、4種類のサーバーの実行ファイルを、GitHub Actions でそれぞれに合った環境で1つずつ動作確認するようにしています。
 
-0.1.0 では、Parallels Desktop の仮想マシン（macOS と、上の Windows 11）で、ほかに次のことを確かめました。
+0.1.0 では、Parallels Desktop の仮想マシン（macOS と、「Windows（試験中）」に書いた Windows 11）で、ほかに次のことを確かめました。
 
 - Mac で、サーバーの実行ファイルをダウンロードして起動したとき、Gatekeeper の警告は出ませんでした。NoteDock がダウンロードしたファイルには、インターネットから取得したことを示す印（`com.apple.quarantine`）が付いていませんでした。この印が付いた場合にどうなるかは、確かめていません
-- Windows 11（ARM64）で、SmartScreen の警告は出ず、Windows Defender もブロックしませんでした。Defender のスキャンを続けているあいだに10回保存し、10回とも保存できました。このときは管理者のユーザーで試し、Smart App Control はオフでした
 - アプリを強制終了すると、エディターのサーバーも一緒に止まりました。最後に保存したノートは壊れていませんでした。保存していなかった入力は残りませんでした
 - 4つのフォルダーで同時にエディターを開いても、ノート、バックアップ、チャット欄のやりとりは混ざりませんでした。フォルダーの名前が同じでも、場所が違えば別のフォルダーとして扱います。ただし、チャット欄のタイトルにはフォルダーの名前しか出ないので、名前が同じフォルダーどうしは、タイトルでは見分けにくくなります。0.1.1 からは、タイトルにそのチャットの最初の発言も出ます
 - NoteDock と Obsidian で、同じノートに順番に書いたとき、どちらの内容も消えませんでした。NoteDock は、Obsidian での変更に気づいて取り込みました
 
 次の環境と使い方は、手元の実機ではまだ動作確認していません。
 
-- x64 の Windows パソコンと Intel の Mac。この2つは、リリースのときに GitHub Actions でだけ確認するようにしています
-- Windows で Smart App Control がオンのときと、管理者でないユーザーで使うとき
+- Intel の Mac。Intel の Mac は動作保証の外です。Intel の Mac 用のサーバーの実行ファイルは、リリースのときに GitHub Actions でだけ確認しています
 - ウイルス対策ソフトや OneDrive を使っているパソコン
 - claude.ai と GitHub を連携していないアカウントや、Pro など Ultra 以外のプランで、claude.ai から入れる手順を使うとき。作者は、GitHub と連携した Ultra プランのアカウントで、ウェブの claude.ai から入れました。入れたプラグインは、Windows と Mac のデスクトップアプリに反映され、どちらでも使えました
 - NoteDock と Obsidian で、同じノートの同じところを同時に書き換えたとき
@@ -964,6 +973,34 @@ OS に標準で入っているコマンドは、次のことに使います。
 ### ビルドをくり返して同じファイルになるか
 
 リリースのときは、サーバーの実行ファイルを2回ビルドし、同じファイルになったか（ハッシュ値が同じか）を比べます。結果は、Releases のそれぞれのリリースの説明に載せます。この比較は、同じ環境と同じキャッシュ（前にダウンロードしたファイルの置き場）で2回ビルドした結果です。別のパソコンでビルドし直しても同じになるかは、検証していません。
+
+## Windows（試験中）
+
+NoteDock が正式に対応しているのは、Apple シリコンの Mac です。Windows は試験中です。Windows 用（x64、ARM64）のサーバーの実行ファイルも、版ごとに作って配っています。ただ、Windows での動作は版ごとには確かめていません。Windows での確かめは、これから進めます。
+
+Windows では、次の点が Mac と違います。
+
+- `C:\` のようなドライブのルート、`C:\Users`、`\\` で始まるネットワーク上の共有フォルダーでは使えません
+- データフォルダーは `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\NoteDock` にあります。Windows のデスクトップアプリは、Microsoft Store のアプリと同じ方式で入っています。そのため、NoteDock が `%LOCALAPPDATA%\NoteDock` に書いたものを、Windows がこの場所に移して保存します。エクスプローラーで探すときは、この場所を見てください
+- データフォルダーを消すときは、デスクトップアプリを終了してから、エクスプローラーのアドレス欄に `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local` を貼り付けて開き、NoteDock のフォルダーを削除します
+- エディターで削除したノートは、ノートのフォルダーのすぐ下にある `.trash` というフォルダーに移ります。中のフォルダー構成は、元のフォルダーと同じです。戻すときは、エクスプローラーでそのノートを元の場所に移します。`.trash` の中身は自動では消えないので、要らなくなったら自分で削除してください。Windows のごみ箱を使わないのは、ファイルが大きいときなどに、確認なしで完全に消してしまう場合があるからです
+- ハッシュ値の計算には、Windows に標準で入っている `certutil.exe` を使います。ウイルス対策ソフトや会社の設定でこのコマンドがブロックされていると、「This computer can't compute file checksums」と出ます
+- トークンを書いた `server.json` は、あなたのユーザーフォルダーの中に置くことで守っています
+
+作者が Windows で試したことは次のとおりです。
+
+- Windows 11（ARM64）で、デスクトップアプリから実際に使いました。Apple シリコンの Mac の Parallels Desktop で動かしている Windows です
+- x64 用のサーバーの実行ファイルは、この ARM64 の Windows の上で、x64 をまねて動かす仕組み（エミュレーション）を使って動作確認しました
+- 0.1.0 では、この Windows 11 で SmartScreen の警告は出ず、Windows Defender もブロックしませんでした。Defender のスキャンを続けているあいだに10回保存し、10回とも保存できました。このときは管理者のユーザーで試し、Smart App Control はオフでした
+- 「更新のしかた」に記録した更新では、更新が Windows のデスクトップアプリに反映されるまで約7分かかりました
+- 同じ更新で、デスクトップアプリの「Customize」→「Plugins」で Notedock を開いたままにしていたところ、更新が反映されたあとも、古いバージョン番号が出ていました。開き直せば番号が変わるのかは、確かめていません
+- 同じ更新で、デスクトップアプリの「New」から開いたチャットで「Open note」を押したところ、1回で切り替わりました
+- 同じ更新で、古いバージョンで始めたチャットを開いたまま、3分ほど様子を見ました。サーバーが二重に起動することも、止まって再起動することもありませんでした。ただ、そのチャットのブラウザパネルには、エディターのタブが残っていませんでした。いつからそうだったのか、更新が原因かどうかは分かっていません
+
+まだ試していないことは次のとおりです。
+
+- x64 の Windows パソコン。リリースのときに GitHub Actions でだけ確認しています
+- Smart App Control がオンのときと、管理者でないユーザーで使うとき
 
 ## 開発する人へ
 
