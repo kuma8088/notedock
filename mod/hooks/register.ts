@@ -3,14 +3,15 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import type { Band } from '../types'
+import type { Band, ChatLinks } from '../types'
 import { chatFile, hexOf, hideKeys, isSentText, lineMention, linkDir, MAX_TEXT, newLinkText, quoteForPrompt, readMentions, titleFrom, withNote, type EditorState } from './chat'
 import { summarizeTranscript } from './chat-log'
 import { builtinNames, chatCommands, commandOfTurn, findCommand, parseSlash, sameCommand, type ChatCommand } from './commands'
 import { compareVersions, ensureBinary, installedBinary, newerMod, onlyNewerInstalled, removeOldVersions } from './install'
 import { resolveLang, text, type Lang } from './i18n'
+import { addNoteDockLinks } from './links'
 import { editorUrl, openPrompt, retryPrompt } from './open'
-import { markOpened, readOpened, saveRefresh, type OpenedEntry, type RefreshEntry } from './opened'
+import { markOpened, pickVault, readOpened, saveRefresh, type OpenedEntry, type RefreshEntry } from './opened'
 import { baseName, canonicalRoot, hostInfo, joinPath, makeStateDirCmd, moveCmd, PRODUCT, refusedReason, rootKey, runCmd, type HostInfo, type Os } from './platform'
 import { VERSION } from './release'
 import {
@@ -94,6 +95,7 @@ export type Io = {
   startServer: (host: HostInfo, bin: string, root: string, vaultId: string, lang?: Lang) => Promise<Started>
   readServerInfo: (host: HostInfo, vaultId: string) => Promise<ServerInfo | null>
   setBand: (band: Band) => Promise<void>
+  setLinks: (links: ChatLinks) => Promise<void> // 返事の中のノートのリンクに「NoteDock」を足すための値（0.1.17）
   registerTools: (ctx: ToolContext) => Promise<ToolFailure[] | void> // 断られたツールの名前と理由（空なら全部登録できた）
   randomLink: () => string // 推測できない番号（このチャットとエディターを結び付ける）
   hashLink: (raw: string) => Promise<string> // 番号のハッシュ（結び付けのフォルダーの名前）
@@ -112,6 +114,7 @@ export type Io = {
 }
 
 const bandAtom = atom({ plugin: 'notedock', key: 'band' } as const, null)
+const linksAtom = atom({ plugin: 'notedock', key: 'chatLinks' } as const, null)
 const LINK_RE = /^[A-Za-z0-9_-]{43}$/ // 乱数（32バイト）を base64url にした形
 const FOLDER_RE = /^[0-9a-f]{64}$/ // 結び付けのフォルダーの名前（乱数のハッシュ）
 const BIND_KEEP = 5 // 同時に使える結び付けの合図の数（開き直しや /note を重ねたとき）
@@ -152,6 +155,7 @@ export function ioFor($: Host, over: Partial<Io> = {}): Io {
     startServer: (host, bin, root, id, lang) => startServer($, host, bin, root, id, lang),
     readServerInfo: (host, id) => readServerInfo($, host, id),
     setBand: band => update($, bandAtom, () => band),
+    setLinks: links => update($, linksAtom, () => links),
     registerTools: ctx => registerTools($, ctx),
     randomLink: () => {
       const bytes = new Uint8Array(32)
@@ -197,6 +201,30 @@ export function notePathFrom(args: string, root: string, os: Os): string {
   return t.join('/')
 }
 
+// /note と open_note に渡された場所が相対か（絶対パスと C: で始まる場所でない）。
+function isRelativeNote(typed: string): boolean {
+  return !/^([\\/]|[A-Za-z]:)/.test(typed.trim())
+}
+
+// サブフォルダーで始めたチャットで渡された相対の場所を、チャットのフォルダーから見た場所（Vault から見た / 区切り）に直す（0.1.17、A-004 log-067 の3A）。
+// chat は root の下（pickVault が root を chat の頭から切り出すため）。.. を含む場所は直さない（null。今と同じく、そのまま渡す）。
+export function underChat(path: string, chat: string, root: string): string | null {
+  const parts = path.split(/[\\/]+/).filter(part => part !== '' && part !== '.')
+  if (parts.includes('..')) return null
+  return [...chat.slice(root.length).split(/[\\/]+/).filter(Boolean), ...parts].join('/')
+}
+
+// Vault の場所を、チャットのフォルダーの書き方（たどる前の raw）で書く（0.1.17。返事のリンクには、Claude がチャットのフォルダーの書き方で場所を書くため）。
+// Vault がチャットのフォルダーより上なら、raw の終わりから、チャットのフォルダーの Vault より下の部分を外す。
+// 終わりが合わない（下の部分にシンボリックリンクがあるなど）ときは、たどった先の Vault の場所を返す。
+export function vaultAsWritten(raw: string, chat: string, vault: string): string {
+  if (vault === chat) return raw
+  const below = chat.slice(vault.length)
+  const r = raw.replace(/[\\/]+$/, '')
+  const fold = (p: string) => p.replace(/\\/g, '/').toLowerCase()
+  return r.length > below.length && fold(r.slice(-below.length)) === fold(below) ? r.slice(0, r.length - below.length) : vault
+}
+
 // 帯の中身。このビルドでは帯はプラグインごとに1行で、並べるのはエンジン（AbovePromptList）。このModの行だけを返す。
 // lang はボタンと決まった文の言語（problem の文は、作ったときの言語のまま）。
 export function bandTree(band: Exclude<Band, null>, ui: any, press: (today: boolean) => void, lang: Lang = 'en'): unknown {
@@ -231,7 +259,9 @@ export function bandTree(band: Exclude<Band, null>, ui: any, press: (today: bool
 type Base =
   | { kind: 'skip' } // 何もしない（場所をたどれない、ホームなど）
   | { kind: 'problem'; text: string } // 帯に理由だけを出す
-  | { kind: 'ok'; host: HostInfo; root: string; key: string }
+  // root は開く Vault、chat はチャットのフォルダー（サブフォルダーで始めたチャットでは root の下。0.1.17、BL-068）
+  // raw は Vault の場所を、チャットのフォルダーの書き方（たどる前）で書いたもの（返事のリンクの読み取りに使う。0.1.17、BL-069）
+  | { kind: 'ok'; host: HostInfo; root: string; key: string; chat: string; raw: string }
 
 // Modが送った「開いてください」の頼み。
 type Sent = {
@@ -305,6 +335,7 @@ export function createNotedock(opts: { version?: string } = {}) {
   let busy = false // 押したあと、button か problem に戻るまで true（二度押しを受け付けない）
   let queued: { today: boolean; req: number } | null = null
   let shown = 'null'
+  let linksShown: string | undefined // 最後に書いた chatLinks（undefined は、まだ書いていない）
   let sent: Sent | null = null
   // 表示の言語（0.1.8）。帯・知らせ・/note の返事・エディターのチャット欄に書く文に使う。
   // 始まったときは Claude Code の language だけで決め、保存フォルダーが分かってからは language.json（NoteDock 全体の設定）も読む（refreshLang）。
@@ -422,6 +453,26 @@ export function createNotedock(opts: { version?: string } = {}) {
     await io.setBand(band && { ...band })
   }
 
+  // 返事の中のノートのリンクの後ろに「NoteDock」のリンクを足すための値を書く（0.1.17、BL-069、A-004 log-066）。
+  // 値を入れるのは、このチャットで NoteDock を開いていて、サーバーが動いているときだけ。「このチャットで開いている」は、
+  // このチャットの番号（link）があること：帯の「ノートを開く」、/note、open_note のどれかで、このチャットが鍵つきのリンクを出した。
+  // アプリのブラウザーのパネルは、このチャットで開いたサーバーのタブにだけ localhost のリンクを送るので、ほかのチャットでは出さない。
+  async function renderLinks(): Promise<void> {
+    let value: ChatLinks = null
+    if (stage === 'screen' && base?.kind === 'ok' && active && link && watchState?.kind === 'running') {
+      const roots = base.raw && base.raw !== base.root ? [base.root, base.raw] : [base.root]
+      value = { port: watchState.running.port, roots, os: base.host.os, lang }
+    }
+    const s = JSON.stringify(value)
+    if (s === linksShown) return
+    linksShown = s
+    try {
+      await io.setLinks(value)
+    } catch {
+      linksShown = undefined // 書けなければ、次の見回りで書き直す
+    }
+  }
+
   function getBase(): Promise<Base> {
     basePromise ??= computeBase().then(b => (base = b))
     return basePromise
@@ -439,11 +490,14 @@ export function createNotedock(opts: { version?: string } = {}) {
     const why = refusedReason(root, host)
     if (why === 'network') return { kind: 'problem', text: say('register.network') }
     if (why === 'broad') return { kind: 'skip' }
-    return { kind: 'ok', host, root, key: rootKey(root, host.os) }
+    // 上の階層で「ノートを開く」を押したことがあれば、その Vault を開く（0.1.17、BL-068、A-004 log-062・log-065）。
+    const vault = pickVault(root, host, await io.readOpened(host))
+    return { kind: 'ok', host, root: vault, key: rootKey(vault, host.os), chat: root, raw: vaultAsWritten(raw, root, vault) }
   }
 
   // 予備のチャット（~/.claude/spares/ で始まり、メッセージを送ると選んだフォルダーへ移る）では、
   // 開始時に読んだフォルダーが予備のフォルダーのままになる。押したときと /note のときに取り直す。
+  // 開始したあとに上の階層のフォルダーが opened.json に入ったときも、ここで上の Vault へ差し替わる（0.1.17、BL-068）。
   // 差し替えるのは、まだ開いていないときに、新しい判定が ok で、前と違うフォルダーのときだけ。
   // それ以外（消えたフォルダーで skip になった、読めない、同じフォルダー）は、前の判定のまま進む（0.1.0 と同じ動き）。
   let refreshP: Promise<void> | null = null
@@ -1129,7 +1183,7 @@ export function createNotedock(opts: { version?: string } = {}) {
       try {
         // Claudeへの「開いて」の頼みには鍵付きのURLが入るので、書く前に鍵と番号を消す（誰の発言でも）。
         const items = summarizeTranscript(await io.messages(), undefined, sentCommands, lang).map(item => ({ ...item, text: hideKeys(item.text) }))
-        const project = baseName(base.root)
+        const project = baseName(base.chat)
         if (!titleFixed) {
           title = titleFrom(items, project, lang)
           titleFixed = title !== project
@@ -1162,7 +1216,8 @@ export function createNotedock(opts: { version?: string } = {}) {
       if (typed.startsWith('/')) return runSlash(dir, typed, at, state, t)
       // Modが送る文には、Mod自身の prompt.submit フックが呼ばれない（呼んだプラグインのフックは通らず、context も渡せない）。
       // 打った文の「@場所#L12-18」は、エンジンが読まない（Modが送る文のため）ので、Modが保存したファイルから読んで文の末尾に添える。
-      const mentions = await readMentions(typed, state, base.root, base.host.os, io.read, io.realPath).catch(() => null)
+      // @ の行の場所は、Claude が読むチャットのフォルダーから見たもの（Vault が上の階層なら、Vault の場所を付けた絶対パスになる）。
+      const mentions = await readMentions(typed, state, base.chat, base.host.os, io.read, io.realPath).catch(() => null)
       const text = withNote(typed, mentions)
       pending = { text, at }
       // Claudeが作業中なら、終わってから送られる。
@@ -1202,7 +1257,7 @@ export function createNotedock(opts: { version?: string } = {}) {
         : say('register.slashOnly')
       return failReply(dir, at, why)
     }
-    const mentions = await readMentions(slash.args, state, base.root, base.host.os, io.read, io.realPath).catch(() => null)
+    const mentions = await readMentions(slash.args, state, base.chat, base.host.os, io.read, io.realPath).catch(() => null)
     pending = { text: typed, at, command: name, context: mentions }
     // 会話の記録で、この発言だけを「/名前 引数」で出すために覚える（Modを読み込み直すと消え、その発言は隠れる）。
     sentCommands = [...sentCommands, name].slice(-MAX_SENT_COMMANDS)
@@ -1344,6 +1399,7 @@ export function createNotedock(opts: { version?: string } = {}) {
     }
     if (sent && pressStage === 'opening' && t - sent.at >= OPEN_WAIT_MS) await finishOpening()
     if ((notice && t >= notice.until) || (replaceNote && replaceNote.until !== 0 && t >= replaceNote.until)) await render()
+    await renderLinks()
   }
 
   return {
@@ -1434,7 +1490,7 @@ export function createNotedock(opts: { version?: string } = {}) {
       const dir = await chatReady()
       if (!dir || base?.kind !== 'ok') return null
       const state = (await readJson(cf(dir, 'state.json'))) as EditorState | null
-      return state ? lineMention(state, await now(), base.root, base.host.os, e.token, lang) : null
+      return state ? lineMention(state, await now(), base.chat, base.host.os, e.token, lang) : null
     },
 
     // チャットが終わったら、結び付けの印を「終わった」にし、番号を捨てる（エディターは送れない状態になる）。
@@ -1504,7 +1560,7 @@ export function createNotedock(opts: { version?: string } = {}) {
   }
 
   async function noteText(args: string): Promise<{ text: string }> {
-    const got = await noteLink((root, os) => notePathFrom(args, root, os))
+    const got = await noteLink((root, os) => notePathFrom(args, root, os), io, '', isRelativeNote(args.trim().replace(/^["']|["']$/g, '')))
     if ('problem' in got) return { text: got.problem }
     const where = got.chat ? say('register.noteChat') : !got.app ? say('register.noteTerminal') : ''
     return {
@@ -1521,7 +1577,7 @@ export function createNotedock(opts: { version?: string } = {}) {
       const path = openNotePath(input.path, root, os)
       if (path === null) bad = true
       return path
-    }, use, openNoteAnchor(input.path))
+    }, use, openNoteAnchor(input.path), typeof input.path === 'string' && isRelativeNote(input.path))
     if (bad) return { isError: true, result: MSG_BAD_NOTE_PATH }
     if ('problem' in got) return { isError: true, result: MSG_NOT_RUNNING }
     return { result: openNoteAnswer(got.port, got.url) }
@@ -1531,10 +1587,12 @@ export function createNotedock(opts: { version?: string } = {}) {
   // pathOf は Vault の場所と OS から開くノートの場所を返す（'' はノートの指定なし。null は場所がおかしいので、ここで止める）。
   // 開けないときは { problem: 本人向けの文 }（/note の返事にそのまま使う）。
   // use は読み書きの口。/note はこのチャットの口（io）、open_note はツールの呼び出しのフックの $ から作った口を渡す。
+  // relative は、渡された場所が相対のとき true（サブフォルダーで始めたチャットで、チャットのフォルダーから探すため）。
   async function noteLink(
     pathOf: (root: string, os: Os) => string | null,
     use: Io = io,
     anchor = '',
+    relative = false,
   ): Promise<{ problem: string } | { url: string; path: string; port: number; chat: string | null; app: boolean }> {
     if (!use) return { problem: text('en', 'register.press') }
     // 予備のチャットのフォルダーの取り直しは /note のときだけ（このチャットの口で読む）。ツールが登録されているのは、
@@ -1543,8 +1601,16 @@ export function createNotedock(opts: { version?: string } = {}) {
     const b = await getBase()
     if (b.kind === 'skip') return { problem: say('register.noteSkip') }
     if (b.kind === 'problem') return { problem: b.text }
-    const path = pathOf(b.root, b.host.os)
+    let path = pathOf(b.root, b.host.os)
     if (path === null) return { problem: say('register.press') }
+    // サブフォルダーで始めたチャットで上の階層の Vault を開いているとき、相対の場所は、まずチャットのフォルダーから見た場所を探す（0.1.17、A-004 log-067 の3A）。
+    // そこになく Vault のいちばん上から見た場所にあれば、そちらを開く。両方にあればチャットのフォルダーのほう。
+    // どちらにもなければチャットのフォルダーから見た場所にし、「作りますか」もそこに作る（0.1.16 と同じ場所。A-004 log-068 の2A）。
+    const near = path && relative && b.chat !== b.root ? underChat(path, b.chat, b.root) : null
+    if (near) {
+      const has = (p: string) => use.exists(joinPath(b.host.os, b.root, ...p.split('/'))).catch(() => false)
+      if ((await has(near)) || !(await has(path))) path = near
+    }
     if (!vaultId) {
       // ダウンロードはしない。置いてあるファイルだけを使う。
       const have = await use.installedBinary(b.host, lang)
@@ -1594,6 +1660,16 @@ export function wire(on: Parameters<Register>[0], nd: ReturnType<typeof createNo
       },
       nd.lang(),
     ) as any
+  })
+
+  // 返事の中の、Vault の中のノートへのリンクの後ろに「NoteDock」のリンクを足す（0.1.17、BL-069）。デスクトップアプリだけ。
+  // 書き換えるのは描き方だけで、保存された返事は変わらない。値（chatLinks）を読むので、値が変われば描き直される。
+  on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
+    if (e.surface !== 'desktop') return next(e)
+    const at = ((await read($, linksAtom)) ?? null) as ChatLinks
+    if (!at) return next(e)
+    const text = addNoteDockLinks(e.props.text, at)
+    return text === e.props.text ? next(e) : next({ ...e, props: { ...e.props, text } })
   })
 
   on('command.run', { command: 'note' }, async (_$, e) => nd.note(e.args ?? ''))
