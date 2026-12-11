@@ -7,6 +7,18 @@ import { HOTKEY_COMMANDS, hotkeyMarks, resolveHotkeys, writtenHotkeys } from '..
 import { language, setLanguage } from '../src/i18n/index.mjs'
 
 const MAC = { mac: true }
+
+test('設定画面の日本語は「ひな形」ではなく「テンプレート」と書く（0.1.16。Claude に頼める設定の例と言葉をそろえる）', () => {
+  const before = language()
+  try {
+    setLanguage('ja')
+    const text = [periodicHint('nested'), periodicHint('flat')].join('\n')
+    assert.ok(!text.includes('ひな形'), text)
+    assert.ok(text.includes('テンプレートの設定も消えます'), text)
+  } finally {
+    setLanguage(before)
+  }
+})
 const marksOf = (value) => {
   const got = resolveHotkeys(value, MAC)
   return hotkeyMarks(got.keys, got.clashes, MAC)

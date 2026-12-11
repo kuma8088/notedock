@@ -1442,6 +1442,9 @@ dialog::backdrop { background: rgb(0 0 0 / 30%); }
 .note-ask label input, .note-ask label select { display: block; margin-top: 4px; }
 .note-ask select { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; }
 .note-ask .dialog-error { color: #c0392b; }
+/* ボタンの文字は折り返さない（日本語の「やめる」が「やめ／る」と2行になっていた）。並びに入らないときは、ボタンの並びを2段にする（0.1.16）。 */
+.note-ask .dialog-actions { flex-wrap: wrap; }
+.note-ask .dialog-actions button { white-space: nowrap; }
 .note-ask.note-ask-wide { width: min(520px, calc(100vw - 32px)); }
 /* キーの設定（0.1.8 BL-044。hotkey-settings.mjs）。一覧だけをスクロールさせ、上の知らせと下のボタンはいつも見せる。 */
 .note-ask.hotkey-settings { width: min(600px, calc(100vw - 32px)); max-height: calc(100vh - 32px); display: flex; flex-direction: column; overflow: auto; }
