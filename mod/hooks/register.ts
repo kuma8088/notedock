@@ -201,6 +201,19 @@ export function notePathFrom(args: string, root: string, os: Os): string {
   return t.join('/')
 }
 
+// /note と open_note に渡された場所が相対か（絶対パスと C: で始まる場所でない）。
+function isRelativeNote(typed: string): boolean {
+  return !/^([\\/]|[A-Za-z]:)/.test(typed.trim())
+}
+
+// サブフォルダーで始めたチャットで渡された相対の場所を、チャットのフォルダーから見た場所（Vault から見た / 区切り）に直す（0.1.17、A-004 log-067 の3A）。
+// chat は root の下（pickVault が root を chat の頭から切り出すため）。.. を含む場所は直さない（null。今と同じく、そのまま渡す）。
+export function underChat(path: string, chat: string, root: string): string | null {
+  const parts = path.split(/[\\/]+/).filter(part => part !== '' && part !== '.')
+  if (parts.includes('..')) return null
+  return [...chat.slice(root.length).split(/[\\/]+/).filter(Boolean), ...parts].join('/')
+}
+
 // Vault の場所を、チャットのフォルダーの書き方（たどる前の raw）で書く（0.1.17。返事のリンクには、Claude がチャットのフォルダーの書き方で場所を書くため）。
 // Vault がチャットのフォルダーより上なら、raw の終わりから、チャットのフォルダーの Vault より下の部分を外す。
 // 終わりが合わない（下の部分にシンボリックリンクがあるなど）ときは、たどった先の Vault の場所を返す。
@@ -1547,7 +1560,7 @@ export function createNotedock(opts: { version?: string } = {}) {
   }
 
   async function noteText(args: string): Promise<{ text: string }> {
-    const got = await noteLink((root, os) => notePathFrom(args, root, os))
+    const got = await noteLink((root, os) => notePathFrom(args, root, os), io, '', isRelativeNote(args.trim().replace(/^["']|["']$/g, '')))
     if ('problem' in got) return { text: got.problem }
     const where = got.chat ? say('register.noteChat') : !got.app ? say('register.noteTerminal') : ''
     return {
@@ -1564,7 +1577,7 @@ export function createNotedock(opts: { version?: string } = {}) {
       const path = openNotePath(input.path, root, os)
       if (path === null) bad = true
       return path
-    }, use, openNoteAnchor(input.path))
+    }, use, openNoteAnchor(input.path), typeof input.path === 'string' && isRelativeNote(input.path))
     if (bad) return { isError: true, result: MSG_BAD_NOTE_PATH }
     if ('problem' in got) return { isError: true, result: MSG_NOT_RUNNING }
     return { result: openNoteAnswer(got.port, got.url) }
@@ -1574,10 +1587,12 @@ export function createNotedock(opts: { version?: string } = {}) {
   // pathOf は Vault の場所と OS から開くノートの場所を返す（'' はノートの指定なし。null は場所がおかしいので、ここで止める）。
   // 開けないときは { problem: 本人向けの文 }（/note の返事にそのまま使う）。
   // use は読み書きの口。/note はこのチャットの口（io）、open_note はツールの呼び出しのフックの $ から作った口を渡す。
+  // relative は、渡された場所が相対のとき true（サブフォルダーで始めたチャットで、チャットのフォルダーから探すため）。
   async function noteLink(
     pathOf: (root: string, os: Os) => string | null,
     use: Io = io,
     anchor = '',
+    relative = false,
   ): Promise<{ problem: string } | { url: string; path: string; port: number; chat: string | null; app: boolean }> {
     if (!use) return { problem: text('en', 'register.press') }
     // 予備のチャットのフォルダーの取り直しは /note のときだけ（このチャットの口で読む）。ツールが登録されているのは、
@@ -1586,8 +1601,12 @@ export function createNotedock(opts: { version?: string } = {}) {
     const b = await getBase()
     if (b.kind === 'skip') return { problem: say('register.noteSkip') }
     if (b.kind === 'problem') return { problem: b.text }
-    const path = pathOf(b.root, b.host.os)
+    let path = pathOf(b.root, b.host.os)
     if (path === null) return { problem: say('register.press') }
+    // サブフォルダーで始めたチャットで上の階層の Vault を開いているとき、相対の場所は、まずチャットのフォルダーから見た場所を探す（0.1.17、A-004 log-067 の3A）。
+    // そこになければ Vault のいちばん上から見た場所のまま（両方にあればチャットのフォルダーのほう。どちらにもなければ、「作りますか」もいちばん上に作る）。
+    const near = path && relative && b.chat !== b.root ? underChat(path, b.chat, b.root) : null
+    if (near && (await use.exists(joinPath(b.host.os, b.root, ...near.split('/'))).catch(() => false))) path = near
     if (!vaultId) {
       // ダウンロードはしない。置いてあるファイルだけを使う。
       const have = await use.installedBinary(b.host, lang)

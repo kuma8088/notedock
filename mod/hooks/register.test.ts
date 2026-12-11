@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { bandTree, createNotedock, ioFor, notePathFrom, vaultAsWritten, wire } from './register'
+import { bandTree, createNotedock, ioFor, notePathFrom, underChat, vaultAsWritten, wire } from './register'
 import { pickVault } from './opened'
 import { readServerInfo, vaultDirOf } from './server'
 
@@ -1766,6 +1766,77 @@ test('上の Vault の選び方：Windows は記録の小文字のキーで照�
   expect(pickVault('C:\\Users\\u\\Notes\\Sub', win, rec('c:\\users\\u\\notes'))).toBe('C:\\Users\\u\\Notes')
   expect(pickVault('C:\\Users\\u\\Notes\\Sub', win, rec('c:\\users\\u', 'c:\\', 'c:'))).toBe('C:\\Users\\u\\Notes\\Sub')
   expect(pickVault('D:\\Vault\\Sub', win, rec('d:\\vault'))).toBe('D:\\Vault')
+})
+
+
+// 0.1.17、A-004 log-067 の3A：サブフォルダーで始めたチャットで上の階層の Vault を開いたとき、/note と open_note の相対の場所は、
+// まずチャットのフォルダーから見た場所を探し、なければ Vault のいちばん上から見た場所にする（0.1.16 と同じ頼み方で開ける）。
+async function subChat() {
+  const x = world({ root: `${ROOT}/sub`, opened: true, installed: true, running: true, realTools: true })
+  x.dirs.add(`${ROOT}/sub`)
+  x.dirs.add(VDIR)
+  await x.start()
+  await x.advance(6000)
+  const asked: string[] = []
+  const exists = x.$.fs.exists
+  x.$.fs.exists = async (p: string) => (asked.push(p), exists(p))
+  return { x, asked }
+}
+const noteOf = (s: string) => decodeURIComponent(/[?&]note=([^&#]*)/.exec(s)?.[1] ?? '')
+
+test('上の Vault の相対の場所：チャットのフォルダーにあれば、そこを開く（/note と open_note）', async () => {
+  const { x } = await subChat()
+  x.files.set(`${ROOT}/sub/resources/x.md`, '')
+  expect(noteOf((await x.nd.note('resources/x.md')).text)).toBe('sub/resources/x.md')
+  const r = await x.nd.useTool('open', { path: 'resources/x.md#決めたこと' })
+  expect(noteOf(r.result)).toBe('sub/resources/x.md')
+  expect(r.result).toContain('anchor=%E6%B1%BA')
+})
+
+test('上の Vault の相対の場所：チャットのフォルダーになく Vault のいちばん上にあれば、いちばん上から見た場所を開く', async () => {
+  const { x } = await subChat()
+  x.files.set(`${ROOT}/top.md`, '')
+  expect(noteOf((await x.nd.note('top.md')).text)).toBe('top.md')
+  expect(noteOf((await x.nd.useTool('open', { path: 'top' })).result)).toBe('top.md')
+})
+
+test('上の Vault の相対の場所：両方にあればチャットのフォルダーのほう。どちらにもなければ Vault のいちばん上から見た場所（作るのもそこ）', async () => {
+  const { x } = await subChat()
+  x.files.set(`${ROOT}/sub/both.md`, '')
+  x.files.set(`${ROOT}/both.md`, '')
+  expect(noteOf((await x.nd.note('both.md')).text)).toBe('sub/both.md')
+  expect(noteOf((await x.nd.note('none.md')).text)).toBe('none.md')
+  expect(noteOf((await x.nd.useTool('open', { path: 'none.md' })).result)).toBe('none.md')
+})
+
+test('上の Vault の相対の場所：.. を含む場所はチャットのフォルダーを探さず、今と同じに扱う。絶対パスも今と同じ', async () => {
+  const { x, asked } = await subChat()
+  x.files.set(`${ROOT}/sub/a.md`, '')
+  expect(noteOf((await x.nd.note('../sub/a.md')).text)).toBe('../sub/a.md')
+  expect((await x.nd.useTool('open', { path: '../sub/a.md' })).isError).toBe(true)
+  expect(noteOf((await x.nd.note(`${ROOT}/a.md`)).text)).toBe('a.md')
+  expect(noteOf((await x.nd.note(`${ROOT}/sub/a.md`)).text)).toBe('sub/a.md')
+  expect(asked.filter(p => p.endsWith('.md'))).toEqual([])
+})
+
+test('上の Vault の相対の場所：チャットのフォルダーが Vault のときは、ノートがあるかを見に行かない', async () => {
+  const x = world({ opened: true, installed: true, running: true, realTools: true })
+  x.dirs.add(VDIR)
+  await x.start()
+  await x.advance(6000)
+  const asked: string[] = []
+  const exists = x.$.fs.exists
+  x.$.fs.exists = async (p: string) => (asked.push(p), exists(p))
+  expect(noteOf((await x.nd.note('a/b.md')).text)).toBe('a/b.md')
+  expect(noteOf((await x.nd.useTool('open', { path: 'a/b.md' })).result)).toBe('a/b.md')
+  expect(asked.filter(p => p.endsWith('.md'))).toEqual([])
+})
+
+test('上の Vault の相対の場所：チャットのフォルダーから見た場所の作り方（Windows の区切り、. の段）', () => {
+  expect(underChat('resources/x.md', '/V/notes/10/C-002', '/V/notes')).toBe('10/C-002/resources/x.md')
+  expect(underChat('./x.md', '/V/notes/sub', '/V/notes')).toBe('sub/x.md')
+  expect(underChat('a/../b.md', '/V/notes/sub', '/V/notes')).toBe(null)
+  expect(underChat('Resources/x.md', 'C:\\Users\\u\\Notes\\Sub', 'C:\\Users\\u\\Notes')).toBe('Sub/Resources/x.md')
 })
 
 
