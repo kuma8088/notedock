@@ -525,6 +525,9 @@ button[aria-pressed='true'] > .tool-caret { color: inherit; }
 #toast:empty { padding: 0; box-shadow: none; }
 body:has(#chat-panel[data-dock^='top']:not([hidden])) #toast { top: auto; bottom: 18px; }
 body.paste-ready:has(#chat-panel[data-dock^='top']:not([hidden])) #toast { bottom: 64px; }
+/* 上にたたんだ「Claude」のボタンは書式のボタンの段の下にあり、知らせと重なるので、知らせを下に出す（0.1.17。左上は log-067 の4A）。 */
+body:has(#chat-open[data-dock^='top']:not([hidden])) #toast { top: auto; bottom: 18px; }
+body.paste-ready:has(#chat-open[data-dock^='top']:not([hidden])) #toast { bottom: 64px; }
 @media (prefers-reduced-motion: reduce) {
   #toast { transition: none; }
 }
@@ -1587,8 +1590,15 @@ body[data-locked] #chat-open {
 #chat-open[hidden] { display: none; }
 
 /* 右と真ん中の置き場所は、右の列が出ていればその左の端から測る（0.1.16、BL-063）。左の置き場所は、上の幅の決まりで右の列に届かない。 */
-[data-dock='top-left'] { left: 16px; top: 56px; }
-[data-dock='top-right'] { right: calc(var(--chat-side, 0px) + 16px); top: 56px; }
+/* 右上と左上は、書式のボタンの段より下に置く（0.1.17、左上は A-004 log-067 の4A。--chat-top は main.mjs の setupChatBox が測る。段が隠れているときは 56px）。 */
+/* 低い窓では、置く高さを窓の下から 160px（見出しの行と入力欄が入る高さ）までにとどめ、入力欄が窓の外に出ないようにする（0.1.17 のレビュー）。
+   このときは、段や検索の欄の下の端に少し重なることがある。 */
+[data-dock^='top'] { --chat-y: min(var(--chat-top, 56px), calc(100vh - 160px)); }
+/* たたんだボタンは高さ約30px なので、窓の下から 45px までにとどめる。開いたチャット欄の 160px をかけると、低い窓で検索の欄の下に隠れる（0.1.17 の2回目のレビュー）。 */
+#chat-open[data-dock^='top'] { --chat-y: min(var(--chat-top, 56px), calc(100vh - 45px)); }
+[data-dock='top-left'] { left: 16px; top: var(--chat-y); }
+[data-dock='top-right'] { right: calc(var(--chat-side, 0px) + 16px); top: var(--chat-y); }
+#chat-panel[data-dock^='top'] { max-height: calc(100vh - var(--chat-y) - 16px); }
 [data-dock='bottom-left'] { left: 16px; bottom: 16px; }
 [data-dock='bottom-center'] { left: calc((100vw - var(--chat-side, 0px)) / 2); bottom: 16px; transform: translateX(-50%); }
 [data-dock='bottom-right'] { right: calc(var(--chat-side, 0px) + 16px); bottom: 16px; }
@@ -1728,6 +1738,9 @@ body[data-locked] #chat-open {
   margin: 0;
   padding: 6px 10px 0;
   color: var(--muted);
+  /* チャット欄の高さが足りないときは、この案内が縮んでスクロールし、見出しの行と入力欄を窓の中に残す（0.1.17 のレビュー）。 */
+  min-height: 0;
+  overflow-y: auto;
 }
 
 #chat-notice,
