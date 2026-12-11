@@ -1,6 +1,6 @@
 // 開いたフォルダーの記録：<保存フォルダー>/opened.json。帯の「ノートを開く」を一度押したフォルダーを覚える。
 // 書くのは時刻だけ。合言葉や鍵は書かない。
-import { joinPath, moveCmd, runCmd, type HostInfo } from './platform'
+import { joinPath, moveCmd, refusedReason, rootKey, runCmd, type HostInfo } from './platform'
 
 type Host = any
 
@@ -24,6 +24,23 @@ export async function readOpened($: Host, host: HostInfo): Promise<Record<string
   } catch {
     return {}
   }
+}
+
+// チャットのフォルダー（canonicalRoot のあと）とその上の階層のうち、opened.json にあるいちばん上のフォルダーを Vault にする（0.1.17、BL-068、A-004 log-062・log-065）。
+// どれも無ければチャットのフォルダー。見るのは文字列だけで、上の階層のフォルダーは読みに行かない。
+// 返すのはチャットのフォルダーを区切りで切った文字列（opened.json のキーは Windows では小文字なので、書き方を保つためにキーは返さない）。
+// ホームなど広すぎるフォルダーは、記録にあっても選ばない。
+export function pickVault(root: string, host: HostInfo, opened: Record<string, OpenedEntry>): string {
+  const win = host.os === 'win32'
+  // 左から区切りごとに見るので、最初に当たったものがいちばん上。
+  for (let i = 0; i < root.length; i++) {
+    if (root[i] !== '/' && !(win && root[i] === '\\')) continue
+    // いちばん上（/ と C:\）は区切りを残す。どちらも広すぎるので選ばれない。
+    const head = i === 0 || (win && /^[A-Za-z]:$/.test(root.slice(0, i))) ? root.slice(0, i + 1) : root.slice(0, i)
+    if (head.length >= root.length) break
+    if (refusedReason(head, host) === null && opened[rootKey(head, host.os)]) return head
+  }
+  return root
 }
 
 // .tmp-<乱数> に書いてから差し替える。書けなくても例外にしない（開く処理は続ける）。

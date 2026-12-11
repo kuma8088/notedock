@@ -10,7 +10,7 @@ import { builtinNames, chatCommands, commandOfTurn, findCommand, parseSlash, sam
 import { compareVersions, ensureBinary, installedBinary, newerMod, onlyNewerInstalled, removeOldVersions } from './install'
 import { resolveLang, text, type Lang } from './i18n'
 import { editorUrl, openPrompt, retryPrompt } from './open'
-import { markOpened, readOpened, saveRefresh, type OpenedEntry, type RefreshEntry } from './opened'
+import { markOpened, pickVault, readOpened, saveRefresh, type OpenedEntry, type RefreshEntry } from './opened'
 import { baseName, canonicalRoot, hostInfo, joinPath, makeStateDirCmd, moveCmd, PRODUCT, refusedReason, rootKey, runCmd, type HostInfo, type Os } from './platform'
 import { VERSION } from './release'
 import {
@@ -231,7 +231,8 @@ export function bandTree(band: Exclude<Band, null>, ui: any, press: (today: bool
 type Base =
   | { kind: 'skip' } // 何もしない（場所をたどれない、ホームなど）
   | { kind: 'problem'; text: string } // 帯に理由だけを出す
-  | { kind: 'ok'; host: HostInfo; root: string; key: string }
+  // root は開く Vault、chat はチャットのフォルダー（サブフォルダーで始めたチャットでは root の下。0.1.17、BL-068）
+  | { kind: 'ok'; host: HostInfo; root: string; key: string; chat: string }
 
 // Modが送った「開いてください」の頼み。
 type Sent = {
@@ -439,7 +440,9 @@ export function createNotedock(opts: { version?: string } = {}) {
     const why = refusedReason(root, host)
     if (why === 'network') return { kind: 'problem', text: say('register.network') }
     if (why === 'broad') return { kind: 'skip' }
-    return { kind: 'ok', host, root, key: rootKey(root, host.os) }
+    // 上の階層で「ノートを開く」を押したことがあれば、その Vault を開く（0.1.17、BL-068、A-004 log-062・log-065）。
+    const vault = pickVault(root, host, await io.readOpened(host))
+    return { kind: 'ok', host, root: vault, key: rootKey(vault, host.os), chat: root }
   }
 
   // 予備のチャット（~/.claude/spares/ で始まり、メッセージを送ると選んだフォルダーへ移る）では、
@@ -1129,7 +1132,7 @@ export function createNotedock(opts: { version?: string } = {}) {
       try {
         // Claudeへの「開いて」の頼みには鍵付きのURLが入るので、書く前に鍵と番号を消す（誰の発言でも）。
         const items = summarizeTranscript(await io.messages(), undefined, sentCommands, lang).map(item => ({ ...item, text: hideKeys(item.text) }))
-        const project = baseName(base.root)
+        const project = baseName(base.chat)
         if (!titleFixed) {
           title = titleFrom(items, project, lang)
           titleFixed = title !== project
@@ -1162,7 +1165,8 @@ export function createNotedock(opts: { version?: string } = {}) {
       if (typed.startsWith('/')) return runSlash(dir, typed, at, state, t)
       // Modが送る文には、Mod自身の prompt.submit フックが呼ばれない（呼んだプラグインのフックは通らず、context も渡せない）。
       // 打った文の「@場所#L12-18」は、エンジンが読まない（Modが送る文のため）ので、Modが保存したファイルから読んで文の末尾に添える。
-      const mentions = await readMentions(typed, state, base.root, base.host.os, io.read, io.realPath).catch(() => null)
+      // @ の行の場所は、Claude が読むチャットのフォルダーから見たもの（Vault が上の階層なら、Vault の場所を付けた絶対パスになる）。
+      const mentions = await readMentions(typed, state, base.chat, base.host.os, io.read, io.realPath).catch(() => null)
       const text = withNote(typed, mentions)
       pending = { text, at }
       // Claudeが作業中なら、終わってから送られる。
@@ -1202,7 +1206,7 @@ export function createNotedock(opts: { version?: string } = {}) {
         : say('register.slashOnly')
       return failReply(dir, at, why)
     }
-    const mentions = await readMentions(slash.args, state, base.root, base.host.os, io.read, io.realPath).catch(() => null)
+    const mentions = await readMentions(slash.args, state, base.chat, base.host.os, io.read, io.realPath).catch(() => null)
     pending = { text: typed, at, command: name, context: mentions }
     // 会話の記録で、この発言だけを「/名前 引数」で出すために覚える（Modを読み込み直すと消え、その発言は隠れる）。
     sentCommands = [...sentCommands, name].slice(-MAX_SENT_COMMANDS)
@@ -1434,7 +1438,7 @@ export function createNotedock(opts: { version?: string } = {}) {
       const dir = await chatReady()
       if (!dir || base?.kind !== 'ok') return null
       const state = (await readJson(cf(dir, 'state.json'))) as EditorState | null
-      return state ? lineMention(state, await now(), base.root, base.host.os, e.token, lang) : null
+      return state ? lineMention(state, await now(), base.chat, base.host.os, e.token, lang) : null
     },
 
     // チャットが終わったら、結び付けの印を「終わった」にし、番号を捨てる（エディターは送れない状態になる）。

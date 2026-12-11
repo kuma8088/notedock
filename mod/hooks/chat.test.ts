@@ -239,6 +239,24 @@ test('@ の候補：閉じたノートと古い情報は出さない', async () 
   expect(await x.nd.autocomplete({ token: '@' })).toBe(null)
 })
 
+test('上の Vault（0.1.17、BL-068）：サブフォルダーで始めたチャットでは、@ の候補と送る文の場所を Vault の場所つきで出す', async () => {
+  const files = new Map<string, string>()
+  files.set('/Users/u/Library/Application Support/NoteDock/opened.json', JSON.stringify({ '/V/notes': { at: 1 } }))
+  const x = await opened({ root: '/V/notes/sub', files })
+  // サーバーが state.json に書く root は Vault（上の階層）
+  x.editor({ path: 'Home.md', root: '/V/notes', lines: { from: 1, to: 1 }, updatedAt: x.now() - 100 })
+  expect((await x.nd.autocomplete({ token: '@' }))?.text).toBe('@/V/notes/Home.md#L1')
+  x.editor({ path: 'Home.md', root: '/V/notes', updatedAt: x.now(), sendChat: { text: '@Home.md を見て', at: x.now() } })
+  await x.advance(1500)
+  expect(x.sends.length).toBe(1)
+  expect(x.sends[0].text).toContain(`${PLACES_HEAD}\n@Home.md: /V/notes/Home.md`)
+  // チャット欄の題名は、今と同じくチャットのフォルダーの名前
+  x.w.messages = [{ type: 'user', text: '@Home.md を見て' }]
+  await x.advance(3000)
+  expect(x.json('log.json')?.project).toBe('sub')
+})
+
+
 test('入力欄へ入れる引用の文字に上限を付ける', () => {
   expect(quoteForPrompt('x'.repeat(5000)).length).toBeLessThan(4100)
   expect(quoteForPrompt('a\nb')).toBe('> a\n> b\n')
