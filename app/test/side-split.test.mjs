@@ -226,8 +226,13 @@ test('チャット欄の置き場所：右上と左上は書式のボタンの�
   assert.match(css, /body:has\(#chat-open\[data-dock\^='top'\]:not\(\[hidden\]\)\) #toast \{ top: auto; bottom: 18px; \}/)
   assert.match(css, /body\.paste-ready:has\(#chat-open\[data-dock\^='top'\]:not\(\[hidden\]\)\) #toast \{ bottom: 64px; \}/)
   const main = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8')
-  // 段が隠れていれば変数を消して 56px に戻す。出ていれば段の下の端から 8px 下。
-  assert.match(main, /const bottom = toolbar\.hidden \? 0 : toolbar\.getBoundingClientRect\(\)\.bottom/)
+  // 段と検索の欄（.cm-panels-top）のうち、下にあるほうの下の端から 8px 下。どちらも出ていなければ変数を消して 56px に戻す（検索の欄は A-004 log-068 の1A）。
+  assert.match(main, /const search = \$\('editor'\)\.querySelector\('\.cm-panels-top'\)/)
+  assert.match(main, /const bottom = Math\.max\(toolbar\.hidden \? 0 : toolbar\.getBoundingClientRect\(\)\.bottom, search\?\.offsetHeight \? search\.getBoundingClientRect\(\)\.bottom : 0\)/)
+  // 検索の欄は開くと .cm-editor の子に足され、閉じると外される。.cm-editor の子の出し入れと、#editor の中の .cm-editor の入れ替わりを見張る。
+  assert.match(main, /const searchWatch = new MutationObserver\(syncTop\)/)
+  assert.match(main, /searchWatch\.observe\(cm, \{ childList: true \}\)/)
+  assert.match(main, /new MutationObserver\(watchSearch\)\.observe\(\$\('editor'\), \{ childList: true \}\)/)
   assert.match(main, /setProperty\('--chat-top', bottom \? `\$\{Math\.ceil\(bottom\) \+ 8\}px` : ''\)/)
   // 段の折り返し（窓の幅）と、段の出し入れで測り直す。
   assert.match(main, /topWatch\.observe\(toolbar\)/)

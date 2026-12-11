@@ -1673,11 +1673,25 @@ function setupChatBox() {
   syncSide()
   // 右上と左上に置いたチャット欄とたたんだときのボタンは、書式のボタンの段より下に置く（0.1.17、A-004 log-064・log-065、左上は log-067）。右上は 0.1.16 で右の列の左へ動かしたため段の右の端のボタンを、左上は段の左の端のボタンを隠していた。
   // 段は幅が狭いと折り返して高くなるので、下の端を測って --chat-top に入れる（style.css の [data-dock='top-left'] と [data-dock='top-right']）。段が隠れているときは 0.1.16 と同じ 56px。
+  // 本文の検索の欄（Cmd+F。CodeMirror の .cm-panels-top、段のすぐ下に出る）が出ているあいだは、その下の端から置く（A-004 log-068 の1A）。
+  // 検索の欄は z-index 300 でチャット欄（40）より上にあり、段の下に置いたボタンやチャット欄の上の部分を隠していたため。
   const toolbar = $('toolbar')
   const syncTop = () => {
-    const bottom = toolbar.hidden ? 0 : toolbar.getBoundingClientRect().bottom
+    const search = $('editor').querySelector('.cm-panels-top')
+    const bottom = Math.max(toolbar.hidden ? 0 : toolbar.getBoundingClientRect().bottom, search?.offsetHeight ? search.getBoundingClientRect().bottom : 0)
     document.body.style.setProperty('--chat-top', bottom ? `${Math.ceil(bottom) + 8}px` : '')
   }
+  // 検索の欄は、開くと .cm-editor の最初の子に足され、閉じると外される。ノートを開き直すと .cm-editor が入れ替わることがあるので、#editor の子も見る。
+  // 子だけを見る（subtree にしない）ので、打つたびには呼ばれない。
+  const searchWatch = new MutationObserver(syncTop)
+  const watchSearch = () => {
+    searchWatch.disconnect()
+    const cm = [...$('editor').children].filter((child) => child.classList.contains('cm-editor')).pop()
+    if (cm) searchWatch.observe(cm, { childList: true })
+    syncTop()
+  }
+  new MutationObserver(watchSearch).observe($('editor'), { childList: true })
+  watchSearch()
   const topWatch = new ResizeObserver(syncTop)
   topWatch.observe(toolbar)
   topWatch.observe($('bar'))
