@@ -112,13 +112,13 @@ export const OPEN_NOTE_TOOL = {
     `Show a note in the ${PRODUCT} editor in the browser panel. Give the path of the note relative to the vault folder. ` +
     ASK_ONLY +
     'The request may come together with other work in the same message, for example "Summarize this week\'s meetings into a note and show it". ' +
-    'To show a heading, put # and the heading after the path. ' +
+    'To jump to a heading, give the path with .md, then # and the heading (e.g. Meetings/2026-12-10.md#Decisions). ' +
     'This tool does not read or change notes. It returns an address: open it in the browser panel and do nothing else. If the note does not exist, the editor asks the user whether to create it.',
   isDeferred: true,
   inputSchema: {
     type: 'object',
     properties: {
-      path: { type: 'string', description: 'Path of the note relative to the vault folder (e.g. Meetings/2026-12-10.md). .md may be left out. To jump to a heading, add # and the heading (e.g. Meetings/2026-12-10.md#Decisions). If the name of the note itself contains #, include .md (e.g. Tasks/Shopping #1.md)' },
+      path: { type: 'string', description: 'Path of the note relative to the vault folder (e.g. Meetings/2026-12-10.md). .md may be left out. To jump to a heading, write .md, then # and the heading (e.g. Meetings/2026-12-10.md#Decisions). Without .md#, the whole text is taken as the name of the note' },
     },
     required: ['path'],
   },
@@ -128,7 +128,7 @@ export const MSG_BAD_NOTE_PATH = `Give the path of a note inside the vault open 
 
 // open_note の path を、Vault から見た「/」区切りの場所に直す。Vault の中の絶対パスは中の場所にする。
 // 空、文字でない、Vault の外（.. を含む、Vault の外の絶対パス）は null。.md がなければ足す。
-// 「ノート#見出し」の # より後ろは見出しなので、場所には入れない（openNoteAnchor。0.1.16）。
+// 「ノート.md#見出し」の .md# より後ろは見出しなので、場所には入れない（openNoteAnchor。0.1.16）。
 export function openNotePath(input: unknown, root: string, os: Os): string | null {
   return typeof input === 'string' ? notePathOf(splitNoteAnchor(input)[0], root, os) : null
 }
@@ -154,37 +154,12 @@ export function openNoteAnchor(input: unknown): string {
   return typeof input === 'string' ? splitNoteAnchor(input)[1].trim() : ''
 }
 
-// ノートとフォルダーの名前にも # は使えるので、「.md#」があればそこで分け、.md で終わる場所は分けない。
-// どちらでもなければ、最後の / より後ろ（ノートの名前）の最初の # で分ける（# の後ろに / があるのはフォルダーの名前の一部）。
+// 見出しとして分けるのは「.md#」があるときだけ（0.1.16、A-004 log-059）。最初の .md# で分ける（見出しの中には / や .md# も書けるため）。
+// .md で終わる場所（名前に .md# が入ったノート）と、.md# のない場所は、0.1.15 と同じく全体をノートの名前にする（名前とフォルダーには # も使えるため）。
 function splitNoteAnchor(input: string): [string, string] {
-  const md = input.toLowerCase().indexOf('.md#')
-  if (md >= 0) return [input.slice(0, md + 3), input.slice(md + 4)]
   if (/\.md\s*$/i.test(input)) return [input, '']
-  const at = input.indexOf('#', Math.max(input.lastIndexOf('/'), input.lastIndexOf('\\')) + 1)
-  return at < 0 ? [input, ''] : [input.slice(0, at), input.slice(at + 1)]
-}
-
-// 調べられなかったとき（読めない場所など）は「ない」として、# の後ろを見出しにする。
-async function hasFile(exists: (path: string) => Promise<boolean>, path: string): Promise<boolean> {
-  try {
-    return (await exists(path)) === true
-  } catch {
-    return false
-  }
-}
-
-// open_note で開くノートと見出し。.md の付かない「買い物 #1」のように、# が名前の一部か見出しの区切りか分からないときは、
-// Vault に「買い物 #1.md」があれば名前として開き（0.1.15 と同じ）、なければ # の後ろを見出しにする。ノートの中身は読まない。
-export async function openNoteTarget(input: unknown, root: string, os: Os, exists: (path: string) => Promise<boolean>): Promise<{ path: string; anchor: string } | null> {
-  if (typeof input !== 'string') return null
-  const [name, anchor] = splitNoteAnchor(input)
-  const path = notePathOf(name, root, os)
-  if (path === null) return null
-  if (anchor && !/\.md#/i.test(input)) {
-    const whole = notePathOf(input, root, os)
-    if (whole !== null && (await hasFile(exists, joinPath(os, root, whole)))) return { path: whole, anchor: '' }
-  }
-  return { path, anchor: anchor.trim() }
+  const md = input.toLowerCase().indexOf('.md#')
+  return md < 0 ? [input, ''] : [input.slice(0, md + 3), input.slice(md + 4)]
 }
 
 // open_note の結果。Claude に読ませる文なので英語。開いているノートの場所は、リンクの中にだけ入れる（ツールに渡された文を、指示の文に混ぜない）。

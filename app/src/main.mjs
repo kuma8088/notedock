@@ -60,7 +60,7 @@ import { outlineLinksView } from './outline-links.mjs'
 import { checkNewTask, dailyDateOf } from './task-buckets.mjs'
 import { createTaskSide } from './task-side.mjs'
 import { createTagSide, tagsShownAtStart } from './tag-side.mjs'
-import { SPLIT_PANELS, chatFoldAtStart, chatRoom, dragCascade, dragPair, mergeSplit, parseSplit, sharesFor, sharesFromSizes, splitRange } from './side-split.mjs'
+import { SPLIT_PANELS, chatFoldAtStart, chatSideWidth, dragCascade, dragPair, mergeSplit, parseSplit, sharesFor, sharesFromSizes, splitRange } from './side-split.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sameOpenNote, propLinkTarget, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
 import { keptLinesText } from './relink.mjs'
 import { canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, menuHint, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, taskLinkCount, goneFromList, trashedWith, undoFailedText, undoneText } from './task-convert.mjs'
@@ -1655,20 +1655,18 @@ function setupChatBox() {
     storage.set('chat-dock', dock)
     drawExpand()
     document.body.classList.toggle('chat-on', !panel.hidden && dock.startsWith('bottom'))
-    syncRoom()
   }
-  // 右下に開いたチャット欄が右の列の下に重なる分だけ、右の列の下を空ける（0.1.16、BL-063）。
-  // 高さは決まった値ではなく、そのときのチャット欄の位置と大きさで測る（会話を広げる、入力欄が伸びる、大きさを変える、たたむ、で変わる）。
-  const side = $('side')
-  const syncRoom = () => {
-    const room = panel.hidden || panel.dataset.dragging ? 0 : chatRoom(side.getBoundingClientRect(), panel.getBoundingClientRect(), panel.dataset.dock)
-    document.body.style.setProperty('--chat-room', `${room}px`)
-    document.body.classList.toggle('chat-room', room > 0)
+  // 右の列（と目次）が出ているあいだは、チャット欄とたたんだときのボタンをその左（本文の側）に置き、右の列に重ねない（0.1.16、BL-063、A-004 log-059）。
+  // 右の列が窓の右から占める幅を --chat-side に入れる（style.css の [data-dock] と #chat-panel の幅が使う）。右の列の幅を変えたとき、出し入れしたとき、窓の大きさが変わったときに測り直す。
+  const columns = [$('side'), $('outline')]
+  const syncSide = () => {
+    const rects = columns.filter((column) => !column.hidden).map((column) => column.getBoundingClientRect())
+    document.body.style.setProperty('--chat-side', `${chatSideWidth(innerWidth, rects)}px`)
   }
-  const roomWatch = new ResizeObserver(syncRoom)
-  roomWatch.observe(panel)
-  roomWatch.observe(side)
-  window.addEventListener('resize', syncRoom)
+  const sideWatch = new ResizeObserver(syncSide)
+  for (const column of columns) sideWatch.observe(column)
+  window.addEventListener('resize', syncSide)
+  syncSide()
   // 読み上げのラベルは「会話」で固定し、開いているかは aria-expanded で伝える（ラベルも切り替えると二重に読まれる）。
   // マウスを乗せたときの説明（title）は、押すと何が起きるかを書く。
   const drawExpand = () => {
@@ -1697,7 +1695,6 @@ function setupChatBox() {
     document.body.classList.toggle('chat-on', !folded && panel.dataset.dock.startsWith('bottom'))
     if (!folded) refreshOwner()
     if (!folded && focus) input.focus()
-    syncRoom()
   }
   // たたんでいれば開き、文を入れて、送る前に直せるようにカーソルを文の終わりに置く。送らない。
   // 書きかけの文があれば消さず、次の行に足す。
@@ -3616,32 +3613,11 @@ function watchBarFit() {
 // 右の列はスクロールしない作り（style.css の #side-panels）なので、#files の中に見えていれば窓の中にも見えている。
 function scrollInFiles(row, block) {
   const box = $('files')
-  const side = $('side')
   const at = row.getBoundingClientRect()
-  const view = filesView()
-  // 一覧の見えている所が行1つ分より低いとき（一覧のほとんどがチャット欄の下）は、行を一覧の上の端に寄せ、残りは右の列を動かして見せる。
-  const bottom = Math.max(view.bottom, view.top + at.height)
-  if (block === 'start' || at.top < view.top) box.scrollTop += at.top - view.top
-  else if (at.bottom > bottom) box.scrollTop += at.bottom - bottom
-  // 右の列を動かす。チャット欄の下に隠れた行は、チャット欄の上の線まで上げる。右の列の上の端より上に出た行は下げる。
-  const now = row.getBoundingClientRect()
-  if (now.bottom > view.limit) side.scrollTop += now.bottom - view.limit
-  else if (now.top < view.sideTop) side.scrollTop += now.top - view.sideTop
-}
-
-// ファイルの一覧（#files）の中で、見えている所の上と下の端（画面の座標）。
-// 0.1.16 から、右下のチャット欄が右の列に重なっているあいだは、右の列の下にその高さの余白（style.css の --chat-room）があり、
-// 右の列ごとスクロールする。だから、一覧のうちチャット欄の上の線（limit）より下は、見えている所に入れない。
-// sideTop と limit は、右の列の見えている所の上と下の端。
-function filesView() {
-  const box = $('files')
-  const side = $('side')
-  const sideAt = side.getBoundingClientRect()
-  const room = parseFloat(getComputedStyle(side).paddingBottom) || 0
-  const sideTop = sideAt.top + side.clientTop
-  const limit = sideTop + side.clientHeight - room
   const top = box.getBoundingClientRect().top + box.clientTop
-  return { top, bottom: Math.min(top + box.clientHeight, limit), sideTop, limit }
+  const bottom = top + box.clientHeight
+  if (block === 'start' || at.top < top) box.scrollTop += at.top - top
+  else if (at.bottom > bottom) box.scrollTop += at.bottom - bottom
 }
 
 function revealFolder(folder) {
@@ -3713,12 +3689,13 @@ function openRowInView() {
   const row = [...box.querySelectorAll('.files-note')].find((item) => item.dataset.path === currentPath)
   if (!row) return null
   const at = row.getBoundingClientRect()
-  const view = filesView()
-  return at.top >= Math.max(view.top, view.sideTop) - 1 && at.bottom <= view.bottom + 1 ? row : null
+  const top = box.getBoundingClientRect().top + box.clientTop
+  const bottom = top + box.clientHeight
+  return at.top >= top - 1 && at.bottom <= bottom + 1 ? row : null
 }
 
-// タスクとタグの欄の最初の読み込みが終わったとき。そのあと開いたノートが変わっていなければ、ファイルの一覧の中を動かして
-// 行を見せ直す（チャット欄の下に隠れるときは右の列も。scrollInFiles）。'nearest' なので、行が見えていれば動かさない。右の列を見張る仕組みは使わない（起動したときの1回だけ）。
+// タスクとタグの欄の最初の読み込みが終わったとき。そのあと開いたノートが変わっていなければ、ファイルの一覧の中だけを動かして
+// 行を見せ直す。'nearest' なので、行が一覧の中に見えていれば動かさない。右の列を見張る仕組みは使わない（起動したときの1回だけ）。
 function revealAfterPanelsLoad() {
   const path = revealAfterPanels
   revealAfterPanels = null

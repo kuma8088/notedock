@@ -562,7 +562,7 @@ body.paste-ready #editor::after {
   flex-direction: column;
   min-height: 0;
   /* 右の列は、ふつうはスクロールしない（カレンダーの下の欄が、残りの高さに収まるように縮む。#side-panels）。
-     カレンダーと各欄の見出しも入らないほど低い窓と、右下のチャット欄が重なっているとき（0.1.16、下の --chat-room）だけ、右の列ごとスクロールする。
+     カレンダーと各欄の見出しも入らないほど低い窓でだけ、右の列ごとスクロールする。
      横にははみ出させない（幅を 200px まで狭めたときに、右の列が横にもスクロールしないように。レビューの指摘F）。 */
   overflow-x: hidden;
   overflow-y: auto;
@@ -572,18 +572,6 @@ body.paste-ready #editor::after {
 
 #side[hidden] {
   display: none;
-}
-
-/* 右下に開いたエディターのチャット欄に隠れる分だけ、右の列の下を空ける（0.1.16、BL-063）。高さは main.mjs の setupChatBox が測って --chat-room に入れる。
-   カレンダーは縮まないので、会話を広げたときのように空けきれないときは、右の列ごとスクロールする。 */
-body:not([data-pane='right']) #side {
-  padding-bottom: var(--chat-room, 0px);
-}
-/* 空けているあいだは、時間割を先に 10em まで縮め、タスクとタグの欄は見出しと2行ほど、ファイルの一覧は5行までしか縮めない
-   （低い窓と同じく見出しだけまで縮めると、タスクの案内が読めない）。入らない分は、右の列ごとスクロールして読む。 */
-body.chat-room:not([data-pane='right']) #side-panels {
-  --timeline-basis: var(--timeline-floor);
-  min-height: calc(var(--panels) * var(--panel-min) + var(--files-on) * var(--files-min) + var(--timeline-on) * var(--timeline-basis));
 }
 
 /* カレンダーの下の欄（時間割・タスク・タグ・知らせ・ファイルの一覧）を入れる枠（0.1.5 M3。時間割は 0.1.7 から）。カレンダーの下の残りの高さを、そのまま使う。
@@ -724,17 +712,6 @@ body.panel-resizing {
   flex: var(--share, 1000) 1 0;
 }
 
-/* 境目を動かしたあとでも、チャット欄が右の列に重なっているあいだは、動かしていないときと同じく、
-   タスクとタグの欄は見出しと2行ほど、ファイルの一覧は5行より縮めない（0.1.16、BL-063。上の body.chat-room の決まり）。
-   時間割は、ほかの欄の下限を取った残り（低い窓では 10em まで縮む）。覚えた割合は変えず、チャット欄をたためば元の高さに戻る。 */
-body.chat-room:not([data-pane='right']) #side-panels.panels-sized > #tasks-side,
-body.chat-room:not([data-pane='right']) #side-panels.panels-sized > #tags-side {
-  min-height: var(--panel-min);
-}
-
-body.chat-room:not([data-pane='right']) #side-panels.panels-sized > #files {
-  min-height: var(--files-min);
-}
 /* 右の列の左の端。カレンダーと一覧か、目次が出ているときだけ、つかめるようにする。 */
 #side-resize {
   display: none;
@@ -1590,7 +1567,8 @@ body[data-locked] #chat-open {
 #chat-panel {
   display: flex;
   flex-direction: column;
-  width: min(var(--chat-width, 460px), calc(100vw - 32px));
+  /* 右の列が出ているあいだは、右の列の左（本文の側）の幅に収める（0.1.16、BL-063。--chat-side は main.mjs の setupChatBox が測る）。 */
+  width: min(var(--chat-width, 460px), calc(100vw - var(--chat-side, 0px) - 32px));
   max-height: calc(100vh - 72px);
   background: var(--surface);
   /* Claudeの枠だとわかるよう、薄いオレンジにする。入力中だけ濃くする（2026-11-08）。 */
@@ -1608,11 +1586,12 @@ body[data-locked] #chat-open {
 #chat-panel[hidden],
 #chat-open[hidden] { display: none; }
 
+/* 右と真ん中の置き場所は、右の列が出ていればその左の端から測る（0.1.16、BL-063）。左の置き場所は、上の幅の決まりで右の列に届かない。 */
 [data-dock='top-left'] { left: 16px; top: 56px; }
-[data-dock='top-right'] { right: 16px; top: 56px; }
+[data-dock='top-right'] { right: calc(var(--chat-side, 0px) + 16px); top: 56px; }
 [data-dock='bottom-left'] { left: 16px; bottom: 16px; }
-[data-dock='bottom-center'] { left: 50%; bottom: 16px; transform: translateX(-50%); }
-[data-dock='bottom-right'] { right: 16px; bottom: 16px; }
+[data-dock='bottom-center'] { left: calc((100vw - var(--chat-side, 0px)) / 2); bottom: 16px; transform: translateX(-50%); }
+[data-dock='bottom-right'] { right: calc(var(--chat-side, 0px) + 16px); bottom: 16px; }
 
 #chat-panel[data-dragging] {
   right: auto;
@@ -1943,9 +1922,9 @@ body.chat-on #start { padding-bottom: 220px; }
 #start .start-dir { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12.5px; }
 
 @media (max-width: 640px) {
-  body:not([data-pane='right']) #chat-panel { width: calc(100vw - 16px); }
+  body:not([data-pane='right']) #chat-panel { width: calc(100vw - var(--chat-side, 0px) - 16px); }
   body:not([data-pane='right']) [data-dock='top-left'], body:not([data-pane='right']) [data-dock='bottom-left'] { left: 8px; }
-  body:not([data-pane='right']) [data-dock='top-right'], body:not([data-pane='right']) [data-dock='bottom-right'] { right: 8px; }
+  body:not([data-pane='right']) [data-dock='top-right'], body:not([data-pane='right']) [data-dock='bottom-right'] { right: calc(var(--chat-side, 0px) + 8px); }
 }
 
 #calendar[hidden] {

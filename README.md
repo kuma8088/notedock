@@ -128,6 +128,8 @@ If `/notedock:setup` doesn't appear in the "/" menu of the message box after an 
 
 The chat box is where you write messages to Claude from the editor. Enter sends the message and Shift+Enter starts a new line. While the `@` list described in the next section is open, Enter inserts the item you picked instead of sending.
 
+Drag the top of the chat box to move it to one of five places: top left, top right, bottom left, bottom center, or bottom right. While the right column or the outline is open, the chat box stays on the note's side, to the left of the column, and doesn't cover the column. If the note's side is narrower than the chat box, the chat box gets narrower. While the column is closed, the chat box sits at the edge of the window. When the editor is opened in a window 640 pixels wide or narrower, the chat box starts folded, even if you had it open before. Press the "Claude" button to open it. If you open or fold it yourself, NoteDock remembers that, and a wider window shows it the way you left it.
+
 ## Pointing to lines and notes with @ in the chat
 
 Type `@` in the editor's chat box and a list of things you can point to appears. Pick one with the up and down arrow keys and insert it with Enter or Tab. Esc closes the list.
@@ -649,6 +651,8 @@ NoteDock のツール（Claude が NoteDock の設定を変えるときに使う
 ## チャット欄からメッセージを送る
 
 チャット欄は、エディターから Claude にメッセージを書く欄です。Enter でメッセージを送り、Shift+Enter で改行します。次のセクションで説明する `@` の候補が出ているあいだは、Enter を押してもメッセージは送られず、選んだ候補がチャット欄に入ります。
+
+チャット欄は、上の部分をつかんで動かすと、左上、右上、左下、下の真ん中、右下の5か所のどこかに置けます。右の列か目次を開いているあいだは、チャット欄を右の列の左、本文の側に置き、右の列には重ねません。本文の側の幅がチャット欄より狭いときは、チャット欄の幅を狭めます。右の列を閉じているときは、窓の端に置きます。幅640ピクセル以下のウィンドウでエディターを開いたときは、前にチャット欄を開いていても、たたんだ状態で始めます。開くときは「Claude」のボタンを押してください。自分で開いたりたたんだりすると、そのことを覚えていて、もっと広いウィンドウではそのとおりに出ます。
 
 ## チャット欄で @ を使って、行やノートを参照する
 

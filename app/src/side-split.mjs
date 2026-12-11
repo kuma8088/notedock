@@ -146,14 +146,11 @@ export function layoutHeights(shares, room, mins = {}) {
   }
 }
 
-// 右下に開いたエディターのチャット欄が右の列の下に重なる高さ（0.1.16、BL-063）。右の列の下を、この分だけ空ける。
-// side と chat は getBoundingClientRect の値、dock はチャット欄の置き場所（main.mjs の CHAT_DOCKS）。
-// 上に置いたチャット欄と、横に重ならない（どちらかが出ていなくて幅が0のときも）ときは 0。
-// 上か下かは置き場所で決める（下に置いた欄も、会話を広げて入力欄が伸びると、窓の上の近くまで届くため）。
-export function chatRoom(side, chat, dock, gap = 8) {
-  if (!String(dock).startsWith('bottom')) return 0
-  if (chat.right <= side.left || chat.left >= side.right) return 0
-  return Math.max(0, Math.ceil(side.bottom - chat.top + gap))
+// 右の列（と目次）が窓の右から占める幅（0.1.16、BL-063、A-004 log-059）。チャット欄は、この幅より左（本文の側）に置く。
+// view は窓の幅、columns は出ている列の getBoundingClientRect の値。幅が0の列（出ていない）は数えない。小数は切り上げる（1px も重ねないように）。
+export function chatSideWidth(view, columns) {
+  const lefts = columns.filter((column) => column.right > column.left).map((column) => column.left)
+  return lefts.length ? Math.max(0, Math.ceil(view - Math.min(...lefts))) : 0
 }
 
 // 開いたときにチャット欄をたたむか（0.1.16、A-004 log-058）。640px 以下の窓（narrow）では、覚えた値（remembered）にかかわらずたたみ、
