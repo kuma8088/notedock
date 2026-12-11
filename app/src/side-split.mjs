@@ -160,9 +160,9 @@ export function chatSideWidth(view, columns) {
 export const CHAT_ROOM_MIN = 224
 
 // チャット欄の端をドラッグしたときに覚える幅（0.1.16）。見た目の幅（style.css の #chat-panel の width）と同じく、本文の側の幅 - 32px を上限にする。
-// 上限が下限の 320px を下回るときは上限を覚える（見た目もその幅になる）。
+// ただし 0.1.15 と同じく 320px より狭い幅は覚えない。上限が 320px を下回るとき（本文の側が 352px より狭いとき、幅 640 以下の窓）は 320 を覚え、見た目はそれより狭い（A-004 code-review-4 の1）。
 export function chatDragWidth(wanted, view, side) {
-  return Math.round(Math.min(Math.max(320, wanted), view - side - 32))
+  return Math.round(Math.max(320, Math.min(wanted, view - side - 32)))
 }
 
 // 開いたときにチャット欄をたたむか（0.1.16、A-004 log-058）。640px 以下の窓（narrow）では、覚えた値（remembered）にかかわらずたたみ、

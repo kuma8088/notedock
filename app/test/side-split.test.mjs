@@ -243,12 +243,24 @@ test('chatDragWidth：チャット欄の端をドラッグして覚える幅は�
   assert.equal(chatDragWidth(1400, 1310, 0), 1278)
   // 下限は今までどおり 320。
   assert.equal(chatDragWidth(100, 1310, 280), 320)
-  // 本文の側が 352px より狭いと、上限が 320 を下回る。見た目（style.css の min）と同じく上限を覚える。
-  assert.equal(chatDragWidth(500, 600, 320), 248)
   assert.equal(chatDragWidth(400.4, 1310, 0), 400)
   // main.mjs は、ドラッグで覚える幅に、今の --chat-side（chatSide）を渡す。
   const main = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8')
   assert.match(main, /size\.width = chatDragWidth\(width0 \+ xSign \* \(moved\.clientX - startX\), innerWidth, chatSide\)/)
+})
+
+test('chatDragWidth：320px より狭い幅は覚えない。上限が 320 を下回るときは 320 を覚える（0.1.15 と同じ下限。code-review-4 の1）', () => {
+  // 幅 560 の窓で右の列（幅 320）を出したまま、つまみに触れたとき。上限は 208 だが、覚えるのは 320。
+  assert.equal(chatDragWidth(100, 560, 320), 320)
+  assert.equal(chatDragWidth(400, 560, 320), 320)
+  assert.equal(chatDragWidth(500, 600, 320), 320)
+  // 右の列を閉じた狭い窓（幅 340）でも 320。
+  assert.equal(chatDragWidth(400, 340, 0), 320)
+  // 境目：上限がちょうど 320（窓 672、右の列 320）、1px 広い（673）、1px 狭い（671）。
+  assert.equal(chatDragWidth(400, 672, 320), 320)
+  assert.equal(chatDragWidth(400, 673, 320), 321)
+  assert.equal(chatDragWidth(400, 671, 320), 320)
+  assert.equal(chatDragWidth(300, 673, 320), 320)
 })
 
 // 開いたときのチャット欄（0.1.16、A-004 log-058）。640px 以下の窓ではたたんで始め、覚えた値は書き換えない。
@@ -269,12 +281,25 @@ test('本文の下の余白：下に置いたチャット欄の実際の高さ�
   assert.equal(css.includes('padding-bottom: 220px'), false)
   const main = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8')
   // エディターの下の端からチャット欄の上の端までの高さに、16px のすきまを足す。
-  assert.match(main, /setProperty\('--chat-pad', `\$\{Math\.ceil\(\$\('editor'\)\.getBoundingClientRect\(\)\.bottom - box\.top\) \+ 16\}px`\)/)
   // 会話を広げた、入力欄が伸びた、高さを変えた（チャット欄の大きさが変わる）とき、窓の大きさが変わったとき、置き場所を変えたとき、開いたとき。
-  assert.match(main, /new ResizeObserver\(syncPad\)\.observe\(panel\)/)
+  assert.match(main, /const padWatch = new ResizeObserver\(syncPad\)/)
+  assert.match(main, /padWatch\.observe\(panel\)/)
   assert.match(main, /window\.addEventListener\('resize', syncPad\)/)
   assert.match(main, /const place = \(dock\) => \{[^}]*syncPad\(\)/)
   assert.match(main, /const setFolded = [^\n]*\n(?:[^\n]*\n){0,6}?\s*syncPad\(\)/)
   // 余白が変わったことを CodeMirror に測り直させる。
-  assert.match(main, /const syncPad = \(\) => \{[\s\S]{0,400}?view\?\.requestMeasure\(\)/)
+  assert.match(main, /const syncPad = \(\) => \{[\s\S]{0,600}?view\?\.requestMeasure\(\)/)
+})
+
+test('本文の下の余白：下に置いてたたんでいるときは、「Claude」のボタンの上の端までの余白をとる（0.1.16、A-004 log-061）', () => {
+  const main = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8')
+  // 下に置いていれば、開いていてもたたんでいても chat-on を付ける。上に置いたときは付けない。
+  assert.match(main, /const place = \(dock\) => \{[^}]*document\.body\.classList\.toggle\('chat-on', dock\.startsWith\('bottom'\)\)/)
+  assert.equal(/classList\.toggle\('chat-on', !/.test(main), false)
+  assert.equal(/const setFolded = [^\n]*\n(?:[^\n]*\n){0,4}?[^\n]*'chat-on'/.test(main), false)
+  // たたんでいるあいだはボタン（opener）を測り、すきまは足さない（ボタンの高さと窓の下の端からの間で約 45px）。開いているときは 16px のすきまを足す。
+  assert.match(main, /const box = \(folded \? opener : panel\)\.getBoundingClientRect\(\)/)
+  assert.match(main, /setProperty\('--chat-pad', `\$\{Math\.ceil\(\$\('editor'\)\.getBoundingClientRect\(\)\.bottom - box\.top\) \+ \(folded \? 0 : 16\)\}px`\)/)
+  // ボタンが出てきたとき（たたんだ、画面のロックが外れた）にも合わせ直す。
+  assert.match(main, /padWatch\.observe\(opener\)/)
 })

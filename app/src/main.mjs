@@ -1654,7 +1654,7 @@ function setupChatBox() {
     opener.dataset.dock = dock
     storage.set('chat-dock', dock)
     drawExpand()
-    document.body.classList.toggle('chat-on', !panel.hidden && dock.startsWith('bottom'))
+    document.body.classList.toggle('chat-on', dock.startsWith('bottom'))
     syncPad()
   }
   // 右の列（と目次）が出ているあいだは、チャット欄とたたんだときのボタンをその左（本文の側）に置き、右の列に重ねない（0.1.16、BL-063、A-004 log-059）。
@@ -1672,14 +1672,17 @@ function setupChatBox() {
   window.addEventListener('resize', syncSide)
   syncSide()
   // 本文の下の余白（style.css の --chat-pad）を、下に置いたチャット欄の実際の高さに合わせる（0.1.16、A-004 log-060）。本文を一番下までスクロールすれば、最後の行がチャット欄の上に出る。
-  // 会話を広げた、入力欄が伸びた、高さを変えたとき（チャット欄の大きさが変わる）と、窓の大きさが変わったとき、置き場所を変えたとき、開いたときに合わせ直す。
+  // たたんでいるあいだは「Claude」のボタンの上の端まで（ボタンの高さと窓の下の端からの間で約 45px）の余白をとり、最後の行がボタンにかからない所まで出せるようにする（A-004 log-061）。
+  // 会話を広げた、入力欄が伸びた、高さを変えたとき（チャット欄の大きさが変わる）と、窓の大きさが変わったとき、置き場所を変えたとき、開いたとき・たたんだときに合わせ直す。
   const syncPad = () => {
-    if (panel.hidden) return
-    const box = panel.getBoundingClientRect()
-    document.body.style.setProperty('--chat-pad', `${Math.ceil($('editor').getBoundingClientRect().bottom - box.top) + 16}px`)
+    const folded = panel.hidden
+    const box = (folded ? opener : panel).getBoundingClientRect()
+    document.body.style.setProperty('--chat-pad', `${Math.ceil($('editor').getBoundingClientRect().bottom - box.top) + (folded ? 0 : 16)}px`)
     view?.requestMeasure()
   }
-  new ResizeObserver(syncPad).observe(panel)
+  const padWatch = new ResizeObserver(syncPad)
+  padWatch.observe(panel)
+  padWatch.observe(opener)
   window.addEventListener('resize', syncPad)
   // 読み上げのラベルは「会話」で固定し、開いているかは aria-expanded で伝える（ラベルも切り替えると二重に読まれる）。
   // マウスを乗せたときの説明（title）は、押すと何が起きるかを書く。
@@ -1706,7 +1709,6 @@ function setupChatBox() {
     panel.hidden = folded
     opener.hidden = !folded
     if (remember) storage.set('chat-folded', folded)
-    document.body.classList.toggle('chat-on', !folded && panel.dataset.dock.startsWith('bottom'))
     syncPad()
     if (!folded) refreshOwner()
     if (!folded && focus) input.focus()

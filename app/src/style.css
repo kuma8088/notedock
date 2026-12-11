@@ -995,7 +995,7 @@ body.split-open #banner {
 }
 
 /* CodeMirrorの基本の見た目（.cm-content の padding: 4px 0）のほうが強く、上の余白が効いていなかった。本文のエディターだけ上と左右を確実に空ける。
-   下はこれまでどおり（チャットを開いているときは下の body.chat-on の --chat-pad）。 */
+   下はこれまでどおり（チャット欄を下に置いているときは下の body.chat-on の --chat-pad）。 */
 #editor .cm-content {
   padding-top: 32px;
   padding-inline: var(--note-margin);
@@ -1861,7 +1861,7 @@ body[data-locked] #chat-open {
 
 #chat-send:disabled { opacity: 0.5; cursor: default; }
 
-/* 枠の下に隠れた最後の行まで読めるように、本文の下に余白をとる。--chat-pad は main.mjs の setupChatBox が、下に置いたチャット欄の実際の高さから決める（0.1.16、A-004 log-060）。 */
+/* 枠の下に隠れた最後の行まで読めるように、本文の下に余白をとる。--chat-pad は main.mjs の setupChatBox が、下に置いたチャット欄の実際の高さ（たたんでいるときは「Claude」のボタンの高さ）から決める（0.1.16、A-004 log-060、log-061）。 */
 body.chat-on #editor .cm-content { padding-bottom: var(--chat-pad, 220px); }
 
 /* 何も開いていないときの画面（0.1.11。A-004 log-038 の3）。空のエディターの上に重ね、本文と同じ左右の余白で縦に並べる。 */
