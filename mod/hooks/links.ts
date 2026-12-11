@@ -12,39 +12,60 @@ export const NOTEDOCK_LABEL = 'NoteDock'
 export function addNoteDockLinks(text: string, at: Target): string {
   let fence: { ch: string; len: number } | null = null
   let blank = true // 前の行が空行（か返事の初め）
+  let open = true // 前の行が空行・見出し・区切り線・コードのかたまりの終わり（か返事の初め）。字下げしたコードのかたまりは、ここから始められる
   let indented = false // 4つの空白かタブで字下げしたコードのかたまりの中
-  let list = false // リストの項目の中（字下げした行は項目の続きで、コードのかたまりではない）
+  let item: number | null = null // リストの項目の中身が始まる桁（- item なら2）。リストの外なら null
   return text
     .split('\n')
     .map(line => {
       const wasBlank = blank
+      const wasOpen = open
       blank = !line.trim()
+      open = blank
       // コードのかたまり（``` か ~~~ の行で囲んだところ）。リストや引用の中で字下げしたもの、リストの印と同じ行で始まるもの（- ~~~）も同じに扱う。
       const m = /^(?:[ \t>]*(?:[-*+]|\d{1,9}[.)])[ \t]+)*[ \t>]*(`{3,}|~{3,})(.*)$/.exec(line)
       const marks = m?.[1] ?? ''
       const rest = m?.[2] ?? ''
       if (fence) {
-        if (marks[0] === fence.ch && marks.length >= fence.len && !rest.trim()) fence = null
+        if (marks[0] === fence.ch && marks.length >= fence.len && !rest.trim()) {
+          fence = null
+          open = true
+        }
         return line
       }
-      if (marks && !(marks[0] === '`' && rest.includes('`'))) {
-        fence = { ch: marks[0] ?? '', len: marks.length }
-        return line
-      }
-      // 4つの空白かタブで字下げしたコードのかたまり（0.1.17 のレビュー）。空行のあと（か返事の初め）に始まり、空行をはさんで字下げした行が続くあいだ続く。
-      // リストの項目の中で字下げした行は、項目の続きなのでコードのかたまりにしない。
-      if (blank) return line
-      const deep = /^( {4}|\t)/.test(line)
-      if (deep && !list && (indented || wasBlank)) {
+      // 4つの空白かタブで字下げしたコードのかたまり（0.1.17 のレビュー）。段落の続きにはならない行（空行、見出しなどのあと）から始まり、
+      // 空行をはさんで字下げした行が続くあいだ続く。リストの項目の中では、項目の中身の桁からさらに4つ字下げした行だけ。
+      const lead = indentWidth(line)
+      const base = item ?? 0
+      if (!blank && lead >= base + 4 && (indented || wasOpen)) {
         indented = true
         return line
       }
+      if (blank) return line
       indented = false
-      if (/^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]/.test(line)) list = true
-      else if (!/^[ \t]/.test(line) && wasBlank) list = false
+      const heading = /^ {0,3}(#{1,6}([ \t]|$)|([-*_])([ \t]*\3){2,}[ \t]*$)/.test(line)
+      const li = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+/.exec(line)
+      if (li && lead <= base + 3) item = indentWidth(li[0].replace(/[^ \t]/g, ' '))
+      else if (item !== null && lead < item && (wasBlank || heading || marks)) item = null
+      if (marks && lead <= base + 3 && !(marks[0] === '`' && rest.includes('`'))) {
+        fence = { ch: marks[0] ?? '', len: marks.length }
+        return line
+      }
+      if (heading) open = true
       return inLine(line, at)
     })
     .join('\n')
+}
+
+// 行の頭の空白の幅（タブは次の4の倍数まで進める）。
+function indentWidth(line: string): number {
+  let w = 0
+  for (const c of line) {
+    if (c === ' ') w++
+    else if (c === '\t') w += 4 - (w % 4)
+    else break
+  }
+  return w
 }
 
 function inLine(line: string, at: Target): string {

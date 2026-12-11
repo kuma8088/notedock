@@ -154,6 +154,20 @@ test('返事のリンク：字下げしたコードのかたまりは、空行�
   expect(addNoteDockLinks(afterList, MAC)).toBe(afterList)
 })
 
+test('返事のリンク：字下げしたコードのかたまりを CommonMark に近く見分ける（2回目のレビューの4つの入力）', () => {
+  // 見出しのすぐ下の字下げはコード
+  const a = '# H\n    [a](/Users/u/notes/a.md)'
+  expect(addNoteDockLinks(a, MAC)).toBe(a)
+  // リストの項目の中身の桁（- item なら2）から、さらに4つ字下げした行はコード
+  const b = '- item\n\n      [a](/Users/u/notes/a.md)'
+  expect(addNoteDockLinks(b, MAC)).toBe(b)
+  // 見出しでリストが終わったあとの字下げはコード
+  const c = '- a\n## H\n\n    [x](/Users/u/notes/x.md)'
+  expect(addNoteDockLinks(c, MAC)).toBe(c)
+  // 字下げしたコードの中の ``` は囲みの始まりではないので、あとのリンクには足す
+  expect(addNoteDockLinks('x\n\n    ```\n\n[a](/Users/u/notes/a.md)', MAC)).toBe(`x\n\n    \`\`\`\n\n[a](/Users/u/notes/a.md)${nd('a.md')}`)
+})
+
 // 値があるときの書き換えは register.test.ts の「フックのつなぎ：返事を描くときは…」で確かめる（テストの環境では、Mod の $.state に値を入れられないため）。
 test('返事を描くとき：値がなければ、デスクトップでもほかでも、受け取ったまま下に渡す（フックは落ちない）', async ($, on) => {
   const seen: any[] = []
