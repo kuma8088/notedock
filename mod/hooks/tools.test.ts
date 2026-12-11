@@ -464,6 +464,11 @@ test('開くノートのツール：.md のない「名前 #1」は、Vault に�
   expect(await openNoteTarget('Meetings/a', '/V/notes', 'darwin', has([]))).toEqual({ path: 'Meetings/a.md', anchor: '' })
   expect(seen).toEqual([])
   expect(await openNoteTarget('../x#1', '/V/notes', 'darwin', has([]))).toBe(null)
+  // ノートがあるかを調べられないとき（投げたとき）は、ないものとして # の後ろを見出しにする。
+  const broken = async () => {
+    throw new Error('denied')
+  }
+  expect(await openNoteTarget('会議メモ#決めたこと', '/V/notes', 'darwin', broken)).toEqual({ path: '会議メモ.md', anchor: '決めたこと' })
   expect(await openNoteTarget(3, '/V/notes', 'darwin', has([]))).toBe(null)
 })
 

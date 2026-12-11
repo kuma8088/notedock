@@ -164,6 +164,15 @@ function splitNoteAnchor(input: string): [string, string] {
   return at < 0 ? [input, ''] : [input.slice(0, at), input.slice(at + 1)]
 }
 
+// 調べられなかったとき（読めない場所など）は「ない」として、# の後ろを見出しにする。
+async function hasFile(exists: (path: string) => Promise<boolean>, path: string): Promise<boolean> {
+  try {
+    return (await exists(path)) === true
+  } catch {
+    return false
+  }
+}
+
 // open_note で開くノートと見出し。.md の付かない「買い物 #1」のように、# が名前の一部か見出しの区切りか分からないときは、
 // Vault に「買い物 #1.md」があれば名前として開き（0.1.15 と同じ）、なければ # の後ろを見出しにする。ノートの中身は読まない。
 export async function openNoteTarget(input: unknown, root: string, os: Os, exists: (path: string) => Promise<boolean>): Promise<{ path: string; anchor: string } | null> {
@@ -173,7 +182,7 @@ export async function openNoteTarget(input: unknown, root: string, os: Os, exist
   if (path === null) return null
   if (anchor && !/\.md#/i.test(input)) {
     const whole = notePathOf(input, root, os)
-    if (whole !== null && (await exists(joinPath(os, root, whole)))) return { path: whole, anchor: '' }
+    if (whole !== null && (await hasFile(exists, joinPath(os, root, whole)))) return { path: whole, anchor: '' }
   }
   return { path, anchor: anchor.trim() }
 }

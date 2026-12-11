@@ -724,9 +724,9 @@ body.panel-resizing {
   flex: var(--share, 1000) 1 0;
 }
 
-/* 境目を動かしたあとでも、チャット欄が右の列に重なっているあいだは、動かしていないときと同じく、時間割を 10em にして、
+/* 境目を動かしたあとでも、チャット欄が右の列に重なっているあいだは、動かしていないときと同じく、
    タスクとタグの欄は見出しと2行ほど、ファイルの一覧は5行より縮めない（0.1.16、BL-063。上の body.chat-room の決まり）。
-   覚えた割合は変えず、チャット欄をたためば元の高さに戻る。高い窓で余った分は、今までどおり割合で分ける。 */
+   時間割は、ほかの欄の下限を取った残り（低い窓では 10em まで縮む）。覚えた割合は変えず、チャット欄をたためば元の高さに戻る。 */
 body.chat-room:not([data-pane='right']) #side-panels.panels-sized > #tasks-side,
 body.chat-room:not([data-pane='right']) #side-panels.panels-sized > #tags-side {
   min-height: var(--panel-min);
@@ -735,11 +735,6 @@ body.chat-room:not([data-pane='right']) #side-panels.panels-sized > #tags-side {
 body.chat-room:not([data-pane='right']) #side-panels.panels-sized > #files {
   min-height: var(--files-min);
 }
-
-body.chat-room:not([data-pane='right']) #side-panels.panels-sized > #timeline.panel-shared {
-  flex: 0 1 var(--timeline-floor);
-}
-
 /* 右の列の左の端。カレンダーと一覧か、目次が出ているときだけ、つかめるようにする。 */
 #side-resize {
   display: none;
