@@ -168,6 +168,12 @@ test('返事のリンク：字下げしたコードのかたまりを CommonMark
   expect(addNoteDockLinks('x\n\n    ```\n\n[a](/Users/u/notes/a.md)', MAC)).toBe(`x\n\n    \`\`\`\n\n[a](/Users/u/notes/a.md)${nd('a.md')}`)
 })
 
+test('返事のリンク：段落の続きで4つ以上字下げした ``` は囲みの始まりではない。コードのかたまりの終わりのすぐ下の字下げはコード', () => {
+  expect(addNoteDockLinks('x\n    ```\n[a](/Users/u/notes/a.md)', MAC)).toBe(`x\n    \`\`\`\n[a](/Users/u/notes/a.md)${nd('a.md')}`)
+  const after = '```\ncode\n```\n    [a](/Users/u/notes/a.md)'
+  expect(addNoteDockLinks(after, MAC)).toBe(after)
+})
+
 // 値があるときの書き換えは register.test.ts の「フックのつなぎ：返事を描くときは…」で確かめる（テストの環境では、Mod の $.state に値を入れられないため）。
 test('返事を描くとき：値がなければ、デスクトップでもほかでも、受け取ったまま下に渡す（フックは落ちない）', async ($, on) => {
   const seen: any[] = []
