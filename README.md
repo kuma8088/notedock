@@ -26,7 +26,7 @@ How each kind of Obsidian syntax looks in NoteDock is listed in "Coming from Obs
 
 - **This is a preview release.** It is still in development and may behave unexpectedly.
 - **Try it on a copy of your notes first.** Don't start with the notes folder you use every day. If that folder is managed with Git, though, you can undo any changes, so it's fine to use it as is.
-- It works only in the desktop app's **Code tab**. NoteDock officially supports Macs with Apple silicon. Intel Macs aren't supported. Windows is experimental (see "Windows (experimental)" below). The Code tab needs a paid plan (see "Requirements" below).
+- It works only in the desktop app's **Code tab**. NoteDock officially supports Macs with Apple silicon. Intel Macs aren't officially supported. Windows is experimental (see "Windows (experimental)" below). The Code tab needs a paid plan (see "Requirements" below).
 - **The author has checked the installation steps only with an Ultra plan account connected to GitHub.** If you can't choose NoteDock on claude.ai, install it from the zip file instead (see "If that doesn't work" below).
 
 ## Requirements
@@ -37,7 +37,7 @@ How each kind of Obsidian syntax looks in NoteDock is listed in "Coming from Obs
 
 The Code tab is where you use Claude Code in the desktop app. You choose a folder on your computer, and Claude reads and edits the files in it. NoteDock runs only in this tab, so you need a plan that includes Claude Code. According to the [official pricing page](https://claude.com/pricing), as of December 2026 Pro costs $20 a month billed monthly, or $17 a month billed annually ($200 up front). Check that page for current prices.
 
-The editor relies on a server that runs on your computer. This README calls it "the editor server". The server is distributed as a single executable file, called "the server executable" here. There are four builds: Mac (Apple silicon and Intel) and Windows (x64 and ARM64). NoteDock officially supports only Macs with Apple silicon. The Intel Mac build is released, but Intel Macs aren't supported. For the Windows builds, see "Windows (experimental)" below. How far each one has been tested is described in "Tested environments" below.
+The editor relies on a server that runs on your computer. This README calls it "the editor server". The server is distributed as a single executable file, called "the server executable" here. There are four builds: Mac (Apple silicon and Intel) and Windows (x64 and ARM64). NoteDock officially supports only Macs with Apple silicon. The Intel Mac build is released, but Intel Macs aren't officially supported. For the Windows builds, see "Windows (experimental)" below. How far each one has been tested is described in "Tested environments" below.
 
 NoteDock doesn't work in these environments:
 
@@ -443,7 +443,7 @@ For 0.1.0, the following was also checked in Parallels Desktop virtual machines 
 
 These environments and uses haven't been tested on real machines yet:
 
-- An Intel Mac. Intel Macs aren't supported. The Intel Mac server executable is checked only by GitHub Actions at release time
+- An Intel Mac. Intel Macs aren't officially supported. The Intel Mac server executable is checked only by GitHub Actions at release time
 - Computers running antivirus software or OneDrive
 - Using the claude.ai installation steps with an account that hasn't connected claude.ai to GitHub, or on plans other than Ultra, such as Pro. The author installed NoteDock from claude.ai on the web, using an Ultra plan account connected to GitHub. The installed plugin reached the Windows and Mac desktop apps and worked in both
 - Changing the same part of the same note in NoteDock and Obsidian at the same time
@@ -969,7 +969,7 @@ Windows で試したことは、下の「Windows（試験中）」に書いて�
 
 次の環境と使い方は、手元の実機ではまだ動作確認していません。
 
-- Intel の Mac。Intel の Mac は動作保証の外です。Intel の Mac 用のサーバーの実行ファイルは、リリースのときに GitHub Actions でだけ確認しています
+- Intel の Mac。Intel の Mac は動作保証の外です。Intel の Mac 用のサーバーの実行ファイルは、バージョンごとに GitHub Actions でだけ確認しています
 - ウイルス対策ソフトや OneDrive を使っているパソコン
 - claude.ai と GitHub を連携していないアカウントや、Pro など Ultra 以外のプランで、claude.ai から入れる手順を使うとき。作者は、GitHub と連携した Ultra プランのアカウントで、ウェブの claude.ai から入れました。入れたプラグインは、Windows と Mac のデスクトップアプリに反映され、どちらでも使えました
 - NoteDock と Obsidian で、同じノートの同じところを同時に書き換えたとき
@@ -980,7 +980,7 @@ Windows で試したことは、下の「Windows（試験中）」に書いて�
 
 ## Windows（試験中）
 
-NoteDock が正式に対応しているのは、Apple シリコンの Mac です。Windows は試験中です。Windows 用（x64、ARM64）のサーバーの実行ファイルも、バージョンごとに作って配っています。サーバーの実行ファイルは、バージョンごとに GitHub Actions の Windows で確認しています。ただ、Windows のデスクトップアプリから使って確認することは、バージョンごとにはしていません。デスクトップアプリでの確認は、これから進めます。
+NoteDock が正式に対応しているのは、Apple シリコンの Mac です。Windows は試験中です。Windows 用（x64、ARM64）のサーバーの実行ファイルも、バージョンごとに作って配り、GitHub Actions の Windows で確認しています。ただ、Windows のデスクトップアプリから使って確認することは、バージョンごとにはしていません。デスクトップアプリでの確認は、これから進めます。
 
 Windows では、次の点が Mac と違います。
 
@@ -1003,7 +1003,7 @@ Windows では、次の点が Mac と違います。
 
 まだ試していないことは次のとおりです。
 
-- x64 の Windows パソコン。リリースのときに GitHub Actions でだけ確認しています
+- x64 の Windows パソコン。バージョンごとに GitHub Actions でだけ確認しています
 - Smart App Control がオンのときと、管理者でないユーザーで使うとき
 
 ## 開発する人へ
