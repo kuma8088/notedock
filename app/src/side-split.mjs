@@ -145,3 +145,28 @@ export function layoutHeights(shares, room, mins = {}) {
     if (free.length === 0) return out
   }
 }
+
+// 右の列（と目次）が窓の右から占める幅（0.1.16、BL-063、A-004 log-059）。チャット欄は、この幅より左（本文の側）に置く。
+// view は窓の幅、columns は出ている列の getBoundingClientRect の値。幅が0の列（出ていない）は数えない。小数は切り上げる（1px も重ねないように）。
+export function chatSideWidth(view, columns) {
+  const lefts = columns.filter((column) => column.right > column.left).map((column) => column.left)
+  const side = lefts.length ? Math.max(0, Math.ceil(view - Math.min(...lefts))) : 0
+  return view - side < CHAT_ROOM_MIN ? 0 : side
+}
+
+// 本文の側（窓の幅から右の列と目次の幅を引いた幅）がこれより狭いときは、チャット欄を右の列の左に置かず、0.1.15 と同じく窓の端から置く（0.1.16、A-004 log-060）。
+// チャット欄の見出しに「Claude…」（56px）が出る幅は 186px（2026-12-11 に日本語と英語の表示で測った）。8 の倍数に切り上げた 192px に、左右の余白 16px ずつを足した。
+// 右の列が 320px のときは、幅 544px より狭い窓で戻る。
+export const CHAT_ROOM_MIN = 224
+
+// チャット欄の端をドラッグしたときに覚える幅（0.1.16）。見た目の幅（style.css の #chat-panel の width）と同じく、本文の側の幅 - 32px を上限にする。
+// ただし 0.1.15 と同じく 320px より狭い幅は覚えない。上限が 320px を下回るとき（本文の側が 352px より狭いとき。幅 640 以下の窓で右の列を出したときなど）は 320 を覚え、見た目はそれより狭い（A-004 code-review-4 の1）。
+export function chatDragWidth(wanted, view, side) {
+  return Math.round(Math.max(320, Math.min(wanted, view - side - 32)))
+}
+
+// 開いたときにチャット欄をたたむか（0.1.16、A-004 log-058）。640px 以下の窓（narrow）では、覚えた値（remembered）にかかわらずたたみ、
+// 覚えた値は書き換えない（remember: false）。右の列が狭い窓で閉じて始め、覚えた値を書き換えないのと同じ。
+export function chatFoldAtStart(narrow, remembered) {
+  return { folded: narrow || remembered, remember: !narrow }
+}

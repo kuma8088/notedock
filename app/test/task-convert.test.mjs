@@ -12,6 +12,7 @@ import { noteMarkdown } from '../src/markdown-ext.mjs'
 import { noteContext, previewField } from '../src/preview.mjs'
 import { frontmatterGuard } from '../src/modes.mjs'
 import { buildTaskNote } from '../src/tasks.mjs'
+import { parsed } from './parsed.mjs'
 
 const ROOT = '90_Periodic'
 const MONTH = '90_Periodic/2026/Monthly/2026-05.md'
@@ -474,7 +475,7 @@ test('長く編集したノート：履歴が切り詰められても、関係�
 
 // エディターと同じ拡張（Markdown・ノートの情報・プレビュー・プロパティの欄を守る決まり・履歴）で、1回の変更にまとめて入れる。
 function editorOf(text, path) {
-  return EditorState.create({ doc: text, extensions: [noteMarkdown(), noteContext.of({ path, known: new Set([path]) }), previewField, frontmatterGuard, history()] })
+  return parsed(EditorState.create({ doc: text, extensions: [noteMarkdown(), noteContext.of({ path, known: new Set([path]) }), previewField, frontmatterGuard, history()] }))
 }
 
 test('エディターでの変更：1回の変更でリンクを足して子の行を消し、Cmd+Z 1回で戻る。プロパティの欄を守る決まりは止めない', () => {

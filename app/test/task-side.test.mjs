@@ -187,6 +187,9 @@ test('タスクが1件もないときだけ、作り方の一言を出す（ボ�
   await side.refresh(load({ tasks: [] }))
   const howTo = box.querySelector('.task-side-howto')
   assert.ok(howTo)
+  // 0件のあいだは案内だけを出し、「直近 0 ありません」などの空の区分は並べない（0.1.16）。
+  assert.equal(box.querySelectorAll('.task-side-fold').length, 0)
+  assert.equal(box.querySelectorAll('.task-empty').length, 1)
   // 書式の段のボタンと、右クリックのメニューの名前と同じ言葉で書く。
   assert.ok(howTo.textContent.includes(`「${t('html.tool-maketask.label')}」`))
   assert.ok(howTo.textContent.includes(`「${t('main.menu.makeTask')}」`))
@@ -209,6 +212,7 @@ test('タスクが1件もないときだけ、作り方の一言を出す（ボ�
   }
   await side.refresh(load({ tasks: [task('いつか')] }))
   assert.equal(box.querySelector('.task-side-howto'), null)
+  assert.deepEqual(box.querySelectorAll('.task-section-head').map((n) => n.dataset.key), ['soon', 'week', 'month', 'later', 'none', 'unlinked'])
 })
 
 test('期日なしの完了も、来月以降の完了も「完了」に入る', async () => {

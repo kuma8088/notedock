@@ -995,7 +995,7 @@ body.split-open #banner {
 }
 
 /* CodeMirrorの基本の見た目（.cm-content の padding: 4px 0）のほうが強く、上の余白が効いていなかった。本文のエディターだけ上と左右を確実に空ける。
-   下はこれまでどおり（チャットを開いているときは下の body.chat-on の 220px）。 */
+   下はこれまでどおり（チャット欄を下に置いているときは下の body.chat-on の --chat-pad）。 */
 #editor .cm-content {
   padding-top: 32px;
   padding-inline: var(--note-margin);
@@ -1436,6 +1436,9 @@ dialog::backdrop { background: rgb(0 0 0 / 30%); }
 .note-ask label input, .note-ask label select { display: block; margin-top: 4px; }
 .note-ask select { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; }
 .note-ask .dialog-error { color: #c0392b; }
+/* ボタンの文字は折り返さない（日本語の「やめる」が「やめ／る」と2行になっていた）。並びに入らないときは、ボタンの並びを2段にする（0.1.16）。 */
+.note-ask .dialog-actions { flex-wrap: wrap; }
+.note-ask .dialog-actions button { white-space: nowrap; }
 .note-ask.note-ask-wide { width: min(520px, calc(100vw - 32px)); }
 /* キーの設定（0.1.8 BL-044。hotkey-settings.mjs）。一覧だけをスクロールさせ、上の知らせと下のボタンはいつも見せる。 */
 .note-ask.hotkey-settings { width: min(600px, calc(100vw - 32px)); max-height: calc(100vh - 32px); display: flex; flex-direction: column; overflow: auto; }
@@ -1564,7 +1567,8 @@ body[data-locked] #chat-open {
 #chat-panel {
   display: flex;
   flex-direction: column;
-  width: min(var(--chat-width, 460px), calc(100vw - 32px));
+  /* 右の列が出ているあいだは、右の列の左（本文の側）の幅に収める（0.1.16、BL-063。--chat-side は main.mjs の setupChatBox が測る）。 */
+  width: min(var(--chat-width, 460px), calc(100vw - var(--chat-side, 0px) - 32px));
   max-height: calc(100vh - 72px);
   background: var(--surface);
   /* Claudeの枠だとわかるよう、薄いオレンジにする。入力中だけ濃くする（2026-11-08）。 */
@@ -1582,11 +1586,12 @@ body[data-locked] #chat-open {
 #chat-panel[hidden],
 #chat-open[hidden] { display: none; }
 
+/* 右と真ん中の置き場所は、右の列が出ていればその左の端から測る（0.1.16、BL-063）。左の置き場所は、上の幅の決まりで右の列に届かない。 */
 [data-dock='top-left'] { left: 16px; top: 56px; }
-[data-dock='top-right'] { right: 16px; top: 56px; }
+[data-dock='top-right'] { right: calc(var(--chat-side, 0px) + 16px); top: 56px; }
 [data-dock='bottom-left'] { left: 16px; bottom: 16px; }
-[data-dock='bottom-center'] { left: 50%; bottom: 16px; transform: translateX(-50%); }
-[data-dock='bottom-right'] { right: 16px; bottom: 16px; }
+[data-dock='bottom-center'] { left: calc((100vw - var(--chat-side, 0px)) / 2); bottom: 16px; transform: translateX(-50%); }
+[data-dock='bottom-right'] { right: calc(var(--chat-side, 0px) + 16px); bottom: 16px; }
 
 #chat-panel[data-dragging] {
   right: auto;
@@ -1856,8 +1861,8 @@ body[data-locked] #chat-open {
 
 #chat-send:disabled { opacity: 0.5; cursor: default; }
 
-/* 枠の下に隠れた最後の行まで読めるように、本文の下に余白をとる。 */
-body.chat-on #editor .cm-content { padding-bottom: 220px; }
+/* 枠の下に隠れた最後の行まで読めるように、本文の下に余白をとる。--chat-pad は main.mjs の setupChatBox が、下に置いたチャット欄の実際の高さ（たたんでいるときは「Claude」のボタンの高さ）から決める（0.1.16、A-004 log-060、log-061）。 */
+body.chat-on #editor .cm-content { padding-bottom: var(--chat-pad, 220px); }
 
 /* 何も開いていないときの画面（0.1.11。A-004 log-038 の3）。空のエディターの上に重ね、本文と同じ左右の余白で縦に並べる。 */
 #start {
@@ -1869,7 +1874,7 @@ body.chat-on #editor .cm-content { padding-bottom: 220px; }
   background: var(--bg);
   font-family: var(--ui);
 }
-body.chat-on #start { padding-bottom: 220px; }
+body.chat-on #start { padding-bottom: var(--chat-pad, 220px); }
 /* 狭い窓では右の列と目次が上に重なるので、どちらかが出ているあいだは、その幅（下の max-width: 640px の #side・#outline と同じ）だけ右を空ける。 */
 @media (max-width: 640px) {
   body:not([data-pane='right']) #layout:has(> #side:not([hidden])) > #editor > #start,
@@ -1917,9 +1922,9 @@ body.chat-on #start { padding-bottom: 220px; }
 #start .start-dir { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12.5px; }
 
 @media (max-width: 640px) {
-  body:not([data-pane='right']) #chat-panel { width: calc(100vw - 16px); }
+  body:not([data-pane='right']) #chat-panel { width: calc(100vw - var(--chat-side, 0px) - 16px); }
   body:not([data-pane='right']) [data-dock='top-left'], body:not([data-pane='right']) [data-dock='bottom-left'] { left: 8px; }
-  body:not([data-pane='right']) [data-dock='top-right'], body:not([data-pane='right']) [data-dock='bottom-right'] { right: 8px; }
+  body:not([data-pane='right']) [data-dock='top-right'], body:not([data-pane='right']) [data-dock='bottom-right'] { right: calc(var(--chat-side, 0px) + 8px); }
 }
 
 #calendar[hidden] {

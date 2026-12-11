@@ -205,6 +205,8 @@ test('アイコンのボタンに display を付けても、hidden のボタン�
   assert.ok(checked >= 1, '見せる指定を確かめた')
   // HTML で hidden のアイコンのボタン。
   assert.match(html, /<button id="today-note" type="button" hidden data-icon="calendar-check"/)
+  // 設定を開くボタンは歯車（0.1.16。前はキーボードの絵で、キーの設定だけの画面に見えた）。
+  assert.match(html, /<button id="open-hotkeys" type="button" data-icon="settings"/)
 })
 
 test('上の段が1段に収まらないか、パンくずが切れるときだけ、フォルダーを隠してノートの名前だけにする。状態の表示の長さは判断に入れない', () => {

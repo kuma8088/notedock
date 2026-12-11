@@ -8,15 +8,16 @@ import { EditorSelection, EditorState } from '@codemirror/state'
 import { noteMarkdown } from '../src/markdown-ext.mjs'
 import { hrefAt, noteContext, previewField } from '../src/preview.mjs'
 import { ImageWidget, WikiLinkWidget } from '../src/widgets.mjs'
+import { parsed } from './parsed.mjs'
 
 const KNOWN = new Set(['notes/a.md', 'notes/Meeting notes.md', 'Project Alpha.md'])
 
 function make(doc, { cursor = doc.length, path = 'notes/a.md' } = {}) {
-  return EditorState.create({
+  return parsed(EditorState.create({
     doc,
     selection: EditorSelection.cursor(cursor),
     extensions: [noteMarkdown(), noteContext.of({ path, known: KNOWN, assets: new Set(['p.png']) }), previewField],
-  })
+  }))
 }
 
 function nodes(state, name) {

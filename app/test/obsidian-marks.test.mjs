@@ -10,13 +10,14 @@ import { listItemStarts } from '../src/hanging.mjs'
 import { noteMarkdown } from '../src/markdown-ext.mjs'
 import { hiddenRanges, noteContext, previewField, setMode } from '../src/preview.mjs'
 import { CheckboxWidget, TaskStatusWidget } from '../src/widgets.mjs'
+import { parsed } from './parsed.mjs'
 
 function make(doc, cursor = doc.length) {
-  return EditorState.create({
+  return parsed(EditorState.create({
     doc,
     selection: EditorSelection.cursor(cursor),
     extensions: [noteMarkdown(), noteContext.of({ path: 'a.md', known: new Set(['a.md']) }), previewField],
-  })
+  }))
 }
 
 function nodes(state, name) {
@@ -102,7 +103,7 @@ test('- [/] と - [-]：見せるだけの箱。取りやめは文字に取り�
 
 test('- [/] と - [-]：折り返した2行目は、箱のあとの文字の先頭に揃える（ぶら下げ字下げ）', () => {
   const doc = '- [/] 途中\n- [-] 取りやめ\n- [?] ほか'
-  const state = EditorState.create({ doc, extensions: [noteMarkdown()] })
+  const state = parsed(EditorState.create({ doc, extensions: [noteMarkdown()] }))
   assert.deepEqual(listItemStarts(state).map(({ text }) => doc.slice(text, doc.indexOf('\n', text) < 0 ? undefined : doc.indexOf('\n', text))), ['途中', '取りやめ', '[?] ほか'])
 })
 
