@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { bandTree, createNotedock, ioFor, notePathFrom, wire } from './register'
+import { bandTree, createNotedock, ioFor, notePathFrom, vaultAsWritten, wire } from './register'
 import { pickVault } from './opened'
 import { readServerInfo, vaultDirOf } from './server'
 
@@ -48,6 +48,7 @@ function world(o: Opt = {}) {
   const log: string[] = []
   const vaultRoots: string[] = [] // vaultIdOf に渡されたフォルダー
   const bands: any[] = []
+  const links: any[] = [] // 書いた chatLinks（返事の中のリンクに「NoteDock」を足すための値。0.1.17）
   const toolSpecs: any[] = []
   const commandSpecs: { name: string; description?: string }[] = []
   const prompts: { text: string; rest: Record<string, unknown>; resolve: (r: any) => void; reject: (e: any) => void }[] = []
@@ -241,6 +242,7 @@ function world(o: Opt = {}) {
     },
     readServerInfo: (host, id) => readServerInfo($, host, id),
     setBand: async b => { bands.push(b) },
+    setLinks: async v => { links.push(v) },
     ...(o.realTools ? {} : { registerTools: async () => { log.push('registerTools') } }),
     // チャットの番号は決まった値にする（1つ目は LINK1）。$.state の代わりに w.chatLink に覚える。
     randomLink: () => `L${++w.links}`.padEnd(43, 'x'),
@@ -256,6 +258,8 @@ function world(o: Opt = {}) {
   return {
     $, nd, log, bands, toolSpecs, commandSpecs, prompts, files, dirs, vaultRoots, counts, srv, w, advance,
     band: () => (bands.length ? bands[bands.length - 1] : null),
+    links,
+    chatLinks: () => (links.length ? links[links.length - 1] : null),
     now: () => t,
     json: (p: string) => JSON.parse(files.get(p)!),
     setTicket: (k: string) => { srv.ticket = k; writeServer() },
@@ -1966,4 +1970,137 @@ test('開くノートのツール：読み書きは呼び出しのフックの�
   expect(n.text).toContain('#c=KEY1')
   expect(chatCalls).toContain('findRunning')
   expect(callCalls).toEqual([])
+})
+
+// 返事の中のノートのリンクの後ろに「NoteDock」を足すための値（chatLinks、0.1.17、BL-069、A-004 log-066）。
+// このチャットで NoteDock を開いていて（このチャットが鍵つきのリンクを出した）、サーバーが動いているときだけ値が入る。
+test('返事のリンク：押す前は値を入れない。押して開いたあとは、ポート・Vault の場所・OS・言語を入れる。鍵は入れない', async () => {
+  const x = world({ opened: true, installed: true, running: true })
+  x.dirs.add(VDIR)
+  await x.start()
+  await x.advance(6000)
+  expect(x.band()).toEqual({ kind: 'button', today: false })
+  expect(x.chatLinks()).toBe(null)
+  await pressAndSend(x)
+  await x.advance(1000)
+  expect(x.chatLinks()).toEqual({ port: 8801, roots: [ROOT], os: 'darwin', lang: 'ja' })
+  expect(JSON.stringify(x.links)).not.toContain('KEY1')
+  expect(JSON.stringify(x.links)).not.toContain(TOKEN)
+})
+
+test('返事のリンク：/note と open_note で鍵つきのリンクを出したあとも、値を入れる', async () => {
+  for (const via of ['note', 'open'] as const) {
+    const x = world({ opened: true, installed: true, running: true, realTools: true })
+    x.dirs.add(VDIR)
+    await x.start()
+    await x.advance(6000)
+    expect(x.chatLinks()).toBe(null)
+    if (via === 'note') expect((await x.nd.note('Home.md')).text).toContain('#c=KEY1')
+    else expect((await x.nd.useTool('open', { path: 'Home.md' })).result).toContain('#c=KEY1')
+    await x.advance(1000)
+    expect(x.chatLinks()).toEqual({ port: 8801, roots: [ROOT], os: 'darwin', lang: 'ja' })
+  }
+})
+
+test('返事のリンク：サーバーが止まると値を消し、動き出すとまた入れる', async () => {
+  const x = world({ opened: true, installed: true, running: true })
+  x.dirs.add(VDIR)
+  await x.start()
+  await x.advance(6000)
+  await pressAndSend(x)
+  await x.advance(1000)
+  expect(x.chatLinks()?.port).toBe(8801)
+  x.srv.running = false
+  x.io.startServer = async () => ({ held: true }) as any // 起動し直しは待たせる
+  await x.advance(6000)
+  expect(x.log).not.toContain('startServer')
+  expect(x.chatLinks()).toBe(null)
+})
+
+test('返事のリンク：チャットが終わると値を消す。/clear では残す', async () => {
+  const x = world({ opened: true, installed: true, running: true })
+  x.dirs.add(VDIR)
+  await x.start()
+  await x.advance(6000)
+  await pressAndSend(x)
+  await x.advance(1000)
+  await x.nd.sessionEnd('clear')
+  await x.advance(1000)
+  expect(x.chatLinks()?.port).toBe(8801)
+  await x.nd.sessionEnd('other')
+  await x.advance(1000)
+  expect(x.chatLinks()).toBe(null)
+})
+
+test('返事のリンク：チャットのフォルダーの書き方がたどった先と違えば、両方を Vault の場所に入れる', async () => {
+  const x = world({ opened: true, installed: true, running: true, root: '/link/notes' })
+  x.dirs.add(VDIR)
+  const stat = x.$.fs.stat
+  x.$.fs.stat = async (p: string) => (p === '/link/notes' ? { realPath: ROOT, size: 0, mtimeMs: 0 } : stat(p))
+  await x.start()
+  await x.advance(6000)
+  await pressAndSend(x)
+  await x.advance(1000)
+  expect(x.chatLinks()?.roots).toEqual([ROOT, '/link/notes'])
+})
+
+// 0.1.17 の2つの直しを合わせたところ：上の階層の Vault を開いたチャットでは、返事のリンクの Vault の場所も上の階層にする（BL-068 と BL-069）。
+test('返事のリンク：サブフォルダーで始めたチャットで上の階層の Vault を開いたら、Vault の場所は上の階層（チャットのフォルダーではない）', async () => {
+  const x = world({ root: `${ROOT}/sub`, opened: true, installed: true, running: true })
+  x.dirs.add(`${ROOT}/sub`)
+  x.dirs.add(VDIR)
+  await x.start()
+  await x.advance(6000)
+  await pressAndSend(x)
+  await x.advance(1000)
+  expect(x.chatLinks()?.roots).toEqual([ROOT])
+})
+
+test('返事のリンク：サブフォルダーのチャットで書き方がたどった先と違えば、上の階層の Vault を書き方のほうでも入れる', async () => {
+  const x = world({ opened: true, installed: true, running: true, root: '/link/notes/sub' })
+  x.dirs.add(VDIR)
+  const stat = x.$.fs.stat
+  x.$.fs.stat = async (p: string) => (p === '/link/notes/sub' ? { realPath: `${ROOT}/sub`, size: 0, mtimeMs: 0 } : stat(p))
+  await x.start()
+  await x.advance(6000)
+  await pressAndSend(x)
+  await x.advance(1000)
+  expect(x.chatLinks()?.roots).toEqual([ROOT, '/link/notes'])
+})
+
+test('Vault の書き方：チャットのフォルダーの書き方の終わりから、Vault より下の部分を外す。終わりが合わなければ、たどった先の Vault', () => {
+  expect(vaultAsWritten('/link/notes/sub', '/V/notes/sub', '/V/notes/sub')).toBe('/link/notes/sub')
+  expect(vaultAsWritten('/link/notes/sub', '/V/notes/sub', '/V/notes')).toBe('/link/notes')
+  expect(vaultAsWritten('/link/notes/sub/', '/V/notes/sub', '/V/notes')).toBe('/link/notes')
+  expect(vaultAsWritten('/link/a/b', '/V/notes/real/b', '/V/notes')).toBe('/V/notes') // 下の部分にリンクがある
+  expect(vaultAsWritten('/Link/Notes/Sub', '/V/notes/sub', '/V/notes')).toBe('/Link/Notes')
+  expect(vaultAsWritten('c:/vault/sub', 'C:\\Vault\\Sub', 'C:\\Vault')).toBe('c:/vault')
+  expect(vaultAsWritten('/sub', '/V/notes/sub', '/V/notes')).toBe('/V/notes')
+})
+
+test('フックのつなぎ：返事を描くときは、デスクトップで値があるときだけリンクを足し、ほかは受け取ったまま渡す', async () => {
+  const hooks: Record<string, (...a: any[]) => any> = {}
+  const on: any = (name: string, a: any, b?: any) => {
+    hooks[typeof a === 'function' ? name : `${name} ${JSON.stringify(a)}`] = typeof a === 'function' ? a : b
+    return { catch: () => {} }
+  }
+  wire(on, { lang: () => 'ja' } as any)
+  let value: any = { port: 8801, roots: [ROOT], os: 'darwin', lang: 'ja' }
+  const $: any = { state: { get: async () => ({ value, version: 1 }) } }
+  const render = hooks['ui.render {"component":"AssistantMessage"}']
+  const props = { text: `見て：[計画](${ROOT}/plan.md)`, isFirstOfReply: true, isSummary: true }
+  const passed: any[] = []
+  const next = async (e: any) => (passed.push(e), 'drawn')
+  await render($, { surface: 'desktop', props }, next)
+  expect(passed[0].props.text).toBe(`見て：[計画](${ROOT}/plan.md) [NoteDock](http://localhost:8801/?note=plan.md&lang=ja)`)
+  expect(passed[0].props.isSummary).toBe(true)
+  for (const surface of ['terminal', 'vscode', 'mobile']) {
+    const e = { surface, props }
+    await render($, e, next)
+    expect(passed[passed.length - 1]).toBe(e)
+  }
+  value = null
+  const e = { surface: 'desktop', props }
+  await render($, e, next)
+  expect(passed[passed.length - 1]).toBe(e)
 })

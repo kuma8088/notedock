@@ -18,6 +18,7 @@ The screenshot shows the editor opened with a test notes folder. In the desktop 
 - Open daily notes (one note for each day) from the calendar. Today's schedule lists the events you write in today's daily note. Tasks are kept as one note per task
 - Follow `[[links]]` and see which notes link to the open note (Backlinks). Obsidian callouts and `![[image.png]]` images are shown too
 - Ask Claude in the chat to show a note in the editor, for example "Summarize this week's meetings into a note and show it in NoteDock". This works in the Claude desktop app, in a chat where you have pressed "Open note". It hasn't been tried in the actual Claude desktop app yet
+- In a chat where NoteDock is open, click the "NoteDock" link that appears after a link to a note in Claude's reply to open that note in the editor. See "Opening notes from links in Claude's replies" below. It hasn't been tried in the actual Claude desktop app yet
 - Find a note with "Find" by its name, by an alias written in `aliases` in its properties, or by text in the note. Notes that contain the text are listed under "Notes containing this text", each with the line that contains it
 
 How each kind of Obsidian syntax looks in NoteDock is listed in "Coming from Obsidian or Notion" below.
@@ -149,6 +150,24 @@ When you send a message that points to lines, NoteDock reads those lines from th
 - Notes whose path contains a space, `#`, `@`, `:`, or `\`, and notes inside folders whose names start with `.`, don't appear in the list
 
 In Claude Code in the terminal, typing `@` in Claude's message box also shows your selected lines in the list, as "Selected line" or "Selected lines". This works only in chats where the editor is open. It doesn't appear in the desktop app's message box. In the desktop app, use `@` in the editor's chat box.
+
+## Opening notes from links in Claude's replies
+
+In the Claude desktop app, when one of Claude's replies has a link to a note in your notes folder, a "NoteDock" link appears after it. Click "NoteDock" to open the note in the editor in the browser panel. The original link stays, and clicking it opens the note in the app's own view as before. NoteDock changes only how the reply is drawn. The saved conversation doesn't change.
+
+"NoteDock" appears only when all of these are true:
+
+- You're using the Claude desktop app, not the terminal version
+- In this chat, you have pressed "Open note", used `/note`, or had Claude open a note in NoteDock, and the NoteDock server is running
+- The link is a Markdown link (blue text) to a `.md` file in your notes folder, written as a full path, for example `/Users/you/notes/Plan.md`, or `C:\Users\you\notes\Plan.md` on Windows
+
+It doesn't appear after a path written in a gray code box or as plain text, after a link to a file outside your notes folder, or after a link written as a relative path.
+
+The "NoteDock" link holds only the editor's address, the note's path, and the display language. It doesn't hold the key that opens the editor.
+
+Because the "NoteDock" link has no key, it opens the editor only in a browser where the editor was opened before with "Open note" or a `/note` link. Anywhere else, for example in Chrome, "Couldn’t open the editor" appears. Press "Open note" then. An editor opened in a new tab from "NoteDock" isn't connected to the chat, so you can't send from its chat box. To send, press "Open note".
+
+This hasn't been tried in the actual Claude desktop app yet.
 
 ## Display language
 
@@ -386,6 +405,7 @@ NoteDock uses these plugin features:
 | Sending messages to Claude | Asking Claude to open the editor in the browser panel. Sending messages written in the editor's chat box |
 | Reading the chat's conversation | Showing recent conversation in the editor's chat box |
 | Reading and running the slash command list | Listing skills and your own commands when you type `/` in the editor's chat box, and running the one you choose and send just as if you had typed it in the message box. Commands built into Claude Code (such as `/clear`) and MCP commands aren't run |
+| Changing how Claude's replies are drawn | Adding a "NoteDock" link after links to notes in Claude's replies in the desktop app. Only the drawing changes. The saved conversation stays the same |
 | Adding message box suggestions | Showing the lines selected in the editor as a suggestion when you type `@` in the terminal version's message box |
 | Adding tools | Letting Claude change the editor's appearance and per-folder settings, and switch the note shown in the editor, for you. Used only when you ask |
 | Skills | Reading the rules Claude follows when it creates or completes tasks in a chat (notedock:tasks) |
@@ -544,6 +564,7 @@ NoteDock の画面は、英語で出るのが基本です。日本語にも切�
 - カレンダーからデイリーノート（日付ごとに1つ作るノート）を開けます。今日の時間割には、今日のデイリーノートに書いた予定が並びます。タスクは1件を1つのノートにして管理します
 - `[[リンク]]` をたどれます。開いているノートへリンクしているノート（バックリンク）も見られます。Obsidian の callout と `![[画像.png]]` の画像も、そのまま表示します
 - チャットで Claude に「今週の打ち合わせをノートにまとめて、NoteDock で開いて」のように頼むと、そのノートをエディターで開いてくれます。使えるのは Claude のデスクトップアプリで、そのチャットで「Open note」を押したあとです。実際の Claude のデスクトップアプリでは、まだ試していません
+- NoteDock を開いているチャットでは、Claude の返事の中のノートへのリンクの後ろに「NoteDock」と出ます。押すと、そのノートをエディターで開けます。くわしくは下の「Claude の返事のリンクからノートを開く」を見てください。実際の Claude のデスクトップアプリでは、まだ試していません
 - 「探す」で、ノートの名前のほかに、先頭のプロパティの `aliases` に書いた別名や、本文の言葉でもノートを探せます。本文にその言葉を含むノートは「本文に含むノート」の下に並び、その言葉を含む本文の行も一緒に出ます
 
 Obsidian のそれぞれの書き方が NoteDock でどう見えるかは、下の「Obsidian や Notion から来た人へ」に表でまとめています。
@@ -677,6 +698,24 @@ NoteDock のツール（Claude が NoteDock の設定を変えるときに使う
   - `.` で始まるフォルダーの中のノート
 
 ターミナル版の Claude Code では、Claude の入力欄で `@` を打ったときにも、候補に「Selected line」か「Selected lines」（日本語の表示では、どちらも「選んでいる行」）が出ます。この候補が出るのは、エディターを開いたチャットだけです。デスクトップアプリの入力欄には出ません。デスクトップアプリでは、エディターのチャット欄の `@` を使ってください。
+
+## Claude の返事のリンクからノートを開く
+
+Claude のデスクトップアプリでは、Claude の返事にノートのフォルダーの中のノートへのリンクがあると、そのリンクの後ろに「NoteDock」と出ます。「NoteDock」を押すと、ブラウザパネルのエディターでそのノートが開きます。元のリンクはそのまま残り、押せば今までどおりアプリの表示で開きます。NoteDock が変えるのは返事の描き方だけで、保存された会話は変わりません。
+
+「NoteDock」が出るのは、次のすべてに当てはまるときです。
+
+- ターミナル版ではなく、Claude のデスクトップアプリで使っている
+- そのチャットで「Open note」を押したか、`/note` を使ったか、Claude にノートを NoteDock で開いてもらったことがあり、NoteDock のサーバーが動いている
+- Markdown のリンク（青い文字）で、ノートのフォルダーの中の `.md` のファイルをフルパスで指している。たとえば `/Users/you/notes/計画.md`、Windows では `C:\Users\you\notes\計画.md` のような書き方です
+
+灰色の枠の中やふつうの文字で書かれた場所、ノートのフォルダーの外のファイルへのリンク、相対パスで書かれたリンクの後ろには出ません。
+
+「NoteDock」のリンクに入っているのは、エディターのアドレスとノートの場所と表示の言語だけです。エディターを開く鍵は入っていません。
+
+「NoteDock」のリンクには鍵がないので、エディターが開くのは、前に「Open note」か `/note` のリンクでエディターを開いたことのあるブラウザーだけです。それ以外、たとえば Chrome で開いたときは「エディターを開けませんでした」と出ます。そのときは「Open note」を押してください。「NoteDock」から新しいタブで開いたエディターは、チャットとつながっていないので、チャット欄からは送れません。送るときは「Open note」を押してください。
+
+実際の Claude のデスクトップアプリでは、まだ試していません。
 
 ## 表示の言語
 
@@ -914,6 +953,7 @@ NoteDock が使っているプラグインの機能は、次のとおりです�
 | Claude にメッセージを送る | 「ブラウザパネルでエディターを開いて」と頼む。エディターのチャット欄に書いたメッセージを送る |
 | チャットの会話を読む | エディターのチャット欄に、最近の会話を並べる |
 | スラッシュコマンドの一覧を読む・動かす | エディターのチャット欄で `/` を打ったときに、スキルと自分で作ったコマンドを一覧に出す。選んで送ったものを、あなたが入力欄で打ったのと同じように動かす。Claude Code に最初から入っているコマンド（`/clear` など）と MCP のものは動かさない |
+| Claude の返事の描き方を変える | デスクトップアプリで、Claude の返事の中のノートへのリンクの後ろに「NoteDock」のリンクを足す。変えるのは画面の描き方だけで、保存された会話は変わらない |
 | 入力欄の候補を足す | ターミナル版の入力欄で `@` を打ったとき、エディターで選んでいる行を候補に出す |
 | ツールを追加する | Claude に頼んで、エディターの見た目やフォルダーごとの設定を変えたり、エディターで開くノートを切り替えたりできるようにする。あなたが頼んだときだけ使う |
 | スキル | Claude がチャットでタスクを作る・完了にするときの決まり（notedock:tasks）を読む |
