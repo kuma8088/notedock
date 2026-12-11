@@ -222,6 +222,9 @@ test('チャット欄の置き場所：右上だけは書式のボタンの段�
   assert.match(css, /#chat-panel\[data-dock='top-right'\] \{ max-height: calc\(100vh - var\(--chat-top, 56px\) - 16px\); \}/)
   assert.match(css, /\[data-dock='top-left'\] \{ left: 16px; top: 56px; \}/)
   assert.equal((css.match(/--chat-top/g) ?? []).length, 2)
+  // 右上にたたんだボタンは知らせ（toast）の高さに来るので、開いたチャット欄を上に置いたときと同じく、知らせを下に出す。
+  assert.match(css, /body:has\(#chat-open\[data-dock='top-right'\]:not\(\[hidden\]\)\) #toast \{ top: auto; bottom: 18px; \}/)
+  assert.match(css, /body\.paste-ready:has\(#chat-open\[data-dock='top-right'\]:not\(\[hidden\]\)\) #toast \{ bottom: 64px; \}/)
   const main = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8')
   // 段が隠れていれば変数を消して 56px に戻す。出ていれば段の下の端から 8px 下。
   assert.match(main, /const bottom = toolbar\.hidden \? 0 : toolbar\.getBoundingClientRect\(\)\.bottom/)
@@ -229,6 +232,7 @@ test('チャット欄の置き場所：右上だけは書式のボタンの段�
   // 段の折り返し（窓の幅）と、段の出し入れで測り直す。
   assert.match(main, /topWatch\.observe\(toolbar\)/)
   assert.match(main, /topWatch\.observe\(\$\('bar'\)\)/)
+  assert.match(main, /topWatch\.observe\(\$\('update-notice'\)\)/)
   assert.match(main, /window\.addEventListener\('resize', syncTop\)/)
 })
 

@@ -249,7 +249,7 @@ test('上の Vault（0.1.17、BL-068）：サブフォルダーで始めたチ�
   x.editor({ path: 'Home.md', root: '/V/notes', updatedAt: x.now(), sendChat: { text: '@Home.md を見て', at: x.now() } })
   await x.advance(1500)
   expect(x.sends.length).toBe(1)
-  expect(x.sends[0].text).toContain(`${PLACES_HEAD}\n@Home.md: /V/notes/Home.md`)
+  expect(x.sends[0]?.text).toContain(`${PLACES_HEAD}\n@Home.md: /V/notes/Home.md`)
   // チャット欄の題名は、今と同じくチャットのフォルダーの名前
   x.w.messages = [{ type: 'user', text: '@Home.md を見て' }]
   await x.advance(3000)

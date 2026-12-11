@@ -525,6 +525,9 @@ button[aria-pressed='true'] > .tool-caret { color: inherit; }
 #toast:empty { padding: 0; box-shadow: none; }
 body:has(#chat-panel[data-dock^='top']:not([hidden])) #toast { top: auto; bottom: 18px; }
 body.paste-ready:has(#chat-panel[data-dock^='top']:not([hidden])) #toast { bottom: 64px; }
+/* 右上にたたんだ「Claude」のボタンは書式のボタンの段の下にあり、知らせと重なるので、知らせを下に出す（0.1.17）。 */
+body:has(#chat-open[data-dock='top-right']:not([hidden])) #toast { top: auto; bottom: 18px; }
+body.paste-ready:has(#chat-open[data-dock='top-right']:not([hidden])) #toast { bottom: 64px; }
 @media (prefers-reduced-motion: reduce) {
   #toast { transition: none; }
 }

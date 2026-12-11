@@ -1700,7 +1700,7 @@ test('上の Vault：サブフォルダーで始めたチャットで押すと�
   expect(x.band()).toEqual({ kind: 'button', today: true })
   await pressAndSend(x, true)
   expect(x.prompts.length).toBe(1)
-  expect(x.prompts[0].text).toContain('today=1')
+  expect(x.prompts[0]?.text).toContain('today=1')
   // opened.json にはサブフォルダーを足さない
   expect(Object.keys(x.json(`${STATE}/opened.json`))).toEqual([ROOT])
   expect(x.vaultRoots.every(r => r === ROOT)).toBe(true)

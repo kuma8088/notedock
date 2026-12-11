@@ -1681,6 +1681,7 @@ function setupChatBox() {
   const topWatch = new ResizeObserver(syncTop)
   topWatch.observe(toolbar)
   topWatch.observe($('bar'))
+  topWatch.observe($('update-notice')) // 段のすぐ上に出る新しい版の知らせ。出ると段の大きさは変わらずに下へずれる
   window.addEventListener('resize', syncTop)
   syncTop()
   // 本文の下の余白（style.css の --chat-pad）を、下に置いたチャット欄の実際の高さに合わせる（0.1.16、A-004 log-060）。本文を一番下までスクロールすれば、最後の行がチャット欄の上に出る。
