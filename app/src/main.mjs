@@ -1681,23 +1681,33 @@ function setupChatBox() {
     const bottom = Math.max(toolbar.hidden ? 0 : toolbar.getBoundingClientRect().bottom, search?.offsetHeight ? search.getBoundingClientRect().bottom : 0)
     document.body.style.setProperty('--chat-top', bottom ? `${Math.ceil(bottom) + 8}px` : '')
   }
+  // 窓の大きさを変えずに段や検索の欄の位置が変わるのは、本文より上に並ぶ部品の高さが変わったとき（上の段の折り返し、段のすぐ上の新しい版の知らせ、
+  // 段の折り返し、段の下の3つの知らせ。段の下の知らせが出ると、段は動かずに検索の欄だけが下がる）と、検索の欄そのものの高さが変わったとき
+  // （右の列や目次の出し入れで幅が変わって折り返す）。body は高さの決まった縦並びなので、上の部品が変われば #layout の高さも変わる。
+  const topWatch = new ResizeObserver(syncTop)
+  for (const id of ['bar', 'update-notice', 'toolbar', 'banner', 'port-moved-notice', 'task-notice', 'layout']) topWatch.observe($(id))
   // 検索の欄は、開くと .cm-editor の最初の子に足され、閉じると外される。ノートを開き直すと .cm-editor が入れ替わることがあるので、#editor の子も見る。
-  // 子だけを見る（subtree にしない）ので、打つたびには呼ばれない。
-  const searchWatch = new MutationObserver(syncTop)
+  // 子だけを見る（subtree にしない）ので、打つたびには呼ばれない。出ている検索の欄は、その大きさも見る。
+  let searchSeen = null
+  const followSearch = () => {
+    const search = $('editor').querySelector('.cm-panels-top')
+    if (search !== searchSeen) {
+      if (searchSeen) topWatch.unobserve(searchSeen)
+      if (search) topWatch.observe(search)
+      searchSeen = search
+    }
+    syncTop()
+  }
+  const searchWatch = new MutationObserver(followSearch)
   const watchSearch = () => {
     searchWatch.disconnect()
     const cm = [...$('editor').children].filter((child) => child.classList.contains('cm-editor')).pop()
     if (cm) searchWatch.observe(cm, { childList: true })
-    syncTop()
+    followSearch()
   }
   new MutationObserver(watchSearch).observe($('editor'), { childList: true })
   watchSearch()
-  const topWatch = new ResizeObserver(syncTop)
-  topWatch.observe(toolbar)
-  topWatch.observe($('bar'))
-  topWatch.observe($('update-notice')) // 段のすぐ上に出る新しい版の知らせ。出ると段の大きさは変わらずに下へずれる
   window.addEventListener('resize', syncTop)
-  syncTop()
   // 本文の下の余白（style.css の --chat-pad）を、下に置いたチャット欄の実際の高さに合わせる（0.1.16、A-004 log-060）。本文を一番下までスクロールすれば、最後の行がチャット欄の上に出る。
   // たたんでいるあいだは「Claude」のボタンの上の端まで（ボタンの高さと窓の下の端からの間で約 45px）の余白をとり、最後の行がボタンにかからない所まで出せるようにする（A-004 log-061）。
   // 会話を広げた、入力欄が伸びた、高さを変えたとき（チャット欄の大きさが変わる）と、窓の大きさが変わったとき、置き場所を変えたとき、開いたとき・たたんだときに合わせ直す。

@@ -200,7 +200,7 @@ test('chatSideWidth：出ている列のいちばん左の端から、窓の右�
 
 test('チャット欄の置き場所：右と真ん中の置き場所と幅は --chat-side を使い、main.mjs は右の列と目次を見張って --chat-side を入れる', () => {
   const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-  assert.match(css, /\[data-dock='top-right'\] \{ right: calc\(var\(--chat-side, 0px\) \+ 16px\); top: var\(--chat-top, 56px\); \}/)
+  assert.match(css, /\[data-dock='top-right'\] \{ right: calc\(var\(--chat-side, 0px\) \+ 16px\); top: var\(--chat-y\); \}/)
   assert.match(css, /\[data-dock='bottom-right'\] \{ right: calc\(var\(--chat-side, 0px\) \+ 16px\); bottom: 16px; \}/)
   assert.match(css, /\[data-dock='bottom-center'\] \{ left: calc\(\(100vw - var\(--chat-side, 0px\)\) \/ 2\);/)
   assert.match(css, /#chat-panel \{[^}]*width: min\(var\(--chat-width, 460px\), calc\(100vw - var\(--chat-side, 0px\) - 32px\)\);/)
@@ -219,9 +219,14 @@ test('チャット欄の置き場所：右と真ん中の置き場所と幅は -
 
 test('チャット欄の置き場所：右上と左上は書式のボタンの段の下の端（--chat-top）から置き、高さもその分を引く。下の置き場所は 0.1.16 のまま（0.1.17、A-004 log-064・log-065・log-067）', () => {
   const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-  assert.match(css, /#chat-panel\[data-dock\^='top'\] \{ max-height: calc\(100vh - var\(--chat-top, 56px\) - 16px\); \}/)
-  assert.match(css, /\[data-dock='top-left'\] \{ left: 16px; top: var\(--chat-top, 56px\); \}/)
-  assert.equal((css.match(/--chat-top/g) ?? []).length, 3)
+  // 置く高さ（--chat-y）は --chat-top。ただし低い窓では、窓の下から 160px までにとどめ、入力欄が窓の外に出ないようにする（レビューの指摘）。
+  assert.match(css, /\[data-dock\^='top'\] \{ --chat-y: min\(var\(--chat-top, 56px\), calc\(100vh - 160px\)\); \}/)
+  assert.match(css, /#chat-panel\[data-dock\^='top'\] \{ max-height: calc\(100vh - var\(--chat-y\) - 16px\); \}/)
+  assert.match(css, /\[data-dock='top-left'\] \{ left: 16px; top: var\(--chat-y\); \}/)
+  assert.match(css, /\[data-dock='top-right'\] \{ right: calc\(var\(--chat-side, 0px\) \+ 16px\); top: var\(--chat-y\); \}/)
+  assert.equal((css.match(/--chat-top/g) ?? []).length, 1)
+  // 高さが足りないときは、会話の欄と「つながっていません」の案内が縮んでスクロールし、見出しの行と入力欄は縮まない。
+  assert.match(css, /#chat-owner \{[^}]*min-height: 0;[^}]*overflow-y: auto;/)
   // 上にたたんだボタンは知らせ（toast）の高さに来るので、開いたチャット欄を上に置いたときと同じく、知らせを下に出す。
   assert.match(css, /body:has\(#chat-open\[data-dock\^='top'\]:not\(\[hidden\]\)\) #toast \{ top: auto; bottom: 18px; \}/)
   assert.match(css, /body\.paste-ready:has\(#chat-open\[data-dock\^='top'\]:not\(\[hidden\]\)\) #toast \{ bottom: 64px; \}/)
@@ -230,14 +235,16 @@ test('チャット欄の置き場所：右上と左上は書式のボタンの�
   assert.match(main, /const search = \$\('editor'\)\.querySelector\('\.cm-panels-top'\)/)
   assert.match(main, /const bottom = Math\.max\(toolbar\.hidden \? 0 : toolbar\.getBoundingClientRect\(\)\.bottom, search\?\.offsetHeight \? search\.getBoundingClientRect\(\)\.bottom : 0\)/)
   // 検索の欄は開くと .cm-editor の子に足され、閉じると外される。.cm-editor の子の出し入れと、#editor の中の .cm-editor の入れ替わりを見張る。
-  assert.match(main, /const searchWatch = new MutationObserver\(syncTop\)/)
+  assert.match(main, /const searchWatch = new MutationObserver\(followSearch\)/)
   assert.match(main, /searchWatch\.observe\(cm, \{ childList: true \}\)/)
   assert.match(main, /new MutationObserver\(watchSearch\)\.observe\(\$\('editor'\), \{ childList: true \}\)/)
+  // 検索の欄そのものの高さ（右の列の出し入れなどで幅が変わって折り返す）も見る。
+  assert.match(main, /if \(searchSeen\) topWatch\.unobserve\(searchSeen\)/)
+  assert.match(main, /if \(search\) topWatch\.observe\(search\)/)
   assert.match(main, /setProperty\('--chat-top', bottom \? `\$\{Math\.ceil\(bottom\) \+ 8\}px` : ''\)/)
-  // 段の折り返し（窓の幅）と、段の出し入れで測り直す。
-  assert.match(main, /topWatch\.observe\(toolbar\)/)
-  assert.match(main, /topWatch\.observe\(\$\('bar'\)\)/)
-  assert.match(main, /topWatch\.observe\(\$\('update-notice'\)\)/)
+  // 本文より上に並ぶ部品（上の段、新しい版の知らせ、書式のボタンの段、段の下の3つの知らせ）と、その下の #layout の大きさが変われば測り直す。
+  // 段の下の知らせが出ると、段は動かずに検索の欄だけが下がるため（レビューの指摘）。
+  assert.match(main, /for \(const id of \['bar', 'update-notice', 'toolbar', 'banner', 'port-moved-notice', 'task-notice', 'layout'\]\) topWatch\.observe\(\$\(id\)\)/)
   assert.match(main, /window\.addEventListener\('resize', syncTop\)/)
 })
 
