@@ -1,6 +1,6 @@
 // 開いたフォルダーの記録：<保存フォルダー>/opened.json。帯の「ノートを開く」を一度押したフォルダーを覚える。
 // 書くのは時刻だけ。合言葉や鍵は書かない。
-import { joinPath, moveCmd, runCmd, type HostInfo } from './platform'
+import { joinPath, moveCmd, refusedReason, rootKey, runCmd, type HostInfo } from './platform'
 
 type Host = any
 
@@ -26,6 +26,23 @@ export async function readOpened($: Host, host: HostInfo): Promise<Record<string
   }
 }
 
+// チャットのフォルダー（canonicalRoot のあと）とその上の階層のうち、opened.json にあるいちばん上のフォルダーを Vault にする（0.1.17、BL-068、A-004 log-062・log-065）。
+// どれも無ければチャットのフォルダー。見るのは文字列だけで、上の階層のフォルダーは読みに行かない。
+// 返すのはチャットのフォルダーを区切りで切った文字列（opened.json のキーは Windows では小文字なので、書き方を保つためにキーは返さない）。
+// ホームなど広すぎるフォルダーは、記録にあっても選ばない。
+export function pickVault(root: string, host: HostInfo, opened: Record<string, OpenedEntry>): string {
+  const win = host.os === 'win32'
+  // 左から区切りごとに見るので、最初に当たったものがいちばん上。
+  for (let i = 0; i < root.length; i++) {
+    if (root[i] !== '/' && !(win && root[i] === '\\')) continue
+    // いちばん上（/ と C:\）は区切りを残す。どちらも広すぎるので選ばれない。
+    const head = i === 0 || (win && /^[A-Za-z]:$/.test(root.slice(0, i))) ? root.slice(0, i + 1) : root.slice(0, i)
+    if (head.length >= root.length) break
+    if (refusedReason(head, host) === null && opened[rootKey(head, host.os)]) return head
+  }
+  return root
+}
+
 // .tmp-<乱数> に書いてから差し替える。書けなくても例外にしない（開く処理は続ける）。
 export async function markOpened($: Host, host: HostInfo, key: string, patch: Partial<OpenedEntry>): Promise<void> {
   const all = await readOpened($, host)
@@ -44,6 +61,7 @@ export async function markOpened($: Host, host: HostInfo, key: string, patch: Pa
 // フォルダーの差し替えの記録：<保存フォルダー>/refresh.json。
 // 予備のチャット（~/.claude/spares/ で始まり、あとで選んだフォルダーへ移る）で、押したときにフォルダーを取り直して
 // 差し替えたことを残す。修正が効いたかを、あとから本人の手を借りずに確かめるため。最新の REFRESH_KEEP 件だけ残す。
+// 0.1.17 からは、チャットを始めたあとに上の階層のフォルダーが opened.json に入り、押したときに上の Vault へ差し替えたときも残す。
 export type RefreshEntry = { at: number; from: string; to: string }
 export const REFRESH_KEEP = 20
 
