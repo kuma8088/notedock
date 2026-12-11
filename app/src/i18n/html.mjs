@@ -5,7 +5,7 @@ export default {
   en: {
     'html.title': 'Note',
     'html.locked-title': 'Couldn’t open the editor',
-    'html.locked-body': 'In the Claude app, press “Open note” above the message box. If you opened this in Chrome or another browser, open it from the Claude app instead.',
+    'html.locked-body': 'In the Claude app, press “Open note” above the message box. If this page opened in Chrome or another browser, go back to the Claude app and press “Open note” there. To open links in Claude’s replies in the app’s Browser pane instead, turn on “Open links in built-in browser” in the Browser pane’s ⋯ menu.',
     'html.go-back.label': 'Back',
     'html.go-back.hint': 'Go back to the previous note',
     'html.open-note.label': 'Find',
@@ -105,7 +105,7 @@ export default {
   ja: {
     'html.title': 'ノート',
     'html.locked-title': 'エディターを開けませんでした',
-    'html.locked-body': 'Claudeのアプリで、入力欄の上の「ノートを開く」を押してください。Chromeなどで開いた場合は、Claudeのアプリから開いてください。',
+    'html.locked-body': 'Claudeのアプリで、入力欄の上の「ノートを開く」を押してください。Chromeなどのブラウザーで開いた場合は、Claudeのアプリに戻って「ノートを開く」を押してください。Claudeの返事のリンクをアプリのブラウザパネルで開くようにするには、ブラウザパネルの ⋯ のメニューで「Open links in built-in browser」を入れてください。',
     'html.go-back.label': '戻る',
     'html.go-back.hint': '前に開いていたノートへ戻る',
     'html.open-note.label': '探す',

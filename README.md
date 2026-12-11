@@ -109,7 +109,7 @@ When the editor opens, no note is open yet. The left side shows a "New note" but
 
 In a folder where you have pressed "Open note" once, the editor server starts automatically from then on whenever you start a chat. In folders where you haven't pressed it, NoteDock only shows the button and doesn't start anything.
 
-If you start a chat in a folder inside a folder where you have pressed "Open note", such as a project folder inside your notes folder, NoteDock opens the folder above, the one where you pressed it. The editor, daily notes, and settings are the same as in a chat started in that folder. If you have pressed it in more than one of the folders above, NoteDock opens the highest one. If you haven't pressed it in any of them, NoteDock opens the chat's own folder, as before. Once you have pressed it in a folder above, the editor server also starts automatically when you start a chat in a folder inside it. This works in chats started after NoteDock 0.1.17 has arrived. In such a chat, when you give `/note` or Claude's open_note tool a path that isn't a full path, NoteDock first looks for the note from the chat's folder, and then from the folder that opened. So both the path from the chat's folder and the path from the folder that opened work. If the note is in both places, the one in the chat's folder opens. If it is in neither, NoteDock asks whether to create it in the chat's folder, as in 0.1.16. A full path works too.
+If you start a chat in a folder inside a folder where you have pressed "Open note", such as a project folder inside your notes folder, NoteDock opens the folder above, the one where you pressed it. The editor, daily notes, and settings are the same as in a chat started in that folder. If you have pressed it in more than one of the folders above, NoteDock opens the highest one. If you haven't pressed it in any of them, NoteDock opens the chat's own folder, as before. Once you have pressed it in a folder above, the editor server also starts automatically when you start a chat in a folder inside it. This works in chats started after NoteDock 0.1.17 has arrived. In such a chat, when you give `/note` or Claude's open_note tool a path that isn't a full path, NoteDock first looks for the note from the chat's folder, and then from the folder that opened. So both the path from the chat's folder and the path from the folder that opened work. If the note is in both places, the one in the chat's folder opens. If it is in neither, NoteDock asks whether to create it in the chat's folder, as in 0.1.16. A full path works too. If you want chats in a folder inside to open their own folder instead, remove the folder above from `opened.json` in NoteDock's data folder (on a Mac, `~/Library/Application Support/NoteDock`). It is added back the next time you press "Open note" in a chat started in that folder.
 
 ## Choosing settings with /notedock:setup
 
@@ -159,15 +159,17 @@ In the Claude desktop app, when one of Claude's replies has a link to a note in 
 
 - You're using the Claude desktop app, not the terminal version
 - In this chat, you have pressed "Open note", used `/note`, or had Claude open a note in NoteDock, and the NoteDock server is running
+- The server is NoteDock 0.1.17 or later. That is, the chat was started after NoteDock 0.1.17 arrived and you quit and reopened the Claude app. While an older server is still running, "NoteDock" doesn't appear
+- Links in the chat open in the app's Browser pane. The first time you click a link in a chat, the Claude app asks whether links open in the Browser pane or in your default browser. Choose the Browser pane
 - The link is a Markdown link (blue text) to a `.md` file in your notes folder, written as a full path, for example `/Users/you/notes/Plan.md`, or `C:\Users\you\notes\Plan.md` on Windows
 
-It doesn't appear after a path written in a gray code box or as plain text, after a link to a file outside your notes folder, or after a link written as a relative path.
+It doesn't appear after a path written in a gray code box (including code indented by four spaces) or as plain text, after a link to a file outside your notes folder or in a folder whose name starts with `.`, or after a link written as a relative path.
 
 In a chat started in a folder inside a folder where you have pressed "Open note", your notes folder is the folder that opened, the one above. Links to notes outside the chat's folder get "NoteDock" too, as long as they are in the folder that opened.
 
 The "NoteDock" link holds only the editor's address, the note's path, and the display language. It doesn't hold the key that opens the editor.
 
-Because the "NoteDock" link has no key, it opens the editor only in a browser where the editor was opened before with "Open note" or a `/note` link. Anywhere else, for example in Chrome, "Couldn’t open the editor" appears. Press "Open note" then. An editor opened in a new tab from "NoteDock" isn't connected to the chat, so you can't send from its chat box. To send, press "Open note".
+Because the "NoteDock" link has no key, it opens the editor only in a browser where the editor was opened before with "Open note" or a `/note` link. If the link opens in your default browser, such as Chrome, "Couldn’t open the editor" appears. To open links in the Browser pane again, turn on "Open links in built-in browser" in the Browser pane's ⋯ menu. If it isn't there, open More settings in that menu. An editor opened in a new tab from "NoteDock" isn't connected to the chat, so you can't send from its chat box. To send, press "Open note".
 
 This hasn't been tried in the actual Claude desktop app yet.
 
@@ -657,7 +659,7 @@ claude.ai で追加できないときは、プラグインの zip ファイル�
 
 一度「Open note」を押したフォルダーでは、次からチャットを始めたときに、エディターのサーバーが自動で起動します。押していないフォルダーでは、ボタンを出すだけで、何も起動しません。
 
-「Open note」を押したことのあるフォルダーの中のフォルダー（ノートのフォルダーの中にあるプロジェクトのフォルダーなど）でチャットを始めたときは、押したことのある上のフォルダーを開きます。エディター、デイリーノート、設定は、上のフォルダーでチャットを始めたときと同じです。上の階層に押したことのあるフォルダーがいくつもあるときは、いちばん上のフォルダーを開きます。どれも押したことがなければ、今までどおりチャットのフォルダーを開きます。上のフォルダーで一度押していれば、その中のフォルダーでチャットを始めたときも、エディターのサーバーが自動で起動します。この動きになるのは、NoteDock 0.1.17 が届いたあとに始めたチャットからです。このチャットで `/note` や Claude のツール open_note にフルパスでないノートの場所を渡すと、NoteDock は、まずチャットのフォルダーから見た場所を探し、なければ開いたフォルダーから見た場所を探します。チャットのフォルダーから見た場所でも、開いたフォルダーから見た場所でも開けます。両方にノートがあるときは、チャットのフォルダーのほうを開きます。どちらにもないときは、0.1.16 と同じく、チャットのフォルダーの中に作るかを聞きます。フルパスでもかまいません。
+「Open note」（日本語の表示では「ノートを開く」）を押したことのあるフォルダーの中のフォルダー（ノートのフォルダーの中にあるプロジェクトのフォルダーなど）でチャットを始めたときは、押したことのある上のフォルダーを開きます。エディター、デイリーノート、設定は、上のフォルダーでチャットを始めたときと同じです。上の階層に押したことのあるフォルダーがいくつもあるときは、いちばん上のフォルダーを開きます。どれも押したことがなければ、今までどおりチャットのフォルダーを開きます。上のフォルダーで一度押していれば、その中のフォルダーでチャットを始めたときも、エディターのサーバーが自動で起動します。この動きになるのは、NoteDock 0.1.17 が届いたあとに始めたチャットからです。このチャットで `/note` や Claude のツール open_note にフルパスでないノートの場所を渡すと、NoteDock は、まずチャットのフォルダーから見た場所を探し、なければ開いたフォルダーから見た場所を探します。チャットのフォルダーから見た場所でも、開いたフォルダーから見た場所でも開けます。両方にノートがあるときは、チャットのフォルダーのほうを開きます。どちらにもないときは、0.1.16 と同じく、チャットのフォルダーの中に作るかを聞きます。フルパスでもかまいません。中のフォルダーで始めたチャットでは、今までどおりそのフォルダーを開きたいときは、NoteDock のデータフォルダー（Mac では `~/Library/Application Support/NoteDock`）の `opened.json` から、上のフォルダーの行を消します。そのフォルダーで始めたチャットで「Open note」を押すと、また一覧に入ります。
 
 ## /notedock:setup で設定を決める
 
@@ -708,16 +710,18 @@ Claude のデスクトップアプリでは、Claude の返事にノートのフ
 「NoteDock」が出るのは、次のすべてに当てはまるときです。
 
 - ターミナル版ではなく、Claude のデスクトップアプリで使っている
-- そのチャットで「Open note」を押したか、`/note` を使ったか、Claude にノートを NoteDock で開いてもらったことがあり、NoteDock のサーバーが動いている
+- そのチャットで「Open note」（日本語の表示では「ノートを開く」）を押したか、`/note` を使ったか、Claude にノートを NoteDock で開いてもらったことがあり、NoteDock のサーバーが動いている
+- サーバーが NoteDock 0.1.17 以降になっている。NoteDock 0.1.17 が届いたあと、Claude アプリを終了して開き直してから始めたチャットが当たります。前の版のサーバーが動いているあいだは出ません
+- チャットのリンクを、アプリのブラウザパネルで開く設定になっている。チャットで初めてリンクを押すと、Claude アプリが、リンクをブラウザパネルで開くか、ふだん使うブラウザーで開くかを聞きます。ブラウザパネルを選んでください
 - Markdown のリンク（青い文字）で、ノートのフォルダーの中の `.md` のファイルをフルパスで指している。たとえば `/Users/you/notes/計画.md`、Windows では `C:\Users\you\notes\計画.md` のような書き方です
 
-灰色の枠の中やふつうの文字で書かれた場所、ノートのフォルダーの外のファイルへのリンク、相対パスで書かれたリンクの後ろには出ません。
+灰色の枠の中（4つの空白で字下げしたコードのかたまりも含む）やふつうの文字で書かれた場所、ノートのフォルダーの外のファイルと `.` で始まる名前のフォルダーの中のファイルへのリンク、相対パスで書かれたリンクの後ろには出ません。
 
 「Open note」を押したことのあるフォルダーの中のフォルダーで始めたチャットでは、開いた上のフォルダーがノートのフォルダーです。チャットのフォルダーの外のノートでも、開いた上のフォルダーの中にあれば「NoteDock」が出ます。
 
 「NoteDock」のリンクに入っているのは、エディターのアドレスとノートの場所と表示の言語だけです。エディターを開く鍵は入っていません。
 
-「NoteDock」のリンクには鍵がないので、エディターが開くのは、前に「Open note」か `/note` のリンクでエディターを開いたことのあるブラウザーだけです。それ以外、たとえば Chrome で開いたときは「エディターを開けませんでした」と出ます。そのときは「Open note」を押してください。「NoteDock」から新しいタブで開いたエディターは、チャットとつながっていないので、チャット欄からは送れません。送るときは「Open note」を押してください。
+「NoteDock」のリンクには鍵がないので、エディターが開くのは、前に「Open note」か `/note` のリンクでエディターを開いたことのあるブラウザーだけです。リンクが Chrome などのふだん使うブラウザーで開いたときは「エディターを開けませんでした」と出ます。ブラウザパネルで開くように戻すには、ブラウザパネルの ⋯ のメニューで「Open links in built-in browser」を入れます。メニューにないときは、同じメニューの More settings を開きます。「NoteDock」から新しいタブで開いたエディターは、チャットとつながっていないので、チャット欄からは送れません。送るときは「Open note」を押してください。
 
 実際の Claude のデスクトップアプリでは、まだ試していません。
 
