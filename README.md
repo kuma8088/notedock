@@ -452,7 +452,7 @@ At release time, the server executable is built twice, and the two results are c
 
 ## Windows (experimental)
 
-NoteDock officially supports Macs with Apple silicon. Windows is experimental. The server executables for Windows (x64 and ARM64) are still built and released with every version, but they aren't tested on Windows for each version. Tests on Windows will be done later.
+NoteDock officially supports Macs with Apple silicon. Windows is experimental. The server executables for Windows (x64 and ARM64) are still built and released with every version, and GitHub Actions tests them on Windows at every release. Using NoteDock through the desktop app on Windows, however, isn't tested for each version. Tests in the desktop app on Windows will be done later.
 
 What's different on Windows:
 
@@ -917,7 +917,7 @@ NoteDock が使っているプラグインの機能は、次のとおりです�
 OS に標準で入っているコマンドは、次のことに使います。
 
 - サーバーの実行ファイルのダウンロード（`curl`）
-- ハッシュ値の計算（Mac は `shasum`、Windows は `certutil`。Windows は「Windows（試験中）」）
+- ハッシュ値の計算（Mac は `shasum`、Windows は `certutil`。くわしくは「Windows（試験中）」）
 - ダウンロードしたファイルを、実行できるようにする設定
 
 インターネットにつなぐのは、サーバーの実行ファイルを GitHub からダウンロードするときだけです。このダウンロードには、上の `curl` を使います。作者のところには何も届きません。
@@ -976,7 +976,7 @@ Windows で試したことは、下の「Windows（試験中）」に書いて�
 
 ## Windows（試験中）
 
-NoteDock が正式に対応しているのは、Apple シリコンの Mac です。Windows は試験中です。Windows 用（x64、ARM64）のサーバーの実行ファイルも、版ごとに作って配っています。ただ、Windows での動作は版ごとには確かめていません。Windows での確かめは、これから進めます。
+NoteDock が正式に対応しているのは、Apple シリコンの Mac です。Windows は試験中です。Windows 用（x64、ARM64）のサーバーの実行ファイルも、版ごとに作って配っています。サーバーの実行ファイルは、リリースのたびに GitHub Actions の Windows で確かめています。ただ、Windows のデスクトップアプリから使って確かめることは、版ごとにはしていません。デスクトップアプリでの確かめは、これから進めます。
 
 Windows では、次の点が Mac と違います。
 
