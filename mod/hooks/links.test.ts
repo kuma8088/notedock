@@ -104,6 +104,49 @@ test('返事のリンク：Vault の場所が2つ（たどった先とチャッ�
   expect(noteOfHref('/Users/u/other/a.md', at)).toBe(null)
 })
 
+// 0.1.17 のレビュー：4つの空白（かタブ）で字下げしたコードのかたまり、リストの印と同じ行で始まるコードのかたまり、. で始まるフォルダーの中のノート。
+test('返事のリンク：4つの空白かタブで字下げしたコードのかたまりの中には足さない。空行をはさんで続くあいだも同じ', () => {
+  const text = [
+    '[a](/Users/u/notes/a.md)',
+    '',
+    '    [b](/Users/u/notes/b.md)',
+    '',
+    '\t[c](/Users/u/notes/c.md)',
+    '[d](/Users/u/notes/d.md)',
+  ].join('\n')
+  const out = addNoteDockLinks(text, MAC).split('\n')
+  expect(out[0]).toBe(`[a](/Users/u/notes/a.md)${nd('a.md')}`)
+  expect(out.slice(1, 5)).toEqual(text.split('\n').slice(1, 5))
+  expect(out[5]).toBe(`[d](/Users/u/notes/d.md)${nd('d.md')}`)
+  // 返事のいちばん初めの字下げした行も、コードのかたまり
+  expect(addNoteDockLinks('    [b](/Users/u/notes/b.md)', MAC)).toBe('    [b](/Users/u/notes/b.md)')
+})
+
+test('返事のリンク：段落の続きの字下げした行と、リストの中で字下げした行には、今までどおり足す', () => {
+  // 段落の途中の字下げはコードのかたまりにならない（空行のあとでないため）
+  expect(addNoteDockLinks('説明\n    [b](/Users/u/notes/b.md)', MAC)).toBe(`説明\n    [b](/Users/u/notes/b.md)${nd('b.md')}`)
+  // リストの項目の下で字下げした行（入れ子のリストと、空行をはさんだ項目の続き）
+  const list = ['- 上', '    - [b](/Users/u/notes/b.md)', '', '    [c](/Users/u/notes/c.md)'].join('\n')
+  expect(addNoteDockLinks(list, MAC)).toBe(['- 上', `    - [b](/Users/u/notes/b.md)${nd('b.md')}`, '', `    [c](/Users/u/notes/c.md)${nd('c.md')}`].join('\n'))
+})
+
+test('返事のリンク：リストの印や番号と同じ行で始まるコードのかたまりの中には足さない', () => {
+  for (const open of ['- ~~~', '* ```', '1. ```md', '> - ~~~']) {
+    const close = open.includes('~') ? '  ~~~' : '  ```'
+    const text = [open, '  [a](/Users/u/notes/a.md)', close, '[b](/Users/u/notes/b.md)'].join('\n')
+    const out = addNoteDockLinks(text, MAC).split('\n')
+    expect(out.slice(0, 3)).toEqual(text.split('\n').slice(0, 3))
+    expect(out[3]).toBe(`[b](/Users/u/notes/b.md)${nd('b.md')}`)
+  }
+})
+
+test('返事のリンク：. で始まるフォルダーやファイルと node_modules の中のノートには足さない（サーバーが開かない場所）', () => {
+  for (const href of ['/Users/u/notes/.obsidian/a.md', '/Users/u/notes/a/.hidden/b.md', '/Users/u/notes/.a.md', '/Users/u/notes/x/node_modules/a.md']) {
+    expect(addNoteDockLinks(`[x](${href})`, MAC)).toBe(`[x](${href})`)
+  }
+  expect(addNoteDockLinks('[x](/Users/u/notes/a.b/c.md)', MAC)).toBe(`[x](/Users/u/notes/a.b/c.md)${nd('a.b/c.md')}`)
+})
+
 // 値があるときの書き換えは register.test.ts の「フックのつなぎ：返事を描くときは…」で確かめる（テストの環境では、Mod の $.state に値を入れられないため）。
 test('返事を描くとき：値がなければ、デスクトップでもほかでも、受け取ったまま下に渡す（フックは落ちない）', async ($, on) => {
   const seen: any[] = []

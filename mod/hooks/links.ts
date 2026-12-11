@@ -11,11 +11,16 @@ export const NOTEDOCK_LABEL = 'NoteDock'
 
 export function addNoteDockLinks(text: string, at: Target): string {
   let fence: { ch: string; len: number } | null = null
+  let blank = true // 前の行が空行（か返事の初め）
+  let indented = false // 4つの空白かタブで字下げしたコードのかたまりの中
+  let list = false // リストの項目の中（字下げした行は項目の続きで、コードのかたまりではない）
   return text
     .split('\n')
     .map(line => {
-      // コードのかたまり（``` か ~~~ の行で囲んだところ）。リストや引用の中で字下げしたものも同じに扱う。
-      const m = /^[ \t>]*(`{3,}|~{3,})(.*)$/.exec(line)
+      const wasBlank = blank
+      blank = !line.trim()
+      // コードのかたまり（``` か ~~~ の行で囲んだところ）。リストや引用の中で字下げしたもの、リストの印と同じ行で始まるもの（- ~~~）も同じに扱う。
+      const m = /^(?:[ \t>]*(?:[-*+]|\d{1,9}[.)])[ \t]+)*[ \t>]*(`{3,}|~{3,})(.*)$/.exec(line)
       const marks = m?.[1] ?? ''
       const rest = m?.[2] ?? ''
       if (fence) {
@@ -26,6 +31,17 @@ export function addNoteDockLinks(text: string, at: Target): string {
         fence = { ch: marks[0] ?? '', len: marks.length }
         return line
       }
+      // 4つの空白かタブで字下げしたコードのかたまり（0.1.17 のレビュー）。空行のあと（か返事の初め）に始まり、空行をはさんで字下げした行が続くあいだ続く。
+      // リストの項目の中で字下げした行は、項目の続きなのでコードのかたまりにしない。
+      if (blank) return line
+      const deep = /^( {4}|\t)/.test(line)
+      if (deep && !list && (indented || wasBlank)) {
+        indented = true
+        return line
+      }
+      indented = false
+      if (/^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]/.test(line)) list = true
+      else if (!/^[ \t]/.test(line) && wasBlank) list = false
       return inLine(line, at)
     })
     .join('\n')
@@ -144,7 +160,8 @@ export function noteOfHref(href: string, at: Pick<Target, 'roots' | 'os'>): stri
   }
   for (const root of at.roots) {
     const path = notePathOf(h, root, at.os)
-    if (path !== null) return path
+    // . で始まる名前と node_modules の中は、サーバーが開かない（app/server/paths.mjs の checkSegment）ので足さない（0.1.17 のレビュー）。
+    if (path !== null) return path.split('/').some(part => part.startsWith('.') || part.toLowerCase() === 'node_modules') ? null : path
   }
   return null
 }
