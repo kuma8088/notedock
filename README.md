@@ -18,7 +18,7 @@ The screenshot shows the editor opened with a test notes folder. In the desktop 
 - Open daily notes (one note for each day) from the calendar. Today's schedule lists the events you write in today's daily note. Tasks are kept as one note per task
 - Follow `[[links]]` and see which notes link to the open note (Backlinks). Obsidian callouts and `![[image.png]]` images are shown too
 - Ask Claude in the chat to show a note in the editor, for example "Summarize this week's meetings into a note and show it in NoteDock". This works in the Claude desktop app, in a chat where you have pressed "Open note". It hasn't been tried in the actual Claude desktop app yet
-- In a chat where NoteDock is open, click the small "NoteDock" link that appears after a link to a note in Claude's reply to open that note in the editor. See "Opening notes from links in Claude's replies" below. It hasn't been tried in the actual Claude desktop app yet
+- In a chat where NoteDock is open, click the "NoteDock" link that appears after a link to a note in Claude's reply to open that note in the editor. See "Opening notes from links in Claude's replies" below. It hasn't been tried in the actual Claude desktop app yet
 - Find a note with "Find" by its name, by an alias written in `aliases` in its properties, or by text in the note. Notes that contain the text are listed under "Notes containing this text", each with the line that contains it
 
 How each kind of Obsidian syntax looks in NoteDock is listed in "Coming from Obsidian or Notion" below.
@@ -151,7 +151,7 @@ In Claude Code in the terminal, typing `@` in Claude's message box also shows yo
 
 ## Opening notes from links in Claude's replies
 
-In the Claude desktop app, when one of Claude's replies has a link to a note in your notes folder, a small "NoteDock" link appears after it. Click "NoteDock" to open the note in the editor in the browser panel. The original link stays, and clicking it opens the note in the app's own view as before. NoteDock changes only how the reply is drawn. The saved conversation doesn't change.
+In the Claude desktop app, when one of Claude's replies has a link to a note in your notes folder, a "NoteDock" link appears after it. Click "NoteDock" to open the note in the editor in the browser panel. The original link stays, and clicking it opens the note in the app's own view as before. NoteDock changes only how the reply is drawn. The saved conversation doesn't change.
 
 "NoteDock" appears only when all of these are true:
 
@@ -163,7 +163,7 @@ It doesn't appear after a path written in a gray code box or as plain text, afte
 
 The "NoteDock" link holds only the editor's address, the note's path, and the display language. It doesn't hold the key that opens the editor.
 
-Where the note opens depends on the desktop app's "Open links in built-in browser" setting, in the ⋯ menu of the browser panel. If it opens in Chrome or another browser instead of the browser panel, "Couldn’t open the editor" appears. If it opens in a new tab of the browser panel, you can read and write the note, but you can't send from that editor's chat box. To open an editor that can send, press "Open note". After you quit the app, clicking "NoteDock" may also show "Couldn’t open the editor". Press "Open note" then too.
+Because the "NoteDock" link has no key, it opens the editor only in a browser where the editor was opened before with "Open note" or a `/note` link. Anywhere else, for example in Chrome, "Couldn’t open the editor" appears. Press "Open note" then. An editor opened in a new tab from "NoteDock" isn't connected to the chat, so you can't send from its chat box. To send, press "Open note".
 
 This hasn't been tried in the actual Claude desktop app yet.
 
@@ -562,7 +562,7 @@ NoteDock の画面は、英語で出るのが基本です。日本語にも切�
 - カレンダーからデイリーノート（日付ごとに1つ作るノート）を開けます。今日の時間割には、今日のデイリーノートに書いた予定が並びます。タスクは1件を1つのノートにして管理します
 - `[[リンク]]` をたどれます。開いているノートへリンクしているノート（バックリンク）も見られます。Obsidian の callout と `![[画像.png]]` の画像も、そのまま表示します
 - チャットで Claude に「今週の打ち合わせをノートにまとめて、NoteDock で開いて」のように頼むと、そのノートをエディターで開いてくれます。使えるのは Claude のデスクトップアプリで、そのチャットで「Open note」を押したあとです。実際の Claude のデスクトップアプリでは、まだ試していません
-- NoteDock を開いているチャットでは、Claude の返事の中のノートへのリンクの後ろに小さく「NoteDock」と出ます。押すと、そのノートをエディターで開けます。くわしくは下の「Claude の返事のリンクからノートを開く」を見てください。実際の Claude のデスクトップアプリでは、まだ試していません
+- NoteDock を開いているチャットでは、Claude の返事の中のノートへのリンクの後ろに「NoteDock」と出ます。押すと、そのノートをエディターで開けます。くわしくは下の「Claude の返事のリンクからノートを開く」を見てください。実際の Claude のデスクトップアプリでは、まだ試していません
 - 「探す」で、ノートの名前のほかに、先頭のプロパティの `aliases` に書いた別名や、本文の言葉でもノートを探せます。本文にその言葉を含むノートは「本文に含むノート」の下に並び、その言葉を含む本文の行も一緒に出ます
 
 Obsidian のそれぞれの書き方が NoteDock でどう見えるかは、下の「Obsidian や Notion から来た人へ」に表でまとめています。
@@ -697,7 +697,7 @@ NoteDock のツール（Claude が NoteDock の設定を変えるときに使う
 
 ## Claude の返事のリンクからノートを開く
 
-Claude のデスクトップアプリでは、Claude の返事にノートのフォルダーの中のノートへのリンクがあると、そのリンクの後ろに小さく「NoteDock」と出ます。「NoteDock」を押すと、ブラウザパネルのエディターでそのノートが開きます。元のリンクはそのまま残り、押せば今までどおりアプリの表示で開きます。NoteDock が変えるのは返事の描き方だけで、保存された会話は変わりません。
+Claude のデスクトップアプリでは、Claude の返事にノートのフォルダーの中のノートへのリンクがあると、そのリンクの後ろに「NoteDock」と出ます。「NoteDock」を押すと、ブラウザパネルのエディターでそのノートが開きます。元のリンクはそのまま残り、押せば今までどおりアプリの表示で開きます。NoteDock が変えるのは返事の描き方だけで、保存された会話は変わりません。
 
 「NoteDock」が出るのは、次のすべてに当てはまるときです。
 
@@ -709,7 +709,7 @@ Claude のデスクトップアプリでは、Claude の返事にノートのフ
 
 「NoteDock」のリンクに入っているのは、エディターのアドレスとノートの場所と表示の言語だけです。エディターを開く鍵は入っていません。
 
-どこで開くかは、デスクトップアプリの設定で決まります。ブラウザパネルの「⋯」のメニューにある「Open links in built-in browser」です。ブラウザパネルではなく Chrome などで開いたときは、「エディターを開けませんでした」と出ます。ブラウザパネルの新しいタブで開いたときは、ノートを読み書きできますが、そのエディターのチャット欄からは送れません。送れるエディターを開くには「Open note」を押してください。アプリを終了したあとに「NoteDock」を押したときも、「エディターを開けませんでした」と出ることがあります。そのときも「Open note」を押してください。
+「NoteDock」のリンクには鍵がないので、エディターが開くのは、前に「Open note」か `/note` のリンクでエディターを開いたことのあるブラウザーだけです。それ以外、たとえば Chrome で開いたときは「エディターを開けませんでした」と出ます。そのときは「Open note」を押してください。「NoteDock」から新しいタブで開いたエディターは、チャットとつながっていないので、チャット欄からは送れません。送るときは「Open note」を押してください。
 
 実際の Claude のデスクトップアプリでは、まだ試していません。
 
