@@ -1671,8 +1671,8 @@ function setupChatBox() {
   for (const column of columns) sideWatch.observe(column)
   window.addEventListener('resize', syncSide)
   syncSide()
-  // 右上に置いたチャット欄とたたんだときのボタンは、書式のボタンの段より下に置く（0.1.17、A-004 log-064・log-065）。0.1.16 で右の列の左へ動かしたため、段の右の端のボタンを隠していた。
-  // 段は幅が狭いと折り返して高くなるので、下の端を測って --chat-top に入れる（style.css の [data-dock='top-right']）。段が隠れているときは 0.1.16 と同じ 56px。
+  // 右上と左上に置いたチャット欄とたたんだときのボタンは、書式のボタンの段より下に置く（0.1.17、A-004 log-064・log-065、左上は log-067）。右上は 0.1.16 で右の列の左へ動かしたため段の右の端のボタンを、左上は段の左の端のボタンを隠していた。
+  // 段は幅が狭いと折り返して高くなるので、下の端を測って --chat-top に入れる（style.css の [data-dock='top-left'] と [data-dock='top-right']）。段が隠れているときは 0.1.16 と同じ 56px。
   const toolbar = $('toolbar')
   const syncTop = () => {
     const bottom = toolbar.hidden ? 0 : toolbar.getBoundingClientRect().bottom

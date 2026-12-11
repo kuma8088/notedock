@@ -525,9 +525,9 @@ button[aria-pressed='true'] > .tool-caret { color: inherit; }
 #toast:empty { padding: 0; box-shadow: none; }
 body:has(#chat-panel[data-dock^='top']:not([hidden])) #toast { top: auto; bottom: 18px; }
 body.paste-ready:has(#chat-panel[data-dock^='top']:not([hidden])) #toast { bottom: 64px; }
-/* 右上にたたんだ「Claude」のボタンは書式のボタンの段の下にあり、知らせと重なるので、知らせを下に出す（0.1.17）。 */
-body:has(#chat-open[data-dock='top-right']:not([hidden])) #toast { top: auto; bottom: 18px; }
-body.paste-ready:has(#chat-open[data-dock='top-right']:not([hidden])) #toast { bottom: 64px; }
+/* 上にたたんだ「Claude」のボタンは書式のボタンの段の下にあり、知らせと重なるので、知らせを下に出す（0.1.17。左上は log-067 の4A）。 */
+body:has(#chat-open[data-dock^='top']:not([hidden])) #toast { top: auto; bottom: 18px; }
+body.paste-ready:has(#chat-open[data-dock^='top']:not([hidden])) #toast { bottom: 64px; }
 @media (prefers-reduced-motion: reduce) {
   #toast { transition: none; }
 }
@@ -1590,10 +1590,10 @@ body[data-locked] #chat-open {
 #chat-open[hidden] { display: none; }
 
 /* 右と真ん中の置き場所は、右の列が出ていればその左の端から測る（0.1.16、BL-063）。左の置き場所は、上の幅の決まりで右の列に届かない。 */
-[data-dock='top-left'] { left: 16px; top: 56px; }
-/* 右上は、書式のボタンの段より下に置く（0.1.17。--chat-top は main.mjs の setupChatBox が測る。段が隠れているときは 56px）。 */
+/* 右上と左上は、書式のボタンの段より下に置く（0.1.17、左上は A-004 log-067 の4A。--chat-top は main.mjs の setupChatBox が測る。段が隠れているときは 56px）。 */
+[data-dock='top-left'] { left: 16px; top: var(--chat-top, 56px); }
 [data-dock='top-right'] { right: calc(var(--chat-side, 0px) + 16px); top: var(--chat-top, 56px); }
-#chat-panel[data-dock='top-right'] { max-height: calc(100vh - var(--chat-top, 56px) - 16px); }
+#chat-panel[data-dock^='top'] { max-height: calc(100vh - var(--chat-top, 56px) - 16px); }
 [data-dock='bottom-left'] { left: 16px; bottom: 16px; }
 [data-dock='bottom-center'] { left: calc((100vw - var(--chat-side, 0px)) / 2); bottom: 16px; transform: translateX(-50%); }
 [data-dock='bottom-right'] { right: calc(var(--chat-side, 0px) + 16px); bottom: 16px; }
