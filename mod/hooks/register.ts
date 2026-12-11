@@ -18,7 +18,7 @@ import {
   type ReplaceEvent, type Running, type ServerInfo, type ShutdownResult, type Started, type WatchState,
 } from './server'
 import { VERSION_RE } from './target'
-import { MSG_BAD_NOTE_PATH, MSG_NOT_RUNNING, openNoteAnchor, openNoteAnswer, openNotePath, registerTools, setAppearance, setLanguage, setVaultSettings, type ToolAnswer, type ToolContext, type ToolFailure } from './tools'
+import { MSG_BAD_NOTE_PATH, MSG_NOT_RUNNING, openNoteAnswer, openNotePath, registerTools, setAppearance, setLanguage, setVaultSettings, type ToolAnswer, type ToolContext, type ToolFailure } from './tools'
 
 type Host = any
 
@@ -1521,7 +1521,7 @@ export function createNotedock(opts: { version?: string } = {}) {
       const path = openNotePath(input.path, root, os)
       if (path === null) bad = true
       return path
-    }, use, openNoteAnchor(input.path))
+    }, use)
     if (bad) return { isError: true, result: MSG_BAD_NOTE_PATH }
     if ('problem' in got) return { isError: true, result: MSG_NOT_RUNNING }
     return { result: openNoteAnswer(got.port, got.url) }
@@ -1534,7 +1534,6 @@ export function createNotedock(opts: { version?: string } = {}) {
   async function noteLink(
     pathOf: (root: string, os: Os) => string | null,
     use: Io = io,
-    anchor = '',
   ): Promise<{ problem: string } | { url: string; path: string; port: number; chat: string | null; app: boolean }> {
     if (!use) return { problem: text('en', 'register.press') }
     // 予備のチャットのフォルダーの取り直しは /note のときだけ（このチャットの口で読む）。ツールが登録されているのは、
@@ -1565,7 +1564,7 @@ export function createNotedock(opts: { version?: string } = {}) {
     const app = await hasApp(use)
     const chat = app && takesLink(running.version) ? await ensureLink(use) : null
     const port = running.port
-    const url = editorUrl({ port, today: false, note: path || undefined, anchor, ticket, link: chat, lang: await editorLang(use) })
+    const url = editorUrl({ port, today: false, note: path || undefined, ticket, link: chat, lang: await editorLang(use) })
     return { url, path, port, chat, app }
   }
 }

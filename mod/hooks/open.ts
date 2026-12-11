@@ -4,10 +4,8 @@
 // lang は表示の言語（i18n.ts の resolveLang）。en のときも必ず付ける（画面がブラウザーの言語で決めて、帯と食い違わないように）。
 import type { Lang } from './i18n'
 
-// anchor はノートの中の見出し。# には鍵とチャットの番号しか入れられない（エディターは t・c・s 以外があると鍵を読まない）ので、anchor= で渡す（0.1.16）。
-export function editorUrl(o: { port: number; today: boolean; note?: string; anchor?: string; ticket?: string | null; link?: string | null; lang: Lang }): string {
-  const note = o.note ? `note=${encodeURIComponent(o.note)}&${o.anchor ? `anchor=${encodeURIComponent(o.anchor)}&` : ''}` : ''
-  const query = `?${o.today ? 'today=1&' : note}lang=${o.lang}`
+export function editorUrl(o: { port: number; today: boolean; note?: string; ticket?: string | null; link?: string | null; lang: Lang }): string {
+  const query = `?${o.today ? 'today=1&' : o.note ? `note=${encodeURIComponent(o.note)}&` : ''}lang=${o.lang}`
   const parts = [o.ticket ? `c=${o.ticket}` : '', o.link ? `s=${o.link}` : ''].filter(Boolean)
   const hash = parts.length ? `#${parts.join('&')}` : ''
   return `http://localhost:${o.port}/${query}${hash}`

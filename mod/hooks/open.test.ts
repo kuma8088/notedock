@@ -14,11 +14,6 @@ test('editorUrl：今日のノート、ノートの場所、鍵の付け方', ()
   )
   expect(editorUrl({ port: 8801, today: false, note: 'a&lang=ja.md', lang: 'en' })).toBe(`http://localhost:8801/?note=${encodeURIComponent('a&lang=ja.md')}&lang=en`)
   expect(editorUrl({ port: 8801, today: false, ticket: null, lang: 'en' })).toBe('http://localhost:8801/?lang=en')
-  // 見出しは # ではなく anchor= で渡す（# のあとは鍵とチャットの番号だけにする。エディターは t・c・s 以外があると鍵を読まない。0.1.16）。
-  expect(editorUrl({ port: 8801, today: false, note: '会議メモ.md', anchor: '決めたこと', ticket: 'K1', link: 'L1', lang: 'ja' })).toBe(
-    `http://localhost:8801/?note=${encodeURIComponent('会議メモ.md')}&anchor=${encodeURIComponent('決めたこと')}&lang=ja#c=K1&s=L1`,
-  )
-  expect(editorUrl({ port: 8801, today: false, note: 'a.md', anchor: '', lang: 'en' })).toBe('http://localhost:8801/?note=a.md&lang=en')
 })
 
 test('openPrompt：決めた文のとおりに、鍵付きのURLを入れる。Claude に読ませる文なので、表示の言語が ja でも英語', () => {

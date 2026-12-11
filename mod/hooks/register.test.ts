@@ -1816,15 +1816,6 @@ test('開くノートのツール（open_note）：/note と同じリンク（�
   expect(r.result).toContain(`navigate to http://localhost:8801/?note=${encodeURIComponent('daily/a b.md')}&lang=`)
   expect(r.result).toContain('#c=KEY1&s=')
   expect(r.result).not.toContain(TOKEN)
-  // 「ノート.md#見出し」は、見出しを anchor= で付ける。# のあとは鍵とチャットの番号だけ（0.1.16）。
-  const h = await x.nd.useTool('open', { path: '会議メモ.md#決めたこと' })
-  expect(h.result).toContain(`?note=${encodeURIComponent('会議メモ.md')}&anchor=${encodeURIComponent('決めたこと')}&lang=`)
-  const hash = /navigate to (\S+)/.exec(h.result)![1].split('#')[1]
-  expect(hash.split('&').map(p => p.split('=')[0])).toEqual(['c', 's'])
-  // .md# のない「買い物 #1」は、0.1.15 と同じく全体をノートの名前にする（0.1.16、A-004 log-059）。
-  const asName = await x.nd.useTool('open', { path: '買い物 #1' })
-  expect(asName.result).toContain(`?note=${encodeURIComponent('買い物 #1.md')}&lang=`)
-  expect(asName.result).not.toContain('anchor=')
   // 場所がおかしいときは、リンクを作らずに断る。
   const bad = await x.nd.useTool('open', { path: '../outside.md' })
   expect(bad.isError).toBe(true)
