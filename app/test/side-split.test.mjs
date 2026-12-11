@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { chatRoom, dragCascade, dragPair, layoutHeights, mergeSplit, parseSplit, sharesFor, sharesFromSizes, splitRange } from '../src/side-split.mjs'
+import { chatFoldAtStart, chatRoom, dragCascade, dragPair, layoutHeights, mergeSplit, parseSplit, sharesFor, sharesFromSizes, splitRange } from '../src/side-split.mjs'
 
 const near = (actual, expected, eps = 1e-6) => {
   for (const key of Object.keys(expected)) assert.ok(Math.abs(actual[key] - expected[key]) < eps, `${key}: ${actual[key]} ≠ ${expected[key]}`)
@@ -211,4 +211,15 @@ test('chatRoom：上に置いたチャット欄は、右の列の下を空けな
   assert.equal(chatRoom(side, { left: 804, right: 1264, top: 56, bottom: 676 }, 'top-right'), 0)
   // 会話を広げて入力欄に何行も打つと、上の端が 56 まで来る（真ん中は右の列の真ん中より上になる）。
   assert.equal(chatRoom(side, { left: 804, right: 1264, top: 56, bottom: 784 }, 'bottom-right'), 752)
+})
+
+// 開いたときのチャット欄（0.1.16、A-004 log-058）。640px 以下の窓ではたたんで始め、覚えた値は書き換えない。
+test('chatFoldAtStart：狭い窓では、覚えた値にかかわらずたたんで始め、覚えた値は書き換えない', () => {
+  assert.deepEqual(chatFoldAtStart(true, false), { folded: true, remember: false })
+  assert.deepEqual(chatFoldAtStart(true, true), { folded: true, remember: false })
+})
+
+test('chatFoldAtStart：広い窓では、覚えた値のとおりに始める', () => {
+  assert.deepEqual(chatFoldAtStart(false, false), { folded: false, remember: true })
+  assert.deepEqual(chatFoldAtStart(false, true), { folded: true, remember: true })
 })

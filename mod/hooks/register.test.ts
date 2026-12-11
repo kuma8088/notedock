@@ -1821,6 +1821,12 @@ test('開くノートのツール（open_note）：/note と同じリンク（�
   expect(h.result).toContain(`?note=${encodeURIComponent('会議メモ.md')}&anchor=${encodeURIComponent('決めたこと')}&lang=`)
   const hash = /navigate to (\S+)/.exec(h.result)![1].split('#')[1]
   expect(hash.split('&').map(p => p.split('=')[0])).toEqual(['c', 's'])
+  // .md のない「買い物 #1」は、Vault に「買い物 #1.md」がなければ見出し、あれば名前として開く（0.1.16）。
+  const asHeading = await x.nd.useTool('open', { path: '買い物 #1' })
+  expect(asHeading.result).toContain(`?note=${encodeURIComponent('買い物.md')}&anchor=1&lang=`)
+  x.files.set(`${ROOT}/買い物 #1.md`, '')
+  const asName = await x.nd.useTool('open', { path: '買い物 #1' })
+  expect(asName.result).toContain(`?note=${encodeURIComponent('買い物 #1.md')}&lang=`)
   // 場所がおかしいときは、リンクを作らずに断る。
   const bad = await x.nd.useTool('open', { path: '../outside.md' })
   expect(bad.isError).toBe(true)

@@ -60,7 +60,7 @@ import { outlineLinksView } from './outline-links.mjs'
 import { checkNewTask, dailyDateOf } from './task-buckets.mjs'
 import { createTaskSide } from './task-side.mjs'
 import { createTagSide, tagsShownAtStart } from './tag-side.mjs'
-import { SPLIT_PANELS, chatRoom, dragCascade, dragPair, mergeSplit, parseSplit, sharesFor, sharesFromSizes, splitRange } from './side-split.mjs'
+import { SPLIT_PANELS, chatFoldAtStart, chatRoom, dragCascade, dragPair, mergeSplit, parseSplit, sharesFor, sharesFromSizes, splitRange } from './side-split.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sameOpenNote, propLinkTarget, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
 import { keptLinesText } from './relink.mjs'
 import { canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, menuHint, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, taskLinkCount, goneFromList, trashedWith, undoFailedText, undoneText } from './task-convert.mjs'
@@ -2083,8 +2083,8 @@ function setupChatBox() {
   place(dockOf())
   // 640px 以下の窓では、チャット欄が本文の下を隠すので、たたんで始める（A-004 log-058）。広い窓で開いていたことは覚えたまま。
   // 自分で開いたり、たたんだりしたときは、どの幅でも覚える（右の列の上の段のボタンと同じ）。
-  const narrowStart = isNarrow()
-  setFolded(narrowStart || storage.get('chat-folded', false), false, !narrowStart)
+  const start = chatFoldAtStart(isNarrow(), storage.get('chat-folded', false))
+  setFolded(start.folded, false, start.remember)
   setExpanded(storage.get('chat-expanded', false))
   // 読み込み直したときは、送ったまま返事がまだの文を待ち続け、届いていて見ていない返事は知らせる。
   request('/api/chat-reply')
@@ -3616,11 +3616,32 @@ function watchBarFit() {
 // 右の列はスクロールしない作り（style.css の #side-panels）なので、#files の中に見えていれば窓の中にも見えている。
 function scrollInFiles(row, block) {
   const box = $('files')
+  const side = $('side')
   const at = row.getBoundingClientRect()
-  const top = box.getBoundingClientRect().top + box.clientTop
-  const bottom = top + box.clientHeight
-  if (block === 'start' || at.top < top) box.scrollTop += at.top - top
+  const view = filesView()
+  // 一覧の見えている所が行1つ分より低いとき（一覧のほとんどがチャット欄の下）は、行を一覧の上の端に寄せ、残りは右の列を動かして見せる。
+  const bottom = Math.max(view.bottom, view.top + at.height)
+  if (block === 'start' || at.top < view.top) box.scrollTop += at.top - view.top
   else if (at.bottom > bottom) box.scrollTop += at.bottom - bottom
+  // 右の列を動かす。チャット欄の下に隠れた行は、チャット欄の上の線まで上げる。右の列の上の端より上に出た行は下げる。
+  const now = row.getBoundingClientRect()
+  if (now.bottom > view.limit) side.scrollTop += now.bottom - view.limit
+  else if (now.top < view.sideTop) side.scrollTop += now.top - view.sideTop
+}
+
+// ファイルの一覧（#files）の中で、見えている所の上と下の端（画面の座標）。
+// 0.1.16 から、右下のチャット欄が右の列に重なっているあいだは、右の列の下にその高さの余白（style.css の --chat-room）があり、
+// 右の列ごとスクロールする。だから、一覧のうちチャット欄の上の線（limit）より下は、見えている所に入れない。
+// sideTop と limit は、右の列の見えている所の上と下の端。
+function filesView() {
+  const box = $('files')
+  const side = $('side')
+  const sideAt = side.getBoundingClientRect()
+  const room = parseFloat(getComputedStyle(side).paddingBottom) || 0
+  const sideTop = sideAt.top + side.clientTop
+  const limit = sideTop + side.clientHeight - room
+  const top = box.getBoundingClientRect().top + box.clientTop
+  return { top, bottom: Math.min(top + box.clientHeight, limit), sideTop, limit }
 }
 
 function revealFolder(folder) {
@@ -3692,13 +3713,12 @@ function openRowInView() {
   const row = [...box.querySelectorAll('.files-note')].find((item) => item.dataset.path === currentPath)
   if (!row) return null
   const at = row.getBoundingClientRect()
-  const top = box.getBoundingClientRect().top + box.clientTop
-  const bottom = top + box.clientHeight
-  return at.top >= top - 1 && at.bottom <= bottom + 1 ? row : null
+  const view = filesView()
+  return at.top >= Math.max(view.top, view.sideTop) - 1 && at.bottom <= view.bottom + 1 ? row : null
 }
 
-// タスクとタグの欄の最初の読み込みが終わったとき。そのあと開いたノートが変わっていなければ、ファイルの一覧の中だけを動かして
-// 行を見せ直す。'nearest' なので、行が一覧の中に見えていれば動かさない。右の列を見張る仕組みは使わない（起動したときの1回だけ）。
+// タスクとタグの欄の最初の読み込みが終わったとき。そのあと開いたノートが変わっていなければ、ファイルの一覧の中を動かして
+// 行を見せ直す（チャット欄の下に隠れるときは右の列も。scrollInFiles）。'nearest' なので、行が見えていれば動かさない。右の列を見張る仕組みは使わない（起動したときの1回だけ）。
 function revealAfterPanelsLoad() {
   const path = revealAfterPanels
   revealAfterPanels = null
@@ -6151,7 +6171,14 @@ async function start() {
   const path = params.get('note')
   if (path) {
     // 見出しは、Mod の open_note のリンクでは anchor= で届く（# は鍵を引き換えたときに消えるため。0.1.16）。
-    await openNote(path, { push: false, anchor: params.get('anchor') || decodeURIComponent(location.hash.slice(1)) })
+    const anchor = params.get('anchor')
+    await openNote(path, { push: false, anchor: anchor || decodeURIComponent(location.hash.slice(1)) })
+    // 見出しへ動いたら、anchor= はアドレスから外す。残すと、読み込み直したとき（言語を変えたときなど）にまた見出しへ飛ぶ。
+    // 外しておくと、同じリンクをもう一度開いたときも、アドレスが # の後ろだけの違いにならず、読み込み直して見出しへ動く。
+    if (anchor !== null) {
+      params.delete('anchor')
+      window.history.replaceState(window.history.state, '', `/?${params}${location.hash}`)
+    }
   } else {
     if (params.get('today') === '1') await openPeriodicNote('daily', todayText(), { ask: false })
   }

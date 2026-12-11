@@ -562,7 +562,7 @@ body.paste-ready #editor::after {
   flex-direction: column;
   min-height: 0;
   /* 右の列は、ふつうはスクロールしない（カレンダーの下の欄が、残りの高さに収まるように縮む。#side-panels）。
-     カレンダーと各欄の見出しも入らないほど低い窓でだけ、右の列ごとスクロールする。
+     カレンダーと各欄の見出しも入らないほど低い窓と、右下のチャット欄が重なっているとき（0.1.16、下の --chat-room）だけ、右の列ごとスクロールする。
      横にははみ出させない（幅を 200px まで狭めたときに、右の列が横にもスクロールしないように。レビューの指摘F）。 */
   overflow-x: hidden;
   overflow-y: auto;
@@ -578,8 +578,6 @@ body.paste-ready #editor::after {
    カレンダーは縮まないので、会話を広げたときのように空けきれないときは、右の列ごとスクロールする。 */
 body:not([data-pane='right']) #side {
   padding-bottom: var(--chat-room, 0px);
-  /* 開いているノートの行を見せ直すときなど、中の行を動かして見せるときも、チャット欄の上で止める。 */
-  scroll-padding-bottom: var(--chat-room, 0px);
 }
 /* 空けているあいだは、時間割を先に 10em まで縮め、タスクとタグの欄は見出しと2行ほど、ファイルの一覧は5行までしか縮めない
    （低い窓と同じく見出しだけまで縮めると、タスクの案内が読めない）。入らない分は、右の列ごとスクロールして読む。 */
@@ -724,6 +722,22 @@ body.panel-resizing {
    いちばん小さい高さは今までどおり 10em。 */
 #side-panels.panels-sized > #timeline.panel-shared {
   flex: var(--share, 1000) 1 0;
+}
+
+/* 境目を動かしたあとでも、チャット欄が右の列に重なっているあいだは、動かしていないときと同じく、時間割を 10em にして、
+   タスクとタグの欄は見出しと2行ほど、ファイルの一覧は5行より縮めない（0.1.16、BL-063。上の body.chat-room の決まり）。
+   覚えた割合は変えず、チャット欄をたためば元の高さに戻る。高い窓で余った分は、今までどおり割合で分ける。 */
+body.chat-room:not([data-pane='right']) #side-panels.panels-sized > #tasks-side,
+body.chat-room:not([data-pane='right']) #side-panels.panels-sized > #tags-side {
+  min-height: var(--panel-min);
+}
+
+body.chat-room:not([data-pane='right']) #side-panels.panels-sized > #files {
+  min-height: var(--files-min);
+}
+
+body.chat-room:not([data-pane='right']) #side-panels.panels-sized > #timeline.panel-shared {
+  flex: 0 1 var(--timeline-floor);
 }
 
 /* 右の列の左の端。カレンダーと一覧か、目次が出ているときだけ、つかめるようにする。 */

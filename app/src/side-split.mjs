@@ -155,3 +155,9 @@ export function chatRoom(side, chat, dock, gap = 8) {
   if (chat.right <= side.left || chat.left >= side.right) return 0
   return Math.max(0, Math.ceil(side.bottom - chat.top + gap))
 }
+
+// 開いたときにチャット欄をたたむか（0.1.16、A-004 log-058）。640px 以下の窓（narrow）では、覚えた値（remembered）にかかわらずたたみ、
+// 覚えた値は書き換えない（remember: false）。右の列が狭い窓で閉じて始め、覚えた値を書き換えないのと同じ。
+export function chatFoldAtStart(narrow, remembered) {
+  return { folded: narrow || remembered, remember: !narrow }
+}

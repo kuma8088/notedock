@@ -18,7 +18,7 @@ import {
   type ReplaceEvent, type Running, type ServerInfo, type ShutdownResult, type Started, type WatchState,
 } from './server'
 import { VERSION_RE } from './target'
-import { MSG_BAD_NOTE_PATH, MSG_NOT_RUNNING, openNoteAnchor, openNoteAnswer, openNotePath, registerTools, setAppearance, setLanguage, setVaultSettings, type ToolAnswer, type ToolContext, type ToolFailure } from './tools'
+import { MSG_BAD_NOTE_PATH, MSG_NOT_RUNNING, openNoteAnswer, openNoteTarget, registerTools, setAppearance, setLanguage, setVaultSettings, type ToolAnswer, type ToolContext, type ToolFailure } from './tools'
 
 type Host = any
 
@@ -1517,11 +1517,17 @@ export function createNotedock(opts: { version?: string } = {}) {
   // use は、ツールの呼び出しのフックの $ から作った口（ほかの3つのツールと同じ。フックの持ち時間は、そのフックの $ を待つあいだだけ止まるため）。
   async function openNoteTool(input: Record<string, any>, use: Io): Promise<ToolAnswer> {
     let bad = false
-    const got = await noteLink((root, os) => {
-      const path = openNotePath(input.path, root, os)
-      if (path === null) bad = true
-      return path
-    }, use, openNoteAnchor(input.path))
+    let anchor = ''
+    const got = await noteLink(
+      async (root, os) => {
+        const target = await openNoteTarget(input.path, root, os, path => use.exists(path))
+        if (target === null) bad = true
+        anchor = target?.anchor ?? ''
+        return target?.path ?? null
+      },
+      use,
+      () => anchor,
+    )
     if (bad) return { isError: true, result: MSG_BAD_NOTE_PATH }
     if ('problem' in got) return { isError: true, result: MSG_NOT_RUNNING }
     return { result: openNoteAnswer(got.port, got.url) }
@@ -1529,12 +1535,13 @@ export function createNotedock(opts: { version?: string } = {}) {
 
   // /note と open_note が使う、ノートを開くリンク（鍵と、画面のあるチャットならこのチャットの番号つき）。
   // pathOf は Vault の場所と OS から開くノートの場所を返す（'' はノートの指定なし。null は場所がおかしいので、ここで止める）。
+  // anchorOf はノートの中の見出し（pathOf のあとに読む）。
   // 開けないときは { problem: 本人向けの文 }（/note の返事にそのまま使う）。
   // use は読み書きの口。/note はこのチャットの口（io）、open_note はツールの呼び出しのフックの $ から作った口を渡す。
   async function noteLink(
-    pathOf: (root: string, os: Os) => string | null,
+    pathOf: (root: string, os: Os) => string | null | Promise<string | null>,
     use: Io = io,
-    anchor = '',
+    anchorOf: () => string = () => '',
   ): Promise<{ problem: string } | { url: string; path: string; port: number; chat: string | null; app: boolean }> {
     if (!use) return { problem: text('en', 'register.press') }
     // 予備のチャットのフォルダーの取り直しは /note のときだけ（このチャットの口で読む）。ツールが登録されているのは、
@@ -1543,7 +1550,7 @@ export function createNotedock(opts: { version?: string } = {}) {
     const b = await getBase()
     if (b.kind === 'skip') return { problem: say('register.noteSkip') }
     if (b.kind === 'problem') return { problem: b.text }
-    const path = pathOf(b.root, b.host.os)
+    const path = await pathOf(b.root, b.host.os)
     if (path === null) return { problem: say('register.press') }
     if (!vaultId) {
       // ダウンロードはしない。置いてあるファイルだけを使う。
@@ -1565,7 +1572,7 @@ export function createNotedock(opts: { version?: string } = {}) {
     const app = await hasApp(use)
     const chat = app && takesLink(running.version) ? await ensureLink(use) : null
     const port = running.port
-    const url = editorUrl({ port, today: false, note: path || undefined, anchor, ticket, link: chat, lang: await editorLang(use) })
+    const url = editorUrl({ port, today: false, note: path || undefined, anchor: anchorOf(), ticket, link: chat, lang: await editorLang(use) })
     return { url, path, port, chat, app }
   }
 }

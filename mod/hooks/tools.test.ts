@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { HostInfo } from './platform'
-import { APPEARANCE_TOOL, LANGUAGE_TOOL, OPEN_NOTE_TOOL, openNoteAnchor, openNoteAnswer, openNotePath, setAppearance, setLanguage, setVaultSettings, unsavedPeriodicKeys, VAULT_SETTINGS_TOOL, type ToolIo } from './tools'
+import { APPEARANCE_TOOL, LANGUAGE_TOOL, OPEN_NOTE_TOOL, openNoteAnchor, openNoteAnswer, openNotePath, openNoteTarget, setAppearance, setLanguage, setVaultSettings, unsavedPeriodicKeys, VAULT_SETTINGS_TOOL, type ToolIo } from './tools'
 import { VERSION } from './release'
 
 // ツールの中身は $ を使わない。読む・書く・差し替える・問い合わせるは、代役の口で確かめる。
@@ -439,6 +439,38 @@ test('開くノートのツール：「ノート#見出し」は # の前をノ�
   expect(openNotePath('Tasks/買い物 #1.md#決めたこと', '/V/notes', 'darwin')).toBe('Tasks/買い物 #1.md')
   expect(openNoteAnchor('Tasks/買い物 #1.md#決めたこと')).toBe('決めたこと')
   expect(openNotePath('a.MD#見出し', '/V/notes', 'darwin')).toBe('a.MD')
+})
+
+test('開くノートのツール：# の後ろに / があれば、フォルダーの名前の一部として分けない（0.1.16）', () => {
+  expect(openNotePath('Folder#1/note', '/V/notes', 'darwin')).toBe('Folder#1/note.md')
+  expect(openNoteAnchor('Folder#1/note')).toBe('')
+  expect(openNotePath('Folder#1/note#見出し', '/V/notes', 'darwin')).toBe('Folder#1/note.md')
+  expect(openNoteAnchor('Folder#1/note#見出し')).toBe('見出し')
+})
+
+test('開くノートのツール：.md のない「名前 #1」は、Vault にそのノートがあれば名前として開き、なければ # の後ろを見出しにする（0.1.16）', async () => {
+  const seen: string[] = []
+  const has = (paths: string[]) => async (p: string) => {
+    seen.push(p)
+    return paths.includes(p)
+  }
+  expect(await openNoteTarget('買い物 #1', '/V/notes', 'darwin', has(['/V/notes/買い物 #1.md']))).toEqual({ path: '買い物 #1.md', anchor: '' })
+  expect(seen).toEqual(['/V/notes/買い物 #1.md'])
+  expect(await openNoteTarget('会議メモ#決めたこと', '/V/notes', 'darwin', has([]))).toEqual({ path: '会議メモ.md', anchor: '決めたこと' })
+  // .md# と .md で終わる場所、# のない場所は、ファイルを調べずに決める。
+  seen.length = 0
+  expect(await openNoteTarget('a #1.md#見出し', '/V/notes', 'darwin', has([]))).toEqual({ path: 'a #1.md', anchor: '見出し' })
+  expect(await openNoteTarget('a #1.md', '/V/notes', 'darwin', has([]))).toEqual({ path: 'a #1.md', anchor: '' })
+  expect(await openNoteTarget('Meetings/a', '/V/notes', 'darwin', has([]))).toEqual({ path: 'Meetings/a.md', anchor: '' })
+  expect(seen).toEqual([])
+  expect(await openNoteTarget('../x#1', '/V/notes', 'darwin', has([]))).toBe(null)
+  expect(await openNoteTarget(3, '/V/notes', 'darwin', has([]))).toBe(null)
+})
+
+test('開くノートのツール：説明に、見出しの渡し方と、名前に # があるときは .md まで書くことがある', () => {
+  expect(OPEN_NOTE_TOOL.description).toContain('#')
+  expect((OPEN_NOTE_TOOL.inputSchema as any).properties.path.description).toContain('Meetings/2026-12-10.md#Decisions')
+  expect((OPEN_NOTE_TOOL.inputSchema as any).properties.path.description).toContain('include .md')
 })
 
 test('開くノートのツール：結果はブラウザパネルで開くことだけを頼み、ノートの場所はリンクの中にだけ入る', () => {
