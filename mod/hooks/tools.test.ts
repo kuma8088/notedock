@@ -466,6 +466,9 @@ test('開くノートのツール：説明に、見出しは「ノート.md#見�
   expect(OPEN_NOTE_TOOL.description).toContain('Meetings/2026-12-10.md#Decisions')
   expect((OPEN_NOTE_TOOL.inputSchema as any).properties.path.description).toContain('Meetings/2026-12-10.md#Decisions')
   expect((OPEN_NOTE_TOOL.inputSchema as any).properties.path.description).toContain('Without .md#, the whole text is taken as the name of the note')
+  // 全体が .md で終わる場所は分けない例外（0.1.16、A-004 log-060）も、説明に書く。
+  expect(OPEN_NOTE_TOOL.description).toContain('If the whole path ends with .md, it is taken as the name of the note even when it contains .md#')
+  expect((OPEN_NOTE_TOOL.inputSchema as any).properties.path.description).toContain('If the whole path ends with .md, it is taken as the name of the note even when it contains .md#')
 })
 
 test('開くノートのツール：結果はブラウザパネルで開くことだけを頼み、ノートの場所はリンクの中にだけ入る', () => {

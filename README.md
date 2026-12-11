@@ -128,7 +128,7 @@ If `/notedock:setup` doesn't appear in the "/" menu of the message box after an 
 
 The chat box is where you write messages to Claude from the editor. Enter sends the message and Shift+Enter starts a new line. While the `@` list described in the next section is open, Enter inserts the item you picked instead of sending.
 
-Drag the top of the chat box to move it to one of five places: top left, top right, bottom left, bottom center, or bottom right. While the right column or the outline is open, the chat box stays on the note's side, to the left of the column, and doesn't cover the column. If the note's side is narrower than the chat box, the chat box gets narrower. While the column is closed, the chat box sits at the edge of the window. When the editor is opened in a window 640 pixels wide or narrower, the chat box starts folded, even if you had it open before. Press the "Claude" button to open it. If you open or fold it yourself, NoteDock remembers that, and a wider window shows it the way you left it.
+Drag the top of the chat box to move it to one of five places: top left, top right, bottom left, bottom center, or bottom right. While the right column or the outline is open, the chat box stays on the note's side, to the left of the column, and doesn't cover the column. If the note's side is narrower than the chat box, the chat box gets narrower. If the window is so narrow that the note's side would be narrower than 224 pixels (a window narrower than 544 pixels when the column is 320 pixels wide), the chat box sits at the edge of the window as before and covers the column. While the column is closed, the chat box sits at the edge of the window. While the chat box is at the bottom, the note leaves as much room below its last line as the chat box is tall, so scrolling to the end shows the last line above the chat box, even when the conversation is expanded. When the editor is opened in a window 640 pixels wide or narrower, the chat box starts folded, even if you had it open before. Press the "Claude" button to open it. If you open or fold it yourself, NoteDock remembers that, and a wider window shows it the way you left it.
 
 ## Pointing to lines and notes with @ in the chat
 
@@ -652,7 +652,7 @@ NoteDock のツール（Claude が NoteDock の設定を変えるときに使う
 
 チャット欄は、エディターから Claude にメッセージを書く欄です。Enter でメッセージを送り、Shift+Enter で改行します。次のセクションで説明する `@` の候補が出ているあいだは、Enter を押してもメッセージは送られず、選んだ候補がチャット欄に入ります。
 
-チャット欄は、上の部分をつかんで動かすと、左上、右上、左下、下の真ん中、右下の5か所のどこかに置けます。右の列か目次を開いているあいだは、チャット欄を右の列の左、本文の側に置き、右の列には重ねません。本文の側の幅がチャット欄より狭いときは、チャット欄の幅を狭めます。右の列を閉じているときは、窓の端に置きます。幅640ピクセル以下のウィンドウでエディターを開いたときは、前にチャット欄を開いていても、たたんだ状態で始めます。開くときは「Claude」のボタンを押してください。自分で開いたりたたんだりすると、そのことを覚えていて、もっと広いウィンドウではそのとおりに出ます。
+チャット欄は、上の部分をつかんで動かすと、左上、右上、左下、下の真ん中、右下の5か所のどこかに置けます。右の列か目次を開いているあいだは、チャット欄を右の列の左、本文の側に置き、右の列には重ねません。本文の側の幅がチャット欄より狭いときは、チャット欄の幅を狭めます。ウィンドウが狭くて本文の側の幅が224ピクセルより狭くなるとき（右の列の幅が320ピクセルなら、幅544ピクセルより狭いウィンドウ）は、今までどおり窓の端に置き、チャット欄が右の列に重なります。右の列を閉じているときは、窓の端に置きます。チャット欄を下に置いているあいだは、本文の下にチャット欄の高さの分だけ余白をとるので、会話を広げていても、本文を一番下までスクロールすれば最後の行がチャット欄の上に出ます。幅640ピクセル以下のウィンドウでエディターを開いたときは、前にチャット欄を開いていても、たたんだ状態で始めます。開くときは「Claude」のボタンを押してください。自分で開いたりたたんだりすると、そのことを覚えていて、もっと広いウィンドウではそのとおりに出ます。
 
 ## チャット欄で @ を使って、行やノートを参照する
 

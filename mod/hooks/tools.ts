@@ -112,13 +112,13 @@ export const OPEN_NOTE_TOOL = {
     `Show a note in the ${PRODUCT} editor in the browser panel. Give the path of the note relative to the vault folder. ` +
     ASK_ONLY +
     'The request may come together with other work in the same message, for example "Summarize this week\'s meetings into a note and show it". ' +
-    'To jump to a heading, give the path with .md, then # and the heading (e.g. Meetings/2026-12-10.md#Decisions). ' +
+    'To jump to a heading, give the path with .md, then # and the heading (e.g. Meetings/2026-12-10.md#Decisions). If the whole path ends with .md, it is taken as the name of the note even when it contains .md#. ' +
     'This tool does not read or change notes. It returns an address: open it in the browser panel and do nothing else. If the note does not exist, the editor asks the user whether to create it.',
   isDeferred: true,
   inputSchema: {
     type: 'object',
     properties: {
-      path: { type: 'string', description: 'Path of the note relative to the vault folder (e.g. Meetings/2026-12-10.md). .md may be left out. To jump to a heading, write .md, then # and the heading (e.g. Meetings/2026-12-10.md#Decisions). Without .md#, the whole text is taken as the name of the note' },
+      path: { type: 'string', description: 'Path of the note relative to the vault folder (e.g. Meetings/2026-12-10.md). .md may be left out. To jump to a heading, write .md, then # and the heading (e.g. Meetings/2026-12-10.md#Decisions). Without .md#, the whole text is taken as the name of the note. If the whole path ends with .md, it is taken as the name of the note even when it contains .md#' },
     },
     required: ['path'],
   },

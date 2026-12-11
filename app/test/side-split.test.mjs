@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { test } from 'node:test'
 
-import { chatFoldAtStart, chatSideWidth, dragCascade, dragPair, layoutHeights, mergeSplit, parseSplit, sharesFor, sharesFromSizes, splitRange } from '../src/side-split.mjs'
+import { CHAT_ROOM_MIN, chatDragWidth, chatFoldAtStart, chatSideWidth, dragCascade, dragPair, layoutHeights, mergeSplit, parseSplit, sharesFor, sharesFromSizes, splitRange } from '../src/side-split.mjs'
 
 const near = (actual, expected, eps = 1e-6) => {
   for (const key of Object.keys(expected)) assert.ok(Math.abs(actual[key] - expected[key]) < eps, `${key}: ${actual[key]} ≠ ${expected[key]}`)
@@ -212,7 +212,8 @@ test('チャット欄の置き場所：右と真ん中の置き場所と幅は -
   const main = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8')
   assert.match(main, /const columns = \[\$\('side'\), \$\('outline'\)\]/)
   assert.match(main, /for \(const column of columns\) sideWatch\.observe\(column\)/)
-  assert.match(main, /setProperty\('--chat-side', `\$\{chatSideWidth\(innerWidth, rects\)\}px`\)/)
+  assert.match(main, /chatSide = chatSideWidth\(innerWidth, rects\)/)
+  assert.match(main, /setProperty\('--chat-side', `\$\{chatSide\}px`\)/)
   assert.match(main, /window\.addEventListener\('resize', syncSide\)/)
 })
 
@@ -220,6 +221,34 @@ test('chatSideWidth：列が出ていない（幅が0）ときは 0。チャッ�
   assert.equal(chatSideWidth(1310, []), 0)
   assert.equal(chatSideWidth(1310, [{ left: 0, right: 0 }]), 0)
   assert.equal(chatSideWidth(1310, [{ left: 0, right: 0 }, { left: 1030, right: 1310 }]), 280)
+})
+
+test('chatSideWidth：本文の側が CHAT_ROOM_MIN より狭くなるときは 0。チャット欄は 0.1.15 と同じく窓の端から置く（0.1.16、A-004 log-060）', () => {
+  assert.equal(CHAT_ROOM_MIN, 224)
+  // 幅 400 と 376 の窓で右の列（幅 320、窓の 85%）を出したとき。本文の側は 80px と 56px しかない。
+  assert.equal(chatSideWidth(400, [{ left: 80, right: 400 }]), 0)
+  assert.equal(chatSideWidth(376, [{ left: 56.4, right: 376 }]), 0)
+  assert.equal(chatSideWidth(360, [{ left: 54, right: 360 }]), 0)
+  // 境目：本文の側がちょうど 224px なら右の列の左に置き、1px でも狭ければ戻す。
+  assert.equal(chatSideWidth(544, [{ left: 224, right: 544 }]), 320)
+  assert.equal(chatSideWidth(543, [{ left: 223, right: 543 }]), 0)
+  // 目次と右の列が並んで本文の側が狭くなったときも同じ。
+  assert.equal(chatSideWidth(700, [{ left: 420, right: 700 }, { left: 200, right: 420 }]), 0)
+})
+
+test('chatDragWidth：チャット欄の端をドラッグして覚える幅は、見た目の幅と同じ上限（本文の側の幅 - 32px）にする', () => {
+  // 幅 1310 の窓で右の列（幅 280）を出したまま広げたとき。見た目は 998px で止まるので、覚えるのも 998。
+  assert.equal(chatDragWidth(1164, 1310, 280), 998)
+  // 右の列を閉じていれば、今までどおり窓の幅 - 32px まで。
+  assert.equal(chatDragWidth(1400, 1310, 0), 1278)
+  // 下限は今までどおり 320。
+  assert.equal(chatDragWidth(100, 1310, 280), 320)
+  // 本文の側が 352px より狭いと、上限が 320 を下回る。見た目（style.css の min）と同じく上限を覚える。
+  assert.equal(chatDragWidth(500, 600, 320), 248)
+  assert.equal(chatDragWidth(400.4, 1310, 0), 400)
+  // main.mjs は、ドラッグで覚える幅に、今の --chat-side（chatSide）を渡す。
+  const main = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8')
+  assert.match(main, /size\.width = chatDragWidth\(width0 \+ xSign \* \(moved\.clientX - startX\), innerWidth, chatSide\)/)
 })
 
 // 開いたときのチャット欄（0.1.16、A-004 log-058）。640px 以下の窓ではたたんで始め、覚えた値は書き換えない。
@@ -231,4 +260,21 @@ test('chatFoldAtStart：狭い窓では、覚えた値にかかわらずたた�
 test('chatFoldAtStart：広い窓では、覚えた値のとおりに始める', () => {
   assert.deepEqual(chatFoldAtStart(false, false), { folded: false, remember: true })
   assert.deepEqual(chatFoldAtStart(false, true), { folded: true, remember: true })
+})
+
+test('本文の下の余白：下に置いたチャット欄の実際の高さに合わせ、高さが変わったら合わせ直す（0.1.16、A-004 log-060）', () => {
+  const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  assert.match(css, /body\.chat-on #editor \.cm-content \{ padding-bottom: var\(--chat-pad, 220px\); \}/)
+  assert.match(css, /body\.chat-on #start \{ padding-bottom: var\(--chat-pad, 220px\); \}/)
+  assert.equal(css.includes('padding-bottom: 220px'), false)
+  const main = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8')
+  // エディターの下の端からチャット欄の上の端までの高さに、16px のすきまを足す。
+  assert.match(main, /setProperty\('--chat-pad', `\$\{Math\.ceil\(\$\('editor'\)\.getBoundingClientRect\(\)\.bottom - box\.top\) \+ 16\}px`\)/)
+  // 会話を広げた、入力欄が伸びた、高さを変えた（チャット欄の大きさが変わる）とき、窓の大きさが変わったとき、置き場所を変えたとき、開いたとき。
+  assert.match(main, /new ResizeObserver\(syncPad\)\.observe\(panel\)/)
+  assert.match(main, /window\.addEventListener\('resize', syncPad\)/)
+  assert.match(main, /const place = \(dock\) => \{[^}]*syncPad\(\)/)
+  assert.match(main, /const setFolded = [^\n]*\n(?:[^\n]*\n){0,6}?\s*syncPad\(\)/)
+  // 余白が変わったことを CodeMirror に測り直させる。
+  assert.match(main, /const syncPad = \(\) => \{[\s\S]{0,400}?view\?\.requestMeasure\(\)/)
 })

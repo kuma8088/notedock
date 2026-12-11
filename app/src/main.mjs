@@ -60,7 +60,7 @@ import { outlineLinksView } from './outline-links.mjs'
 import { checkNewTask, dailyDateOf } from './task-buckets.mjs'
 import { createTaskSide } from './task-side.mjs'
 import { createTagSide, tagsShownAtStart } from './tag-side.mjs'
-import { SPLIT_PANELS, chatFoldAtStart, chatSideWidth, dragCascade, dragPair, mergeSplit, parseSplit, sharesFor, sharesFromSizes, splitRange } from './side-split.mjs'
+import { SPLIT_PANELS, chatDragWidth, chatFoldAtStart, chatSideWidth, dragCascade, dragPair, mergeSplit, parseSplit, sharesFor, sharesFromSizes, splitRange } from './side-split.mjs'
 import { collectDescendants, confirmedChildren, deleteChoices, deleteQuestion, deletedText, findTask, isUnderTaskFolder, pathKey, planUnlinkInNote, relocateLink, sameOpenNote, propLinkTarget, sourceLinkNote, sourceNoteOf, taskTitleOf, trashFailedNotice, unlinkedTrashCheck, unlinkRange, unsavedBlockText } from './task-delete.mjs'
 import { keptLinesText } from './relink.mjs'
 import { canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, menuHint, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, taskLinkCount, goneFromList, trashedWith, undoFailedText, undoneText } from './task-convert.mjs'
@@ -1655,18 +1655,32 @@ function setupChatBox() {
     storage.set('chat-dock', dock)
     drawExpand()
     document.body.classList.toggle('chat-on', !panel.hidden && dock.startsWith('bottom'))
+    syncPad()
   }
   // 右の列（と目次）が出ているあいだは、チャット欄とたたんだときのボタンをその左（本文の側）に置き、右の列に重ねない（0.1.16、BL-063、A-004 log-059）。
   // 右の列が窓の右から占める幅を --chat-side に入れる（style.css の [data-dock] と #chat-panel の幅が使う）。右の列の幅を変えたとき、出し入れしたとき、窓の大きさが変わったときに測り直す。
+  // 本文の側が狭すぎるときは 0 になり、0.1.15 と同じく窓の端から置く（side-split.mjs の CHAT_ROOM_MIN）。
   const columns = [$('side'), $('outline')]
+  let chatSide = 0
   const syncSide = () => {
     const rects = columns.filter((column) => !column.hidden).map((column) => column.getBoundingClientRect())
-    document.body.style.setProperty('--chat-side', `${chatSideWidth(innerWidth, rects)}px`)
+    chatSide = chatSideWidth(innerWidth, rects)
+    document.body.style.setProperty('--chat-side', `${chatSide}px`)
   }
   const sideWatch = new ResizeObserver(syncSide)
   for (const column of columns) sideWatch.observe(column)
   window.addEventListener('resize', syncSide)
   syncSide()
+  // 本文の下の余白（style.css の --chat-pad）を、下に置いたチャット欄の実際の高さに合わせる（0.1.16、A-004 log-060）。本文を一番下までスクロールすれば、最後の行がチャット欄の上に出る。
+  // 会話を広げた、入力欄が伸びた、高さを変えたとき（チャット欄の大きさが変わる）と、窓の大きさが変わったとき、置き場所を変えたとき、開いたときに合わせ直す。
+  const syncPad = () => {
+    if (panel.hidden) return
+    const box = panel.getBoundingClientRect()
+    document.body.style.setProperty('--chat-pad', `${Math.ceil($('editor').getBoundingClientRect().bottom - box.top) + 16}px`)
+    view?.requestMeasure()
+  }
+  new ResizeObserver(syncPad).observe(panel)
+  window.addEventListener('resize', syncPad)
   // 読み上げのラベルは「会話」で固定し、開いているかは aria-expanded で伝える（ラベルも切り替えると二重に読まれる）。
   // マウスを乗せたときの説明（title）は、押すと何が起きるかを書く。
   const drawExpand = () => {
@@ -1693,6 +1707,7 @@ function setupChatBox() {
     opener.hidden = !folded
     if (remember) storage.set('chat-folded', folded)
     document.body.classList.toggle('chat-on', !folded && panel.dataset.dock.startsWith('bottom'))
+    syncPad()
     if (!folded) refreshOwner()
     if (!folded && focus) input.focus()
   }
@@ -1781,7 +1796,7 @@ function setupChatBox() {
       const move = (moved) => {
         const size = { ...storage.get('chat-size', {}) }
         if (axis.includes('x')) {
-          size.width = Math.round(Math.min(Math.max(320, width0 + xSign * (moved.clientX - startX)), innerWidth - 32))
+          size.width = chatDragWidth(width0 + xSign * (moved.clientX - startX), innerWidth, chatSide)
         }
         if (axis.includes('y') && !log.hidden) {
           size.height = Math.round(Math.min(Math.max(120, height0 + ySign * (moved.clientY - startY)), innerHeight - 220))
