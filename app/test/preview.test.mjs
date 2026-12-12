@@ -1132,3 +1132,18 @@ test('表の部品：マスの中のリンクや画像の行き先が一覧の�
   assert.equal(table(ctxA).eq(table(ctxB)), false, '画像の一覧が変わった')
   assert.equal(table(ctxA).eq(table(ctxC)), false, 'ノートの一覧が変わった')
 })
+
+test('表の見分け（0.1.18）：一番上の段の表に、何番目の表か・見出し・同じ見出しの表のうち何番目かを付け、ノートにある表の一覧も持たせる', () => {
+  const t = (h) => `| ${h} | 値 |\n| --- | --- |\n| a | 1 |`
+  const text = [t('名前'), t('ほか'), '> ' + t('引用').split('\n').join('\n> '), t('名前')].join('\n\nあいだの文\n\n') + '\n\n終わり'
+  const keys = widgetsOf(make(text, text.length), TableWidget).map((widget) => widget.key)
+  assert.deepEqual(keys.map(({ index, nth, head }) => ({ index, nth, head })), [
+    { index: 0, nth: 0, head: ['名前', '値'] },
+    { index: 1, nth: 0, head: ['ほか', '値'] },
+    { index: 2, nth: 1, head: ['名前', '値'] },
+  ])
+  assert.equal(keys[0].present.size, 3)
+  // カーソルを1つ目の表に入れて文字のまま見せても、ほかの表の番号は変わらない。
+  const inside = widgetsOf(make(text, 3), TableWidget).map((widget) => widget.key.index)
+  assert.deepEqual(inside, [1, 2])
+})

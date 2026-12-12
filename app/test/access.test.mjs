@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { test } from 'node:test'
 
-import { CHAT_PARTNER_TEXT, keepChatDraft, markKeyRefused, needTicketUrl, sendFailText, takeChatDraft, takeKeyRefused } from '../src/access.mjs'
+import { CHAT_PARTNER_TEXT, keepChatDraft, markKeyRefused, needTicketUrl, sendFailText, takeChatDraft, takeChatDraftChips, takeKeyRefused } from '../src/access.mjs'
 import { t } from '../src/i18n/index.mjs'
 
 // 開けない画面が need-ticket に付ける印。鍵を断られたときだけ hadKey=1。
@@ -90,7 +90,7 @@ test('送れなかったときの案内は、サーバーが断った理由（40
   assert.equal(sendFailText(null, 'none'), CHAT_PARTNER_TEXT.none)
   assert.equal(sendFailText({ status: 500, ok: false, data: null }, 'live'), '送れませんでした。エディターを読み込み直して確かめてください。')
   assert.match(CHAT_PARTNER_TEXT.gone, /\/clear やアプリの開き直し/)
-  assert.match(CHAT_PARTNER_TEXT.gone, /「ノートを開く」を押し直してください/)
+  assert.match(CHAT_PARTNER_TEXT.gone, /ノートのフォルダーのチャットを開くか始めてください。少し待ってもつながらなければ、そのチャットで「ノートを開く」を押してください/)
   const src = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8')
   assert.ok(src.includes("say(noPartner ? t('main.chat.sendFailed') : sendFailText(sent, partner))"))
   assert.equal(t('main.chat.sendFailed'), '送れませんでした。')
@@ -112,13 +112,52 @@ test('チャット欄の書きかけは、読み込み直しのあと1回だけ�
   assert.equal(takeChatDraft(undefined), '')
 })
 
+// @ で選んだ札も、文と一緒に退避して戻す（0.1.18）。
+test('チャット欄の札：文と一緒に退避し、読み込み直しのあと1回だけ取り出せる。文が空で札だけでも、札がなくても壊れない', () => {
+  const store = fakeStore()
+  const chips = [{ path: 'a.md', from: 3, to: 5, label: 'a#見出し' }, { path: 'b.md' }, { path: 'c.md', from: 2, to: 2 }]
+  assert.deepEqual(takeChatDraftChips(store), [])
+  keepChatDraft(store, '文', chips)
+  assert.equal(takeChatDraft(store), '文')
+  assert.deepEqual(takeChatDraftChips(store), chips)
+  assert.deepEqual(takeChatDraftChips(store), [])
+  keepChatDraft(store, '', chips)
+  assert.equal(takeChatDraft(store), '')
+  assert.deepEqual(takeChatDraftChips(store), chips, '文が空でも札は戻す')
+  keepChatDraft(store, 'a', chips)
+  keepChatDraft(store, 'a', [])
+  assert.deepEqual(takeChatDraftChips(store), [], '札を外してから読み込み直したら、前の札を戻さない')
+})
+
+test('チャット欄の札：0.1.17 が退避した文だけのとき、読めない中身、使えない札があっても、落ちずに読めた分だけ戻す', () => {
+  const old = fakeStore()
+  old.setItem('notedock-chat-draft', '[{"token":"@a.md"}]') // 0.1.17 の退避は打った文そのまま。JSON に見える文でも、文として戻す
+  assert.equal(takeChatDraft(old), '[{"token":"@a.md"}]')
+  assert.deepEqual(takeChatDraftChips(old), [])
+  for (const bad of ['', '{', 'null', '3', '"@a.md"', '{"token":"@a.md"}', '[null, 1, [], {}, {"token":5}, {"token":"@a b.md"}, {"token":"@a.md#L5-2"}]']) {
+    const store = fakeStore()
+    store.setItem('notedock-chat-draft-chips', bad)
+    assert.deepEqual(takeChatDraftChips(store), [], bad)
+  }
+  const some = fakeStore()
+  some.setItem('notedock-chat-draft-chips', '[null, {"token":"@a.md","label":7}, {"token":"@b.md#L1","label":"b#x"}]')
+  assert.deepEqual(takeChatDraftChips(some), [{ path: 'a.md' }, { path: 'b.md', from: 1, to: 1, label: 'b#x' }])
+  const broken = { getItem() { throw new Error('x') }, setItem() { throw new Error('x') }, removeItem() { throw new Error('x') } }
+  keepChatDraft(broken, 'a', [{ path: 'a.md' }])
+  assert.deepEqual(takeChatDraftChips(broken), [])
+  assert.deepEqual(takeChatDraftChips(undefined), [])
+})
+
 test('チャット欄の書きかけ：言語と版の読み込み直しの前に退避し、チャット欄を組むときに戻す（main.mjs のソース）', () => {
   const main = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8')
   const watches = [...main.matchAll(/(versionWatch|languageWatch) = createVersionWatch\(\{[\s\S]*?\n  \}\)/g)]
   assert.equal(watches.length, 2)
   for (const [body, name] of watches) assert.match(body, /reload: reloadKeepingChat,/, name)
   const keep = main.slice(main.indexOf('function reloadKeepingChat()'), main.indexOf('\n}\n', main.indexOf('function reloadKeepingChat()')))
-  assert.match(keep, /keepChatDraft\(sessionStore, \$\('chat-input'\)\.value\)[\s\S]*location\.reload\(\)/)
+  assert.match(keep, /keepChatDraft\(sessionStore, \$\('chat-input'\)\.value, pinnedChips\(\)\)[\s\S]*location\.reload\(\)/)
   const box = main.slice(main.indexOf('function setupChatBox()'), main.indexOf('\nfunction ', main.indexOf('function setupChatBox()') + 10))
   assert.match(box, /const draft = takeChatDraft\(sessionStore\)\n  if \(draft && !input\.value\) \{\n    input\.value = draft\n    sizeInput\(\)/)
+  // 退避するのも戻すのも、@ で選んだ札（pinned）だけ。
+  assert.match(box, /let pinned = takeChatDraftChips\(sessionStore\)/)
+  assert.match(box, /pinnedChips = \(\) => pinned/)
 })

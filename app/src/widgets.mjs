@@ -20,6 +20,7 @@ import {
   setAlign,
   sortRows,
 } from './table-model.mjs'
+import { applyColumnWidths, columnGrips, layoutWideTable, zoomButton } from './table-size.mjs'
 import { statusChangeSource } from './task-check.mjs'
 import { DATE_FIELD_IDLE, dateFieldStep, isTaskItems, propsRowAccess, selectedStatus, statusLabel, statusOptions, taskFieldKind } from './tasks.mjs'
 import { deleteProperty, parseFrontmatter, renameProperty, setProperty } from './yaml-lite.mjs'
@@ -781,16 +782,18 @@ function growButton(view, wrap, className, label, grow) {
   return button
 }
 
+// key：列の幅を覚える表の見分け { index, nth, head, present }（preview.mjs が数える。table-widths.mjs）。ない表には列の幅の操作を付けない。
 export class TableWidget extends WidgetType {
-  constructor(source, ctx, readOnly) {
+  constructor(source, ctx, readOnly, key = null) {
     super()
     this.source = source
     this.ctx = ctx
     this.readOnly = readOnly
+    this.key = key
     this.targets = linkTargets(source, ctx)
   }
   eq(other) {
-    return other.source === this.source && other.readOnly === this.readOnly && other.ctx.path === this.ctx.path && other.targets === this.targets
+    return other.source === this.source && other.readOnly === this.readOnly && other.key?.index === this.key?.index && other.key?.nth === this.key?.nth && other.ctx.path === this.ctx.path && other.targets === this.targets
   }
   toDOM(view) {
     const { rows, align } = parseTable(this.source)
@@ -817,6 +820,30 @@ export class TableWidget extends WidgetType {
     const scroller = element('div', { class: 'cm-table-scroll' })
     scroller.append(table)
     wrap.append(scroller)
+    // 列の幅を変えるつまみ・収まらない表を広げる表示・パネルいっぱいに広げて見るボタン（0.1.18）。
+    // エディターの本文の表だけ（ctx.tableWidths があるとき）。幅は .md を書き換えないので、編集できないノートの表でも変えられる。
+    // 覚えた幅は wrap.noteWidths に持ち、枠の幅に合わせて縮めて付けるのは layoutWideTable（table-size.mjs）。
+    const sizes = this.ctx.tableWidths
+    const key = this.key
+    if (sizes && key) {
+      wrap.noteWidths = sizes.get(key)
+      applyColumnWidths(table, wrap.noteWidths)
+      const grips = columnGrips(view, wrap, table, (widths) => {
+        wrap.noteWidths = widths
+        sizes.save(key, widths)
+      })
+      scroller.append(grips.layer)
+      wrap.append(zoomButton(table))
+      // つまみの場所は表の大きさが変わるたび、広げるかはエディターの枠の大きさ（本文の幅の設定、右の列の開閉）が変わるたびに決め直す。
+      const onTable = new ResizeObserver(() => grips.place())
+      onTable.observe(table)
+      const onEditor = new ResizeObserver(() => layoutWideTable(view, wrap))
+      onEditor.observe(view.scrollDOM)
+      wrap.noteStop = () => {
+        onTable.disconnect()
+        onEditor.disconnect()
+      }
+    }
     if (!this.readOnly) {
       wrap.append(
         growButton(view, wrap, 'cm-table-add-col', t('widgets.table.colRight'), (source) => {
@@ -990,6 +1017,9 @@ export class TableWidget extends WidgetType {
   }
   get estimatedHeight() {
     return 28 * (this.source.split('\n').length - 1)
+  }
+  destroy(dom) {
+    dom.noteStop?.()
   }
   ignoreEvent() {
     return true

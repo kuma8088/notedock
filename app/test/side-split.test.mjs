@@ -225,7 +225,7 @@ test('チャット欄の置き場所：右上と左上は書式のボタンの�
   assert.match(css, /\[data-dock='top-left'\] \{ left: 16px; top: var\(--chat-y\); \}/)
   assert.match(css, /\[data-dock='top-right'\] \{ right: calc\(var\(--chat-side, 0px\) \+ 16px\); top: var\(--chat-y\); \}/)
   // たたんだボタン（高さ約30px）には、ボタンが入る分だけの上限をかける。開いたチャット欄の 160px をかけると、低い窓で検索の欄の下に隠れる（2回目のレビュー）。
-  assert.match(css, /#chat-open\[data-dock\^='top'\] \{ --chat-y: min\(var\(--chat-top, 56px\), calc\(100vh - 45px\)\); \}/)
+  assert.match(css, /#chat-open\[data-dock\^='top'\] \{ --chat-y: min\(var\(--chat-top, 56px\), calc\(100vh - 52px\)\); \}/)
   assert.equal((css.match(/--chat-top/g) ?? []).length, 2)
   // 高さが足りないときは、会話の欄と「つながっていません」の案内が縮んでスクロールし、見出しの行と入力欄は縮まない。
   assert.match(css, /#chat-owner \{[^}]*min-height: 0;[^}]*overflow-y: auto;/)
@@ -330,7 +330,7 @@ test('本文の下の余白：下に置いてたたんでいるときは、「Cl
   assert.match(main, /const place = \(dock\) => \{[^}]*document\.body\.classList\.toggle\('chat-on', dock\.startsWith\('bottom'\)\)/)
   assert.equal(/classList\.toggle\('chat-on', !/.test(main), false)
   assert.equal(/const setFolded = [^\n]*\n(?:[^\n]*\n){0,4}?[^\n]*'chat-on'/.test(main), false)
-  // たたんでいるあいだはボタン（opener）を測り、すきまは足さない（ボタンの高さと窓の下の端からの間で約 45px）。開いているときは 16px のすきまを足す。
+  // たたんでいるあいだはボタン（opener）を測り、すきまは足さない（ボタンの高さと窓の下の端からの間で約 52px）。開いているときは 16px のすきまを足す。
   assert.match(main, /const box = \(folded \? opener : panel\)\.getBoundingClientRect\(\)/)
   assert.match(main, /setProperty\('--chat-pad', `\$\{Math\.ceil\(\$\('editor'\)\.getBoundingClientRect\(\)\.bottom - box\.top\) \+ \(folded \? 0 : 16\)\}px`\)/)
   // ボタンが出てきたとき（たたんだ、画面のロックが外れた）にも合わせ直す。

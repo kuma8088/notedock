@@ -1,5 +1,5 @@
 // 上のボタンの段と書式のボタンの段で使うアイコン（0.1.6）。
-// 絵は Lucide（https://lucide.dev 、ISC ライセンス。このうち arrow-left・search・moon・italic・code・link と、Feather では columns の名前だった columns-2 は、Feather 由来で MIT）の
+// 絵は Lucide（https://lucide.dev 、ISC ライセンス。このうち arrow-left・search・moon・italic・code・link・x と、Feather では columns の名前だった columns-2 は、Feather 由来で MIT）の
 // タグ 1.84.0（コミット 44bfe3f）の icons/*.svg から、使う分だけ中身を書き写した。npm の部品や外のコードは読み込まない。
 // ライセンスの全文は scripts/licenses/lucide.txt にあり、THIRD_PARTY_LICENSES にも入る。
 // 線の色は currentColor なので、ボタンの文字の色と同じになる（明るい表示でも暗い表示でも、押された色でも）。
@@ -98,6 +98,12 @@ export const ICONS = {
   'panel-top': [['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }], ['path', { d: 'M3 9h18' }]],
   // タスクにする
   'clipboard-plus': [['rect', { width: '8', height: '4', x: '8', y: '2', rx: '1', ry: '1' }], ['path', { d: 'M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2' }], ['path', { d: 'M9 14h6' }], ['path', { d: 'M12 17v-6' }]],
+  // 表をパネルいっぱいに広げて見る（0.1.18）
+  'maximize-2': [['path', { d: 'M15 3h6v6' }], ['path', { d: 'm21 3-7 7' }], ['path', { d: 'm3 21 7-7' }], ['path', { d: 'M9 21H3v-6' }]],
+  // たたんだチャット欄を開く（0.1.18）
+  'message-circle': [['path', { d: 'M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719' }]],
+  // 広げた表を閉じる（0.1.18）
+  'x': [['path', { d: 'M18 6 6 18' }], ['path', { d: 'm6 6 12 12' }]],
 }
 
 // アイコンの SVG を作る。読み上げには出さない（名前はボタンの aria-label で渡す）。

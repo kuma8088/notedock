@@ -19,6 +19,7 @@ The screenshot shows the editor opened with a test notes folder. In the desktop 
 - Follow `[[links]]` and see which notes link to the open note (Backlinks). Obsidian callouts and `![[image.png]]` images are shown too
 - Ask Claude in the chat to show a note in the editor, for example "Summarize this week's meetings into a note and show it in NoteDock". This works in the Claude desktop app, in a chat where you have pressed "Open note". It hasn't been tried in the actual Claude desktop app yet
 - In a chat where NoteDock is open, click the "NoteDock" link that appears after a link to a note in Claude's reply to open that note in the editor. See "Opening notes from links in Claude's replies" below. It hasn't been tried in the actual Claude desktop app yet
+- Drag the borders between table columns to change their widths, and choose the body width on the settings screen. Tables too wide for the body are shown wider. See "Tables and the body width" below
 - Find a note with "Find" by its name, by an alias written in `aliases` in its properties, or by text in the note. Notes that contain the text are listed under "Notes containing this text", each with the line that contains it
 
 How each kind of Obsidian syntax looks in NoteDock is listed in "Coming from Obsidian or Notion" below.
@@ -137,17 +138,17 @@ The chat box is where you write messages to Claude from the editor. Enter sends 
 
 Drag the top of the chat box to move it to one of five places: top left, top right, bottom left, bottom center, or bottom right. While the right column and the outline are both closed, the chat box sits at the edge of the window. While the right column or the outline is open, the chat box stays on the note's side, to the left of the column, and doesn't cover the column. If the note's side is narrower than the chat box, the chat box gets narrower. If the window is so narrow that the note's side would be narrower than 224 pixels (a window narrower than 544 pixels when the column is 320 pixels wide), the chat box sits at the edge of the window, as it does while both are closed, and covers the column.
 
-At the top left and top right, the chat box and the folded "Claude" button sit below the row of formatting buttons, so they don't cover those buttons. While the search bar (Cmd+F) is open below that row, they sit below the search bar, and they move back up when you close it. In a low window, though, the top part of the open chat box (the header row with the fold button and the drag handle) can be hidden under the search bar while the search bar is open, so that the message box stays inside the window. Close the search bar to bring it back. While the folded "Claude" button is at the top left or top right, short notices appear at the bottom of the editor instead of the top, as they do while the chat box is open at the top.
+At the top left and top right, the chat box and, when it's folded, the speech-bubble button sit below the row of formatting buttons, so they don't cover those buttons. While the search bar (Cmd+F) is open below that row, they sit below the search bar, and they move back up when you close it. In a low window, though, the top part of the open chat box (the header row with the fold button and the drag handle) can be hidden under the search bar while the search bar is open, so that the message box stays inside the window. Close the search bar to bring it back. While the speech-bubble button of the folded chat box is at the top left or top right, short notices appear at the bottom of the editor instead of the top, as they do while the chat box is open at the top.
 
-While the chat box is at the bottom, the note leaves as much room below its last line as the chat box is tall, so scrolling to the end shows the last line above the chat box, even when the conversation is expanded. In a narrow or short window, though, the expanded chat box can become almost as tall as the editor, and then there is no room above it for the last line. Collapse the conversation or fold the chat box to read it. While the chat box is folded at the bottom, the note leaves room for the "Claude" button (about 45 pixels), so the last line can scroll clear of the button. A note in the right pane, which opens when you press the "Split right" button or Cmd-click a note, doesn't get either of these spaces.
+While the chat box is at the bottom, the note leaves as much room below its last line as the chat box is tall, so scrolling to the end shows the last line above the chat box, even when the conversation is expanded. In a narrow or short window, though, the expanded chat box can become almost as tall as the editor, and then there is no room above it for the last line. Collapse the conversation or fold the chat box to read it. While the chat box is folded at the bottom, the note leaves room for the speech-bubble button (about 52 pixels), so the last line can scroll clear of the button. A note in the right pane, which opens when you press the "Split right" button or Cmd-click a note, doesn't get either of these spaces.
 
-When the editor is opened in a window 640 pixels wide or narrower, the chat box starts folded, even if you had it open before. Press the "Claude" button to open it. If you open or fold it yourself, NoteDock remembers that, and a wider window shows it the way you left it.
+When the editor is opened in a window 640 pixels wide or narrower, the chat box starts folded, even if you had it open before. Press the speech-bubble button ("Open chat") to open it. If you open or fold it yourself, NoteDock remembers that, and a wider window shows it the way you left it.
 
 ## Pointing to lines and notes with @ in the chat
 
-Type `@` in the editor's chat box and a list of things you can point to appears. Pick one with the up and down arrow keys and insert it with Enter or Tab. Esc closes the list.
+Type `@` in the editor's chat box and a list of things you can point to appears. Pick one with the up and down arrow keys and choose it with Enter or Tab. Esc closes the list. What you choose appears as a chip above the message box, such as the note's name. Lines you select in the editor appear there on their own, as "Line 10 selected" or "Lines 10–12 selected". Press × on a chip to remove it. The message box doesn't show file paths; when you send, NoteDock adds the places the chips point to at the start of the message, in a form like `@Notes.md#L12-18`, and your message bubble shows them as the same chips. You can send up to 4,000 characters in one message from the chat box, including any chips and images.
 
-- **Selected lines**: points to the lines selected in the editor. It is inserted in a form like `@Notes.md#L12-18`
+- **The lines you selected**: points to the lines selected in the editor. The list shows the line numbers and the start of the selected text, as in "Line 10: Open your .md notes…" or "Lines 10–12: …". If the lines are in a different note from the one open in the left pane, the note's name comes first
 - **Notes**: points to a whole note. Type a name after `@` to narrow down the list
 - **Headings**: type up to `#`, as in `@Notes#`, and that note's headings appear. Choosing one points to the lines in that heading's section
 
@@ -159,7 +160,7 @@ When you send a message that points to lines, NoteDock reads those lines from th
 - You can point to up to 5 places in one message. Long ranges are cut off partway
 - Notes whose path contains a space, `#`, `@`, `:`, or `\`, and notes inside folders whose names start with `.`, don't appear in the list
 
-In Claude Code in the terminal, typing `@` in Claude's message box also shows your selected lines in the list, as "Selected line" or "Selected lines". This works only in chats where the editor is open. It doesn't appear in the desktop app's message box. In the desktop app, use `@` in the editor's chat box.
+In Claude Code in the terminal, typing `@` in Claude's message box also shows your selected lines in the list, as "Line 10" or "Lines 10–12". You can also type `@selection` to find it. This works only in chats where the editor is open. It doesn't appear in the desktop app's message box. In the desktop app, use `@` in the editor's chat box.
 
 ## Opening notes from links in Claude's replies
 
@@ -169,7 +170,7 @@ In the Claude desktop app, when one of Claude's replies has a link to a note in 
 
 - You're using the Claude desktop app, not the terminal version
 - In this chat, you have pressed "Open note", used `/note`, or had Claude open a note in NoteDock, and the NoteDock server is running
-- The server is NoteDock 0.1.17 or later. That is, the chat was started after NoteDock 0.1.17 arrived and you quit and reopened the Claude app. While an older server is still running, "NoteDock" doesn't appear
+- The running NoteDock server is the same version as the NoteDock plugin the chat uses, or newer. If you update as described in "Updating" below and press "Open note" in a new chat, the chat meets this condition. While an older server is still running, "NoteDock" doesn't appear
 - Links in the chat open in the app's Browser pane. The first time you click a link in a chat, the Claude app asks whether links open in the Browser pane or in your default browser. Choose the Browser pane
 - The link is a Markdown link (blue text) to a `.md` file in your notes folder, written as a full path, for example `/Users/you/notes/Plan.md`, or `C:\Users\you\notes\Plan.md` on Windows
 
@@ -177,9 +178,21 @@ It doesn't appear after a path written in a gray code box (including code indent
 
 In a chat started in a folder inside a folder where you have pressed "Open note", your notes folder is the folder that opened, the one above. Links to notes outside the chat's folder get "NoteDock" too, as long as they are in the folder that opened.
 
-The "NoteDock" link holds only the editor's address, the note's path, and the display language, not the key that opens the editor. So it opens the editor only in a browser where the editor was opened before with "Open note" or a `/note` link. If the link opens in your default browser, such as Chrome, "Couldn’t open the editor" appears. To open links in the Browser pane again, turn on "Open links in built-in browser" in the Browser pane's ⋯ menu. If it isn't there, open More settings in that menu. An editor opened in a new tab from "NoteDock" isn't connected to the chat, so you can't send from its chat box. To send, press "Open note".
+The "NoteDock" link holds only the editor's address, the note's path, and the display language, not the token that opens the editor. So it opens the editor only in a browser where the editor was opened before with "Open note" or a `/note` link. If the link opens in your default browser, such as Chrome, "Couldn’t open the editor" appears. To open links in the Browser pane again, turn on "Open links in built-in browser" in the Browser pane's ⋯ menu. If it isn't there, open More settings in that menu. An editor opened in a new tab from "NoteDock" starts without a connected chat. It connects to a running chat in the same vault as described in "You can't send from the editor's chat" below; if it doesn't connect, press "Open note" to send.
 
 This hasn't been tried in the actual Claude desktop app yet.
+
+## Tables and the body width
+
+To change the width of a table column, drag the border between columns. The pointer changes to a double arrow when it is over a border. The widths are kept by NoteDock in its data folder and aren't written into the note, so Obsidian and other apps still show the table with their usual widths. Double-click any border of a table to put all its columns back to their original widths. You can also change the widths of tables in notes that the editor can't edit.
+
+The widths stay with the table when you add or delete other tables in the note, add a column, or move a column with the right-click menu. One exception: in a note with two or more tables whose headings are exactly the same, adding or deleting a table can move the widths to another of those tables or put them back to the original widths. If this happens, set the widths again. A column you add starts at its original width. If you change the text of a column's heading, that column goes back to its original width. In a table with only two columns, changing either heading puts both columns back. When you rename a note or folder in NoteDock, the widths move with it. When you rename it in another app such as Finder, they go back to the original widths.
+
+When widening a column would make the table wider than the space it can use, the column next to it gets narrower by the same amount, so the whole table keeps its width. This is how tables work in Word and Google Docs. If you open the note in a narrower window, or with the editor split into left and right panes, the widths you set are all narrowed in the same proportion so that no column is pushed out of view. The widths you set aren't changed by this. If you drag a border while the table is narrowed like this, the change is scaled back by the same proportion before it is kept. When you go back to a wider window, every column except the two on either side of the border you dragged appears at the width it had.
+
+The width of the note body can be chosen on the settings screen (the gear button in the top row) under "Body width": "Normal (700 px)", "Wide (900 px)", or "Panel width", which uses the whole width of the editor. The body width changes as soon as you choose; close the settings screen to see it in your note. The setting is the same for every vault. Asking Claude to change the body width (with `set_appearance`) changes the same setting, so whichever you change last applies.
+
+A table that doesn't fit the body width, such as one with long text, is shown wider than the body, spreading equally left and right up to the width of the editor. Tables that fit aren't widened. A table that doesn't fit also gets a button at its top right, "Show the table across the whole panel", shown when you move the pointer over the table or reach it with Tab. Pressing it shows the table across the whole NoteDock panel, laid out to fit the panel's width instead of the widths you set. This view is for reading only. Close it with the × at the top right, the Esc key, or by clicking outside the table.
 
 ## Display language
 
@@ -322,7 +335,7 @@ Even after you remove NoteDock, the contents of its data folder stay on your com
 | What stays | Location in the data folder | How long it stays |
 |---|---|---|
 | Note backups | `backups` | 1 to 30 days depending on the kind (described below) |
-| Conversation history from the editor's chat box (the latest 20) | Inside `chats` in each folder under `vaults`. There is one folder for each chat in which the editor was opened | 7 days after that chat is closed |
+| Conversation history from the editor's chat box (the latest 20) | Inside `chats` in each folder under `vaults`. There is one folder for each running chat in that notes folder, even if you haven't pressed "Open note" in it. The conversation is kept only for chats where you opened the editor or that the editor connected to; the other folders hold only a marker that the chat is running (the folder name, the time it started, and similar) | 7 days after that chat is closed |
 | Images pasted into the editor's chat box | `chat-images` in each folder under `vaults` | 7 days |
 | Settings and records (listed below) | `appearance.json`, `language.json`, `opened.json`, `refresh.json`, and each folder under `vaults` | Until you delete the files yourself |
 | The server executable (about 80 MB) | `bin` | The old version's file is deleted when a new version starts |
@@ -335,7 +348,7 @@ The settings and records are kept here:
 - Display language: `language.json`
 - The list of folders opened before: `opened.json`
 - The record of folders NoteDock switched to: `refresh.json`. When you press "Open note" or use `/note`, NoteDock looks up the folder to open again, and records it here when it switches to a different folder. This happens when the Claude app had prepared a chat before its folder was chosen, and when "Open note" was pressed in a folder above the chat's folder after the chat started
-- Per-folder settings and recently opened notes: each folder under `vaults`
+- Per-folder settings, recently opened notes, and the column widths of tables: each folder under `vaults`
 
 How long a backup stays depends on its kind.
 
@@ -387,7 +400,16 @@ This can appear when you press "Open note" in a new chat. Press "Open note" agai
 
 ### You can't send from the editor's chat
 
-The chat box can send only to the chat that opened that editor. Once that chat is closed, or after the app is reopened, the chat box shows "The connected chat can't be found" and you can no longer send. You may also be unable to send after `/clear`. Open the chat you want to send to in the Claude app and press "Open note" again.
+The chat box can send only to the chat it is connected to. The chat box title shows the name of the folder that chat runs in. When the editor isn't connected to any chat, the title says "Not connected", and NoteDock looks for running chats in the same vault. A chat counts if it is running in the Claude app, in a folder where "Open note" has been pressed before (or a folder inside one). In chats started after NoteDock 0.1.18 arrived, you don't need to have pressed "Open note" in that chat. Chats started before that count only if you pressed "Open note" in them. Chats in other vaults and chats started outside your notes folder don't count.
+
+NoteDock looks for chats only while the chat box is open. While it's folded, it doesn't connect to anything. In a window 640 pixels wide or narrower, the chat box starts folded, so open it first.
+
+- If the editor wasn't connected to any chat, or the chat it was connected to has ended, and there is exactly one such chat, NoteDock connects to it without asking. The chat box shows "Connected to" and the folder name, and that chat in the Claude app shows "A NoteDock tab connected to this chat" above its message box for 30 seconds. If you were waiting for a reply from the previous chat, that reply won't arrive in the editor; read it in the Claude app
+- If there are two or more such chats, the chat box lists them by folder name, and you press the one to connect to. Only when two chats run in the same folder, the time each chat started is added
+- If the chat it was connected to just stopped answering (for example, while your Mac slept or the NoteDock plugin reloaded), the chat box says "Waiting for the connected chat to come back", and NoteDock waits about a minute and doesn't switch chats on its own. If it doesn't come back, the list appears and you choose
+- If no such chat is running (for example, right after you reopen the app), open or start a chat in your notes folder in the Claude app. NoteDock finds it within about a minute. If it still isn't connected after a little while, press "Open note" in that chat. Do the same if you can't send after `/clear`
+
+This reconnecting was tried only with a stand-in for running chats, not in the actual Claude desktop app.
 
 ### "Couldn't start the NoteDock server"
 
@@ -442,11 +464,12 @@ NoteDock connects to the internet only to download the server executable from Gi
 - Using the server requires a token (a secret string that grants access to the server). The token is stored in `server.json`; there is one such file for each notes folder, inside `vaults` in the data folder. On Mac, the file is readable only by you
 - The link that opens the editor carries a one-time token. This token expires after 10 minutes. The link stays in the chat history, but a token that has already been used can't open the editor
 - The link also carries a signal, another token, that ties the editor's chat box to that chat. The signal can also be used only once, and it expires after 15 minutes. The editor exchanges the signal for a key, a token used only in that tab, and uses the key to decide where the chat box sends messages
+- An editor that isn't connected to a chat can also get a key from the server with `/api/chat-pick`, for a chat it picks from the list of running chats. This needs the server token above, so only programs run by you on this Mac (and the editor page) can do it, and only chats in the same vault that are running in the Claude app can be picked. In chats started after 0.1.18 arrived, that includes chats where "Open note" hasn't been pressed. In other words, the editor can send messages to any running chat in its vault, and those messages arrive as if you had typed them in that chat. The list doesn't include the chats' internal folder names or the first message sent in each chat. The chat that gets connected shows "A NoteDock tab connected to this chat" so you can notice a wrong connection (chats started before 0.1.18 arrived don't show it; the editor's chat box shows where it connected in either case)
 - Images from the internet in a note aren't loaded right away. A button starting with "Show external image:" appears in place of the image, and the image loads only when you press it. For diagrams, the button is "Load external content: diagram". Loading an image lets the server that hosts it see your IP address
 
 ### Lines you point to with @
 
-Messages sent from the editor's chat box don't include which note is open or the text you have selected. Lines you point to with `@` are attached to the message and sent to Anthropic just like the messages you write in the chat.
+Messages sent from the editor's chat box don't include which note is open or the text itself. Lines you select in the editor become a chip above the message box, and lines and notes you point to with `@` do too. Unless you remove the chip, those lines are read from the saved file, attached to the message, and sent to Anthropic just like the messages you write in the chat.
 
 Notes you get from other people may contain hidden instructions for Claude. Don't point to lines in such notes with `@`.
 
@@ -472,7 +495,7 @@ For 0.1.0, the following was also checked in Parallels Desktop virtual machines 
 
 - On Mac, no Gatekeeper warning appeared when the server executable was downloaded and started. The file NoteDock downloaded didn't carry the mark that shows it came from the internet (`com.apple.quarantine`). What happens when the file does carry this mark hasn't been checked
 - Force-quitting the app also stopped the editor server. The last saved note wasn't damaged. Unsaved input was lost
-- With the editor open in four folders at once, notes, backups, and chat box conversations didn't get mixed up. Folders with the same name are treated as separate folders if they're in different locations. However, the chat box title shows only the folder name, so folders with the same name are hard to tell apart by title. From 0.1.1, the title also shows the chat's first message
+- With the editor open in four folders at once, notes, backups, and chat box conversations didn't get mixed up. Folders with the same name are treated as separate folders if they're in different locations. However, the chat box title shows only the folder name, so folders with the same name are hard to tell apart by title
 - When the same note was written to in NoteDock and Obsidian one after the other, neither side's content was lost. NoteDock noticed the change made in Obsidian and picked it up
 
 These environments and uses haven't been tested on real machines yet:
@@ -577,6 +600,7 @@ NoteDock の画面は、英語で出るのが基本です。日本語にも切�
 - `[[リンク]]` をたどれます。開いているノートへリンクしているノート（バックリンク）も見られます。Obsidian の callout と `![[画像.png]]` の画像も、そのまま表示します
 - チャットで Claude に「今週の打ち合わせをノートにまとめて、NoteDock で開いて」のように頼むと、そのノートをエディターで開いてくれます。使えるのは Claude のデスクトップアプリで、そのチャットで「Open note」を押したあとです。実際の Claude のデスクトップアプリでは、まだ試していません
 - NoteDock を開いているチャットでは、Claude の返事の中のノートへのリンクの後ろに「NoteDock」と出ます。押すと、そのノートをエディターで開けます。くわしくは下の「Claude の返事のリンクからノートを開く」を見てください。実際の Claude のデスクトップアプリでは、まだ試していません
+- 表の列の幅を、列の境界線をドラッグして変えられます。本文の幅も設定の画面で選べます。本文の幅に収まらない表は広げて表示します。くわしくは下の「表と本文の幅」を見てください
 - 「探す」で、ノートの名前のほかに、先頭のプロパティの `aliases` に書いた別名や、本文の言葉でもノートを探せます。本文にその言葉を含むノートは「本文に含むノート」の下に並び、その言葉を含む本文の行も一緒に出ます
 
 Obsidian のそれぞれの書き方が NoteDock でどう見えるかは、下の「Obsidian や Notion から来た人へ」に表でまとめています。
@@ -695,17 +719,21 @@ NoteDock のツール（Claude が NoteDock の設定を変えるときに使う
 
 チャット欄は、上の部分をつかんで動かすと、左上、右上、左下、下の真ん中、右下の5か所のどこかに置けます。右の列も目次も閉じているときは、NoteDock がチャット欄をウィンドウの端に置きます。右の列か目次を開いているあいだは、チャット欄を右の列の左、本文の側に置き、右の列には重ねません。本文の側の幅がチャット欄より狭いときは、チャット欄の幅を狭めます。ウィンドウが狭くて本文の側の幅が224ピクセルより狭くなるときは、右の列か目次を開いていても、両方を閉じているときと同じくウィンドウの端に置きます。右の列の幅が320ピクセルなら、幅544ピクセルより狭いウィンドウがこれに当たります。このときは、チャット欄が右の列に重なります。
 
-左上と右上に置いたときは、チャット欄と、たたんだときの「Claude」のボタンを書式のボタンの段より下に置き、段のボタンを隠しません。段の下に検索の欄（Cmd+F）を開いているあいだは、検索の欄より下に置き、閉じると段の下に戻します。ただし、低いウィンドウでは、検索の欄を開いているあいだ、開いたチャット欄の上の部分が検索の欄に隠れることがあります。入力欄をウィンドウの中に残すためです。上の部分というのは、たたむボタンと動かすつまみのある見出しの行です。検索の欄を閉じると戻ります。左上か右上にたたんだ「Claude」のボタンがあるあいだは、上に開いたチャット欄があるときと同じく、短い知らせをエディターの上ではなく下に出します。
+左上と右上に置いたときは、書式のボタンが隠れないように、チャット欄も、たたんだときの吹き出しの形のボタンも、そのボタンの段より下に置きます。段の下に検索の欄（Cmd+F）を開いているあいだは、どちらも検索の欄より下に置きます。検索の欄を閉じると、書式のボタンの段のすぐ下に戻します。ただし、高さの低いウィンドウでは、開いたチャット欄の見出しの行（たたむボタンと動かすつまみのある行）が検索の欄に隠れることがあります。入力欄をウィンドウの中に残すためです。検索の欄を閉じると、見出しの行がまた見えます。チャット欄を左上か右上に置いているあいだは、開いていてもたたんでいても、「Copied」（日本語の表示では「コピーしました」）のような短い知らせを、エディターの上ではなく下に出します。
 
-チャット欄を下に置いているあいだは、本文の下にチャット欄の高さの分だけ余白をとるので、会話を広げていても、本文を一番下までスクロールすれば最後の行がチャット欄の上に出ます。ただし、狭いウィンドウや低いウィンドウで会話を広げて、チャット欄がエディターとほぼ同じ高さになったときは、チャット欄の上に最後の行を出す場所がありません。会話をたたむか、チャット欄を小さくたたむと、最後の行が読めます。チャット欄を下に置いてたたんでいるときは、「Claude」のボタンの分（約45ピクセル）の余白をとるので、最後の行をボタンにかからない所まで出せます。ノートを左右に並べたときの右の枠のノートには、どちらの余白も付きません。右の枠は、上の段の「右に分ける」ボタンを押すか、Cmd を押しながらノートをクリックすると開きます。
+チャット欄を下に置いているあいだは、本文の下にチャット欄の高さの分だけ余白をとります。そのため、会話を広げていても、本文を一番下までスクロールすれば、最後の行がチャット欄に隠れずに見えます。ただし、狭いウィンドウや高さの低いウィンドウで会話を広げて、チャット欄がエディターとほぼ同じ高さになったときは、最後の行を見せる場所が残りません。会話の部分だけをたたむか、チャット欄ごと吹き出しの形のボタンにたたむと、最後の行が読めます。チャット欄を下に置いてたたんでいるときは、吹き出しの形のボタンの分（約52ピクセル）の余白をとるので、最後の行もボタンに隠れずに見えます。ノートを左右に並べたときの右の枠のノートには、どちらの余白も付きません。右の枠は、上の段の「右に分ける」ボタンを押すか、Cmd を押しながらノートをクリックすると開きます。
 
-幅640ピクセル以下のウィンドウでエディターを開いたときは、前にチャット欄を開いていても、たたんだ状態で始めます。開くときは「Claude」のボタンを押してください。自分で開いたりたたんだりすると、その状態を覚えていて、もっと広いウィンドウではそのとおりに出ます。
+幅640ピクセル以下のウィンドウでエディターを開いたときは、前にチャット欄を開いていても、たたんだ状態で始めます。開くときは、吹き出しの形のボタン（「Open chat」、日本語の表示では「チャット欄を開く」）を押してください。自分で開いたりたたんだりすると、NoteDock がその状態を保存します。幅が640ピクセルより広いウィンドウでは、保存した状態でチャット欄を出します。
 
 ## チャット欄で @ を使って、行やノートを参照する
 
-エディターのチャット欄で `@` を打つと、参照できるものの候補が出ます。上下の矢印キーで選び、Enter か Tab でチャット欄に入れます。Esc で閉じます。
+エディターのチャット欄で `@` を打つと、参照できるものの候補が出ます。上下の矢印キーで選び、Enter か Tab で決めます。Esc で閉じます。
 
-- **Selected lines**（日本語の表示では「選んでいる行」）：エディターで選んでいる行を参照します。チャット欄には `@メモ.md#L12-18` のような形で入ります
+選んだものは、チップ（入力欄の上に出る小さな表示）になります。ノートを選ぶと、ノートの名前のチップが出ます。エディターで行を選ぶと、何もしなくても、その行のチップが付きます。チップには「Line 10 selected」「Lines 10–12 selected」（日本語の表示では「10行目を選択」「10〜12行目を選択」）のように出ます。チップの × を押すと外せます。
+
+入力欄にはファイルの場所を出しません。送るときに、NoteDock が、チップの指す場所を `@メモ.md#L12-18` のような形で文の先頭に付けます。送ったあとの吹き出しにも、同じチップが出ます。チャット欄から1回に送れるのは、チップと画像の分も入れて4000文字までです。
+
+- **選んでいる行**：エディターで選んでいる行を参照します。候補には、行の番号と選んだ文の最初の部分が出ます。たとえば「Line 10: Open your .md notes…」（日本語の表示では「10行目：Obsidian などで .md のノートを…」）です。左の枠で開いているノートとは別のノートの行のときは、行の番号の前にノートの名前が付きます
 - **ノート**：ノート全体を参照します。`@` のあとに名前を打つと、候補がしぼれます
 - **見出し**：`@メモ#` のように `#` まで打つと、そのノートの見出しが出ます。選ぶと、その見出しのセクションの行を参照します
 
@@ -719,7 +747,7 @@ NoteDock のツール（Claude が NoteDock の設定を変えるときに使う
   - ノートの名前か、ノートがあるフォルダーの名前に、空白や `#` `@` `:` `\` が入っているノート
   - `.` で始まるフォルダーの中のノート
 
-ターミナル版の Claude Code では、Claude の入力欄で `@` を打ったときにも、候補に「Selected line」か「Selected lines」（日本語の表示では、どちらも「選んでいる行」）が出ます。この候補が出るのは、エディターを開いたチャットだけです。デスクトップアプリの入力欄には出ません。デスクトップアプリでは、エディターのチャット欄の `@` を使ってください。
+ターミナル版の Claude Code では、Claude の入力欄で `@` を打ったときにも、選んでいる行が「Line 10」「Lines 10–12」（日本語の表示では「10行目」「10〜12行目」）のように候補に出ます。`@選んでいる行` か `@selection` と打っても出ます。この候補が出るのは、エディターを開いたチャットだけです。デスクトップアプリの入力欄には出ません。デスクトップアプリでは、エディターのチャット欄の `@` を使ってください。
 
 ## Claude の返事のリンクからノートを開く
 
@@ -729,7 +757,7 @@ Claude のデスクトップアプリでは、Claude の返事にノートのフ
 
 - ターミナル版ではなく、Claude のデスクトップアプリで使っている
 - そのチャットで「Open note」（日本語の表示では「ノートを開く」）を押したか、`/note` を使ったか、Claude にノートを NoteDock で開いてもらったことがあり、NoteDock のサーバーが動いている
-- サーバーが NoteDock 0.1.17 以降になっている。NoteDock 0.1.17 が届いたあと、Claude アプリを終了して開き直してから始めたチャットなら、この条件に当てはまります。前の版のサーバーが動いているあいだは出ません
+- 動いている NoteDock のサーバーのバージョンが、そのチャットの NoteDock のプラグインと同じか、それより新しい。下の「更新のしかた」のとおりに更新して、新しいチャットで「Open note」を押せば、この条件に当てはまります。古いバージョンのサーバーが動いているあいだは出ません
 - チャットのリンクを、アプリのブラウザパネルで開く設定になっている。チャットで初めてリンクを押すと、Claude アプリが、リンクをブラウザパネルで開くか、ふだん使うブラウザーで開くかを聞きます。ブラウザパネルを選んでください
 - Markdown のリンク（青い文字）で、ノートのフォルダーの中の `.md` のファイルをフルパスで指している。たとえば `/Users/you/notes/計画.md`、Windows では `C:\Users\you\notes\計画.md` のような書き方です
 
@@ -737,9 +765,44 @@ Claude のデスクトップアプリでは、Claude の返事にノートのフ
 
 上のフォルダーを開いたチャットでは、上のフォルダーがノートのフォルダーになります。チャットのフォルダーの外のノートでも、上のフォルダーの中にあれば「NoteDock」が出ます。
 
-「NoteDock」のリンクに入っているのは、エディターのアドレスとノートの場所と表示の言語だけで、エディターを開く鍵は入っていません。そのため、エディターが開くのは、前に「Open note」か `/note` のリンクでエディターを開いたことのあるブラウザーだけです。リンクを Chrome などのふだん使うブラウザーで開いたときは「エディターを開けませんでした」と出ます。ブラウザパネルで開くように戻すには、ブラウザパネルの ⋯ のメニューで「Open links in built-in browser」をオンにします。「Open links in built-in browser」がメニューにないときは、同じメニューの More settings を開きます。「NoteDock」から新しいタブで開いたエディターは、チャットとつながっていないので、チャット欄からはメッセージを送れません。送るときは「Open note」を押してください。
+「NoteDock」のリンクに入っているのは、エディターのアドレスとノートの場所と表示の言語だけで、エディターを開くためのトークン（秘密の文字列）は入っていません。そのため、エディターを開けるのは、前に「Open note」か `/note` のリンクでエディターを開いたことのあるブラウザーだけです。リンクを Chrome などのふだん使うブラウザーで開いたときは「Couldn’t open the editor」（日本語の表示では「エディターを開けませんでした」）と出ます。ブラウザパネルで開くように戻すには、ブラウザパネルの ⋯ のメニューで「Open links in built-in browser」をオンにします。この項目がメニューにないときは、同じメニューの More settings を開いて、その中でオンにします。
+
+「NoteDock」のリンクから新しいタブで開いたエディターは、どのチャットともつながっていない状態で始まります。NoteDock は、そのエディターを、同じ Vault（ノートのフォルダー）で動いているチャットにつなぎます。つなぎ方は、下の「エディターのチャット欄から送れない」に書いています。つながらないときは、「Open note」を押してから送ってください。
 
 実際の Claude のデスクトップアプリでは、まだ試していません。
+
+## 表と本文の幅
+
+表の列の幅は、列と列の境界線をドラッグすると変えられます。境界線にマウスを乗せると、マウスのポインターが左右向きの矢印に変わります。変えた幅は NoteDock のデータフォルダーに保存し、ノートには書きません。Obsidian などほかのアプリでは、そのアプリのふだんの幅のまま表示されます。境界線のどれかをダブルクリックすると、その表の列の幅が全部、はじめの幅（変える前の幅）に戻ります。編集できないノートの表でも、幅は変えられます。
+
+次のときは、変えた幅がそのまま残ります。
+
+- ノートのほかの表を足したり消したりしたとき
+- 列を足したときや、右クリックのメニューで列を動かしたとき。足した列は、幅を変えていない列と同じように表示します
+- NoteDock でノートやフォルダーの名前を変えたとき
+
+次のときは、はじめの幅に戻ります。
+
+- 列の見出しの文字を書き換えたとき。戻るのはその列の幅だけです。列が2つだけの表では、どちらかの見出しを書き換えると、両方の列の幅が戻ります
+- Finder などほかのアプリで、ノートやフォルダーの名前を変えたとき
+
+見出しがまったく同じ表が2つ以上あるノートでは、表を足したり消したりすると、決めた幅が同じ見出しのほかの表へ移ったり、はじめの幅に戻ったりすることがあります。そうなったときは、幅を決め直してください。
+
+列を広げたときに、表全体の幅が表示できる幅を超える場合は、隣の列を同じだけ狭めて、表全体の幅は変えません。Word や Google ドキュメントの表と同じ動きです。
+
+決めたときより狭いウィンドウでノートを開いたときや、エディターを左右に分けたときは、どの列も見えなくならないよう、自分で決めた幅を全部同じ割合で縮めて表示します。このとき、保存してある幅は変わりません。縮めて表示している表で境界線をドラッグすると、動かした分を、縮める前の大きさに直して保存します。広いウィンドウに戻すと、動かした境界線の両側の列は、この保存した幅で表示されます。ほかの列は、前に決めた幅のままです。
+
+本文の幅は、設定の画面（上の段の歯車のボタン）の「Body width」（日本語の表示では「本文の幅」）で、次の3つから選べます。
+
+- 「Normal (700 px)」（日本語の表示では「ノーマル（700px）」）
+- 「Wide (900 px)」（日本語の表示では「ワイド（900px）」）
+- 「Panel width」（日本語の表示では「パネルいっぱい」）：エディターの幅いっぱいに使います
+
+選ぶとすぐに本文の幅が変わるので、設定の画面を閉じると本文で確かめられます。この設定はどの Vault でも同じです。Claude に頼んで本文の幅を変えたとき（`set_appearance`）も同じ設定が変わるので、最後に変えたほうの幅になります。
+
+長い文が入った表のように本文の幅に収まらない表は、本文より広く、左右へ同じだけ広げて表示します。広げるのはエディターの幅までです。本文の幅に収まる表は広げません。
+
+収まらない表には、右上にボタンも出ます。ボタンは表にマウスを乗せたときと、Tab キーで選んだときに見えます。ボタンの名前は「Show the table across the whole panel」（日本語の表示では「表をパネルいっぱいに広げて見る」）です。押すと、その表だけを NoteDock の画面全体に大きく表示します。このときは自分で決めた列の幅を使わず、画面の幅に合わせて列の幅を決め直します。この表示では読むだけで、書き換えはできません。閉じるときは、右上の × か表の外を押すか、Esc キーを押します。
 
 ## 表示の言語
 
@@ -884,10 +947,12 @@ NoteDock を削除しても、データフォルダーの中身はパソコン�
 | 残るもの | データフォルダーの中の場所 | 残る日数 |
 |---|---|---|
 | ノートのバックアップ | `backups` | 種類によって1〜30日（下に書きます） |
-| エディターのチャット欄の会話の記録（最近の20件） | `vaults` の中の各フォルダーの `chats` の中。エディターを開いたチャットごとに、フォルダーが1つずつあります | そのチャットを閉じてから7日 |
+| エディターのチャット欄の会話の記録（最近の20件） | `vaults` の中の各フォルダーの `chats` の中（下に書きます） | そのチャットを閉じてから7日 |
 | エディターのチャット欄に貼った画像 | `vaults` の中の各フォルダーの `chat-images` | 7日 |
 | 設定と記録（下に書きます） | `appearance.json`、`language.json`、`opened.json`、`refresh.json`、`vaults` の中の各フォルダー | ファイルを自分で消すまで残ります |
 | サーバーの実行ファイル（約80MB） | `bin` | 新しいバージョンが起動すると、古いバージョンの分は削除されます |
+
+チャット欄の会話の記録を入れる `chats` の中には、そのノートのフォルダーで動いているチャットごとに、フォルダーが1つずつできます。「Open note」を押していないチャットの分もできます。会話が書き込まれるのは、エディターを開いたチャットのフォルダーと、エディターがつながったチャットのフォルダーだけです。ほかのチャットの分のフォルダーには、そのチャットが動いていることを示す情報だけが入ります。チャットが動いているフォルダーの名前や、始めた時刻などです。
 
 設定と記録は、次のファイルとフォルダーに置いています。
 
@@ -895,7 +960,7 @@ NoteDock を削除しても、データフォルダーの中身はパソコン�
 - 表示の言語：`language.json`
 - 一度開いたフォルダーの一覧：`opened.json`
 - 開くフォルダーを差し替えた記録：`refresh.json`。「Open note」を押すか `/note` を使うと、NoteDock は開くフォルダーを調べ直します。そこで別のフォルダーに差し替えたら、その記録をここに残します。差し替えが起きるのは、Claude アプリがフォルダーを決める前に用意しておいたチャットのときと、チャットを始めたあとで、そのチャットのフォルダーより上のフォルダーで「Open note」が押されたときです
-- フォルダーごとの設定と、最近開いたノート：`vaults` の中の各フォルダー
+- フォルダーごとの設定と、最近開いたノートと、表の列の幅：`vaults` の中の各フォルダー
 
 バックアップの残る日数は、種類によって違います。
 
@@ -947,7 +1012,19 @@ NoteDock を削除しても、データフォルダーの中身はパソコン�
 
 ### エディターのチャット欄から送れない
 
-チャット欄から送れるのは、そのエディターを開いたチャットだけです。そのチャットを閉じたときや、アプリを開き直したあとは、チャット欄に「The connected chat can't be found」（日本語の表示では「つながっていたチャットが見つかりません」）と出て、送れなくなります。`/clear` のあとも、送れなくなることがあります。Claude のアプリで送りたいチャットを開き、「Open note」を押し直してください。
+チャット欄から送れるのは、つながっているチャットだけです。チャット欄の見出しには、そのチャットが動いているフォルダーの名前が出ます。どのチャットともつながっていないときは、見出しに「Not connected」（日本語の表示では「つながっていません」）と出ます。このとき NoteDock は、同じ Vault で動いているチャットの中から、つなげるチャットを探します。
+
+つなげるのは、前に「Open note」を押したことのあるフォルダーか、その中のフォルダーで始めて、今も Claude のデスクトップアプリで動いているチャットです。0.1.18 が届いたあとに始めたチャットなら、そのチャットで「Open note」を押していなくてもつなげます。それより前に始めたチャットは、そのチャットで「Open note」を押したことがあるものだけつなげます。ほかの Vault のチャットと、ノートのフォルダーの外で始めたチャットにはつなげません。
+
+NoteDock がチャットを探すのは、チャット欄を開いているあいだだけです。幅640ピクセル以下のウィンドウではチャット欄をたたんで始めるので、先に開いてください。
+
+- どのチャットともつながっていなかったときや、つながっていたチャットが終わったときに、つなげるチャットが1つだけあれば、「Open note」を押さなくても、NoteDock がそのチャットにつなぎます。チャット欄に「Connected to 〇〇」（日本語の表示では「〇〇 につなぎました」）と出ます。Claude のデスクトップアプリの、そのチャットの入力欄の上にも「A NoteDock tab connected to this chat」（日本語の表示では「NoteDock のタブがつながりました」）と30秒間出ます
+- つなげるチャットが2つ以上あれば、チャット欄にフォルダーの名前の一覧が出るので、つなぐチャットを押して選びます。同じフォルダーのチャットが2つ以上あるときだけ、チャットを始めた時刻を添えます
+- 前のチャットの返事を待っているときに、つなぐ先が別のチャットに替わると、その返事はエディターには届きません。Claude のデスクトップアプリで読んでください
+- つながっていたチャットが、Mac のスリープや NoteDock のプラグインの読み込み直しのあいだ、一時的に応答しなくなっただけのときは、NoteDock が1分ほど待ちます。チャット欄には「Waiting for the connected chat to come back」（日本語の表示では「つながっていたチャットが戻るのを待っています」）と出ます。NoteDock が勝手に別のチャットへつなぎ替えることはありません。戻らなければ一覧を出すので、選んでください
+- つなげるチャットが1つもないとき（アプリを開き直した直後など）は、Claude のデスクトップアプリで、ノートのフォルダーで始めたチャットを開くか、そのフォルダーで新しいチャットを始めてください。NoteDock が1分以内に見つけます。少し待ってもつながらなければ、そのチャットで「Open note」を押してください。`/clear`（会話を消すコマンド）を使ったあとに送れないときも、そのチャットで「Open note」を押してください
+
+このつなぎ直しは、チャットが動いているように見せた環境を用意して試しただけで、実際の Claude のデスクトップアプリではまだ試していません。
 
 ### 「Couldn't start the NoteDock server」と出る
 
@@ -1002,11 +1079,16 @@ OS に標準で入っているコマンドは、次のことに使います。
 - サーバーを使うには、トークン（サーバーを使うための秘密の文字列）が要ります。トークンは `server.json` に書いてあり、このファイルはデータフォルダーの `vaults` の中に、ノートのフォルダーごとに1つずつあります。Mac では、あなただけが読めるようにしてあります
 - エディターを開くリンクには、使い捨てのトークン（ワンタイムトークン）が付きます。このトークンは10分で使えなくなります。リンクはチャットの記録に残りますが、一度使ったトークンでは開けません
 - 開くリンクには、結び付け用のトークンも付きます。エディターのチャット欄を、そのチャットに結び付けるためのものです。これも一度しか使えず、15分で使えなくなります。エディターは、結び付け用のトークンを、そのタブの中だけで使うタブ用のトークンと引き換えて、チャット欄の送り先を決めます
+- エディターの画面からは、同じ Vault で動いているどのチャットにもメッセージを送れます。送ったメッセージは、そのチャットであなたが打ったのと同じように届きます
+  - 送れるのは、Claude のデスクトップアプリで今も動いているチャットです。0.1.18 が届いたあとに始めたチャットなら、「Open note」を押していないチャットにも送れます
+  - チャットとつながっていないエディターでは、動いているチャットの一覧からチャットを選べます。選ぶと、エディターは、そのチャットのタブ用のトークンをサーバーの `/api/chat-pick` から受け取ります。受け取るには、上に書いた `server.json` のトークンが要ります。そのため、タブ用のトークンを `/api/chat-pick` から受け取れるのは、この Mac であなたが動かしているプログラムと、エディターの画面だけです
+  - 一覧に出すフォルダーの名前は、チャットが動いているフォルダーのものです。NoteDock がデータフォルダーの中にチャットごとに作るフォルダーの名前と、そのチャットで最初に送った文は出しません
+  - つながったチャットには「A NoteDock tab connected to this chat」（日本語の表示では「NoteDock のタブがつながりました」）と出るので、まちがったつながり方に気づけます。0.1.18 が届く前に始めたチャットには出ません。どちらの場合も、エディターのチャット欄にはつないだ相手が出ます
 - ノートに貼ったネット上の画像は、すぐには読み込みません。画像の場所に「Show external image:」（日本語の表示では「外部の画像を表示：」）で始まるボタンが出て、それを押したときだけ読み込みます。図の場合は「Load external content: diagram」（日本語の表示では「外部の画像などを読み込む：図」）というボタンです。読み込むと、画像を置いているサーバーに、あなたの IP アドレスが伝わります
 
 ### `@` で参照した行
 
-エディターのチャット欄から送るメッセージには、開いているノートの名前や、選んでいる文字は付きません。`@` で参照した行はメッセージに付き、チャットに書いたメッセージと同じように Anthropic に送られます。
+エディターのチャット欄から送るメッセージに、開いているノートの名前は付きません。行の一部だけを選んでも、付くのはその行全体です。エディターで選んだ行と、`@` で参照した行やノートは、入力欄の上のチップになります。チップを外さなければ、NoteDock が、チップの指す行を保存したファイルから読んでメッセージに付けます。その行は、チャットに書いたメッセージと同じように Anthropic に送られます。
 
 人からもらったノートには、Claude への指示がこっそり書かれている場合があります。そういうノートの行は、`@` で参照しないでください。
 
@@ -1032,7 +1114,7 @@ Windows で試したことは、下の「Windows（試験中）」に書いて�
 
 - Mac で、サーバーの実行ファイルをダウンロードして起動したとき、Gatekeeper の警告は出ませんでした。NoteDock がダウンロードしたファイルには、インターネットから取得したことを示す印（`com.apple.quarantine`）が付いていませんでした。この印が付いた場合にどうなるかは、確かめていません
 - アプリを強制終了すると、エディターのサーバーも一緒に止まりました。最後に保存したノートは壊れていませんでした。保存していなかった入力は残りませんでした
-- 4つのフォルダーで同時にエディターを開いても、ノート、バックアップ、チャット欄のやりとりは混ざりませんでした。フォルダーの名前が同じでも、場所が違えば別のフォルダーとして扱います。ただし、チャット欄のタイトルにはフォルダーの名前しか出ないので、名前が同じフォルダーどうしは、タイトルでは見分けにくくなります。0.1.1 からは、タイトルにそのチャットの最初の発言も出ます
+- 4つのフォルダーで同時にエディターを開いても、ノート、バックアップ、チャット欄のやりとりは混ざりませんでした。フォルダーの名前が同じでも、場所が違えば別のフォルダーとして扱います。ただし、チャット欄の見出しにはフォルダーの名前しか出ないので、名前が同じフォルダーどうしは、見出しでは見分けにくくなります
 - NoteDock と Obsidian で、同じノートに順番に書いたとき、どちらの内容も消えませんでした。NoteDock は、Obsidian での変更に気づいて取り込みました
 
 次の環境と使い方は、手元の実機ではまだ動作確認していません。

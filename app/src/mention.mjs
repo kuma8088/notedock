@@ -74,6 +74,15 @@ export function sectionsOf(text) {
   })
 }
 
+// 選んでいる行の候補の表示（log-075 の 3A）。「10行目：選んだ文の最初…」。ノートの場所は出さず、
+// 左の枠で開いているノートとは別のノートのときだけ、ノートの名前を添える。Claude に送る中身（@場所#L10）は変えない。
+export function selectionLabel(path, lines, excerpt, other) {
+  const { from, to } = lines
+  let range = rangeText(from, to)
+  if (other) range = t('mention.selection.note', { note: nameOf(path), range })
+  return excerpt ? t('mention.selection.text', { range, excerpt }) : range
+}
+
 const lower = (text) => text.toLowerCase()
 const nameOf = (path) => path.split('/').at(-1).replace(/\.md$/i, '')
 
@@ -103,12 +112,11 @@ export function noteForName(notes, name) {
 }
 
 // 候補を並べる。順番は (a) 選んでいる行 (b) 開いているノート (c) ほかのノート (d) 見出し。
-// editor: { path, lines: {from,to}|null, dirty }（開いていなければ path は null）
+// editor: { path, lines: {from,to}|null, dirty, excerpt, other }（開いていなければ path は null）。
+// excerpt は選んでいる文の最初の部分、other は左の枠で開いているノートとは別のノート（右の枠）で選んでいるとき true。
 // headings: 見出しを出すノートの { path, sections, dirty }（まだ読めていなければ null）
 export function mentionCandidates({ query, editor, notes, headings }) {
   const out = []
-  // 書式を整えた表示では、見出しの余白や隠した記号の分だけ、目で数えた行と番号がずれて見えるので、ファイルの行番号だと添える。
-  const fileLines = t('mention.fileLines')
   const hash = query.indexOf('#')
   const namePart = hash < 0 ? query : query.slice(0, hash)
   const headPart = hash < 0 ? '' : query.slice(hash + 1)
@@ -122,8 +130,9 @@ export function mentionCandidates({ query, editor, notes, headings }) {
       if (!q || lower(selectionWord()).startsWith(q) || lower(token.slice(1)).startsWith(q) || lower(nameOf(current)).startsWith(q)) {
         out.push({
           kind: 'selection',
-          label: t('mention.selection.label', { word: selectionWord(), note: current, range: rangeText(lines.from, lines.to) }),
-          detail: editor.dirty ? t('mention.fileLines.dirty') : fileLines,
+          label: selectionLabel(current, lines, editor.excerpt, editor.other),
+          // 行の番号は保存したファイルで数える。保存前の変更があるときだけ、ずれることがあると短く添える。
+          detail: editor.dirty ? t('mention.selection.dirty') : '',
           warn: Boolean(editor.dirty),
           insert: token,
         })

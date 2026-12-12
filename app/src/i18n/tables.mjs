@@ -1,6 +1,7 @@
 // ファイルごとの表（i18n/<ファイル名>.mjs）を1つにまとめる。新しい表を足したら、ここに1行と TABLE_FILES に1つ足す。
 import access from './access.mjs'
 import calendar from './calendar.mjs'
+import chatChips from './chat-chips.mjs'
 import complete from './complete.mjs'
 import dialogs from './dialogs.mjs'
 import files from './files.mjs'
@@ -31,6 +32,7 @@ import server from './server.mjs'
 export const TABLE_FILES = Object.freeze({
   'access': access,
   'calendar': calendar,
+  'chat-chips': chatChips,
   'complete': complete,
   'dialogs': dialogs,
   'files': files,

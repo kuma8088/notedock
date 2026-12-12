@@ -11,6 +11,8 @@ const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), '
 const main = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8')
 const iconsSrc = fs.readFileSync(new URL('../src/icons.mjs', import.meta.url), 'utf8')
 const lucideText = fs.readFileSync(new URL('../scripts/licenses/lucide.txt', import.meta.url), 'utf8')
+// 表の右上のボタンと、表を広げた窓の閉じるボタン（0.1.18）は、index.html ではなく table-size.mjs が絵を入れる。
+const tableSizeSrc = fs.readFileSync(new URL('../src/table-size.mjs', import.meta.url), 'utf8')
 const section = (id, end) => html.slice(html.indexOf(id), html.indexOf(end, html.indexOf(id)))
 const bar = section('<header id="bar">', '</header>')
 const toolbar = section('<div id="toolbar"', '<input id="toolbar-image"')
@@ -43,6 +45,7 @@ test('使うアイコンはすべて写してあり、写したアイコンは�
   for (const name of ['sun', 'moon', 'columns-2', 'panel-right-close', 'letter-h']) assert.ok(iconsSrc.includes(`'${name}'`), name)
   for (const level of [1, 2, 3, 4, 5, 6]) used.add(`heading-${level}`)
   for (const name of ['sun', 'panel-right-close']) used.add(name)
+  for (const m of tableSizeSrc.matchAll(/iconElement\('([^']+)'/g)) used.add(m[1])
   assert.deepEqual([...used].filter((name) => !ICONS[name]), [])
   assert.deepEqual(Object.keys(ICONS).filter((name) => !used.has(name)), [])
   for (const [name, parts] of Object.entries(ICONS)) {
@@ -165,7 +168,7 @@ test('明るさ・右に分ける・見出しのボタンは、状態を変え�
 })
 
 test('main.mjs のつなぎ：起動でアイコンと札を用意し、状態の変わるボタンは icons.mjs の関数で絵と名前を変える。ボタンの中身を文字で書き換えない', () => {
-  assert.match(main, /fillIcons\(document\)\n(\s*\/\/.*\n)*\s*setupTips\(document, \{ selector: '#bar button\[aria-label\], #toolbar button\[aria-label\], #note-path \.crumb-note', blocked: /)
+  assert.match(main, /fillIcons\(document\)\n(\s*\/\/.*\n)*\s*setupTips\(document, \{ selector: '#bar button\[aria-label\], #toolbar button\[aria-label\], #note-path \.crumb-note, #chat-open', blocked: /)
   assert.match(main, /showThemeButton\(button, dark\)/)
   assert.match(main, /showSplitButton\(button, open\)/)
   assert.match(main, /showHeadingButton\(bar\.querySelector\('\[data-action="heading"\]'\), format\.heading\)/)
@@ -232,7 +235,7 @@ test('上の段が1段に収まらないか、パンくずが切れるときだ�
   // ノートの名前は Tab で移れて、札に場所の全体が出る。
   const crumbs = main.slice(main.indexOf('function renderCrumbs('), main.indexOf('// ---- 上の段を1段に収める'))
   assert.match(crumbs, /name\.tabIndex = 0\n\s*name\.setAttribute\('aria-label', \[vaultLabel \|\| 'Vault', \.\.\.parts\]\.join\(' › '\)\)/)
-  assert.match(main, /selector: '#bar button\[aria-label\], #toolbar button\[aria-label\], #note-path \.crumb-note'/)
+  assert.match(main, /selector: '#bar button\[aria-label\], #toolbar button\[aria-label\], #note-path \.crumb-note, #chat-open'/)
 })
 
 test('保存の状態：ふだん出る短い状態は短く、何かをしてほしい知らせは表示の言語で出す（0.1.8 から文字は i18n/main.mjs）', () => {

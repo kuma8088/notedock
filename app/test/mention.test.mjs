@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { applyMention, headingTarget, unwritableCount, lineToken, mentionCandidates, mentionQuery, noteForName, sectionsOf, writablePath } from '../src/mention.mjs'
+import { applyMention, headingTarget, unwritableCount, lineToken, mentionCandidates, mentionQuery, noteForName, sectionsOf, selectionLabel, writablePath } from '../src/mention.mjs'
 
 test('@ の語。英数字のあと（メールアドレスなど）では出さない。置き換えるのは @ からカーソルまで', () => {
   assert.deepEqual(mentionQuery('@', 1), { from: 0, to: 1, query: '' })
@@ -64,8 +64,8 @@ test('並びは 選んでいる行・開いているノート・ほかのノー�
     ['note', '@daily/plan-2.md'],
     ['heading', '@Home.md#L1-5'],
   ])
-  assert.equal(list[0].label, '選んでいる行：Home.md の12〜18行目')
-  assert.match(list[0].detail, /ファイルの行番号/)
+  assert.equal(list[0].label, '12〜18行目')
+  assert.equal(list[0].detail, '')
 })
 
 test('打った文字で絞る。名前の頭が合うものが先', () => {
@@ -85,7 +85,7 @@ test('保存していない変更があると、添え書きで知らせる', ()
     notes: NOTES,
     headings: { path: 'Home.md', sections: [{ level: 1, text: '上', line: 1, to: 5 }], dirty: true },
   })
-  assert.match(list[0].detail, /行がずれる/)
+  assert.equal(list[0].detail, '保存前の変更で行がずれることがあります')
   assert.equal(list[0].warn, true)
   assert.match(list.at(-1).detail, /保存していない変更は入りません/)
 })
@@ -132,4 +132,16 @@ test('先頭の YAML は、閉じの行の後ろに空白があっても見分�
 test('見出しの候補にも、ファイルの行番号だと添える', () => {
   const list = mentionCandidates({ query: 'm#', editor: { path: null }, notes: ['m.md'], headings: { path: 'm.md', sections: [{ level: 1, text: '上', line: 3, to: 5 }], dirty: false } })
   assert.equal(list.at(-1).detail, 'm.md の3〜5行目（ファイルの行番号）')
+})
+
+test('選んでいる行の候補は「10行目：選んだ文の最初…」。場所は出さず、別のノート（右の枠）のときだけ名前を添える。入る文は変えない（log-075 の 3A）', () => {
+  const pick = (editor) => mentionCandidates({ query: '', editor, notes: NOTES, headings: null })[0]
+  const one = pick({ path: 'memo/plan.md', lines: { from: 10, to: 10 }, excerpt: 'Obsidian などで .md のノートを…', dirty: false, other: false })
+  assert.equal(one.label, '10行目：Obsidian などで .md のノートを…')
+  assert.equal(one.insert, '@memo/plan.md#L10')
+  assert.equal(one.detail, '')
+  assert.equal(pick({ path: 'memo/plan.md', lines: { from: 10, to: 12 }, excerpt: '短い', other: false }).label, '10〜12行目：短い')
+  assert.equal(pick({ path: 'memo/plan.md', lines: { from: 10, to: 12 }, excerpt: '短い', other: true }).label, 'plan の10〜12行目：短い')
+  assert.equal(pick({ path: 'memo/plan.md', lines: { from: 3, to: 3 }, excerpt: '', other: false }).label, '3行目')
+  assert.equal(selectionLabel('a/b.md', { from: 1, to: 2 }, 'x', true), 'b の1〜2行目：x')
 })

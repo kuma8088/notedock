@@ -8,6 +8,8 @@ import { plainTitle } from './task-buckets.mjs'
 import { sameTaskTable, taskOfLink } from './task-check.mjs'
 import { sameRelated } from './task-related.mjs'
 import { sameTagColors, tagColorOf } from './tag-colors.mjs'
+import { tableHead } from './table-model.mjs'
+import { tableKey } from './table-widths.mjs'
 import { TASK_LINK_LABELS, isTaskLinkLabel } from './task-convert.mjs'
 import { propLinkTarget } from './task-delete.mjs'
 import { isTaskItems } from './tasks.mjs'
@@ -267,6 +269,23 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
   const doc = state.doc
   const tree = ensureSyntaxTree(state, doc.length, 500) ?? syntaxTree(state)
   const calloutFor = new Map(findCallouts(state).map((c) => [c.from, c]))
+  // ノートの一番上の段にある表（表の部品で描く表）の見分け（0.1.18）。index は何番目の表か、nth は同じ見出しの表のうち何番目か。
+  // present は全部の表の見出しと nth の一覧（ほかの表の覚えた幅を使わないため。table-widths.mjs の pickTableEntry）。
+  const tableKeys = []
+  {
+    const seen = new Map()
+    for (let n = tree.topNode.firstChild; n; n = n.nextSibling) {
+      if (n.name !== 'Table') continue
+      const head = tableHead(doc.sliceString(doc.lineAt(n.from).from, doc.lineAt(n.to).to))
+      const id = JSON.stringify(head)
+      const nth = seen.get(id) ?? 0
+      seen.set(id, nth + 1)
+      tableKeys.push({ index: tableKeys.length, nth, head })
+    }
+    const present = new Set(tableKeys.map((key) => tableKey(key.head, key.nth)))
+    for (const key of tableKeys) key.present = present
+  }
+  let tableCount = 0
 
   const blockSpan = (from, to) => ({ from: doc.lineAt(from).from, to: doc.lineAt(to).to })
   const linkClass = (href) => {
@@ -559,6 +578,8 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
           return false
         case 'Table': {
           const span = blockSpan(from, to)
+          // 列の幅を覚える表の見分け（上の tableKeys。0.1.18）。文字のまま見せている表も数える（カーソルを入れても番号がずれないように）。
+          const key = node.node.parent?.name === 'Document' ? tableKeys[tableCount++] : null
           if (touches(span.from, span.to)) {
             eachLine(state, span.from, span.to, (line) => addLine(line.from, 'cm-table-source'))
             return false
@@ -568,7 +589,7 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
             eachLine(state, span.from, span.to, (line) => addLine(line.from, 'cm-table-source'))
             return undefined
           }
-          const widget = new TableWidget(doc.sliceString(span.from, span.to), ctx, locked)
+          const widget = new TableWidget(doc.sliceString(span.from, span.to), ctx, locked, key)
           add(span.from, span.to, Decoration.replace({ widget, block: true }))
           return false
         }

@@ -19,8 +19,9 @@ import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/s
 import { EditorView, crosshairCursor, drawSelection, dropCursor, hoverTooltip, keymap, rectangularSelection } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 
-import { bindChatCode, CHAT_PARTNER_TEXT, chatImageUrl, chatLinkFromHash, fileUrl, keepChatDraft, markKeyRefused, needTicketUrl, recalledChatLink, sendFailText, setFileKey, stashBindCode, takeChatDraft, takeKeyRefused, ticketFromHash, tokenFromHash } from './access.mjs'
-import { appearanceVars } from './appearance.mjs'
+import { bindChatCode, rememberChatLink, CHAT_PARTNER_TEXT, chatImageUrl, chatLinkFromHash, fileUrl, keepChatDraft, markKeyRefused, needTicketUrl, recalledChatLink, sendFailText, setFileKey, stashBindCode, takeChatDraft, takeChatDraftChips, takeKeyRefused, ticketFromHash, tokenFromHash } from './access.mjs'
+import { appearanceVars, noteWidthChoice } from './appearance.mjs'
+import { pickTableEntry, rememberTableWidths, tableWidthsFor } from './table-widths.mjs'
 import { findHeading, hashKeys, hashMarkField, hashTooltipClass, headingsOf, linkCompletion, tagCompletion, wikiLinkCompletion } from './complete.mjs'
 import { calendarModel, shiftMonth } from './calendar.mjs'
 import { createTimelineSide } from './timeline-side.mjs'
@@ -31,7 +32,7 @@ import { copyText } from './copy.mjs'
 import { IS_MAC, isBodyKey, isChatSendKey, keyLabel, localizeKeyHints } from './keys.mjs'
 import { HOTKEY_COMMANDS, applyHotkeyHints, builtinKeys, hotkeyMarks, hotkeyProblem, resolveHotkeys, sameHotkeyMarks, sameHotkeys, saveHotkey, writtenHotkeys } from './hotkeys.mjs'
 import { openHotkeySettings } from './hotkey-settings.mjs'
-import { formatDateTime, knowsAutoLanguage, languageSettingOf, saveLanguageSetting, t, tn } from './i18n/index.mjs'
+import { formatDateTime, knowsAutoLanguage, language, languageSettingOf, saveLanguageSetting, t, tn } from './i18n/index.mjs'
 import './html-text.mjs'
 import { isExternal, normalizeKey, relativeHref, resolveHref, wikiLinkOf } from './links.mjs'
 import { absolutePath, ancestorsOf, buildTree, checkNewNote, childFolders, defaultNoteDir, newNotePath, noteFolders, planFailure, rememberPlace, resolvePasted, searchFolders } from './files.mjs'
@@ -49,9 +50,11 @@ import { createSaver } from './save.mjs'
 import { createSplit } from './split.mjs'
 import { calloutSpec, checklistSpec, codeBlockSpec, commentSpec, currentFormat, headingSpec, horizontalRuleSpec, inlineSpec, lineKindSpec, linkSpec, tableSpec } from './toolbar.mjs'
 import { createConnectionWatch, createVersionWatch, newerToShow } from './connection.mjs'
-import { linesFrom, selectedLines } from './lines.mjs'
+import { excerptFrom, linesFrom, selectedExcerpt, selectedLines } from './lines.mjs'
 import { aliasHits, bodyHits, lineParts } from './switcher-search.mjs'
-import { applyMention, headingTarget, mentionCandidates, mentionQuery, sectionsOf, unwritableCount } from './mention.mjs'
+import { applyMention, headingTarget, mentionCandidates, mentionQuery, sectionsOf, unwritableCount, writablePath } from './mention.mjs'
+import { CHAT_TEXT_MAX, chipFromToken, chipLabel, chipToken, splitChips, tooLongBy, uniqueChips, withChips } from './chat-chips.mjs'
+import { RESUME_GAP_MS, createLogTurns, reconnectPlan, waitingForPartner } from './chat-reconnect.mjs'
 import { slashCandidates, slashQuery } from './slash.mjs'
 import { beginTableCell, historyStep, showMenu } from './widgets.mjs'
 import { TASK_FOLDER, frontmatterBlock, isTaskItems, isTaskNote } from './tasks.mjs'
@@ -94,7 +97,7 @@ function setRightOpen(open) {
 // 右の枠が操作中か（右の枠で使う）。左から ACTIVE で知らされる。
 let paneActive = false
 // 左の枠で使う。右の枠から OPENED と STATE で知らされた、右の枠のノートの様子。
-let rightState = { path: null, dirty: false, headings: null, lines: null, related: false }
+let rightState = { path: null, dirty: false, headings: null, lines: null, excerpt: '', related: false }
 // 右の枠の準備ができたら開いてもらうノート。分けた直後や、分けてすぐ右で開くときに使う。
 let rightWant = null
 // 右の枠が最後に知らせてきた、開いているノート。同じノートの OPENED は見出しの更新として扱う。
@@ -475,9 +478,9 @@ async function saveBeforeReload() {
   return 'saved'
 }
 
-// 版や言語が変わって読み込み直すとき、チャット欄に送らずに残していた文を退避する。チャット欄を組むとき（setupChatBox）に戻す（0.1.9 のレビュー）。
+// 版や言語が変わって読み込み直すとき、チャット欄に送らずに残していた文と、@ で選んだ札を退避する。チャット欄を組むとき（setupChatBox）に戻す（0.1.9 のレビュー）。
 function reloadKeepingChat() {
-  keepChatDraft(sessionStore, $('chat-input').value)
+  keepChatDraft(sessionStore, $('chat-input').value, pinnedChips())
   location.reload()
 }
 
@@ -1169,8 +1172,41 @@ function extensionsFor(path, canEdit) {
 // リンクの解決などに使う、開いているノートの情報。作り直すとき（タスクを作ったあと）も同じ中身にする。
 // onTaskCheck：タスクへのリンクのチェックボックスを押したとき（K3）。小窓の noteContext には入れない（押せないまま）。
 // onCodeCopy：コードのかたまりのコピーのボタンを押したとき（0.1.7）。小窓には入れない（ボタンを出さない）。
+// tableWidths：表の列の幅（0.1.18）。get は覚えた幅、save は1つの表の幅を覚える（null なら元に戻す）。小窓とチャットの吹き出しには入れない（つまみを出さない）。
 function noteContextFor(path, canEdit) {
-  return noteContext.of({ path, known, assets, newNoteDir: defaultNoteDir(path, noteFolders(notes)), api, editable: canEdit, onTaskCheck: checkTask, onCodeCopy: copyCode })
+  return noteContext.of({ path, known, assets, newNoteDir: defaultNoteDir(path, noteFolders(notes)), api, editable: canEdit, onTaskCheck: checkTask, onCodeCopy: copyCode, tableWidths: tableWidthsOf(path) })
+}
+
+// ---- 表の列の幅（0.1.18。A-004 log-071 の 1A・2A） ----
+// ノートを開いたときにサーバーから一緒に届いた幅（GET /api/note の tableWidths）を、ノートのパスごとに持つ。
+// 変えたら、ここをすぐ直してから（書き直した表もすぐ同じ幅で描くため）、サーバーに1つの表の分だけ送る。
+const tableWidthCache = new Map()
+const tableWidthKey = (path) => path.normalize('NFC')
+
+// key は表の見分け { index, nth, head, present }（preview.mjs が数える。table-widths.mjs）。
+function tableWidthsOf(path) {
+  return {
+    get: (key) => tableWidthsFor(tableWidthCache.get(tableWidthKey(path)), key, key.present),
+    save: (key, widths) => saveTableWidths(path, key, widths),
+  }
+}
+
+async function saveTableWidths(path, key, widths) {
+  const cacheKey = tableWidthKey(path)
+  const entries = tableWidthCache.get(cacheKey)
+  // 見出しを直した・列を足した前の覚えが当たっていたら、それも差し替える（同じ表の覚えを2つ残さない）。
+  const picked = pickTableEntry(entries, key, key.present)
+  const from = picked ? { head: picked.head, nth: picked.nth ?? 0 } : null
+  const { index, nth, head } = key
+  tableWidthCache.set(cacheKey, rememberTableWidths(entries, key, widths, from))
+  let result = null
+  try {
+    result = await request('/api/table-widths', { method: 'PUT', body: JSON.stringify({ path, index, nth, head, widths, from }) })
+  } catch {
+    // 下で知らせる。
+  }
+  if (result?.ok && Array.isArray(result.data?.tableWidths)) tableWidthCache.set(cacheKey, result.data.tableWidths)
+  else showMessage(result?.data?.errors?.[0] ?? t('main.tableWidthsFailed'))
 }
 
 function onUpdate(update) {
@@ -1273,6 +1309,8 @@ function applyMode(requested) {
 const CLEAN_STATES = new Set(['saved', 'updated', 'readonly'])
 
 const CHAT_POLL_MS = 1500
+// つなぎ直したときの「〇〇につなぎました」をチャット欄に出しておく長さ（0.1.18。AI の判断。読み終えられる長さ）。
+const CHAT_CONNECTED_NOTE_MS = 15_000
 const CHAT_WAIT_MS = 30 * 60 * 1000
 // 見出しをつかんでから、これだけ動かしたら移動を始める（px）。
 const CHAT_DRAG_START = 5
@@ -1343,9 +1381,10 @@ function readerView(parent, text) {
 // 選んでいる行と見出しの節の行は、Mod が送るときに保存したファイルから読んで文に添える。
 const MENTION_FRESH_MS = 5000
 function editorForMention() {
-  if (rightActive()) return { path: rightState.path, lines: rightState.lines, dirty: rightState.dirty }
+  // 右の枠で、左とは別のノートの行を選んでいるときだけ、候補にノートの名前を添える（other）。
+  if (rightActive()) return { path: rightState.path, lines: rightState.lines, dirty: rightState.dirty, excerpt: rightState.excerpt, other: rightState.path !== currentPath }
   if (!currentPath || !view) return { path: null, lines: null, dirty: false }
-  return { path: currentPath, lines: selectedLines(view.state), dirty: !CLEAN_STATES.has($('status').dataset.state) }
+  return { path: currentPath, lines: selectedLines(view.state), dirty: !CLEAN_STATES.has($('status').dataset.state), excerpt: selectedExcerpt(view.state), other: false }
 }
 function noteIsDirty(path) {
   if (!path) return false
@@ -1353,7 +1392,8 @@ function noteIsDirty(path) {
   return path === currentPath && Boolean(view) && !CLEAN_STATES.has($('status').dataset.state)
 }
 // commandsOf は、Mod が渡したスラッシュコマンドの一覧を返す（文の先頭で / を打ったときの候補）。
-function setupMentions(input, commandsOf) {
+// onPick は、@ でノートや行を選んだときに呼ぶ（0.1.18、log-076）。入力欄には場所を入れず、チャット欄が札にする。
+function setupMentions(input, commandsOf, onPick = null) {
   const list = $('chat-mentions')
   const saved = new Map() // 場所 → { at, sections }。見出しの行は保存した中身から数える。
   let items = []
@@ -1396,6 +1436,20 @@ function setupMentions(input, commandsOf) {
     // 打ち進めたあとでも合うよう、語の場所はその場で取り直す。
     const here = slashQuery(input.value, input.selectionStart ?? 0) ?? mentionQuery(input.value, input.selectionStart ?? 0) ?? at
     if (!item || !here) return
+    const chip = onPick && MENTION_CHIP_KINDS.has(item.kind) ? chipFromToken(item.insert) : null
+    if (chip) {
+      // 打っていた「@…」は消し、選んだものは入力欄の上の札にする。
+      input.focus()
+      input.setSelectionRange(here.from, here.to)
+      if (!document.execCommand?.('delete')) {
+        input.value = input.value.slice(0, here.from) + input.value.slice(here.to)
+        input.dispatchEvent(new Event('input'))
+      }
+      input.setSelectionRange(here.from, here.from)
+      onPick({ ...chip, ...(item.kind === 'heading' ? { label: item.label } : {}) })
+      close()
+      return
+    }
     const next = applyMention(input.value, here, item.insert)
     input.focus()
     // 取り消し（Cmd+Z）で戻せるよう、打ったのと同じ形で入れる。使えなければ値を直接替える。
@@ -1569,6 +1623,35 @@ const CHEVRON_DOWN = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidde
 
 // 設定画面の「Claude に頼める設定」の例を、エディターのチャット欄に入れる（0.1.15）。setupChatBox が作る。
 let putInChat = null
+// 入力欄の上の札を、エディターで選んでいる行に合わせて描き直す（0.1.18）。setupChatBox が作る。
+let refreshChatChips = null
+// @ で選んだ札。読み込み直す前に退避する（reloadKeepingChat）。setupChatBox が作る。
+let pinnedChips = () => []
+// @ の候補のうち、札にするもの（選んでいる行・開いているノート・ほかのノート・見出し）。スラッシュコマンドは今までどおり入力欄に入れる。
+const MENTION_CHIP_KINDS = new Set(['selection', 'current', 'note', 'heading'])
+
+// 札1つ（入力欄の上と吹き出しで同じ見た目）。onRemove があれば × を付ける。
+function chipElement(chip, current, onRemove = null) {
+  const node = document.createElement('span')
+  node.className = 'chat-chip'
+  const label = document.createElement('span')
+  label.className = 'chat-chip-label'
+  label.textContent = chipLabel(chip, current)
+  node.title = label.textContent
+  node.append(label)
+  if (onRemove) {
+    const remove = document.createElement('button')
+    remove.type = 'button'
+    remove.className = 'chat-chip-remove'
+    remove.setAttribute('aria-label', t('chat-chips.remove'))
+    remove.title = t('chat-chips.remove')
+    remove.textContent = '×'
+    remove.addEventListener('mousedown', (event) => event.preventDefault())
+    remove.addEventListener('click', onRemove)
+    node.append(remove)
+  }
+  return node
+}
 
 // チャット枠はいつも出す。前は ?chat=1 のときだけ出していたが、開き方によっては付かず、枠が消えていた（2026-11-08）。
 function setupChatBox() {
@@ -1608,14 +1691,75 @@ function setupChatBox() {
     sizeInput()
   }).observe(input)
   let commands = [] // Mod が log.json に入れたスラッシュコマンドの一覧（古い Mod なら空）
-  const mentions = setupMentions(input, () => commands)
+  // 入力欄の上の札（0.1.18、log-076）。エディターで選んでいる行は自分で札になり、× で外せる（外した選択は、選び直すまで出さない）。
+  // @ で選んだノートや行も札にする。送るときに、札の場所を文の頭に付ける（withChips）。
+  const chipsBox = $('chat-chips')
+  // 読み込み直す前に退避した札を戻す。退避するのは @ で選んだ札だけ。選んでいる行の札と × で外した印は、読み込み直すとエディターの選択が消えるので覚えない。
+  let pinned = takeChatDraftChips(sessionStore)
+  pinnedChips = () => pinned
+  let dismissed = ''
+  const autoChip = () => {
+    const editor = editorForMention()
+    if (!editor.path || !editor.lines || !writablePath(editor.path)) return null
+    return { path: editor.path, from: editor.lines.from, to: editor.lines.to, auto: true }
+  }
+  const currentChips = () => {
+    const auto = autoChip()
+    // 何も選んでいなくなったら、外した印も忘れる（同じ行を選び直したら、また札にする）。
+    if (!auto) dismissed = ''
+    return uniqueChips([...(auto && chipToken(auto) !== dismissed ? [auto] : []), ...pinned])
+  }
+  const drawChips = () => {
+    const list = currentChips()
+    chipsBox.replaceChildren(
+      ...list.map((chip) =>
+        chipElement(chip, currentPath, () => {
+          const key = chipToken(chip)
+          pinned = pinned.filter((other) => chipToken(other) !== key)
+          const auto = autoChip()
+          if (auto && chipToken(auto) === key) dismissed = key
+          drawChips()
+          input.focus()
+        }),
+      ),
+    )
+    chipsBox.hidden = !list.length
+    recheckLength()
+  }
+  // 送る文。札の場所（@場所#L10 など）を文の頭に付ける。Claude に届く中身は、0.1.17 で @ を入力欄に入れたときと同じ。
+  const outgoing = () => {
+    let text = withChips(currentChips(), input.value.trim())
+    if (images.length) {
+      text = `${text || CHAT_IMAGE_ONLY}\n\n${CHAT_IMAGE_NOTE}\n${images.map((image) => `- ${image.path}`).join('\n')}`
+    }
+    return text
+  }
+  // 長すぎて送れないときは、何文字減らせばよいかを出す（0.1.18）。文・札・画像を変えたら数を書き直し、送れる長さになったら消す。
+  let longNote = ''
+  const sayTooLong = (text) => {
+    const over = tooLongBy(text)
+    if (over) say((longNote = tn('main.chat.tooLong', over, { max: CHAT_TEXT_MAX })))
+    else if (longNote && wait.textContent === longNote) say('')
+    return over > 0
+  }
+  const recheckLength = () => {
+    if (longNote && wait.textContent === longNote) sayTooLong(outgoing())
+  }
+  input.addEventListener('input', recheckLength)
+  refreshChatChips = drawChips
+  const mentions = setupMentions(input, () => commands, (chip) => {
+    pinned = uniqueChips([...pinned, chip])
+    if (chipToken(chip) === dismissed) dismissed = ''
+    drawChips()
+  })
+  drawChips()
   let waiting = 0
   let timer = 0
   let lastFor = 0
   let logStamp = -1
   let working = 0
   let shown = []
-  let logSeq = 0
+  const logTurns = createLogTurns(() => chatLink)
   let images = []
   const say = (text) => {
     wait.textContent = text
@@ -1630,20 +1774,135 @@ function setupChatBox() {
   const readOwner = (got) => {
     partner = got?.partner === 'live' || got?.partner === 'gone' ? got.partner : 'none'
     noPartner = partner !== 'live'
-    $('chat-owner').hidden = !noPartner
-    if (noPartner) $('chat-owner').textContent = CHAT_PARTNER_TEXT[partner]
+    // つながっていたチャットの印が古いだけのとき（closed でない gone）は、戻るのを待つ案内を出す。押し直しは勧めない。
+    // 60秒たって一覧を出すときは、案内をしまって一覧の見出しに替える。一覧に出すチャットも無ければ「ノートを開く」の案内に戻す。
+    if (noPartner) {
+      const coming = waitingForPartner({ partner, closed: Boolean(got?.closed), goneMs: Number(got?.goneMs) || 0, resumedAt })
+      $('chat-owner').textContent = coming ? t('main.chat.waitingPartner') : CHAT_PARTNER_TEXT[partner]
+    }
+    // 見出しは、チャットが動いているフォルダーの名前だけ（0.1.18、log-076。「Claude」と最初に送った文は出さない）。
     if (partner === 'none') {
       $('chat-title').textContent = t('main.chat.notConnected')
       $('chat-title').title = $('chat-title').textContent
-    } else if (got?.title && !$('chat-title').dataset.fromLog) {
-      $('chat-title').textContent = `Claude · ${got.title}`
-      $('chat-title').title = $('chat-title').textContent
+      delete $('chat-title').dataset.fromLog
+    } else if (!$('chat-title').dataset.fromLog) {
+      // index.html の見出しは空（読み込みの一瞬に「Claude」と出さない。log-076）。名前の分からないチャットにつながっても、空や「つながっていません」のまま残さない。
+      // 終わったチャットの印に名前がないときは、出ていた名前のままにする。
+      const name = got?.project || (partner === 'live' || !$('chat-title').textContent ? t('main.chat.pickNoName') : '')
+      if (name) {
+        $('chat-title').textContent = name
+        $('chat-title').title = name
+      }
     }
+    // つないだ相手がもう答えないのに「〇〇 につなぎました」を残さない。
+    if (noPartner && connectedNote && wait.textContent === connectedNote) say('')
+    if (noPartner) void offerChats(got)
+    else drawPicker([]) // 隠すだけにすると、次に同じ一覧が要るときに「もう出した」とみなして出ない
+    // 一覧を出しているあいだは、「ノートを開く」を押す案内をしまう（1.5秒ごとの読み直しで出したり消したりしない）。
+    $('chat-owner').hidden = !noPartner || !pick.hidden
     syncSend()
   }
-  const refreshOwner = () => document.body.dataset.locked || panel.hidden ? Promise.resolve() : request('/api/chat-reply').then(({ data }) => readOwner(data)).catch(() => {})
+  // つながっていないとき（partner が none か gone）のつなぎ直し（0.1.18、log-076）。決め方は chat-reconnect.mjs の reconnectPlan。
+  // 一覧の番号はサーバーがこの起動のあいだだけ使えるように作ったもので、結び付けのフォルダーの名前ではない。
+  const pick = $('chat-pick')
+  const autoTried = new Set()
+  let offerBusy = false
+  let lastOffer = 0
+  let resumedAt = 0 // スリープなどで止まっていたこのページが動き出した時刻
+  let lastRound = Date.now()
+  let pickShown = ''
+  let pickedTimer = 0
+  let connectedNote = '' // 出している「〇〇 につなぎました」
+  const connectTo = async (chat) => {
+    const result = await request('/api/chat-pick', { method: 'POST', body: JSON.stringify({ id: chat.id }) }).catch(() => null)
+    const cred = result?.data?.cred
+    if (!result?.ok || typeof cred !== 'string') return false
+    chatLink = cred
+    rememberChatLink(sessionStore, cred)
+    refreshLog()
+    drawPicker([])
+    delete $('chat-title').dataset.fromLog
+    // 返事を待っていた文は前のチャットに送ったもので、その返事はもうこのタブに届かない。待つのをやめ、次の文を送れるようにする。
+    const lost = Boolean(waiting)
+    if (lost) stopWaiting()
+    await refreshOwner()
+    void sendState()
+    // 本人が見ているチャット欄にも、どこにつないだかを出す（チャットの帯は Claude アプリの側にしか出ないため）。
+    const name = chat.name || t('main.chat.pickNoName')
+    const note = lost ? t('main.chat.connectedLost', { name }) : t('main.chat.connectedTo', { name })
+    say(note)
+    connectedNote = lost ? '' : note
+    clearTimeout(pickedTimer)
+    // 返事を受け取れないことは、見逃さないよう、次の知らせが出るまで残す。
+    if (lost) return true
+    pickedTimer = setTimeout(() => {
+      if (wait.textContent === note) say('')
+    }, CHAT_CONNECTED_NOTE_MS)
+    return true
+  }
+  const drawPicker = (chats) => {
+    const key = JSON.stringify(chats)
+    if (key === pickShown) return
+    pickShown = key
+    pick.hidden = !chats.length
+    $('chat-owner').hidden = chats.length > 0 || !noPartner
+    if (!chats.length) {
+      pick.replaceChildren()
+      return
+    }
+    const head = document.createElement('p')
+    head.className = 'chat-pick-head'
+    head.textContent = t('main.chat.pickTitle')
+    const buttons = chats.map((chat) => {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'chat-pick-item'
+      const time = chat.started ? new Date(chat.started).toLocaleTimeString(language() === 'ja' ? 'ja-JP' : 'en-US', { hour: 'numeric', minute: '2-digit' }) : ''
+      button.textContent = time ? t('main.chat.pickStarted', { name: chat.name || t('main.chat.pickNoName'), time }) : chat.name || t('main.chat.pickNoName')
+      button.addEventListener('click', async () => {
+        button.disabled = true
+        if (!(await connectTo(chat))) {
+          button.disabled = false
+          say(t('main.chat.pickFailed'))
+        }
+      })
+      return button
+    })
+    pick.replaceChildren(head, ...buttons)
+  }
+  const offerChats = async (got) => {
+    const closed = Boolean(got?.closed)
+    if (offerBusy || Date.now() - lastOffer < CHAT_POLL_MS / 2) return
+    offerBusy = true
+    lastOffer = Date.now()
+    try {
+      const result = await request('/api/chat-candidates').catch(() => null)
+      const chats = Array.isArray(result?.data?.chats) ? result.data.chats : []
+      if (!noPartner) return
+      const plan = reconnectPlan({ partner, closed, goneMs: Number(got?.goneMs) || 0, resumedAt, chats, tried: autoTried })
+      if (plan.auto) {
+        autoTried.add(plan.auto)
+        if (await connectTo(chats.find((chat) => chat.id === plan.auto))) return
+        drawPicker(chats)
+        return
+      }
+      drawPicker(plan.list)
+    } finally {
+      offerBusy = false
+    }
+  }
+  // つなぎ替える前に頼んだ答えがあとから届いても、新しい相手の様子として読まない（link で見分ける）。
+  const refreshOwner = () => {
+    if (document.body.dataset.locked || panel.hidden) return Promise.resolve()
+    const link = chatLink
+    return request('/api/chat-reply').then(({ data }) => {
+      if (link === chatLink) readOwner(data)
+    }).catch(() => {})
+  }
   refreshOwner()
   setInterval(() => {
+    if (Date.now() - lastRound > RESUME_GAP_MS) resumedAt = Date.now()
+    lastRound = Date.now()
     if (!document.hidden) refreshOwner()
   }, CHAT_POLL_MS)
 
@@ -1709,7 +1968,7 @@ function setupChatBox() {
   watchSearch()
   window.addEventListener('resize', syncTop)
   // 本文の下の余白（style.css の --chat-pad）を、下に置いたチャット欄の実際の高さに合わせる（0.1.16、A-004 log-060）。本文を一番下までスクロールすれば、最後の行がチャット欄の上に出る。
-  // たたんでいるあいだは「Claude」のボタンの上の端まで（ボタンの高さと窓の下の端からの間で約 45px）の余白をとり、最後の行がボタンにかからない所まで出せるようにする（A-004 log-061）。
+  // たたんでいるあいだは吹き出しのボタンの上の端まで（ボタンの高さと窓の下の端からの間で約 52px）の余白をとり、最後の行がボタンにかからない所まで出せるようにする（A-004 log-061）。
   // 会話を広げた、入力欄が伸びた、高さを変えたとき（チャット欄の大きさが変わる）と、窓の大きさが変わったとき、置き場所を変えたとき、開いたとき・たたんだときに合わせ直す。
   const syncPad = () => {
     const folded = panel.hidden
@@ -1757,6 +2016,7 @@ function setupChatBox() {
     const before = input.value.replace(/\s+$/, '')
     input.value = before ? `${before}\n${text}` : text
     sizeInput()
+    recheckLength()
     input.focus()
     input.setSelectionRange(input.value.length, input.value.length)
   }
@@ -1889,7 +2149,15 @@ function setupChatBox() {
       const reader = item.kind === 'assistant' ? readerView(row, item.text) : null
       if (item.kind === 'user') {
         // 添付した画像は、場所の文字ではなく小さな見本で見せる。
-        const { body, images: names } = splitChatImages(item.text)
+        const { body: withPlaces, images: names } = splitChatImages(item.text)
+        // 頭の1行の場所（チャット欄の札から付けたもの）は、入力欄の上と同じ札で見せる（0.1.18、log-076）。
+        const { chips, body } = splitChips(withPlaces)
+        if (chips.length) {
+          const strip = document.createElement('div')
+          strip.className = 'chat-bubble-chips'
+          strip.append(...chips.map((chip) => chipElement(chip, currentPath)))
+          row.append(strip)
+        }
         if (body && !CHAT_IMAGE_ONLY_BODIES.includes(body)) row.append(body)
         if (names.length) {
           const strip = document.createElement('div')
@@ -1919,18 +2187,27 @@ function setupChatBox() {
     const selection = getSelection()
     return selection && !selection.isCollapsed && log.contains(selection.anchorNode)
   }
+  // つなぎ替えたら、前のチャットの会話とコマンドを消す（見出しは connectTo と readOwner が替える）。
+  const clearLog = () => {
+    commands = []
+    working = 0
+    showWorking()
+    renderLog([])
+    logStamp = -1
+  }
   const refreshLog = async () => {
-    const seq = ++logSeq
+    const turn = logTurns.start()
+    if (turn.switched) clearLog()
     try {
       const { data } = await request('/api/chat-log')
-      // 遅れて届いた古い応答で、新しい表示を上書きしない。
-      if (!data || seq !== logSeq) return
+      // 遅れて届いた古い応答や、つなぎ替える前のチャットの会話で、新しい表示を上書きしない。
+      if (!data || !turn.fresh()) return
       commands = Array.isArray(data.commands) ? data.commands : []
       working = data.working && Date.now() - (data.at ?? 0) < CHAT_STALE_MS ? data.working : 0
       showWorking()
       // つながっているチャットの名前を出す（Modが分かる範囲で書いたもの）。まだ読めていなければ、プロジェクトの名前を出す。
-      if (partner !== 'none' && (data.title || data.project)) {
-        const name = data.title ? `Claude · ${data.title}` : `Claude · ${data.project}`
+      if (partner !== 'none' && data.project) {
+        const name = data.project
         $('chat-title').textContent = name
         $('chat-title').title = name
         $('chat-title').dataset.fromLog = '1'
@@ -1985,6 +2262,7 @@ function setupChatBox() {
   })
   const poll = async () => {
     if (!waiting) return
+    const mine = waiting
     if (Date.now() - waiting > CHAT_WAIT_MS) {
       stopWaiting()
       say(t('main.chat.noReply'))
@@ -1992,6 +2270,7 @@ function setupChatBox() {
     }
     try {
       const { data: got } = await request('/api/chat-reply')
+      if (waiting !== mine) return // 読んでいるあいだに、待つのをやめた（つなぎ替えた）
       if (got?.for === waiting) {
         arrived(got)
         return
@@ -2039,6 +2318,7 @@ function setupChatBox() {
         return chip
       }),
     )
+    recheckLength()
   }
   const addImages = async (list) => {
     for (const file of list) {
@@ -2095,16 +2375,15 @@ function setupChatBox() {
 
   box.addEventListener('submit', async (event) => {
     event.preventDefault()
-    let text = input.value.trim()
-    if ((!text && !images.length) || waiting || sending || noPartner) return
-    if (images.length) {
-      text = `${text || CHAT_IMAGE_ONLY}\n\n${CHAT_IMAGE_NOTE}\n${images.map((image) => `- ${image.path}`).join('\n')}`
-    }
+    if ((!input.value.trim() && !images.length) || waiting || sending || noPartner) return
+    // 長すぎるときは、切って送らずに知らせる。文・札・画像は残す。
+    const text = outgoing()
+    if (sayTooLong(text)) return
     const at = Date.now()
     sending = true
     syncSend()
     // 送れたことを確かめてから入力欄を空にする。送れなければ、書いた文も画像もそのまま残す。
-    const sent = await sendState({ sendChat: { text: text.slice(0, 4000), at } })
+    const sent = await sendState({ sendChat: { text, at } })
     sending = false
     syncSend()
     if (!sent?.ok) {
@@ -2119,6 +2398,8 @@ function setupChatBox() {
     input.value = ''
     sizeInput()
     mentions.close()
+    pinned = []
+    drawChips()
     images = []
     showImages()
     startWaiting(at)
@@ -2138,9 +2419,10 @@ function setupChatBox() {
   setFolded(start.folded, false, start.remember)
   setExpanded(storage.get('chat-expanded', false))
   // 読み込み直したときは、送ったまま返事がまだの文を待ち続け、届いていて見ていない返事は知らせる。
+  const firstLink = chatLink
   request('/api/chat-reply')
     .then(({ data }) => {
-      if (waiting || !data) return
+      if (waiting || !data || firstLink !== chatLink) return // つなぎ替える前のチャットの返事は、待たないし知らせない
       if (data.sent && data.for !== data.sent && Date.now() - data.sent < CHAT_WAIT_MS) startWaiting(data.sent)
       else if (data.for && data.text) arrived(data, data.for > tabFlags.get('chat-reply-seen') && data.for === tabFlags.get('chat-last-sent'))
     })
@@ -2157,6 +2439,7 @@ function sendState(extra = {}) {
       type: MSG.STATE,
       path: open ? currentPath : null,
       lines: open ? selectedLines(view.state) : null,
+      excerpt: open ? selectedExcerpt(view.state) : '',
       dirty: open && !CLEAN_STATES.has($('status').dataset.state),
       ...(extra.askChat ? { askChat: extra.askChat } : {}),
     })
@@ -2189,6 +2472,7 @@ function putRightState(extra = {}) {
 
 function scheduleState() {
   clearTimeout(stateTimer)
+  refreshChatChips?.()
   stateTimer = setTimeout(sendState, 400)
 }
 
@@ -2831,6 +3115,7 @@ async function openNoteNow(path, { push = true, anchor = '', startMode = 'live',
   const nextMode = sourceOnly ? 'source' : noteMode(startMode)
   mode = nextMode
   // YAMLの中にカーソルを置くと文字で見えてしまうので、本文の先頭から始める。本文の行がないときは閉じの --- のすぐあと（modes.mjs の partCursor と同じ）。
+  tableWidthCache.set(tableWidthKey(path), Array.isArray(note.tableWidths) ? note.tableWidths : [])
   let state = EditorState.create({ doc: note.text, extensions: extensionsFor(path, editable) })
   const front = frontmatterEnd(state.doc)
   if (front !== null) state = state.update({ selection: { anchor: Math.min(front + 1, state.doc.length) }, annotations: Transaction.addToHistory.of(false) }).state
@@ -4859,7 +5144,7 @@ async function openHotkeys() {
     layout: () => periodicState?.dailyLayout,
     choose: choosePeriodicRoot,
   }
-  hotkeySettings = openHotkeySettings({ current: currentHotkeys, check: checkHotkey, change: changeHotkey, mac: IS_MAC, language: languageChoice, periodic, ask: (text) => putInChat?.(text), onClose: () => { hotkeySettings = null } })
+  hotkeySettings = openHotkeySettings({ current: currentHotkeys, check: checkHotkey, change: changeHotkey, mac: IS_MAC, language: languageChoice, noteWidth: noteWidthSetting, periodic, ask: (text) => putInChat?.(text), onClose: () => { hotkeySettings = null } })
 }
 
 // 使えなかったキーの理由を、閉じるボタン付きのお知らせで出す。文が前と同じなら出し直さない。右の枠では出さない（左が同じ設定を読んで出す）。
@@ -5799,7 +6084,7 @@ async function closeSplit() {
   setRightOpen(false)
   rightWant = null
   rightShown = null
-  rightState = { path: null, dirty: false, headings: null, lines: null, related: false }
+  rightState = { path: null, dirty: false, headings: null, lines: null, excerpt: '', related: false }
   syncSplitButton()
   if (reloadAfterSplit) {
     reloadAfterSplit = false
@@ -5886,6 +6171,8 @@ function receiveFromRight(data) {
     rightState.path = typeof data.path === 'string' ? data.path : null
     rightState.dirty = Boolean(data.dirty)
     rightState.lines = linesFrom(data.lines)
+    rightState.excerpt = excerptFrom(data.excerpt)
+    refreshChatChips?.()
     if (data.askChat) {
       // 右の枠で選んだ文字を、左の「チャットへ」と同じくチャットの入力欄へ送る。
       putRightState({ askChat: data.askChat })
@@ -6131,6 +6418,23 @@ function applyAppearance() {
   scheduleBarFit()
 }
 
+// 設定画面の本文の幅（0.1.18。A-004 log-071 の 3B）。appearance.json の contentWidth を書き、返ってきた見た目をすぐ効かせる（3秒の見回りを待たない）。
+const noteWidthSetting = {
+  current: () => ({ choice: noteWidthChoice(appearance.contentWidth), width: appearance.contentWidth }),
+  save: async (choice) => {
+    let result
+    try {
+      result = await request('/api/note-width', { method: 'PUT', body: JSON.stringify({ width: choice }) })
+    } catch {
+      return { ok: false, why: t('main.status.offline') }
+    }
+    if (!result.ok) return { ok: false, why: result.data?.errors?.[0] ?? t('main.status.offline') }
+    appearance = result.data
+    applyAppearance()
+    return { ok: true }
+  },
+}
+
 async function syncAppearance() {
   if (document.hidden) return
   try {
@@ -6149,7 +6453,7 @@ async function start() {
   // 上の2段のボタンにアイコンを入れ、マウスを乗せたときの名前の札を出せるようにする（0.1.6）。
   fillIcons(document)
   // ノートの名前（パンくずの最後）にも、場所の全体を札で出す。メニュー（見出し ▾、囲み ▾ など）を開いている間は札を出さない。
-  setupTips(document, { selector: '#bar button[aria-label], #toolbar button[aria-label], #note-path .crumb-note', blocked: () => Boolean(document.querySelector('.note-menu')), keyDocs: leftDocument() })
+  setupTips(document, { selector: '#bar button[aria-label], #toolbar button[aria-label], #note-path .crumb-note, #chat-open', blocked: () => Boolean(document.querySelector('.note-menu')), keyDocs: leftDocument() })
   if (PANE !== 'right') toast = setupToast(document, $('editor'), { top: toastTop })
   if (PANE !== 'right') watchBarFit()
   await takeTicket()

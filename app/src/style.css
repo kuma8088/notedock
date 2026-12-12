@@ -525,7 +525,7 @@ button[aria-pressed='true'] > .tool-caret { color: inherit; }
 #toast:empty { padding: 0; box-shadow: none; }
 body:has(#chat-panel[data-dock^='top']:not([hidden])) #toast { top: auto; bottom: 18px; }
 body.paste-ready:has(#chat-panel[data-dock^='top']:not([hidden])) #toast { bottom: 64px; }
-/* 上にたたんだ「Claude」のボタンは書式のボタンの段の下にあり、知らせと重なるので、知らせを下に出す（0.1.17。左上は log-067 の4A）。 */
+/* 上にたたんだチャット欄のボタンは書式のボタンの段の下にあり、知らせと重なるので、知らせを下に出す（0.1.17。左上は log-067 の4A）。 */
 body:has(#chat-open[data-dock^='top']:not([hidden])) #toast { top: auto; bottom: 18px; }
 body.paste-ready:has(#chat-open[data-dock^='top']:not([hidden])) #toast { bottom: 64px; }
 @media (prefers-reduced-motion: reduce) {
@@ -960,7 +960,7 @@ body.split-open #banner {
 .outline-6 { padding-left: 56px; }
 
 /* 目次の下の「バックリンク」の欄（0.1.11）。見出しの一覧との間に線を引く。 */
-/* 下の余白は、右下の「Claude」のボタンに最後の行が隠れないようにするため。 */
+/* 下の余白は、右下のたたんだチャット欄のボタンに最後の行が隠れないようにするため。 */
 #outline-links { margin-top: 12px; padding: 10px 0 40px; border-top: 1px solid var(--line); }
 #outline-links[hidden] { display: none; }
 .outline-links-title { margin: 0 0 4px; padding: 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
@@ -1282,7 +1282,7 @@ a.cm-link-missing {
 .cm-content > .cm-mermaid,
 .cm-content > .cm-props,
 .cm-content > .cm-task-related { margin-left: 6px; margin-right: 2px; }
-.cm-table-scroll { overflow-x: auto; min-width: 0; }
+.cm-table-scroll { overflow-x: auto; min-width: 0; position: relative; }
 .cm-table-add {
   border: 1px dashed var(--line);
   background: transparent;
@@ -1306,6 +1306,87 @@ a.cm-link-missing {
 .cm-table th { background: var(--code-bg); font-weight: 700; }
 .cm-table code { font-family: var(--mono); font-size: 0.88em; background: var(--code-bg); border-radius: 4px; padding: 1px 4px; }
 .cm-cell-editing { outline: 2px solid var(--accent); outline-offset: -2px; font-family: var(--mono); font-size: 0.92em; white-space: pre-wrap; }
+/* 列の幅（0.1.18）。幅を覚えた表は、マスの枠まで含めた幅で書く。長い URL も折り返して、つまみで中身より狭くできるようにする。 */
+.cm-table-sized th,
+.cm-table-sized td { box-sizing: border-box; overflow-wrap: anywhere; }
+/* 列の境目のつまみ（table-size.mjs の columnGrips）。表の上に重ね、境目の上に幅 7px の当たりを置く。 */
+.cm-col-grips { position: absolute; top: 0; left: 0; width: 0; height: 0; }
+.cm-col-grip { position: absolute; top: 0; width: 7px; cursor: col-resize; touch-action: none; z-index: 1; }
+.cm-col-grip:hover,
+.cm-table-wrap[data-dragging] .cm-col-grip:active { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+/* 表をパネルいっぱいに広げて見るボタン（0.1.18）。本文の幅に収まらない表（.cm-table-wide）にだけ出す（log-073 の 3A）。
+   表の右上（「＋」の列の上の端）に置き、「＋」と同じく表にマウスを乗せたとき、Tab で選んだときに出す。
+   編集できない表には「＋」の列がないので、収まらない表にだけボタンの分の列を足す。「＋」（列を足す）はボタンの下から始める。
+   収まる表の見た目は 0.1.17 と同じ（ボタンも足した列もない）。 */
+.cm-table-wrap.cm-table-readonly.cm-table-wide { grid-template-columns: minmax(0, max-content) 22px; }
+.cm-table-wide .cm-table-add-col { margin-top: 26px; min-height: 16px; }
+.cm-table-zoom { display: none; }
+.cm-table-wide > .cm-table-zoom {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  margin-left: 4px;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+.cm-table-zoom svg { width: 13px; height: 13px; }
+.cm-table-wrap:hover .cm-table-zoom,
+.cm-table-wrap:focus-within .cm-table-zoom,
+.cm-table-zoom:focus-visible { opacity: 1; }
+.cm-table-zoom:hover { background: var(--hover); color: var(--accent); border-color: var(--accent); }
+/* 本文の幅に収まらない表（0.1.18。table-size.mjs の layoutWideTable）。本文の左右の空き（--table-out）の分だけ、左右へ同じだけ広げる。
+   左に広げた分は、折りたたみの印の列（.cm-gutters。CodeMirror が z-index 200 で重ねる）の上に来るので、表を上に置いて押せるようにする。
+   重なりは本文の枠（.cm-scroller の z-index 0）の中だけで決まるので、チャット欄など枠の外の部品より上には出ない。 */
+#editor .cm-content > .cm-table-wrap.cm-table-wide { margin-left: calc(6px - var(--table-out)); margin-right: calc(2px - var(--table-out)); position: relative; z-index: 201; }
+/* 表をパネルいっぱいに広げて見る窓（0.1.18。table-size.mjs の openTableZoom）。NoteDock のパネル全体に出す。左右に分けた右の枠から開いても、
+   パネルの画面（左の枠の文書）に出すので、右の枠の中だけにならない（log-073 の 2A）。窓は最上層に出るので、チャット欄の上に重なる。 */
+dialog.table-zoom {
+  box-sizing: border-box;
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--body);
+  font-size: var(--note-size);
+  line-height: var(--note-leading);
+  overflow: hidden;
+}
+dialog.table-zoom::backdrop { background: rgb(0 0 0 / 45%); }
+.table-zoom-body { box-sizing: border-box; width: 100%; height: 100%; overflow: auto; padding: 48px 24px 24px; }
+/* 本文と同じく、長い URL も折り返す（折り返さないと、狭い窓で URL の列がほかの列をつぶす）。 */
+.table-zoom-body .cm-table { margin: 0 auto; overflow-wrap: anywhere; }
+.table-zoom-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+}
+.table-zoom-close svg { width: 18px; height: 18px; }
+.table-zoom-close:hover { background: var(--hover); }
 
 .cm-props { font-family: var(--ui); font-size: 12.5px; padding: 2px 0 10px; color: var(--muted); }
 .cm-props-head,
@@ -1473,7 +1554,8 @@ dialog::backdrop { background: rgb(0 0 0 / 30%); }
 .hotkey-settings .hotkey-summary { margin: 0 0 6px; padding: 4px 8px; border: 1px solid var(--caution); border-radius: 6px; color: var(--caution); font-size: 12.5px; white-space: pre-line; }
 .hotkey-settings .hotkey-summary:empty { display: none; }
 .hotkey-settings .hotkey-foot { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; }
-.hotkey-settings .dialog-actions { justify-content: flex-end; }
+/* 「閉じる」は画面の下の端にいつも見せる（幅の狭い窓で、設定の欄が長くてもスクロールせずに押せるように。0.1.18）。 */
+.hotkey-settings .dialog-actions { justify-content: flex-end; position: sticky; bottom: -16px; margin: 0 -16px -16px; padding: 10px 16px 16px; background: inherit; border-top: 1px solid var(--line); flex: none; }
 /* 設定の画面の欄（0.1.9）。表示の言語、キー、初期設定のコマンドを、それぞれ枠で囲んで分ける。キーの欄だけが縮み、その中の一覧がスクロールする。
    キーの欄は 240px（一覧が4行ほど見える高さ）より縮めない。重複のまとめが出ているときは、その分だけ 300px にする。窓が低くて入らないときは、画面全体をスクロールする。 */
 .hotkey-settings .settings-section { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 0 0 10px; flex: none; }
@@ -1484,6 +1566,8 @@ dialog::backdrop { background: rgb(0 0 0 / 30%); }
 .hotkey-settings .settings-heading { font-weight: 600; margin: 0 0 6px; }
 .hotkey-settings .settings-hint { margin: 6px 0 0; color: var(--muted); font-size: 12.5px; }
 .hotkey-settings .settings-language-note { margin: 6px 0 0; }
+/* 本文の幅を選んだあとの知らせ（0.1.18）。文字は上の説明と同じ大きさにする（log-074 の 3）。 */
+.hotkey-settings .settings-note-width-note { font-size: 12.5px; }
 .hotkey-settings .settings-language-note:empty { display: none; }
 .hotkey-settings .settings-setup .settings-hint { margin: 0; }
 /* Claude に頼める設定の例（0.1.15）。押すとチャット欄に入る。1つずつ1行の枠にし、長い文は枠の中で折り返す。 */
@@ -1594,8 +1678,8 @@ body[data-locked] #chat-open {
 /* 低い窓では、置く高さを窓の下から 160px（見出しの行と入力欄が入る高さ）までにとどめ、入力欄が窓の外に出ないようにする（0.1.17 のレビュー）。
    このときは、段や検索の欄の下の端に少し重なることがある。 */
 [data-dock^='top'] { --chat-y: min(var(--chat-top, 56px), calc(100vh - 160px)); }
-/* たたんだボタンは高さ約30px なので、窓の下から 45px までにとどめる。開いたチャット欄の 160px をかけると、低い窓で検索の欄の下に隠れる（0.1.17 の2回目のレビュー）。 */
-#chat-open[data-dock^='top'] { --chat-y: min(var(--chat-top, 56px), calc(100vh - 45px)); }
+/* たたんだボタン（0.1.18 からアイコンだけ、高さ 36px）なので、窓の下から 52px までにとどめる。開いたチャット欄の 160px をかけると、低い窓で検索の欄の下に隠れる（0.1.17 の2回目のレビュー）。 */
+#chat-open[data-dock^='top'] { --chat-y: min(var(--chat-top, 56px), calc(100vh - 52px)); }
 [data-dock='top-left'] { left: 16px; top: var(--chat-y); }
 [data-dock='top-right'] { right: calc(var(--chat-side, 0px) + 16px); top: var(--chat-y); }
 #chat-panel[data-dock^='top'] { max-height: calc(100vh - var(--chat-y) - 16px); }
@@ -1758,11 +1842,15 @@ body[data-locked] #chat-open {
   cursor: pointer;
 }
 
-#chat-notice::before,
-#chat-open.unread::before { content: '● '; }
+#chat-notice::before { content: '● '; }
+/* たたんだボタンはアイコンだけ（0.1.18、log-077 の 2B）。返事が来たら、右上に点を付ける。 */
+#chat-open.unread::before { content: ''; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: #fff; }
 
 #chat-open {
-  padding: 6px 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
   /* 広げたときの枠と同じ、薄いオレンジ。返事が来たとき（.unread）は下で塗りつぶす。 */
   border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
@@ -1874,7 +1962,7 @@ body[data-locked] #chat-open {
 
 #chat-send:disabled { opacity: 0.5; cursor: default; }
 
-/* 枠の下に隠れた最後の行まで読めるように、本文の下に余白をとる。--chat-pad は main.mjs の setupChatBox が、下に置いたチャット欄の実際の高さ（たたんでいるときは「Claude」のボタンの高さ）から決める（0.1.16、A-004 log-060、log-061）。 */
+/* 枠の下に隠れた最後の行まで読めるように、本文の下に余白をとる。--chat-pad は main.mjs の setupChatBox が、下に置いたチャット欄の実際の高さ（たたんでいるときは、たたんだボタンの高さ）から決める（0.1.16、A-004 log-060、log-061）。 */
 body.chat-on #editor .cm-content { padding-bottom: var(--chat-pad, 220px); }
 
 /* 何も開いていないときの画面（0.1.11。A-004 log-038 の3）。空のエディターの上に重ね、本文と同じ左右の余白で縦に並べる。 */
@@ -2741,3 +2829,19 @@ body.chat-on #start { padding-bottom: var(--chat-pad, 220px); }
 #tags-side > .task-panel-note {
   margin: 0 0 4px;
 }
+
+/* チャット欄の札（0.1.18、log-076）。入力欄の上に選んでいる行と @ で指したノートを並べる。吹き出しでも同じ見た目。 */
+#chat-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px 0; flex-shrink: 0; }
+#chat-chips[hidden] { display: none; }
+.chat-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 2px 4px 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--text); font-size: 12px; line-height: 18px; }
+.chat-chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-chip-remove { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0 4px; font-size: 14px; line-height: 16px; border-radius: 999px; }
+.chat-chip-remove:hover, .chat-chip-remove:focus-visible { color: var(--text); background: color-mix(in srgb, var(--muted) 18%, transparent); }
+.chat-bubble-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+.chat-bubble-chips .chat-chip { padding-right: 8px; }
+/* つながっていないときの、つなぐチャットの一覧（0.1.18、log-076）。 */
+#chat-pick { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px 0; min-height: 0; overflow-y: auto; }
+#chat-pick[hidden] { display: none; }
+.chat-pick-head { margin: 0; font-size: 12.5px; color: var(--muted); }
+.chat-pick-item { text-align: left; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); cursor: pointer; font: inherit; font-size: 13px; }
+.chat-pick-item:hover, .chat-pick-item:focus-visible { border-color: var(--accent); }
