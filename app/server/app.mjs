@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { createAccess, fileKeyOf, sameToken, writeOpenAccess } from './access.mjs'
-import { readAppearance } from './appearance.mjs'
+import { readAppearance, writeNoteWidth } from './appearance.mjs'
 import { VAULT_HEADER, VERSION_HEADER, vaultIdOf } from './config.mjs'
 import { createBackups } from './backups.mjs'
 import { createFolder, moveItem, planMove, trashItem } from './fileops.mjs'
@@ -22,6 +22,9 @@ import { PERIODS } from '../src/periodic.mjs'
 import { t } from '../src/i18n/index.mjs'
 import { dailyLayoutOf, openPeriodic, periodicMonth } from './periodic.mjs'
 import { addRecent, readRecent } from './recent.mjs'
+import { moveTableWidths, readTableWidths, writeTableWidths } from './table-widths.mjs'
+import { checkTableWidths } from '../src/table-widths.mjs'
+import { NOTE_WIDTHS } from '../src/appearance.mjs'
 import { replaceFile } from './durable.mjs'
 import { checkVaultSettings, readVaultSettings } from './vault-settings.mjs'
 import { resolveAssetPath, resolveNotePath, scanVault } from './paths.mjs'
@@ -72,6 +75,18 @@ const CHAT_USED_KEEP = 50 // 使い済みの合図のハッシュを、フォル
 export const CHAT_LIVE_MS = 40 * 1000
 // 使われなくなった結び付けのフォルダーを片付けるまでの日数（AIの判断）。
 const CHAT_KEEP_MS = 7 * 24 * 60 * 60 * 1000
+
+// つながっていないタブのつなぎ直し（0.1.18、log-076）。一覧には結び付けのフォルダーの名前を出さず、この起動のあいだだけ使える番号で返す。
+const CHAT_PICK_SALT = crypto.randomBytes(16)
+const chatPickId = (name) => crypto.createHmac('sha256', CHAT_PICK_SALT).update(name).digest('hex').slice(0, 32)
+const CHAT_PICK_ID_RE = /^[0-9a-f]{32}$/
+// 一覧に出すチャットの名前（チャットが動いているフォルダーの名前）。0.1.17 までの Mod は project を書かないので、title の「 · 」の前を使う。
+export function chatProjectOf(info) {
+  if (typeof info?.project === 'string' && info.project) return info.project.slice(0, 200)
+  // 名前は英語なら「名前 · “文”」、日本語なら「名前 ·「文」」の形（Mod の chat.title）。
+  if (typeof info?.title === 'string') return info.title.replace(/ ·(?: “|「)[\s\S]*$/, '').slice(0, 200)
+  return ''
+}
 
 export function chatHashOf(link) {
   return crypto.createHash('sha256').update(link).digest('hex')
@@ -189,7 +204,9 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
     if (!info || typeof info !== 'object') return { dir: null, registered: false, partner: 'none' }
     const at = Number(info.at) || 0
     const live = !info.closed && Date.now() - at <= CHAT_LIVE_MS
-    return { dir, registered: true, partner: live ? 'live' : 'gone', title: typeof info.title === 'string' ? info.title.slice(0, 200) : '' }
+    // goneMs は、印が古くなって gone になってからの時間。画面はこれで待つ長さを数える（チャット欄を開いた時刻からではない）。
+    // closed は、つながっていたチャットが終わった（Mod が終わりの印を書いた）とき。印が古いだけのときは false（スリープや Mod の読み込み直しで戻ることがある）。
+    return { dir, registered: true, partner: live ? 'live' : 'gone', closed: Boolean(info.closed), goneMs: live || info.closed ? 0 : Math.max(0, Date.now() - at - CHAT_LIVE_MS), title: typeof info.title === 'string' ? info.title.slice(0, 200) : '', project: chatProjectOf(info) }
   }
 
   const readChatJson = (dir, name) => {
@@ -225,6 +242,54 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       return send(res, 200, { cred })
     }
     return send(res, 404, { error: 'bind' })
+  }
+
+  // 同じ Vault で動いているチャット（link.json の印が40秒以内で、終わっていないもの）。
+  function liveChats() {
+    const top = path.join(vaultDir, 'chats')
+    let names = []
+    try { names = fs.readdirSync(top) } catch {}
+    const found = []
+    for (const name of names) {
+      if (!CHAT_FOLDER_RE.test(name)) continue
+      const info = readChatJson(path.join(top, name), 'link.json')
+      if (!info || typeof info !== 'object' || info.closed || Date.now() - (Number(info.at) || 0) > CHAT_LIVE_MS) continue
+      found.push({ name, id: chatPickId(name), project: chatProjectOf(info), started: Number(info.started) || 0 })
+    }
+    return found
+  }
+
+  // つながっていないタブ（partner が none か gone）に、つなげるチャットの一覧を返す。返すのは番号とフォルダーの名前だけで、
+  // 結び付けのフォルダーの名前と、最初に送った文（title）は返さない。同じフォルダーが2つ以上あるときだけ、始めた時刻を添える。
+  function chatCandidates(req, res) {
+    if (chatOf(req).partner === 'live') return send(res, 200, { chats: [] })
+    const chats = liveChats()
+    const count = new Map()
+    for (const c of chats) count.set(c.project, (count.get(c.project) ?? 0) + 1)
+    return send(res, 200, {
+      chats: chats
+        .sort((a, b) => a.project.localeCompare(b.project) || a.started - b.started)
+        .map((c) => ({ id: c.id, name: c.project, ...(count.get(c.project) > 1 && c.started ? { started: c.started } : {}) })),
+    })
+  }
+
+  // 一覧で選んだ（1つだけなら画面が自分で選んだ）チャットに、このタブをつなぐ。鍵の渡し方は chat-bind と同じ。
+  // つないだチャットの Mod が帯で知らせられるよう、そのチャットのフォルダーに picked.json を書く（まちがったチャットにつないだときに気づける）。
+  async function chatPick(req, res) {
+    let id
+    try { id = JSON.parse(await readBody(req, 1024))?.id } catch (error) {
+      if (error.status) throw error
+    }
+    if (typeof id !== 'string' || !CHAT_PICK_ID_RE.test(id)) return send(res, 400, { error: 'id' })
+    if (chatOf(req).partner === 'live') return send(res, 409, { error: 'linked' })
+    const chat = liveChats().find((c) => c.id === id)
+    if (!chat) return send(res, 404, { error: 'id' })
+    const cred = crypto.randomBytes(32).toString('base64url')
+    const tabs = path.join(vaultDir, 'chat-tabs')
+    fs.mkdirSync(tabs, { recursive: true, mode: 0o700 })
+    replaceFile(path.join(tabs, `${chatHashOf(cred)}.json`), JSON.stringify({ chat: chat.name }), { mode: 0o600 })
+    replaceFile(path.join(vaultDir, 'chats', chat.name, 'picked.json'), JSON.stringify({ at: Date.now() }), { mode: 0o600 })
+    return send(res, 200, { cred })
   }
 
   // 使われなくなった結び付けのフォルダー（link.json が7日より古い）と、そこを指すタブの鍵の目録を片付ける。
@@ -559,6 +624,10 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         return shutdown(req, res)
       case 'POST /api/chat-bind':
         return chatBind(req, res)
+      case 'GET /api/chat-candidates':
+        return chatCandidates(req, res)
+      case 'POST /api/chat-pick':
+        return chatPick(req, res)
       case 'GET /api/health': {
         const newer = newerVersion()
         return send(res, 200, {
@@ -584,6 +653,18 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         return putSettings(req, res)
       case 'GET /api/appearance':
         return send(res, 200, readAppearance(stateDir))
+      // 設定画面の本文の幅（0.1.18。A-004 log-071 の 3B）。appearance.json の contentWidth を書き、全部の Vault で同じ幅になる。
+      case 'PUT /api/note-width': {
+        let body
+        try { body = JSON.parse(await readBody(req, 1024)) } catch (error) {
+          if (error.status) throw error
+          return send(res, 400, { errors: [t('server.request.notJson')] })
+        }
+        if (!Object.hasOwn(NOTE_WIDTHS, body?.width)) return send(res, 400, { error: 'width' })
+        const look = writeNoteWidth(stateDir, body.width)
+        if (!look) return send(res, 409, { errors: [t('server.appearance.broken')] })
+        return send(res, 200, look)
+      }
       // 表示の言語（0.1.8）。NoteDock 全体で1つ（本人の決定 A-004 log-026）なので、Vault ごとの settings.json ではなく、
       // 見た目（appearance.json）と同じくデータフォルダーの一番上の language.json に置く。ほかの Vault のサーバーも書くので、毎回読む。
       case 'GET /api/language':
@@ -599,8 +680,22 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         replaceFile(path.join(stateDir, 'language.json'), `${JSON.stringify({ language: value })}\n`, { mode: 0o600 })
         return send(res, 200, { language: value })
       }
+      // 表の列の幅（0.1.18）も一緒に返す。開いた時点で幅をそろえて描けるように。
       case 'GET /api/note':
-        return send(res, 200, readNote(root, rel))
+        return send(res, 200, { ...readNote(root, rel), tableWidths: readTableWidths(vaultDir, rel) })
+      // 表の列の幅を1つの表の分だけ覚える（0.1.18。A-004 log-071 の 2A）。widths が null なら覚えを消す。
+      case 'PUT /api/table-widths': {
+        let body
+        try { body = JSON.parse(await readBody(req, 1024 * 1024)) } catch (error) {
+          if (error.status) throw error
+          return send(res, 400, { errors: [t('server.request.notJson')] })
+        }
+        resolveNotePath(root, body?.path)
+        if (!checkTableWidths(body)) return send(res, 400, { error: 'table widths' })
+        const tableWidths = writeTableWidths(vaultDir, body.path, body)
+        if (!tableWidths) return send(res, 409, { errors: [t('server.tableWidths.broken')] })
+        return send(res, 200, { tableWidths })
+      }
       case 'PUT /api/note': {
         const { text, baseHash } = JSON.parse(await readBody(req, MAX_JSON))
         const saved = writeNote(root, rel, text, baseHash, backups)
@@ -631,6 +726,12 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       case 'POST /api/move': {
         const { from, to, relink = false } = JSON.parse(await readBody(req, MAX_JSON))
         const moved = moveItem(root, from, to, { relink: Boolean(relink), backups, scanOptions: scanOptionsOf(settings()) })
+        // 覚えた表の列の幅も新しいパスへ移す（0.1.18）。移せなくても、名前を変えたことは失敗にしない（幅が元に戻るだけ）。
+        try {
+          moveTableWidths(vaultDir, moved.from, moved.to)
+        } catch {
+          // 幅は元に戻る。
+        }
         notesCache = null
         tagIndex.invalidate()
         return send(res, 200, moved)
@@ -756,6 +857,7 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         if (!state || typeof state !== 'object' || Array.isArray(state)) return send(res, 400, { error: 'state' })
         // 選んでいる文字は書かない（0.1.8。読むものがない）。0.1.7 の画面のタブが送ってきても捨てる。
         delete state.selection
+        delete state.excerpt
         const chat = chatOf(req)
         const asks = Boolean(state.askChat || state.sendChat)
         if (!chat.registered) return asks ? send(res, 409, { error: 'no-chat' }) : send(res, 200, { ok: true, linked: false })
@@ -780,7 +882,7 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         if (!chat.registered) return send(res, 200, { partner: 'none', sent: 0 })
         const reply = readChatJson(chat.dir, 'reply.json') ?? {}
         const sent = readChatJson(chat.dir, 'state.json')?.sendChat?.at ?? 0
-        return send(res, 200, { ...(reply && typeof reply === 'object' ? reply : {}), sent, partner: chat.partner, title: chat.title })
+        return send(res, 200, { ...(reply && typeof reply === 'object' ? reply : {}), sent, partner: chat.partner, closed: Boolean(chat.closed), goneMs: chat.goneMs, title: chat.title, project: chat.project })
       }
       // チャット枠の試験：Modが書き出した最近の会話を返す。
       case 'GET /api/chat-log': {

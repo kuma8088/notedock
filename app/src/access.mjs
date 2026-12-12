@@ -1,3 +1,4 @@
+import { chipFromToken, chipToken } from './chat-chips.mjs'
 import { t } from './i18n/index.mjs'
 
 const SECRET_RE = /^[A-Za-z0-9_-]{43}$/
@@ -92,11 +93,15 @@ export function takeKeyRefused(store) {
 // 言語や版が変わって読み込み直すとき、チャット欄に送らずに残していた文をタブの中に退避し、読み込み直したあと1回だけ戻す（0.1.9 のレビュー）。
 // 空のまま読み込み直すときは、前に退避した文を消す（空にした欄に古い文を戻さないため）。
 const CHAT_DRAFT_KEY = 'notedock-chat-draft'
+// @ で選んだ札は、文とは別の名前で JSON にして退避する（0.1.18）。文の退避の形は 0.1.17 までと同じにして、版が替わる前後のどちらの画面でも読めるようにする。
+const CHAT_DRAFT_CHIPS_KEY = 'notedock-chat-draft-chips'
 
-export function keepChatDraft(store, text) {
+export function keepChatDraft(store, text, chips = []) {
   try {
     if (text) store?.setItem(CHAT_DRAFT_KEY, text)
     else store?.removeItem(CHAT_DRAFT_KEY)
+    if (chips.length) store?.setItem(CHAT_DRAFT_CHIPS_KEY, JSON.stringify(chips.map((chip) => ({ token: chipToken(chip), label: chip.label }))))
+    else store?.removeItem(CHAT_DRAFT_CHIPS_KEY)
   } catch {
     // 保存領域が使えなければ、戻せない（0.1.8 までと同じ）。
   }
@@ -109,6 +114,20 @@ export function takeChatDraft(store) {
     return text
   } catch {
     return ''
+  }
+}
+
+// 退避した札。読めない中身と、札にできない場所は捨てる。
+export function takeChatDraftChips(store) {
+  try {
+    const saved = JSON.parse(store?.getItem(CHAT_DRAFT_CHIPS_KEY) ?? '[]')
+    store?.removeItem(CHAT_DRAFT_CHIPS_KEY)
+    return saved.flatMap((item) => {
+      const chip = chipFromToken(item?.token)
+      return chip ? [{ ...chip, ...(typeof item.label === 'string' ? { label: item.label } : {}) }] : []
+    })
+  } catch {
+    return []
   }
 }
 

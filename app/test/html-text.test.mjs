@@ -58,6 +58,11 @@ function shown(dom) {
   return out
 }
 
+// 見出しには、つながっているチャットのフォルダーの名前だけを出す（A-004 log-076）。読み込みの一瞬に別の名前が出ないよう、index.html では空にしておく。
+test('チャット欄の見出しは、サーバーの答えが届くまで空（「Claude」と書いておかない。0.1.18）', () => {
+  assert.match(source, /<span id="chat-title"><\/span>/)
+})
+
 test('index.html は英語で書いてあり、日本語の文字がない（チャットの ＋ のボタンの記号だけ）', () => {
   assert.match(source, /<html lang="en">/)
   const japanese = source.match(/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}\u{3000}-\u{303f}\u{ff01}-\u{ff5e}]/gu) ?? []

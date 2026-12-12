@@ -4,8 +4,8 @@ import path from 'node:path'
 import { after, before, test } from 'node:test'
 
 import { createApp } from '../server/app.mjs'
-import { readAppearance, sanitizeAppearance } from '../server/appearance.mjs'
-import { appearanceVars } from '../src/appearance.mjs'
+import { readAppearance, sanitizeAppearance, writeNoteWidth } from '../server/appearance.mjs'
+import { NOTE_WIDTHS, appearanceVars, noteWidthChoice } from '../src/appearance.mjs'
 import { makeTempDir } from './tmp.mjs'
 
 let server
@@ -91,4 +91,42 @@ test('明るいときと暗いときで、画面へ渡す値を分ける', () =>
   assert.deepEqual(appearanceVars({}, false), {})
   assert.deepEqual(appearanceVars({ codeSize: 13, contentWidth: 768 }, false), { '--code-size': '13px', '--note-width': '768px' })
   assert.deepEqual(appearanceVars({ listSize: 16 }, false), { '--list-size': '16px' })
+})
+
+// 設定画面の本文の幅（0.1.18。A-004 log-071 の 3B）。set_appearance のツールと同じ contentWidth を読み書きする。
+test('本文の幅：ノーマルは値なし、ワイドは 900、パネルいっぱいは full。3つのどれでもない幅は custom', () => {
+  assert.deepEqual(NOTE_WIDTHS, { normal: null, wide: 900, full: 'full' })
+  assert.equal(noteWidthChoice(undefined), 'normal')
+  assert.equal(noteWidthChoice(900), 'wide')
+  assert.equal(noteWidthChoice('full'), 'full')
+  assert.equal(noteWidthChoice(1000), 'custom')
+  assert.equal(noteWidthChoice(700), 'custom')
+  assert.deepEqual(sanitizeAppearance({ contentWidth: 'full' }), { contentWidth: 'full' })
+  assert.deepEqual(sanitizeAppearance({ contentWidth: 'wide' }), {})
+  assert.deepEqual(appearanceVars({ contentWidth: 'full' }, false), { '--note-width': '100%' })
+})
+
+test('本文の幅：書くのは contentWidth だけで、ほかの項目と知らない項目は残す。壊れたファイルは書き直さない', () => {
+  const dir = makeTempDir('look-width-')
+  assert.deepEqual(writeNoteWidth(dir, 'wide'), { contentWidth: 900 })
+  fs.writeFileSync(path.join(dir, 'appearance.json'), JSON.stringify({ fontSize: 18, contentWidth: 1000, extra: 1, light: { bg: '#ffffff' } }))
+  assert.deepEqual(writeNoteWidth(dir, 'full'), { fontSize: 18, contentWidth: 'full', light: { bg: '#ffffff' } })
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'appearance.json'), 'utf8')), { fontSize: 18, contentWidth: 'full', extra: 1, light: { bg: '#ffffff' } })
+  assert.deepEqual(writeNoteWidth(dir, 'normal'), { fontSize: 18, light: { bg: '#ffffff' } })
+  fs.writeFileSync(path.join(dir, 'appearance.json'), '{broken')
+  assert.equal(writeNoteWidth(dir, 'wide'), null)
+  assert.equal(fs.readFileSync(path.join(dir, 'appearance.json'), 'utf8'), '{broken')
+})
+
+test('本文の幅：PUT /api/note-width で書き、GET /api/appearance に出る。知らない値は断る', async () => {
+  fs.rmSync(path.join(stateDir, 'appearance.json'), { force: true })
+  const put = (body) => fetch(`${base}/api/note-width`, { method: 'PUT', headers: { 'x-note-editor': '1', 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const wide = await put({ width: 'wide' })
+  assert.equal(wide.status, 200)
+  assert.deepEqual(await wide.json(), { contentWidth: 900 })
+  assert.deepEqual(await (await fetch(`${base}/api/appearance`)).json(), { contentWidth: 900 })
+  for (const bad of [{ width: 'huge' }, { width: 900 }, {}, { width: 'toString' }]) assert.equal((await put(bad)).status, 400, JSON.stringify(bad))
+  fs.writeFileSync(path.join(stateDir, 'appearance.json'), '{broken')
+  assert.equal((await put({ width: 'full' })).status, 409)
+  fs.rmSync(path.join(stateDir, 'appearance.json'))
 })

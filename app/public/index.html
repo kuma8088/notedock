@@ -30,7 +30,7 @@
   <button id="toggle-files" type="button" data-icon="folder-tree" data-i18n="toggle-files" aria-label="Files" data-hint="Open a note from its folder"></button>
   <button id="toggle-outline" type="button" data-icon="table-of-contents" data-i18n="toggle-outline" aria-label="Outline"></button>
   <button id="open-history" type="button" data-icon="rotate-ccw-clock" data-i18n="open-history" aria-label="History" data-hint="Restore from backup"></button>
-  <button id="open-hotkeys" type="button" data-icon="settings" aria-label="Settings" data-hint="Change the display language, the daily notes folder, and keyboard shortcuts"></button>
+  <button id="open-hotkeys" type="button" data-icon="settings" aria-label="Settings" data-hint="Change the display language, the body width, the daily notes folder, and keyboard shortcuts"></button>
   <button id="toggle-split" type="button" data-icon="columns-2" data-i18n="toggle-split" aria-label="Split right" data-hint="Show notes side by side"></button>
   <div id="modes" role="group" data-i18n="modes" aria-label="View">
     <button type="button" data-mode="live" data-icon="pencil" data-i18n="mode-live" aria-label="Edit" data-hint="Edit view, with formatting. Cmd+E takes you into the note to start writing"></button>
@@ -98,7 +98,7 @@
   <div class="chat-resize" data-axis="xy" data-i18n="resize-both" title="Drag to resize (double-click to reset)"></div>
   <header id="chat-head" data-i18n="chat-head" title="Drag to move">
     <button id="chat-fold" type="button" data-i18n="chat-fold" title="Minimize">ー</button>
-    <span id="chat-title">Claude</span>
+    <span id="chat-title"></span>
     <span id="chat-state" role="status"></span>
     <span class="spacer"></span>
     <button id="chat-expand" type="button" aria-expanded="false" data-i18n="chat-expand" title="Expand conversation" aria-label="Conversation"></button>
@@ -110,8 +110,10 @@
     <button id="chat-notice" type="button" hidden></button>
     <button id="chat-cancel" type="button" hidden data-i18n="chat-cancel">Stop waiting</button>
   </div>
-  <p id="chat-owner" role="status" hidden data-i18n="chat-owner">This editor isn’t connected to a Claude chat. To send, open the chat you want in the Claude app, then press “Open note” or reopen NoteDock from a /note link.</p>
+  <p id="chat-owner" role="status" hidden data-i18n="chat-owner">This editor isn’t connected to a Claude chat. Open or start a chat in your notes folder in the Claude app. If it still isn’t connected after a little while, press “Open note” there.</p>
+  <div id="chat-pick" hidden></div>
   <div id="chat-files" hidden></div>
+  <div id="chat-chips" hidden></div>
   <form id="chat-box">
     <button id="chat-add" type="button" data-i18n="chat-add" title="Attach images (you can also paste or drop them)">＋</button>
     <textarea id="chat-input" rows="3" data-i18n="chat-input" placeholder="Message Claude (Enter to send, Shift+Enter for a new line, @ to point to a note or selected lines)"></textarea>
@@ -120,7 +122,7 @@
     <input id="chat-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
   </form>
 </section>
-<button id="chat-open" type="button" hidden>Claude</button>
+<button id="chat-open" type="button" hidden data-icon="message-circle" data-i18n="chat-open" aria-label="Open chat" data-hint="Open chat"></button>
 <dialog id="switcher" data-i18n="switcher" aria-label="Find note">
   <input id="switcher-input" type="search" data-i18n="switcher-input" placeholder="Find a note by name or text, create one, or paste a file path" autocomplete="off">
   <ul id="switcher-list"></ul>

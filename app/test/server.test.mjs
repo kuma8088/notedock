@@ -290,6 +290,15 @@ test('状態のファイルに、選んでいる文字（selection）を書か�
   assert.equal(saved.path, 'a.md')
   assert.equal(Object.hasOwn(saved, 'selection'), false)
   assert.ok(!fs.readFileSync(path.join(dir, 'state.json'), 'utf8').includes('秘密の文'))
+  // 選んでいる文の最初の部分（excerpt）も書かない（0.1.18 で一度書いたが、log-076 で 0.1.8 の決まりに戻した）。
+  await fetch(`${base}/api/state`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', 'x-note-editor': '1', [CHAT_HEADER]: link },
+    body: JSON.stringify({ path: 'a.md', lines: { from: 1, to: 1 }, excerpt: '見積もりの前提', dirty: false }),
+  })
+  const again = fs.readFileSync(path.join(dir, 'state.json'), 'utf8')
+  assert.equal(Object.hasOwn(JSON.parse(again), 'excerpt'), false)
+  assert.ok(!again.includes('見積もりの前提'))
 })
 
 test('履歴の一覧には本文を入れず、選んだものだけ読む', async () => {
@@ -944,4 +953,70 @@ test('health は、update.json の版がこのサーバー（0.0.0-dev）より�
   } finally {
     fs.rmSync(file, { force: true })
   }
+})
+
+test('つながっていないタブのつなぎ直し（0.1.18、log-076）：動いているチャットを番号とフォルダーの名前で返し、選んだチャットにつなぐ', async () => {
+  const top = path.join(backupDir, 'vault', 'chats')
+  const mk = (ch, info) => {
+    const dir = path.join(top, ch.repeat(64))
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'link.json'), JSON.stringify(info))
+    return dir
+  }
+  for (const name of fs.existsSync(top) ? fs.readdirSync(top) : []) fs.rmSync(path.join(top, name), { recursive: true, force: true })
+  const now = Date.now()
+  const a1 = mk('1', { at: now, project: 'my-project', started: 1000, title: 'my-project ·「最初の文」', binds: [] })
+  mk('2', { at: now, project: 'my-project', started: 2000, binds: [] })
+  mk('3', { at: now, title: 'old-mod ·「古い Mod」', binds: [] })
+  mk('4', { at: now - 60_000, project: 'stale', binds: [] })
+  mk('5', { at: now, closed: true, project: 'closed' })
+  const H = { 'content-type': 'application/json', 'x-note-editor': '1' }
+  const raw = await (await fetch(`${base}/api/chat-candidates`, { headers: H })).text()
+  const { chats } = JSON.parse(raw)
+  assert.deepEqual(chats.map((c) => [c.name, c.started ?? null]), [['my-project', 1000], ['my-project', 2000], ['old-mod', null]])
+  for (const c of chats) assert.match(c.id, /^[0-9a-f]{32}$/)
+  // 結び付けのフォルダーの名前と、最初に送った文は返さない。
+  for (const ch of '12345') assert.ok(!raw.includes(ch.repeat(64)))
+  assert.ok(!raw.includes('最初の文') && !raw.includes('古い Mod'))
+  // 押していないチャット（合図のない link.json。0.1.18 の Mod が自分で書く、log-077）も一覧に出る。合図がないので chat-bind では引き換えられず、
+  // 鍵のない画面は、そのチャットがあっても live にならない（送れるのは、選んでつないだ画面だけ）。
+  mk('6', { at: now, project: 'unpressed', binds: [] })
+  const withSix = JSON.parse(await (await fetch(`${base}/api/chat-candidates`, { headers: H })).text()).chats
+  assert.ok(withSix.some((c) => c.name === 'unpressed'))
+  assert.equal((await fetch(`${base}/api/chat-bind`, { method: 'POST', headers: H, body: JSON.stringify({ bind: 'S'.repeat(43) }) })).status, 404)
+  assert.equal((await (await fetch(`${base}/api/chat-reply`, { headers: H })).json()).partner, 'none')
+  const send6 = (cred) => fetch(`${base}/api/state`, { method: 'PUT', headers: { ...H, ...(cred ? { [CHAT_HEADER]: cred } : {}) }, body: JSON.stringify({ sendChat: { text: '送る', at: Date.now() } }) })
+  assert.equal((await send6(null)).status, 409)
+  const picked6 = await (await fetch(`${base}/api/chat-pick`, { method: 'POST', headers: H, body: JSON.stringify({ id: withSix.find((c) => c.name === 'unpressed').id }) })).json()
+  assert.equal((await send6(picked6.cred)).status, 200)
+  fs.rmSync(path.join(top, '6'.repeat(64)), { recursive: true, force: true })
+  // 形の違う番号は 400、知らない番号は 404。
+  const pick = (id, extra = {}) => fetch(`${base}/api/chat-pick`, { method: 'POST', headers: { ...H, ...extra }, body: JSON.stringify({ id }) })
+  assert.equal((await pick('x')).status, 400)
+  assert.equal((await pick('0'.repeat(32))).status, 404)
+  const res = await pick(chats[0].id)
+  assert.equal(res.status, 200)
+  const { cred } = await res.json()
+  assert.match(cred, /^[A-Za-z0-9_-]{43}$/)
+  assert.ok(JSON.parse(fs.readFileSync(path.join(a1, 'picked.json'), 'utf8')).at >= now)
+  // つないだタブは、そのチャットに送れる。見出しに出すのはフォルダーの名前（project）。
+  const reply = await (await fetch(`${base}/api/chat-reply`, { headers: { ...H, [CHAT_HEADER]: cred } })).json()
+  assert.equal(reply.partner, 'live')
+  assert.equal(reply.project, 'my-project')
+  // つながっているタブには一覧を返さず、選び直しも断る。
+  assert.deepEqual((await (await fetch(`${base}/api/chat-candidates`, { headers: { ...H, [CHAT_HEADER]: cred } })).json()).chats, [])
+  assert.equal((await pick(chats[1].id, { [CHAT_HEADER]: cred })).status, 409)
+  // 印が古いだけなら gone で closed は false、Mod が終わりの印を書いたら closed が true（画面は closed のときだけ押さずにつなぎ直す）。
+  const replyOf = async () => (await fetch(`${base}/api/chat-reply`, { headers: { ...H, [CHAT_HEADER]: cred } })).json()
+  fs.writeFileSync(path.join(a1, 'link.json'), JSON.stringify({ at: now - 60_000, project: 'my-project', binds: [] }))
+  assert.deepEqual([(await replyOf()).partner, (await replyOf()).closed], ['gone', false])
+  // gone になってからの時間は、最後の印の時刻から数える（印が60秒前なら、40秒を引いて20秒ほど）。
+  const { goneMs } = await replyOf()
+  assert.ok(goneMs >= 20_000 && goneMs < 30_000, String(goneMs))
+  // 印が戻れば、同じチャットにつながったまま（つなぎ替えていない）。
+  fs.writeFileSync(path.join(a1, 'link.json'), JSON.stringify({ at: Date.now(), project: 'my-project', binds: [] }))
+  assert.deepEqual([(await replyOf()).partner, (await replyOf()).project], ['live', 'my-project'])
+  fs.writeFileSync(path.join(a1, 'link.json'), JSON.stringify({ at: 0, closed: true }))
+  assert.deepEqual([(await replyOf()).partner, (await replyOf()).closed], ['gone', true])
+  for (const name of fs.readdirSync(top)) fs.rmSync(path.join(top, name), { recursive: true, force: true })
 })

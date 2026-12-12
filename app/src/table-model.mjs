@@ -32,6 +32,13 @@ export function splitRow(line) {
   })
 }
 
+// 表の見出しの行の文字（列ごと、前後の空白を除く）。列の数は見出しの行と区切りの行の多いほう（表の部品の描き方と同じ）。
+// 列の幅を覚える表の見分けに使う（table-widths.mjs）。
+export function tableHead(source) {
+  const { rows, align } = parseTable(source)
+  return Array.from({ length: Math.max(align.length, rows[0]?.cells.length ?? 0) }, (_, col) => rows[0]?.cells[col]?.text.trim() ?? '')
+}
+
 export function parseTable(source) {
   const lines = source.split('\n')
   const rows = lines.map((line, index) => ({ index, line, cells: splitRow(line) }))

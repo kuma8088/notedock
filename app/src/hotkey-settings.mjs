@@ -1,4 +1,4 @@
-// 設定の画面（0.1.8。0.1.9 で欄を分けた）。上から表示の言語の欄（A-004 log-024）、キーの割り当ての欄（BL-044。A-004 log-022）、
+// 設定の画面（0.1.8。0.1.9 で欄を分けた）。上から表示の言語の欄（A-004 log-024）、本文の幅の欄（0.1.18。A-004 log-071）、デイリーノートの置き場の欄、キーの割り当ての欄（BL-044。A-004 log-022）、
 // Claude に頼める設定の例（0.1.15）、初期設定のコマンド /notedock:setup の案内（A-004 log-030）。左の枠の上の段のボタンから開く。
 // キーを読む・調べる・保存するのは main.mjs の currentHotkeys・checkHotkey・changeHotkey、言語を読む・保存するのは main.mjs の language で、ここは並べて見せるだけ。
 // 画面の文字は i18n/hotkey-settings.mjs の表にある。hotkeys.mjs が返す理由の文は、i18n/hotkeys.mjs の表にある。
@@ -119,6 +119,59 @@ function languageSection(language) {
   return box
 }
 
+// 本文の幅の欄（0.1.18。A-004 log-071 の 3B）。noteWidth は { current() → { choice, width }, save(choice) → { ok: true } か { ok: false, why } }。
+// choice は src/appearance.mjs の noteWidthChoice（normal・wide・full、3つのどれでもない幅なら custom）。width はそのときの contentWidth。
+// 選ぶとすぐに効く（main.mjs が保存してすぐ見た目を変える）ので、読み込み直しや閉じる操作は要らない。
+const NOTE_WIDTH_CHOICES = ['normal', 'wide', 'full']
+
+function noteWidthSection(noteWidth) {
+  const box = document.createElement('section')
+  box.className = 'settings-section settings-note-width'
+  const select = document.createElement('select')
+  select.setAttribute('aria-label', t('hotkey-settings.noteWidth'))
+  const note = document.createElement('p')
+  note.className = 'hotkey-message settings-note-width-note'
+  note.setAttribute('role', 'status')
+  const fill = () => {
+    const { choice, width } = noteWidth.current()
+    const options = NOTE_WIDTH_CHOICES.map((value) => [value, t(`hotkey-settings.noteWidth.${value}`)])
+    // Claude に頼んで 3つのどれでもない幅にしているときは、その幅を選んだ状態で出す（選び直すと3つのどれかになる）。
+    if (choice === 'custom') options.push(['custom', t('hotkey-settings.noteWidth.custom', { width })])
+    select.replaceChildren(...options.map(([value, label]) => {
+      const option = document.createElement('option')
+      option.value = value
+      option.textContent = label
+      if (value === 'custom') option.disabled = true
+      return option
+    }))
+    select.value = choice
+  }
+  fill()
+  box.append(heading(t('hotkey-settings.noteWidth')), select, hint(t('hotkey-settings.noteWidth.hint')), note)
+  let saving = Promise.resolve()
+  select.addEventListener('change', () => {
+    const value = select.value
+    saving = saving.then(async () => {
+      select.disabled = true
+      let result
+      try {
+        result = await noteWidth.save(value)
+      } finally {
+        select.disabled = false
+      }
+      fill()
+      if (!result.ok) {
+        note.dataset.kind = 'error'
+        note.textContent = t('hotkey-settings.notSaved', { reason: result.why })
+        return
+      }
+      note.dataset.kind = 'ok'
+      note.textContent = t('hotkey-settings.noteWidth.saved', { name: t(`hotkey-settings.noteWidth.${value}`) })
+    })
+  })
+  return box
+}
+
 // デイリーノートの置き場の欄（A-004 log-038）。今の置き場を押せる欄に出し、押すと Vault の中のフォルダーから選ぶ画面を開く。
 // periodic は { current() → 置き場のフォルダーか null, layout() → デイリーノートの置き方（'nested' か 'flat'）, choose() → { ok: true, root } か { ok: false, why } か null（やめた） }。
 // 選ぶ画面と保存は main.mjs の choosePeriodicRoot（カレンダーと時間割の欄の「置き場を選ぶ」のボタンと同じもの）。
@@ -197,10 +250,10 @@ function setupSection() {
 }
 
 // 画面を開く。current() は { keys: コマンド → キーの Map, marks: コマンド → 印（hotkeys.mjs の hotkeyMarks）, written: hotkeys.mjs の writtenHotkeys }、check(id, key) と change(id, key) は main.mjs の checkHotkey と changeHotkey。
-// language は上の languageSection の形（main.mjs の language）。periodic は上の periodicSection の形。
+// language は上の languageSection の形（main.mjs の language）。noteWidth は上の noteWidthSection の形。periodic は上の periodicSection の形。
 // 返り値の refresh() は、ほかから（右の枠、settings.json の読み直し）キーが変わったときに一覧を描き直す。onClose は閉じたときに呼ぶ。
 // ask(文) は、Claude に頼める設定の例を押したときに、画面を閉じたあとで呼ぶ（main.mjs がエディターのチャット欄に入れる）。
-export function openHotkeySettings({ current, check, change, mac, language, periodic, ask, onClose }) {
+export function openHotkeySettings({ current, check, change, mac, language, noteWidth, periodic, ask, onClose }) {
   const dialog = document.createElement('dialog')
   dialog.className = 'note-ask hotkey-settings'
   dialog.setAttribute('aria-label', t('hotkey-settings.title'))
@@ -233,7 +286,7 @@ export function openHotkeySettings({ current, check, change, mac, language, peri
     dialog.close()
     ask?.(text)
   }
-  dialog.append(title, languageSection(language), periodicSection(periodic), keysBox, askSection(Boolean(periodic.current()), pick), setupSection(), box)
+  dialog.append(title, languageSection(language), noteWidthSection(noteWidth), periodicSection(periodic), keysBox, askSection(Boolean(periodic.current()), pick), setupSection(), box)
 
   // 読み取り中のコマンドの名前（なければ null）。保存を待つ間は busy。
   let capturing = null
