@@ -36,6 +36,7 @@ function world(o: Opt = {}) {
   const f = (name: string) => `${VDIR}${sep}${name}`
   const KEY = win ? CANON.toLowerCase() : CANON
 
+  const bands: unknown[] = [] // 帯に書いたもの（0.1.18 の「つながりました」を確かめる）
   let t = 1_000_000
   const files = o.files ?? new Map<string, string>()
   const dirs = new Set<string>([ROOT, CANON, HOME])
@@ -160,7 +161,9 @@ function world(o: Opt = {}) {
     findRunning: async () => running,
     startServer: async () => ({ running }),
     readServerInfo: async () => null,
-    setBand: async () => {},
+    setBand: async (b: unknown) => {
+      bands.push(b)
+    },
     registerTools: async () => {},
   })
   const nd = createNotedock()
@@ -202,6 +205,7 @@ function world(o: Opt = {}) {
     // このチャットに結び付いたエディターが書く状態（サーバーが state.json に書く）。
     editor: (st: Record<string, unknown>) => files.set(inLink('state.json'), JSON.stringify(st)),
     link: () => json('link.json'),
+    bands,
   }
 }
 
@@ -403,7 +407,7 @@ test('Vault別フォルダーがない（サーバーが一度も動いていな
 
 // ---- 結び付け（エディターを開いた会話ごと） ----
 
-test('エディターを開くまでは、どのエディターとも結び付かない（発言しても、前の版の印が残っていても）', async () => {
+test('エディターを開くまでは、前の版の印が残っていても送らない。印（link.json）は押さなくても書くが、合図は付けず、返事のリンクも出さない（0.1.18、log-077）', async () => {
   const x = world()
   x.files.set(x.f('current-note.json'), JSON.stringify({ sendChat: { text: '前の版の送る文', at: 2_000_000 }, askChat: { text: '引用', at: 2_000_000 } }))
   x.files.set(x.f('chat-owner.json'), JSON.stringify({ session: 'sess-1', at: 2_000_000 }))
@@ -412,7 +416,19 @@ test('エディターを開くまでは、どのエディターとも結び付�
   await x.advance(60_000)
   expect(x.sends.length).toBe(0)
   expect(x.fills.length).toBe(0)
-  expect([...x.files.keys()].some(k => k.includes(`${x.sep}chats${x.sep}`))).toBe(false)
+  // 押していないチャットも、つなぎ直しの一覧に出るよう印を書く。合図（binds）は空で、押したことの印（opened）は付けない。
+  const paths = [...x.files.keys()].filter(k => k.endsWith(`${x.sep}link.json`))
+  expect(paths.length).toBe(1)
+  const before = JSON.parse(x.files.get(paths[0]!)!)
+  expect(before.binds).toEqual([])
+  expect(before.opened).toBe(undefined)
+  expect(before.project).toBe('notes')
+  expect(x.now() - before.at).toBeLessThanOrEqual(10_000)
+  // 開くと、同じフォルダーに合図と opened が付く。
+  await x.open()
+  expect([...x.files.keys()].filter(k => k.endsWith(`${x.sep}link.json`))).toEqual(paths)
+  expect(x.link().opened).toBe(true)
+  expect(x.link().binds.length).toBe(1)
 })
 
 test('/note で結び付けのフォルダーを作り、リンクには一度だけの合図を s= で付ける。合図そのものはどのファイルにも書かない', async () => {
@@ -728,8 +744,8 @@ test('@ を打つと、選んでいる行の候補を出す。選ぶと @場所#
   x.editor({ path: 'notes/Home.md', lines: { from: 12, to: 18 }, updatedAt: x.now() - 100 })
   expect(await x.nd.autocomplete({ token: '@' })).toEqual({
     text: '@notes/Home.md#L12-18',
-    label: '選んでいる行：notes/Home.md の12〜18行目',
-    description: 'NoteDock · ファイルの行番号',
+    label: '12〜18行目',
+    description: 'NoteDock',
   })
   expect((await x.nd.autocomplete({ token: '@選' }))?.text).toBe('@notes/Home.md#L12-18')
   expect((await x.nd.autocomplete({ token: '@notes/Ho' }))?.text).toBe('@notes/Home.md#L12-18')
@@ -738,9 +754,9 @@ test('@ を打つと、選んでいる行の候補を出す。選ぶと @場所#
 test('1行だけなら #L12、保存していない変更があれば添え書きに出す', () => {
   const row = lineMention({ path: 'Home.md', lines: { from: 3, to: 3 }, dirty: true, updatedAt: 900 }, 1000, '/V/notes', 'darwin', '@', 'ja')
   expect(row?.text).toBe('@Home.md#L3')
-  expect(row?.label).toBe('選んでいる行：Home.md の3行目')
-  expect(row?.description).toContain('ずれることがあります')
-  expect(lineMention({ path: 'Home.md', lines: { from: 3, to: 3 }, dirty: true, updatedAt: 900 }, 1000, '/V/notes', 'darwin', '@')?.description).toContain('may be off because of unsaved changes')
+  expect(row?.label).toBe('3行目')
+  expect(row?.description).toBe('NoteDock · 保存前の変更で行がずれることがあります')
+  expect(lineMention({ path: 'Home.md', lines: { from: 3, to: 3 }, dirty: true, updatedAt: 900 }, 1000, '/V/notes', 'darwin', '@')?.description).toBe('NoteDock · unsaved changes may shift the lines')
 })
 
 test('出さないとき：行を選んでいない・古い・別の語を打っている・もう選んだあと・場所に空白や # がある・@ 以外', async () => {
@@ -765,6 +781,9 @@ test('別のフォルダーのノートは、フォルダーからの場所で�
   const x = await opened()
   x.editor({ path: 'Home.md', root: '/tmp/copy', lines: { from: 1, to: 2 }, updatedAt: x.now() - 100 })
   expect((await x.nd.autocomplete({ token: '@' }))?.text).toBe('@/tmp/copy/Home.md#L1-2')
+  // 別のフォルダーのノートだけ、ノートの名前を添える（場所は出さない）。
+  x.editor({ path: 'sub/Home.md', root: '/tmp/copy', lines: { from: 1, to: 2 }, updatedAt: x.now() - 100 })
+  expect((await x.nd.autocomplete({ token: '@' }))?.label).toBe('Home の1〜2行目')
 })
 
 test('エディターを開いていないチャットでは出さない', async () => {
@@ -1124,9 +1143,18 @@ test('@ の候補：日本語の「@選んでいる行」でも英語の「@sele
     expect(lineMention(state, 1000, '/v', 'darwin', token)?.text).toBe('@Home.md#L3-4')
   }
   expect(lineMention(state, 1000, '/v', 'darwin', '@zz')).toBe(null)
-  expect(lineMention(state, 1000, '/v', 'darwin', '@')?.label).toBe('Selected lines: Home.md lines 3–4')
-  expect(lineMention({ ...state, lines: { from: 3, to: 3 } }, 1000, '/v', 'darwin', '@')?.label).toBe('Selected line: Home.md line 3')
-  expect(lineMention(state, 1000, '/v', 'darwin', '@', 'ja')?.label).toBe('選んでいる行：Home.md の3〜4行目')
+  expect(lineMention(state, 1000, '/v', 'darwin', '@')?.label).toBe('Lines 3–4')
+  expect(lineMention({ ...state, lines: { from: 3, to: 3 } }, 1000, '/v', 'darwin', '@')?.label).toBe('Line 3')
+  expect(lineMention(state, 1000, '/v', 'darwin', '@', 'ja')?.label).toBe('3〜4行目')
+})
+
+test('@ の候補：行の番号だけを出す。ノートの場所と選んでいる文字は出さない。入る文は変えない（0.1.18、log-076）', () => {
+  const state = { path: 'projects/x/script.md', lines: { from: 10, to: 10 }, excerpt: 'Obsidian などで', updatedAt: 900 } as any
+  const ja = lineMention(state, 1000, '/v', 'darwin', '@', 'ja')
+  expect(ja?.label).toBe('10行目')
+  expect(ja?.text).toBe('@projects/x/script.md#L10')
+  expect(ja?.description).toBe('NoteDock')
+  expect(lineMention({ ...state, lines: { from: 10, to: 12 } }, 1000, '/v', 'darwin', '@')?.label).toBe('Lines 10–12')
 })
 
 test('表示の言語を language.json で変えると、会話の記録（道具の種類）もその言語で書き直す', async () => {
@@ -1141,4 +1169,113 @@ test('表示の言語を language.json で変えると、会話の記録（道�
   x.files.set([x.STATE, 'language.json'].join(x.sep), JSON.stringify({ language: 'en' }))
   await x.advance(15_000)
   expect(x.json('log.json').items.at(-1)).toEqual({ kind: 'tools', text: 'Read files' })
+})
+
+// ---- つながっていないタブのつなぎ直し（0.1.18、log-076） ----
+
+test('link.json に、つなぎ直しの一覧に出すフォルダーの名前と、結び付けを作った時刻を書く。Modを読み込み直しても時刻は同じ', async () => {
+  const x = await opened()
+  await x.advance(11_000)
+  const first = x.link()
+  expect(first.project).toBe('notes')
+  expect(first.started).toBeGreaterThan(0)
+  expect(first.started).toBeLessThanOrEqual(x.now())
+  await x.advance(11_000)
+  expect(x.link().started).toBe(first.started)
+})
+
+test('画面がこのチャットを選んでつないだら（picked.json）、帯に「NoteDock のタブがつながりました」を30秒出す。同じ印では2回知らせない', async () => {
+  const x = await opened()
+  await x.advance(11_000)
+  const linked = (b: any) => b && b.kind === 'problem' && b.text === 'NoteDock のタブがつながりました'
+  expect(x.bands.some(linked)).toBe(false)
+  const at = x.now()
+  x.files.set(x.inLink('picked.json'), JSON.stringify({ at }))
+  await x.advance(11_000)
+  expect(linked(x.bands.at(-1))).toBe(true)
+  await x.advance(40_000)
+  expect(linked(x.bands.at(-1))).toBe(false)
+  const count = x.bands.filter(linked).length
+  await x.advance(30_000)
+  expect(x.bands.filter(linked).length).toBe(count)
+})
+
+test('札から送った形（/名前 引数 @場所#L2 @場所）も、スラッシュコマンドとして動かし、行はその番の context に添える（0.1.18、log-076）', async () => {
+  const x = await opened({ commands: COMMANDS })
+  x.files.set(`${x.ROOT}/memo.md`, '行1\n行2\n')
+  const at = x.now()
+  x.editor({ path: 'Home.md', root: x.ROOT, updatedAt: x.now(), sendChat: { text: '/backlog 表の幅を直す @memo.md#L2 @Home.md', at } })
+  await x.advance(1500)
+  expect(x.sends.length).toBe(0)
+  expect(x.runs.map(r => [r.command, r.args])).toEqual([['backlog', '表の幅を直す @memo.md#L2 @Home.md']])
+  x.runs[0]?.resolve({})
+  await x.advance(0)
+  expect(await x.nd.promptSubmit({ text: '/backlog 表の幅を直す @memo.md#L2 @Home.md', command: { name: 'backlog' }, origin: { kind: 'plugin', name: 'notedock' } })).toContain('@memo.md#L2')
+})
+
+test('押していないチャットは、画面がつなぐまで会話の抜粋（log.json）を書かない。つないだら書く（0.1.18、log-077）', async () => {
+  const x = world()
+  await x.start()
+  x.w.messages = [{ role: 'user', text: '秘密の相談' }, { role: 'assistant', text: 'はい。' }]
+  await x.say('秘密の相談')
+  await x.advance(60_000)
+  const linkFile = [...x.files.keys()].find(k => k.endsWith(`${x.sep}link.json`))!
+  const dir = linkFile.slice(0, -'link.json'.length)
+  expect(x.files.has(`${dir}log.json`)).toBe(false)
+  for (const [, text] of x.files) expect(text).not.toContain('秘密の相談')
+  x.files.set(`${dir}picked.json`, JSON.stringify({ at: x.now() }))
+  await x.advance(5000)
+  expect(JSON.parse(x.files.get(`${dir}log.json`)!).items.length).toBe(2)
+})
+
+// ---- 4回目のレビュー（0.1.18） ----
+
+const linksOf = (x: any): any[] => [...x.files.entries()].filter(([k]: any) => k.endsWith(`${x.sep}link.json`)).map(([, v]: any) => JSON.parse(v))
+
+test('0.1.17 で開いたチャット（project のない link.json）の Mod だけを読み込み直しても、会話の記録を書き続ける', async () => {
+  const x = await opened()
+  const path = [...x.files.keys()].find(k => k.endsWith(`${x.sep}link.json`))!
+  // 0.1.17 の Mod が書いた形（project・started・opened がない）に戻す。
+  x.files.set(path, JSON.stringify({ at: x.now(), title: 'notes', binds: [] }))
+  const log = path.replace(/link\.json$/, 'log.json')
+  x.files.delete(log)
+  const y = world({ files: x.files, state: x.state })
+  y.w.messages = [{ role: 'user', text: 'こんにちは' }, { role: 'assistant', text: 'はい。' }]
+  await y.start()
+  await y.advance(15_000)
+  expect(JSON.parse(y.files.get(path)!).opened).toBe(true)
+  expect(JSON.parse(y.files.get(log)!).items.length).toBe(2)
+})
+
+test('結び付けを作っている途中でチャットが終わったら、終わったチャットの印を作らず、覚えた番号も消す', async () => {
+  const x = world()
+  const save = x.io.saveLink
+  let ended = false
+  x.io.saveLink = async (hash: string | null) => {
+    await save(hash)
+    if (hash && !ended) {
+      ended = true
+      await x.nd.sessionEnd('other')
+    }
+  }
+  await x.start()
+  await x.advance(90_000)
+  expect(ended).toBe(true)
+  expect(linksOf(x).filter(l => !l.closed)).toEqual([])
+  expect(x.state.get('chatLink') ?? null).toBe(null)
+})
+
+test('/clear が clear 以外の理由で届いても、session.start がまた来たら、新しい印を書いて候補に戻る', async () => {
+  const x = world()
+  await x.start()
+  await x.advance(15_000)
+  expect(linksOf(x).filter(l => !l.closed).length).toBe(1)
+  await x.nd.sessionEnd('other')
+  await x.advance(60_000)
+  expect(linksOf(x).filter(l => !l.closed).length).toBe(0)
+  await x.nd.sessionStart(x.io)
+  await x.advance(35_000)
+  const live = linksOf(x).filter(l => !l.closed)
+  expect(live.length).toBe(1)
+  expect(x.now() - live[0].at).toBeLessThanOrEqual(10_000)
 })

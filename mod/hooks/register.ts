@@ -32,6 +32,9 @@ const NEED_MS = 1000 // need-ticket.json を見る間隔
 const OPEN_WAIT_MS = 15 * 60_000 // 頼んでから、帯を opening のままにする上限。open-pending の最初の期限
 const RETRY_WINDOW_MS = 2 * 60_000 // 番が始まってから、頼み直しを受け付ける長さ
 const HINT_MS = 10 * 60_000 // 頼んでいないときの案内や、押したあとの理由を出しておく長さ
+const LINKED_NOTE_MS = 30_000 // 「NoteDock のタブがつながりました」を帯に出しておく長さ（0.1.18、log-076）
+const AUTO_LINK_MS = 30_000 // 押していないチャットの結び付けを作り直す間隔（0.1.18、log-077）
+const REVIVE_MS = 10 * 60_000 // 起動に3回失敗して止まった見張りを、黙って試し直す間隔（0.1.18、log-076）
 const RUN_WAIT_MS = 140_000 // 押したあと、サーバーが動き出すのを待つ上限（起動の上限2分＋少し）
 const CHAT_MS = 1000 // チャット欄の見回りの間隔（エディターから送られた文、引用、話し相手の印、会話の記録）
 const OWNER_BEAT_MS = 10_000 // 結び付けの印（link.json）の時刻を書き直す間隔（サーバーは40秒より古い印を「つながっていたチャットが無い」とみなす）
@@ -332,6 +335,15 @@ export function createNotedock(opts: { version?: string } = {}) {
   let baseBand: Band = null // 見張りを始める前の帯
   let pressStage: 'preparing' | 'starting' | 'opening' | null = null
   let notice: { band: Band; until: number } | null = null
+  let linkOpened = false // このチャットが鍵つきのリンク（ノートを開く、/note、open_note）を出したことがある。返事のリンクの「NoteDock」はこのときだけ（0.1.17 のまま）
+  let linkStarted = 0 // この結び付けを作った時刻（link.json の started。画面のつなぎ直しの一覧で、同じフォルダーのチャットを見分ける）
+  let pickedSeen = -1 // 画面がこのチャットを選んでつないだ印（picked.json の at）の、最後に見た値。-1 はまだ読んでいない
+  let chatEnded = false // このチャットが終わった（session.end。/clear は除く）。session.start がまた来たら戻す
+  let ends = 0 // 終わった回数。結び付けを作っている途中や $.state から戻している途中で終わったかを見分ける
+  let lastAutoLink = 0 // 押していないチャットの結び付けを最後に作ろうとした時刻
+  let lastRevive = 0 // 止まった見張りを最後に試し直した時刻か、見張りが止まった時刻
+  let prevKind = '' // 前の見回りの見張りの状態（止まり直したかを見分ける）
+  let reviving: string | null = null // 試し直しているあいだも出し続ける、止まったときの理由（帯を「起動中」に替えない）
   let busy = false // 押したあと、button か problem に戻るまで true（二度押しを受け付けない）
   let queued: { today: boolean; req: number } | null = null
   let shown = 'null'
@@ -442,6 +454,8 @@ export function createNotedock(opts: { version?: string } = {}) {
       if (watchState.kind === 'running') band = replaceNote ? { kind: 'problem', text: replaceNote.text, button: true } : { kind: 'button', today }
       else if (superseded) band = guide
       else if (watchState.kind === 'stopped') band = { kind: 'problem', text: watchState.problem, button: true }
+      // 止まった見張りを黙って試し直しているあいだは、止まったときの帯のまま（知らせるのは止まった1回だけ）。
+      else if (reviving !== null && watchState.kind !== 'replacing') band = { kind: 'problem', text: reviving, button: true }
       else if (watchState.kind === 'replacing') band = { kind: 'replacing' }
       else band = { kind: 'starting' } // 起動中と、失敗のあとに少し待っているとき
     } else band = superseded ? guide : baseBand
@@ -457,9 +471,11 @@ export function createNotedock(opts: { version?: string } = {}) {
   // 値を入れるのは、このチャットで NoteDock を開いていて、サーバーが動いているときだけ。「このチャットで開いている」は、
   // このチャットの番号（link）があること：帯の「ノートを開く」、/note、open_note のどれかで、このチャットが鍵つきのリンクを出した。
   // アプリのブラウザーのパネルは、このチャットで開いたサーバーのタブにだけ localhost のリンクを送るので、ほかのチャットでは出さない。
+  // サーバーがこのModより古い版のあいだも出さない（A-004 log-067）。読み込み直しで番号が $.state から戻ると、
+  // 古いサーバーのままでも番号があるので、ここで版を見る（0.1.18、log-078）。
   async function renderLinks(): Promise<void> {
     let value: ChatLinks = null
-    if (stage === 'screen' && base?.kind === 'ok' && active && link && watchState?.kind === 'running') {
+    if (stage === 'screen' && base?.kind === 'ok' && active && link && linkOpened && watchState?.kind === 'running' && takesLink(watchState.running.version)) {
       const roots = base.raw && base.raw !== base.root ? [base.root, base.raw] : [base.root]
       value = { port: watchState.running.port, roots, os: base.host.os, lang }
     }
@@ -496,7 +512,7 @@ export function createNotedock(opts: { version?: string } = {}) {
   }
 
   // 予備のチャット（~/.claude/spares/ で始まり、メッセージを送ると選んだフォルダーへ移る）では、
-  // 開始時に読んだフォルダーが予備のフォルダーのままになる。押したときと /note のときに取り直す。
+  // 開始時に読んだフォルダーが予備のフォルダーのままになる。押したとき、/note のとき、見張りを始める前の30秒ごとの見直し（pollOpened）で取り直す。
   // 開始したあとに上の階層のフォルダーが opened.json に入ったときも、ここで上の Vault へ差し替わる（0.1.17、BL-068）。
   // 差し替えるのは、まだ開いていないときに、新しい判定が ok で、前と違うフォルダーのときだけ。
   // それ以外（消えたフォルダーで skip になった、読めない、同じフォルダー）は、前の判定のまま進む（0.1.0 と同じ動き）。
@@ -650,6 +666,7 @@ export function createNotedock(opts: { version?: string } = {}) {
       needSeen = Number((await readJson(joinPath(host.os, vaultDirOf(host, id), 'need-ticket.json')))?.at) || 0
       active = true
       lastTick = lastSettings = lastNewer = lastLang = await now()
+      void autoLink().catch(() => {})
       void refreshLang().catch(() => {})
       void tick()
       void checkNewer()
@@ -686,7 +703,12 @@ export function createNotedock(opts: { version?: string } = {}) {
     if (!watcher || tickBusy) return
     tickBusy = true
     try {
-      watchState = await watcher.tick(await now())
+      const t0 = await now()
+      watchState = await watcher.tick(t0)
+      // 止まった時刻から10分を数える（止まった直後に番が始まっても、すぐには試し直さない）。
+      // 試し直しのあと一度動いてからまた止まったときも、止まり直した時刻から数える（前の状態が stopped でなければ、新しく止まった）。
+      if (watchState.kind === 'stopped' && prevKind !== 'stopped') lastRevive = t0
+      prevKind = watchState.kind
       afterWatch(watchState)
       await render()
     } finally {
@@ -747,6 +769,8 @@ export function createNotedock(opts: { version?: string } = {}) {
   // 自分と同じか新しいバージョンが動いていれば、入れ替えの失敗の案内は消す（ほかのチャットが入れ替えた）。
   // 自分のバージョンが動いているのを確かめたときだけ、古いバージョンのフォルダーを消す（step が、決まった間隔で消し直す）。
   function afterWatch(st: WatchState): void {
+    if (st.kind === 'running') reviving = null
+    else if (st.kind === 'stopped') reviving = null
     const v = st.kind === 'running' ? st.running.version : null
     const c = typeof v === 'string' && VERSION_RE.test(v) ? compareVersions(v, mine) : null
     mineRunning = c === 0
@@ -815,6 +839,10 @@ export function createNotedock(opts: { version?: string } = {}) {
   // まだ見張っていないフォルダー：ほかのチャットで押されて、ファイルも置かれたら見張りを始める。
   async function pollOpened(): Promise<void> {
     if (base?.kind !== 'ok' || active || busy) return // 押した処理の最中は、押した処理に任せる
+    // 予備のチャットがメッセージを送って Vault へ移ったことに、押さなくても気づけるよう、フォルダーを取り直す（0.1.18、4回目のレビュー）。
+    // 待つあいだに押されたら、押した処理が自分で取り直すので、ここでは何もしない。
+    await refreshBase(false)
+    if (base?.kind !== 'ok' || active || busy) return
     const opened = await io.readOpened(base.host)
     if (!opened[base.key]) return
     const have = await io.installedBinary(base.host, lang)
@@ -1006,9 +1034,10 @@ export function createNotedock(opts: { version?: string } = {}) {
   // Modを読み込み直したときは、このチャットの結び付けのフォルダーの名前を $.state から戻す（開いているエディターが、そのまま送れるように）。
   function restoreLink(use: Io = io): Promise<void> {
     restoreP ??= (async () => {
+      const before = ends
       try {
         const saved = await use.loadLink()
-        if (saved && !link) link = { hash: saved }
+        if (saved && !link && ends === before) link = { hash: saved }
       } catch {
         // 戻せなければ、次に開いたときに新しく作る。
       }
@@ -1020,31 +1049,8 @@ export function createNotedock(opts: { version?: string } = {}) {
   // 開くリンクに付ける「結び付けの合図」（一度だけ使える乱数）を作って返す。リンクに載るのは合図だけで、
   // サーバーは合図と引き換えに、そのタブだけの鍵を渡す。合図は使うか15分たつと使えなくなるので、会話の記録に残っても使い回せない。
   async function ensureLink(use: Io = io): Promise<string | null> {
-    await restoreLink(use)
-    if (!link) {
-      linkP ??= (async () => {
-        const raw = use.randomLink()
-        if (!LINK_RE.test(raw)) throw new Error(say('register.linkFailed'))
-        const hash = await use.hashLink(raw)
-        try {
-          await use.saveLink(hash)
-        } catch {
-          // 覚えられなくても、このModが動いているあいだは使える。
-        }
-        link = { hash }
-        binds = []
-        bindsLoaded = true
-        // 新しい結び付けのフォルダーには、まだ何も無い。これから届く頼みは、どれも新しいものとして扱う。
-        chatInitFor = hash
-        lastAsk = lastSend = lastReplied = 0
-        chatInitP = Promise.resolve()
-      })().finally(() => (linkP = null))
-      try {
-        await linkP
-      } catch {
-        return null
-      }
-    }
+    if (!(await makeLink(use))) return null
+    linkOpened = true
     let code: string
     try {
       code = use.randomLink()
@@ -1058,10 +1064,85 @@ export function createNotedock(opts: { version?: string } = {}) {
     return code
   }
 
+  // このチャットの結び付けのフォルダーを作る（まだ無ければ）。作れたら true。
+  // 「ノートを開く」を押していないチャットでも、Vault が分かれば（見張りを始めたら）作り、印を書く（0.1.18、log-077 の 1A）。
+  // つながっていない NoteDock のタブが、つなぎ直しの一覧からこのチャットを選べるようにするため。合図（binds）は作らない。
+  async function makeLink(use: Io = io): Promise<boolean> {
+    await restoreLink(use)
+    if (!link) {
+      linkP ??= (async () => {
+        const before = ends
+        const raw = use.randomLink()
+        if (!LINK_RE.test(raw)) throw new Error(say('register.linkFailed'))
+        const hash = await use.hashLink(raw)
+        try {
+          await use.saveLink(hash)
+        } catch {
+          // 覚えられなくても、このModが動いているあいだは使える。
+        }
+        // 作っているあいだにチャットが終わったら、終わったチャットの印を作らない（4回目のレビュー）。覚えた番号も消す。
+        if (ends !== before) {
+          await use.saveLink(null).catch(() => {})
+          throw new Error('ended')
+        }
+        link = { hash }
+        binds = []
+        bindsLoaded = true
+        linkStarted = 0
+        linkOpened = false
+        pickedSeen = -1
+        // 新しい結び付けのフォルダーには、まだ何も無い。これから届く頼みは、どれも新しいものとして扱う。
+        chatInitFor = hash
+        lastAsk = lastSend = lastReplied = 0
+        chatInitP = Promise.resolve()
+      })().finally(() => (linkP = null))
+      try {
+        await linkP
+      } catch {
+        return false
+      }
+    }
+    return true
+  }
+
+  // Vault が分かった（見張りを始めた）チャットで、アプリの画面があれば、押さなくても結び付けのフォルダーと印を作る（0.1.18、log-077 の 1A）。
+  // ほかの Vault のチャットや Vault の外で始めたチャットは、ここに来ない（active にならない）。
+  async function autoLink(): Promise<void> {
+    if (chatEnded || stage !== 'screen' || base?.kind !== 'ok' || !vaultId || !(await hasApp())) return
+    if (chatEnded || !(await makeLink())) return
+    await beat(true)
+  }
+
   // 結び付けのフォルダー。Vaultが分かっていて、フォルダーの名前があるときだけ。
   function myLinkDir(): string | null {
     if (base?.kind !== 'ok' || !vaultId || !link) return null
     return linkDir(base.host.os, vaultDirOf(base.host, vaultId), link.hash)
+  }
+
+  // つながっていない NoteDock のタブが、このチャットを選んでつないだら（サーバーが picked.json を書く）、帯に短く知らせる（0.1.18、log-076）。
+  // まちがったチャットにつながったときに気づけるようにするため。Modを読み込み直した直後は、前からある印を知らせない。
+  async function checkPicked(dir: string, t: number, use: Io = io): Promise<void> {
+    const at = Number((await readJson(cf(dir, 'picked.json'), use).catch(() => null))?.at) || 0
+    if (pickedSeen < 0) {
+      pickedSeen = at
+      return
+    }
+    if (at <= pickedSeen) return
+    pickedSeen = at
+    notice = { band: { kind: 'problem', text: say('register.tabLinked'), button: false }, until: t + LINKED_NOTE_MS }
+    await render()
+  }
+
+  // 起動に3回失敗して止まった見張りを、黙って試し直す（0.1.18、log-076）。10分ごとと、番が始まったとき（同じく10分はあける）。
+  // 試し直しても失敗したときは、帯は止まったときのまま（もう一度知らせ直さない）。
+  function revive(t: number): void {
+    if (!active || !watcher || watchState?.kind !== 'stopped' || t - lastRevive < REVIVE_MS) return
+    // 押した処理が自分で見張りを回しているあいだ（preparing・starting）は、試し直さない（番の始まりから呼ばれたときも同じ）。
+    if (pressStage === 'preparing' || pressStage === 'starting') return
+    lastRevive = t
+    reviving = watchState.problem
+    watcher.reset()
+    lastTick = 0
   }
 
   // 結び付けの印（link.json）を書き直す。サーバーは、この印がある結び付けのタブからだけ、送る文を受け付ける。
@@ -1078,7 +1159,12 @@ export function createNotedock(opts: { version?: string } = {}) {
       // Modを読み込み直したあとは、まだ使える合図を link.json から戻す（開く途中だったタブが引き換えられるように）。
       if (!bindsLoaded) {
         bindsLoaded = true
-        const saved = (await readJson(cf(dir, 'link.json'), use))?.binds
+        const savedLink = await readJson(cf(dir, 'link.json'), use)
+        if (!linkStarted && Number.isFinite(Number(savedLink?.started)) && Number(savedLink?.started) > 0) linkStarted = Number(savedLink.started)
+        // 0.1.17 までの Mod は、開いたチャットにだけ link.json を書き、project も opened も書かない。project が無ければ、開いたチャットとみなす
+        // （Mod だけを 0.1.18 に読み込み直しても、会話の表示と返事のリンクを続けるため。4回目のレビュー）。
+        if (savedLink?.opened === true || (savedLink && !savedLink.closed && typeof savedLink.project !== 'string')) linkOpened = true
+        const saved = savedLink?.binds
         if (Array.isArray(saved)) {
           const known = new Set(binds.map(b => b.h))
           for (const b of saved) if (b && typeof b.h === 'string' && /^[0-9a-f]{64}$/.test(b.h) && Number(b.until) > t && !known.has(b.h)) binds.unshift({ h: b.h, until: Number(b.until) })
@@ -1088,13 +1174,16 @@ export function createNotedock(opts: { version?: string } = {}) {
       // チャットが終わったあと（番号を捨てたあと）に、古い見回りが印を生き返らせない。
       if (link?.hash !== hash) return
       binds = binds.filter(b => b.until > t)
-      await use.write(cf(dir, 'link.json'), JSON.stringify({ at: t, title, binds }))
+      if (!linkStarted) linkStarted = t
+      // project と started は、つながっていない画面のつなぎ直しの一覧に出す（0.1.18、log-076）。最初に送った文（title）は一覧に出さない。
+      await use.write(cf(dir, 'link.json'), JSON.stringify({ at: t, title, binds, project: baseName(base.chat), started: linkStarted, ...(linkOpened ? { opened: true } : {}) }))
       // 書いているあいだにチャットが終わっていたら、「終わった」の印を書き直し、$.state にも戻さない。
       if (link?.hash !== hash) {
         await use.write(cf(dir, 'link.json'), JSON.stringify({ at: 0, closed: true, reason: endedWhy }))
         return
       }
       lastBeat = t
+      await checkPicked(dir, t, use)
       // $.state が消えていたら（/clear のあとなど）、覚え直す。
       if ((await use.loadLink().catch(() => hash)) !== hash && link?.hash === hash) await use.saveLink(hash).catch(() => {})
     } catch {
@@ -1177,7 +1266,10 @@ export function createNotedock(opts: { version?: string } = {}) {
     if (working && t - logWritten > LOG_BEAT_MS) logDirty = true
     await beat()
     await readCommands(t)
-    if (logDirty && t - logWritten >= LOG_MIN_MS) {
+    // 会話の抜粋（log.json）を書くのは、NoteDock を開いたか、画面がつないだチャットだけ（0.1.18、log-077）。
+    // 押していないチャットでも印は書くが、つながるまでは会話の中身をデータフォルダーに書かない。
+    if (!linkOpened && pickedSeen <= 0) await checkPicked(dir, t)
+    if ((linkOpened || pickedSeen > 0) && logDirty && t - logWritten >= LOG_MIN_MS) {
       logDirty = false
       logWritten = t
       try {
@@ -1353,6 +1445,12 @@ export function createNotedock(opts: { version?: string } = {}) {
     }
     // 押した処理が自分で見張りを回すあいだ（preparing・starting）だけ止める。opening のあいだは続ける。
     const pressing = pressStage === 'preparing' || pressStage === 'starting'
+    if (active && !pressing) revive(t)
+    // 画面が分かるのが見張りを始めたあとのこともあるので、結び付けがまだ無ければ30秒ごとに作り直しを試す。
+    if (active && !link && !linkP && t - lastAutoLink >= AUTO_LINK_MS) {
+      lastAutoLink = t
+      void autoLink().catch(() => {})
+    }
     if (active && !pressing && t - lastTick >= TICK_MS) {
       lastTick = t
       void tick().catch(() => {})
@@ -1415,6 +1513,15 @@ export function createNotedock(opts: { version?: string } = {}) {
       // 同じModの中で session.start がもう一度来たときのため、覚えている帯もそろえ、画面があれば描き直す。
       shown = 'null'
       restoreP = null // 読み込み直したときは、このチャットの番号を $.state から戻し直す
+      // /clear が clear 以外の理由の session.end で届くことがある。同じModに session.start がまた来たら、チャットは続いているので、
+      // つなぎ直しの候補に戻す（新しい結び付けを作る。0.1.18、4回目のレビュー）。名前も新しい会話から付け直す。
+      if (chatEnded) {
+        chatEnded = false
+        lastAutoLink = 0
+        title = ''
+        titleFixed = false
+        logDirty = true
+      }
       if (stage === 'screen') {
         try {
           await render()
@@ -1460,6 +1567,7 @@ export function createNotedock(opts: { version?: string } = {}) {
     async turnStart(e: { text: string; turnId: string; agentId?: string }): Promise<void> {
       if (e.agentId) return
       await chatTurnStart(e).catch(() => {})
+      revive(await now())
       if (!sent || sent.turnId) return
       // Modからの頼みは「The notedock plugin sent a message: …」のように包まれて届くことがあるので、含むかで見る。
       if (!e.text.includes(sent.text.trim())) return
@@ -1512,6 +1620,8 @@ export function createNotedock(opts: { version?: string } = {}) {
       }
       const dir = myLinkDir()
       endedWhy = why
+      chatEnded = true // 終わったチャットでは、押していないときの結び付けを作り直さない
+      ends++
       link = null
       binds = []
       lastBeat = 0
@@ -1690,7 +1800,7 @@ export function wire(on: Parameters<Register>[0], nd: ReturnType<typeof createNo
     return next(note ? { ...e, context: [...(e.context ?? []), note] } : e)
   })
 
-  // ターミナル版の入力欄の @ の候補に「選んでいる行：○○.md の12〜18行目」を足す。エンジンの候補の下に並ぶ。
+  // ターミナル版の入力欄の @ の候補に「12〜18行目」（行の番号だけ）を足す。エンジンの候補の下に並ぶ。
   // デスクトップアプリの入力欄では、このフックは呼ばれない（2026-11 に実機で確かめた）。窓のチャット欄の @ はエディターの画面が出す。
   on('prompt.autocomplete', { token: /^@/ }, async ($, e, next) => {
     const got = await next(e)

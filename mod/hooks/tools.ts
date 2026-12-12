@@ -45,7 +45,7 @@ export const APPEARANCE_TOOL = {
       fontSize: { type: 'number', description: 'Body text size in px, from 10 to 32. Default 15' },
       codeSize: { type: 'number', description: 'Code text size in px, from 10 to 32. Default 13' },
       listSize: { type: 'number', description: 'Text size of the file list and outline on the right, in px, from 10 to 32. Default 15' },
-      contentWidth: { type: 'number', description: 'Body width in px, from 480 to 1600. Default 800' },
+      contentWidth: { type: 'number', description: 'Body width in px, from 480 to 1600. Default 700. The NoteDock settings screen changes the same value (Normal removes it, Wide sets 900, Panel width saves "full"), so whichever was changed last applies' },
       light: { type: 'object', description: `Light mode colors. Give any of ${COLOR_KEYS.join(', ')} as #ffffff. Text on accent is white, so use a dark accent` },
       dark: { type: 'object', description: 'Dark mode colors. Same keys as light' },
       reset: { type: 'boolean', description: 'If true, restore the defaults' },
