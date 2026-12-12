@@ -23,7 +23,9 @@ export function addNoteDockLinks(text: string, at: Target): string {
       blank = !line.trim()
       open = blank
       // コードのかたまり（``` か ~~~ の行で囲んだところ）。リストや引用の中で字下げしたもの、リストの印と同じ行で始まるもの（- ~~~）も同じに扱う。
-      const m = /^(?:[ \t>]*(?:[-*+]|\d{1,9}[.)])[ \t]+)*[ \t>]*(`{3,}|~{3,})(.*)$/.exec(line)
+      // (?![ \t]) は、印のあとの空白の分け方を1通りにする。ないと、-  -  - … のように空白が2つ以上の印が続く行で、試す回数が倍々に増える
+      // 正規表現の実装がある（V8。claude plugin test の環境では増えないので、テストでは見分けられない。0.1.18）。
+      const m = /^(?:[ \t>]*(?:[-*+]|\d{1,9}[.)])[ \t]+(?![ \t]))*[ \t>]*(`{3,}|~{3,})(.*)$/.exec(line)
       const marks = m?.[1] ?? ''
       const rest = m?.[2] ?? ''
       if (fence) {
@@ -68,64 +70,73 @@ function indentWidth(line: string): number {
   return w
 }
 
+// 1行の中のリンクの後ろに足す。頭から1回だけ読む（0.1.18、A-004 log-078）。[ を見つけるたびに行の終わりまで読み直すと、
+// 閉じていない [ が長く続く返事で、描くのが止まるため。どの ] がどの [ を閉じるかは、CommonMark と同じく、閉じていない [ の積み重ねで決める。
 function inLine(line: string, at: Target): string {
   let out = ''
+  let copied = 0 // out に写し終えた位置
+  const opens: boolean[] = [] // まだ閉じていない [。true は画像の ![
+  let dead = 0 // 中にリンクができたので、もうリンクになれない外側の [ の数（リンクの中にリンクは入らない）
+  const unclosed = new Set<number>()
   let i = 0
   while (i < line.length) {
     const c = line[i]
     if (c === '\\') {
-      out += line.slice(i, i + 2)
       i += 2
       continue
     }
     if (c === '`') {
-      const end = codeSpanEnd(line, i)
-      out += line.slice(i, end)
-      i = end
+      i = codeSpanEnd(line, i, unclosed)
       continue
     }
-    if (c === '[' && line[i - 1] !== '!') {
-      const link = readLink(line, i)
-      if (link) {
-        out += line.slice(i, link.end)
-        const note = noteOfHref(link.href, at)
-        if (note) out += ` [${NOTEDOCK_LABEL}](${noteDockUrl(note, at)})`
-        i = link.end
-        continue
-      }
+    if (c === '[') opens.push(line[i - 1] === '!')
+    if (c !== ']' || !opens.length) {
+      i++
+      continue
     }
-    out += c
-    i++
+    const image = opens.pop()!
+    const canLink = opens.length >= dead
+    dead = Math.min(dead, opens.length)
+    const dest = line[i + 1] === '(' && (image || canLink) ? readDest(line, i + 2) : null
+    if (!dest) {
+      i++
+      continue
+    }
+    i = dest.end
+    if (image) continue
+    dead = opens.length
+    const note = noteOfHref(dest.href, at)
+    if (!note) continue
+    out += `${line.slice(copied, i)} [${NOTEDOCK_LABEL}](${noteDockUrl(note, at)})`
+    copied = i
   }
-  return out
+  return out + line.slice(copied)
 }
 
 // i にある ` の並びで始まる、灰色の枠（`…`）の終わりの次の位置。閉じる ` がなければ、並びの次の位置（ただの文字）。
-function codeSpanEnd(line: string, i: number): number {
-  const run = /^`+/.exec(line.slice(i))![0].length
-  for (let j = i + run; j < line.length; ) {
-    const r = /^`+/.exec(line.slice(j))
-    if (r) {
-      if (r[0].length === run) return j + run
-      j += r[0].length
-    } else j++
+// unclosed には、この行のここより後ろに閉じる並びがないと分かった長さを覚え、同じ長さをもう一度探さない。
+function codeSpanEnd(line: string, i: number, unclosed: Set<number>): number {
+  const runEnd = (j: number) => {
+    while (line[j] === '`') j++
+    return j
   }
-  return i + run
+  const start = runEnd(i)
+  const run = start - i
+  if (unclosed.has(run)) return start
+  for (let j = line.indexOf('`', start); j >= 0; ) {
+    const end = runEnd(j)
+    if (end - j === run) return end
+    j = line.indexOf('`', end)
+  }
+  unclosed.add(run)
+  return start
 }
 
-// start の [ で始まる [文字](場所) を読む。リンクでなければ null。閉じていない（返事が流れている途中の）リンクも null。
-function readLink(line: string, start: number): { href: string; end: number } | null {
-  let depth = 0
-  let i = start
-  for (; i < line.length; i++) {
-    const c = line[i]
-    if (c === '\\') i++
-    else if (c === '`') i = codeSpanEnd(line, i) - 1
-    else if (c === '[') depth++
-    else if (c === ']' && --depth === 0) break
-  }
-  if (line[i + 1] !== '(') return null // ] で閉じていなければ i は行の終わりで、ここで落ちる
-  let j = i + 2
+// 場所の中のかっこの入れ子の上限（CommonMark の実装と同じ32）。閉じていない ( が続く行で、何度も行の終わりまで読まないため。
+const MAX_PARENS = 32
+
+// [文字]( のすぐ後ろ（j）から、場所と、閉じる ) の次の位置を読む。リンクでなければ null。閉じていない（返事が流れている途中の）リンクも null。
+function readDest(line: string, j: number): { href: string; end: number } | null {
   while (line[j] === ' ') j++
   let href: string
   if (line[j] === '<') {
@@ -140,7 +151,7 @@ function readLink(line: string, start: number): { href: string; end: number } | 
       const c = line[j]
       if (c === '\\') j++
       else if (c === ' ' || c === '\t') break
-      else if (c === '(') paren++
+      else if (c === '(' && ++paren > MAX_PARENS) return null
       else if (c === ')') {
         if (paren === 0) break
         paren--
@@ -168,23 +179,32 @@ export function noteOfHref(href: string, at: Pick<Target, 'roots' | 'os'>): stri
   let h = href.trim()
   if (/^file:\/\//i.test(h)) h = h.slice('file://'.length) // file:///C:/… は /C:/… のまま notePathOf が読む。file://サーバー名/… は下で落ちる
   if (!/^(\/|[A-Za-z]:[\\/])/.test(h)) return null
-  // a.md#見出し・a.md#L12 の # より後ろは使わない（ノートを開くだけ）。
-  if (!/\.md$/i.test(h)) {
-    const k = h.toLowerCase().indexOf('.md#')
-    if (k < 0) return null
-    h = h.slice(0, k + 3)
-  }
+  // 見出しや行の印（#見出し・#L12）は使わない（ノートを開くだけ）。open_note（tools.ts の splitNoteAnchor）と同じく、最初の .md# で分ける。
+  // それより前の # は、フォルダーやノートの名前の一部（C#/a.md）。open_note と違い、全体が .md で終わるときも分ける
+  // （リンクの a.md#x.md は、名前が .md で終わる見出しを指すため。0.1.18、A-004 log-078）。
+  // # の前の \ は Markdown のエスケープ。見出しの中の文字がエスケープの読み方に関わらないよう、先に切る。
+  h = unescapeMarkdown(h.replace(/(\.md)\\?#.*$/is, '$1'), at.os)
+  if (!/\.md$/i.test(h)) return null
   try {
     h = decodeURIComponent(h)
   } catch {
     // %の書き方が崩れていれば、そのまま使う
   }
+  if (/\p{Surrogate}/u.test(h)) return null // こわれた文字（片方だけのサロゲート）は、エディターのアドレスにできない（encodeURIComponent が落ちる）
   for (const root of at.roots) {
     const path = notePathOf(h, root, at.os)
     // . で始まる名前と node_modules の中は、サーバーが開かない（app/server/paths.mjs の checkSegment）ので足さない（0.1.17 のレビュー）。
     if (path !== null) return path.split('/').some(part => part.startsWith('.') || part.toLowerCase() === 'node_modules') ? null : path
   }
   return null
+}
+
+// Markdown のエスケープ（記号の前の \）を外す。外さないと、notePathOf が \ を区切りとして読み、a\(1\).md が a/(1/).md になる。
+// Windows では \ がフォルダーの区切りでもあるので、外すのはかっこの前だけ。\( は、次のかっこにも \ が付いているときだけ外す
+// （<C:\V\(old)\a.md> の \( は区切りのまま）。
+function unescapeMarkdown(h: string, os: Target['os']): string {
+  if (os !== 'win32') return h.replace(/\\([!-/:-@[-`{-~])/g, '$1')
+  return h.replace(/\\(\((?=[^()]*\\[()])|\))/g, '$1')
 }
 
 // 鍵とチャットの番号を付けないエディターのアドレス。( と ) は Markdown のリンクを閉じないよう %28 と %29 にする。

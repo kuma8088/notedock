@@ -57,7 +57,7 @@ export function titleFrom(items: readonly { kind: string; text: string }[], proj
   return short ? text(lang, 'chat.title', { project, short }) : project
 }
 
-type NoteInfo = { where: string; dirty: boolean }
+type NoteInfo = { where: string; dirty: boolean; other: boolean }
 
 // @ の候補に使う、開いているノートの場所と保存していない変更。使わないときは null。
 function noteInfo(state: EditorState, now: number, root: string, os: Os): NoteInfo | null {
@@ -67,7 +67,7 @@ function noteInfo(state: EditorState, now: number, root: string, os: Os): NoteIn
   // Windowsでは / を \ にそろえ、区切りが混ざらないようにする。
   const win = (p: string) => (os === 'win32' ? p.replace(/\//g, '\\') : p)
   const where = other ? joinPath(os, win(state.root as string), win(state.path)) : state.path
-  return { where, dirty: !!state.dirty }
+  return { where, dirty: !!state.dirty, other: !!other }
 }
 
 // 入力欄の @ の候補に出す「選んでいる行」の1行。text は候補を選んだときに入る文（@場所#L12-18）。
@@ -90,10 +90,13 @@ export function lineMention(state: EditorState, now: number, root: string, os: O
   if (token === mention) return null
   const fits = token === '@' || mention.startsWith(token) || MENTION_WORDS.some(word => word.startsWith(token) || token.startsWith(word))
   if (!fits) return null
-  const path = state.path ?? ''
+  // 表示は行の番号だけ（「10行目」、log-076）。ノートの場所は出さない。NoteDock で開いているノートの行なので、
+  // ノートの名前は、別のフォルダー（テスト用のコピーなど）のノートのときだけ添える。入る文（@場所#L10）は変えない。
+  // 選んでいる文字は、0.1.8 の決まりどおり state.json に書かないので、ここでは出せない。
+  const range = from === to ? text(lang, 'chat.lineOne', { line: from }) : text(lang, 'chat.lineRange', { from, to })
   return {
     text: mention,
-    label: from === to ? text(lang, 'chat.lineOne', { path, line: from }) : text(lang, 'chat.lineRange', { path, from, to }),
+    label: info.other ? text(lang, 'chat.lineNote', { note: (state.path ?? '').split('/').at(-1)?.replace(/\.md$/i, '') ?? '', range }) : range,
     // エンジンが読むのは保存したファイル。保存前の変更があると、行がずれることがある。
     description: text(lang, info.dirty ? 'chat.lineDescriptionDirty' : 'chat.lineDescription'),
   }

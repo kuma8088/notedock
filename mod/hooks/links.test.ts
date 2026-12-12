@@ -174,6 +174,104 @@ test('返事のリンク：段落の続きで4つ以上字下げした ``` は�
   expect(addNoteDockLinks(after, MAC)).toBe(after)
 })
 
+// 0.1.18、A-004 log-078：場所のエスケープ、見出し、こわれた文字、長い行。
+test('返事のリンク：場所の中でエスケープした記号（\\( と \\) など）は、\\ を外して読む', () => {
+  const V = '/Users/u/notes'
+  expect(addNoteDockLinks('[x](' + V + '/notes/a\\(1\\).md)', MAC)).toBe('[x](' + V + '/notes/a\\(1\\).md) [NoteDock](http://localhost:8801/?note=notes%2Fa%281%29.md&lang=ja)')
+  for (const [href, note] of [
+    ['/a\\(1\\).md#x.md', 'a(1).md'],
+    ['/a\\(1.md', 'a(1.md'],
+    ['/a\\_b\\[1\\].md', 'a_b[1].md'],
+    ['/a(1).md', 'a(1).md'],
+  ] as const) {
+    expect(noteOfHref(V + href, MAC)).toBe(note)
+  }
+  expect(addNoteDockLinks('[x](<' + V + '/a\\(1\\).md>)', MAC)).toContain('?note=a%281%29.md&')
+})
+
+test('返事のリンク：Windows では \\ をフォルダーの区切りとして読み、外すのはエスケープしたかっこの前だけ', () => {
+  const V = 'C:\\Users\\u\\notes'
+  for (const [href, note] of [
+    [V + '\\_tmp\\a.md', '_tmp/a.md'],
+    [V + '\\(old)\\a.md', '(old)/a.md'],
+    [V + '\\(old)\\a\\(1\\).md', '(old)/a(1).md'],
+    [V + '\\a\\(b\\(1\\)\\).md', 'a(b(1)).md'],
+    ['C:/Users/u/notes/a\\(1\\).md', 'a(1).md'],
+    ['C:\\\\Users\\\\u\\\\notes\\\\(old)\\\\a.md', '(old)/a.md'],
+  ] as const) {
+    expect(noteOfHref(href, WIN)).toBe(note)
+  }
+  expect(addNoteDockLinks('[x](' + V + '\\_tmp\\a.md)', WIN)).toBe('[x](' + V + '\\_tmp\\a.md)' + nd('_tmp/a.md', WIN))
+  expect(addNoteDockLinks('[x](<' + V + '\\(old)\\a.md>)', WIN)).toContain('?note=%28old%29%2Fa.md&')
+})
+
+test('返事のリンク：見出しが .md で終わっていても、最初の .md# より後ろは使わない。それより前の # は、フォルダーやノートの名前の一部として読む（%23 と書いてあっても同じ）', () => {
+  const V = '/Users/u/notes'
+  for (const [href, note] of [
+    ['/a.md#x.md', 'a.md'],
+    ['/a.md#x.md#y.md', 'a.md'],
+    ['/a.md#b/c.md', 'a.md'],
+    ['/a%23b.md', 'a#b.md'],
+    ['/a.md%23x.md', 'a.md#x.md'],
+    ['/C%23/a%231.md#x.md', 'C#/a#1.md'],
+    ['/C#/a.md', 'C#/a.md'],
+    ['/#inbox/a.md', '#inbox/a.md'],
+    ['/メモ#1.md', 'メモ#1.md'],
+    ['/C#/a#1.md#見出し', 'C#/a#1.md'],
+    ['/C#/a.MD#L12', 'C#/a.MD'],
+    ['/a.md#', 'a.md'],
+    ['/C\\#/a.md\\#x.md', 'C#/a.md'],
+    ['/a.txt#x.md', 'a.txt#x.md'],
+    ['/a.txt#x', null],
+    ['/a.md%23x', null],
+  ] as const) {
+    expect(noteOfHref(V + href, MAC)).toBe(note)
+  }
+  for (const [href, note] of [
+    ['C:\\Users\\u\\notes\\C#\\a.md', 'C#/a.md'],
+    ['C:/Users/u/notes/C#/a.md#x.md', 'C#/a.md'],
+    ['file:///C:/Users/u/notes/#inbox/a.md#L3', '#inbox/a.md'],
+    // 見出しの中のかっこは、名前の中の \( を外すかどうかに関わらない
+    ['C:\\Users\\u\\notes\\(old\\a.md#x\\)', '(old/a.md'],
+  ] as const) {
+    expect(noteOfHref(href, WIN)).toBe(note)
+  }
+  expect(addNoteDockLinks('[x](' + V + '/C#/a.md)', MAC)).toBe('[x](' + V + '/C#/a.md)' + nd('C#/a.md'))
+  expect(addNoteDockLinks('[x](' + V + '/a.md#x.md)', MAC)).toBe('[x](' + V + '/a.md#x.md)' + nd('a.md'))
+})
+
+test('返事のリンク：場所にこわれた文字（片方だけのサロゲート）があるリンクには足さず、落ちない。同じ行のほかのリンクには足す', () => {
+  for (const bad of [String.fromCharCode(0xd800), String.fromCharCode(0xdc00), String.fromCharCode(0xdc00, 0xd800)]) {
+    const text = '[x](/Users/u/notes/a' + bad + '.md)'
+    expect(addNoteDockLinks(text, MAC)).toBe(text)
+    expect(addNoteDockLinks(text + ' [b](/Users/u/notes/b.md)', MAC)).toBe(text + ' [b](/Users/u/notes/b.md)' + nd('b.md'))
+  }
+  expect(addNoteDockLinks('[x](/Users/u/notes/😀.md)', MAC)).toBe('[x](/Users/u/notes/😀.md)' + nd('😀.md'))
+})
+
+test('返事のリンク：[ と ] の組は、閉じていない [ や、文字の中の [ ]・画像があっても合う。リンクの中にリンクがあれば、内側だけに足す', () => {
+  const a = '[a](/Users/u/notes/a.md)'
+  const b = '(/Users/u/notes/b.md)'
+  expect(addNoteDockLinks('[ [x ' + a, MAC)).toBe('[ [x ' + a + nd('a.md'))
+  expect(addNoteDockLinks('[[1] 表]' + b, MAC)).toBe('[[1] 表]' + b + nd('b.md'))
+  expect(addNoteDockLinks('[![図](i.png)]' + b, MAC)).toBe('[![図](i.png)]' + b + nd('b.md'))
+  expect(addNoteDockLinks('[x ' + a + ']' + b + ' ' + a, MAC)).toBe('[x ' + a + nd('a.md') + ']' + b + ' ' + a + nd('a.md'))
+  expect(addNoteDockLinks(a + '] [c]' + b, MAC)).toBe(a + nd('a.md') + '] [c]' + b + nd('b.md'))
+})
+
+// 返事を描くたびに動くので、行が長くても止まらないこと。直したあとは、どれも数ミリ秒。遅いパソコンでも落ちないよう、境目は100ミリ秒にする。
+// 最後の入力（- と空白3つの並び）は、行の頭の印を読む正規表現の分。links.ts の (?![ \t]) を外しても、このテストの環境では遅くならない（遅くなるのは V8）。
+test('返事のリンク：閉じていない [ などが長く続いても止まらない', () => {
+  const fill = (s: string) => s.repeat(Math.ceil(60_000 / s.length))
+  const end = '[b](/Users/u/notes/b.md)'
+  for (const head of [fill('['), fill('[`'), fill('[a]('), fill('\\``'), Array(20).fill('-   '.repeat(24) + 'x').join('\n')]) {
+    const t = Date.now()
+    const out = addNoteDockLinks(head + '\n\n' + end, MAC)
+    expect(Date.now() - t).toBeLessThan(100)
+    expect(out).toBe(head + '\n\n' + end + nd('b.md'))
+  }
+})
+
 // 値があるときの書き換えは register.test.ts の「フックのつなぎ：返事を描くときは…」で確かめる（テストの環境では、Mod の $.state に値を入れられないため）。
 test('返事を描くとき：値がなければ、デスクトップでもほかでも、受け取ったまま下に渡す（フックは落ちない）', async ($, on) => {
   const seen: any[] = []

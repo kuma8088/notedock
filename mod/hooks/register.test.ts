@@ -2092,6 +2092,28 @@ test('返事のリンク：サーバーが止まると値を消し、動き出�
   expect(x.chatLinks()).toBe(null)
 })
 
+test('返事のリンク：Mod を読み込み直して番号が $.state から戻っても、サーバーがこのModより古い版（版が分からないものも）のあいだは値を入れない', async () => {
+  for (const [version, port] of [[OLD, null], [null, null], [MINE, 8801], [NEWER, 8801]] as const) {
+    const x = world({ opened: true, installed: true, running: true })
+    x.dirs.add(VDIR)
+    await x.start()
+    await x.advance(6000)
+    await pressAndSend(x)
+    await x.advance(1000)
+    expect(x.chatLinks()?.port).toBe(8801)
+    // 同じ $.state とファイルのまま、Mod だけを読み込み直す。サーバーは入れ替えを断る。
+    const y = world({ opened: true, installed: true, running: true, serverVersion: version, shutdown: 'refused' })
+    for (const [k, v] of x.files) if (k.startsWith(VDIR)) y.files.set(k, v)
+    y.dirs.add(VDIR)
+    const saved = await x.io.loadLink()
+    expect(typeof saved).toBe('string')
+    await y.io.saveLink(saved)
+    await y.start()
+    await y.advance(60_000)
+    expect(y.chatLinks()?.port ?? null).toBe(port)
+  }
+})
+
 test('返事のリンク：チャットが終わると値を消す。/clear では残す', async () => {
   const x = world({ opened: true, installed: true, running: true })
   x.dirs.add(VDIR)
@@ -2178,4 +2200,148 @@ test('フックのつなぎ：返事を描くときは、デスクトップで�
   const e = { surface: 'desktop', props }
   await render($, e, next)
   expect(passed[passed.length - 1]).toBe(e)
+})
+
+test('起動に3回失敗して止まった見張りは、10分ごとに黙って試し直す。そのあいだも帯は止まったときの理由のまま（0.1.18、log-076）', async () => {
+  const x = world({ opened: true, installed: true, running: false })
+  x.dirs.add(VDIR)
+  x.io.startServer = async () => {
+    x.log.push('startServer')
+    throw new Error('起動できません')
+  }
+  await x.start()
+  // 1回目、30秒後、さらに120秒後の3回で止まる。
+  await x.advance(200_000)
+  const stopped = x.band()
+  expect(stopped?.kind).toBe('problem')
+  const tries = () => x.log.filter(l => l === 'startServer').length
+  expect(tries()).toBe(3)
+  await x.advance(5 * 60_000)
+  expect(tries()).toBe(3)
+  // 止まってから10分で、もう一度試す。帯は「起動中」に替えない。
+  await x.advance(5 * 60_000 + 6000)
+  expect(tries()).toBeGreaterThanOrEqual(4)
+  expect(x.band()).toEqual(stopped)
+  // 試し直しも3回失敗したら、また10分待つ（帯は変えない）。
+  await x.advance(200_000)
+  const again = tries()
+  await x.advance(5 * 60_000)
+  expect(tries()).toBe(again)
+  expect(x.band()).toEqual(stopped)
+  expect(x.bands.some((b: any) => b?.kind === 'starting' && x.bands.indexOf(b) > x.bands.indexOf(stopped))).toBe(false)
+  // 試し直しで動き出したら、帯は戻る。
+  x.io.startServer = async () => {
+    x.log.push('startServer')
+    x.srv.running = true
+    return { kind: 'started' } as any
+  }
+  await x.advance(10 * 60_000 + 210_000)
+  expect(x.band()?.kind).not.toBe('problem')
+})
+
+test('試し直しのあと一度動いてから、また止まったときも、止まり直した時刻から10分あける（0.1.18、3回目のレビュー）', async () => {
+  const x = world({ opened: true, installed: true, running: false })
+  x.dirs.add(VDIR)
+  let ok = false
+  x.io.startServer = async () => {
+    x.log.push('startServer')
+    if (!ok) throw new Error('起動できません')
+    x.srv.running = true
+    return { kind: 'started' } as any
+  }
+  await x.start()
+  await x.advance(200_000) // 3回失敗して止まる
+  const tries = () => x.log.filter(l => l === 'startServer').length
+  expect(tries()).toBe(3)
+  ok = true
+  await x.advance(10 * 60_000) // 10分後の試し直しで動き出す
+  expect(tries()).toBe(4)
+  expect(x.band()?.kind).not.toBe('problem')
+  // 動いたあと、また止まって3回失敗する。
+  ok = false
+  x.srv.running = false
+  // 止まり直すのは、このあと150秒ほど（見張りの数え方は server.ts）。
+  await x.advance(300_000)
+  const stoppedAgain = tries()
+  expect(x.band()?.kind).toBe('problem')
+  // 止まり直してから10分たつまでは試さない（ここで止まってから570秒ほど）。
+  await x.advance(7 * 60_000)
+  expect(tries()).toBe(stoppedAgain)
+  await x.advance(60_000)
+  expect(tries()).toBeGreaterThan(stoppedAgain)
+})
+
+test('押していないチャットの印（0.1.18、log-077）：押したことのあるフォルダーなら書くが、返事のリンクは出さない。押したことのないフォルダーと、ターミナルだけのチャットでは書かない', async () => {
+  const linkFiles = (x: any) => [...x.files.keys()].filter((k: string) => k.endsWith('/link.json'))
+  const x = world({ opened: true, installed: true, running: true })
+  x.dirs.add(VDIR)
+  await x.start()
+  await x.advance(60_000)
+  expect(linkFiles(x).length).toBe(1)
+  const link = JSON.parse(x.files.get(linkFiles(x)[0]))
+  expect(link.binds).toEqual([])
+  expect(link.closed).toBe(undefined)
+  expect(x.chatLinks()).toBe(null)
+  // 押したら、返事のリンクが出る（0.1.17 と同じ）。
+  await pressAndSend(x)
+  await x.advance(1000)
+  expect(x.chatLinks()?.port).toBe(8801)
+  // 押したことのないフォルダー（Vault が分からない）では書かない。
+  const other = world({ opened: false, installed: true, running: true })
+  other.dirs.add(VDIR)
+  await other.start()
+  await other.advance(60_000)
+  expect(linkFiles(other).length).toBe(0)
+  // ターミナルだけのチャットは送り先になれないので、書かない。
+  const term = world({ opened: true, installed: true, running: true, surfaces: ['terminal'] })
+  term.dirs.add(VDIR)
+  await term.start()
+  await term.advance(60_000)
+  expect(linkFiles(term).length).toBe(0)
+})
+
+// 0.1.18、4回目のレビュー：予備のチャットが Vault へ移ったら、押さなくても印を書く
+const linkFilesOf = (x: any): string[] => [...x.files.keys()].filter((k: string) => k.endsWith('/link.json'))
+
+test('予備のチャット：予備のフォルダーのままのあいだは印を書かず、Vault へ移ったら、押さなくても30秒ごとの見直しで印を書く', async () => {
+  const x = spareWorld({ opened: true, installed: true, running: true })
+  x.dirs.add(VDIR)
+  await x.start()
+  await x.advance(120_000)
+  expect(linkFilesOf(x).length).toBe(0)
+  expect(x.files.has(`${STATE}/refresh.json`)).toBe(false)
+  claim(x)
+  await x.advance(45_000)
+  expect(linkFilesOf(x).length).toBe(1)
+  const link = JSON.parse(x.files.get(linkFilesOf(x)[0]!)!)
+  expect(link.project).toBe(ROOT.split('/').at(-1))
+  expect(link.binds).toEqual([])
+  expect(x.prompts.length).toBe(0)
+})
+
+test('予備のチャット：押したことのないフォルダーへ移っても、印は書かない', async () => {
+  const x = spareWorld({ opened: true, installed: true, running: true })
+  x.dirs.add(VDIR)
+  x.dirs.add('/V/other')
+  await x.start()
+  claim(x, '/V/other')
+  await x.advance(120_000)
+  expect(linkFilesOf(x).length).toBe(0)
+})
+
+test('予備のチャット：30秒ごとの取り直しの最中に押しても、開く頼みは1回で、移った先の Vault を開く', async () => {
+  const x = spareWorld({ opened: true, installed: true, running: true })
+  x.dirs.add(VDIR)
+  await x.start()
+  claim(x)
+  x.w.rootDelayMs = 2_000
+  const before = x.counts.root
+  for (let i = 0; i < 80 && x.counts.root === before; i++) await x.advance(500) // 見直しが root() の答えを待つところまで進める
+  expect(x.counts.root).toBe(before + 1)
+  await x.nd.press(false)
+  for (let i = 0; i < 20 && x.prompts.length === 0; i++) await x.advance(500)
+  await x.advance(5_000)
+  expect(x.prompts.length).toBe(1)
+  expect(Object.keys(x.json(`${STATE}/opened.json`))).toEqual([ROOT])
+  expect(linkFilesOf(x).length).toBe(1)
 })
