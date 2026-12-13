@@ -2,6 +2,7 @@
 export type Band =
   | { kind: 'button'; today: boolean } // 「ノートを開く」（と「今日のノート」）
   | { kind: 'preparing' } // 準備しています…（初めてのときは、約80MBをダウンロードします）
+  | { kind: 'updating' } // 新しいバージョンをダウンロードしています…（押さずに切り替えるとき。0.1.19）
   | { kind: 'starting' } // NoteDockを起動しています…
   | { kind: 'opening' } // 開いています…（Claudeの作業が終わると開きます）
   | { kind: 'replacing' } // 新しいバージョンに入れ替えています…

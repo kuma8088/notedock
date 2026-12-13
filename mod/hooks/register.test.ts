@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { bandTree, createNotedock, ioFor, notePathFrom, underChat, vaultAsWritten, wire } from './register'
+import { text } from './i18n'
 import { pickVault } from './opened'
 import { readServerInfo, vaultDirOf } from './server'
 
@@ -24,7 +25,8 @@ type Opt = {
   surfaces?: string[]
   root?: string
   opened?: boolean
-  installed?: boolean | 'problem'
+  installed?: boolean | 'problem' | 'unchecked'
+  autoOk?: boolean // 古いバージョンのフォルダーだけがある（押さずにダウンロードしてよい）
   running?: boolean
   registerFails?: string[]
   registerAs?: Record<string, string> // 登録したときに返る名前（重なって置き換わった場合など）
@@ -68,8 +70,9 @@ function world(o: Opt = {}) {
     rootDelayMs: 0,
     links: 0,
     chatLink: null as string | null,
-    newer: null as string | null, // 隣に届いた新しい版のMod
-    newerThrows: false,
+    autoOk: !!o.autoOk,
+    ensure: 'ok' as 'ok' | 'problem' | 'throws', // ダウンロードの結果
+    ensureDelayMs: 0,
   }
   const writeServer = () =>
     files.set(`${VDIR}/server.json`, JSON.stringify({ port: srv.port, pid: srv.pid, root: ROOT, token: TOKEN, ticket: srv.ticket }))
@@ -184,13 +187,18 @@ function world(o: Opt = {}) {
   const io = ioFor($, {
     installedBinary: async () => {
       log.push('installedBinary')
+      if (w.installed === 'unchecked') return { problem: text('ja', 'install.unchecked') }
       return w.installed === true ? BIN : w.installed === 'problem' ? { problem: 'ファイルが壊れていました' } : null
     },
     ensureBinary: async () => {
       log.push('ensureBinary')
+      if (w.ensureDelayMs) await new Promise<void>(r => add(w.ensureDelayMs, () => r(), false))
+      if (w.ensure === 'throws') throw new Error('読めません')
+      if (w.ensure === 'problem') return { problem: 'ダウンロードできません' }
       w.installed = true
       return { bin: BIN }
     },
+    canAutoUpdate: async () => w.autoOk,
     removeOldVersions: async () => {
       log.push('removeOldVersions')
       if (w.removeFails > 0) {
@@ -200,10 +208,6 @@ function world(o: Opt = {}) {
       return true
     },
     superseded: async () => w.superseded,
-    newerMod: async () => {
-      if (w.newerThrows) throw new Error('読めません')
-      return w.newer
-    },
     requestShutdown: async (_host, _id, version) => {
       log.push(`requestShutdown ${version}`)
       const r = o.shutdown ?? 'stopping'
@@ -821,6 +825,9 @@ test('帯：このModの行だけを返し、今日のノートがあればボ�
   // 言語を渡さなければ英語。
   expect(JSON.stringify(bandTree({ kind: 'button', today: true }, ui, () => {}))).toContain('"label":"Open note"')
   expect(JSON.stringify(bandTree({ kind: 'button', today: true }, ui, () => {}))).toContain(`"label":"Today's note"`)
+  const updating = JSON.stringify(bandTree({ kind: 'updating' }, ui, () => {}, 'ja'))
+  expect(updating).toContain('新しいバージョンをダウンロードしています…（約80MB）')
+  expect(updating).not.toContain('"tag":"Button"')
   expect(JSON.stringify(bandTree({ kind: 'starting' }, ui, () => {}, 'en'))).toContain('Starting NoteDock…')
   expect(JSON.stringify(bandTree({ kind: 'starting' }, ui, () => {}, 'ja'))).toContain('NoteDockを起動しています…')
 })
@@ -1844,99 +1851,6 @@ test('上の Vault の相対の場所：チャットのフォルダーから見�
 })
 
 
-// 新しい版のModが届いた知らせ（update.json）。
-const UPDATE = `${VDIR}/update.json`
-const updateWrites = (x: ReturnType<typeof world>) => x.log.filter(l => l === `write ${UPDATE}`).length
-
-test('見張りを始めたら update.json を書き、届いた新しい版は60秒ごとの見回りで書く。同じ版では書き直さない', async () => {
-  const x = world({ opened: true, installed: true })
-  x.dirs.add(VDIR)
-  await x.start()
-  await x.advance(0)
-  // 見つからず、消すものも無ければ、ファイルを作らない。
-  expect(x.files.has(UPDATE)).toBe(false)
-  x.w.newer = NEWER
-  await x.advance(59_000)
-  expect(x.files.has(UPDATE)).toBe(false)
-  await x.advance(1_500)
-  expect(x.json(UPDATE)).toEqual({ version: NEWER, at: expect.any(Number) })
-  expect(updateWrites(x)).toBe(1)
-  await x.advance(5 * MIN)
-  expect(updateWrites(x)).toBe(1)
-  x.w.newer = '0.4.0'
-  await x.advance(61_000)
-  expect(x.json(UPDATE).version).toBe('0.4.0')
-  expect(updateWrites(x)).toBe(2)
-  // 新しい版のフォルダーが無くなれば、知らせを消す。
-  x.w.newer = null
-  await x.advance(61_000)
-  expect(x.json(UPDATE).version).toBe(null)
-  expect(updateWrites(x)).toBe(3)
-})
-
-test('押していないあいだは、新しい版が届いていても update.json を書かない', async () => {
-  const x = world({ installed: true })
-  x.w.newer = NEWER
-  await x.start()
-  await x.advance(5 * MIN)
-  expect(x.files.has(UPDATE)).toBe(false)
-})
-
-test('チャットが始まったあとに届いた版は、そのあと押したときに書く。Vault別フォルダーが無いあいだは書かない', async () => {
-  const x = world()
-  await x.start()
-  await x.advance(10_000)
-  x.w.newer = NEWER
-  await pressAndSend(x)
-  // まだサーバーが Vault別フォルダーを作っていない（この代役では作らない）。
-  expect(x.files.has(UPDATE)).toBe(false)
-  x.dirs.add(VDIR)
-  await x.advance(61_000)
-  expect(x.json(UPDATE).version).toBe(NEWER)
-})
-
-test('チャットが始まったときからあった新しい版（古い版に戻した）は知らせず、それより新しい版だけを知らせる', async () => {
-  const x = world({ opened: true, installed: true })
-  x.dirs.add(VDIR)
-  x.files.set(UPDATE, JSON.stringify({ version: NEWER, at: 1 })) // 戻す前のチャットが書いたもの
-  x.w.newer = NEWER
-  await x.start()
-  await x.advance(0)
-  expect(x.json(UPDATE).version).toBe(null)
-  await x.advance(3 * MIN)
-  expect(x.json(UPDATE).version).toBe(null)
-  x.w.newer = '0.4.0'
-  await x.advance(61_000)
-  expect(x.json(UPDATE).version).toBe('0.4.0')
-})
-
-test('update.json に書けなければ、次の見回りで書き直す。読めないときは届いていない扱いにする', async () => {
-  const x = world({ opened: true, installed: true })
-  x.dirs.add(VDIR)
-  x.files.set(UPDATE, JSON.stringify({ version: NEWER, at: 1 }))
-  x.w.newerThrows = true
-  const write = x.$.fs.write
-  let refuse = true
-  x.$.fs.write = async (p: string, s: string) => {
-    if (refuse && p === UPDATE) throw new Error('書けません')
-    return write(p, s)
-  }
-  await x.start()
-  await x.advance(0)
-  expect(x.json(UPDATE).version).toBe(NEWER)
-  refuse = false
-  await x.advance(61_000)
-  expect(x.json(UPDATE).version).toBe(null)
-  x.w.newerThrows = false
-  x.w.newer = NEWER
-  refuse = true
-  await x.advance(61_000)
-  expect(x.json(UPDATE).version).toBe(null)
-  refuse = false
-  await x.advance(61_000)
-  expect(x.json(UPDATE).version).toBe(NEWER)
-})
-
 test('フックのつなぎ：帯を描くときに、nd のそのときの言語を渡す', async () => {
   const hooks: Record<string, (...a: any[]) => any> = {}
   const on: any = (name: string, a: any, b?: any) => {
@@ -2344,4 +2258,216 @@ test('予備のチャット：30秒ごとの取り直しの最中に押しても
   expect(x.prompts.length).toBe(1)
   expect(Object.keys(x.json(`${STATE}/opened.json`))).toEqual([ROOT])
   expect(linkFilesOf(x).length).toBe(1)
+})
+
+// ---- 新しい版のModが届いたときの、自動のダウンロードと切り替え（0.1.19、log-083 の 3C）----
+const BUTTON = { kind: 'button', today: false }
+const FAILED = { kind: 'problem', text: '新しいバージョンをダウンロードできませんでした。「ノートを開く」を押すと、もう一度試します', button: true }
+const kinds = (x: ReturnType<typeof world>) => x.bands.map(b => b?.kind)
+
+test('自動の切り替え：押したことのあるフォルダーで古いバージョンだけがあると、押さなくても1回だけダウンロードして起動し、Claudeには頼まない', async () => {
+  const x = world({ opened: true, autoOk: true })
+  x.w.ensureDelayMs = 40_000 // 30秒ごとの見直しをまたぐ
+  await x.start()
+  expect(x.band()).toEqual({ kind: 'updating' })
+  await x.advance(39_000)
+  expect(x.band()).toEqual({ kind: 'updating' })
+  expect(x.log).not.toContain('startServer')
+  await x.advance(10_000)
+  expect(x.band()).toEqual(BUTTON)
+  expect(count(x, 'ensureBinary')).toBe(1)
+  expect(count(x, 'startServer')).toBe(1)
+  // ダウンロードのあとは「起動しています」に続き、ボタンへは起動したあとに戻る。
+  expect(kinds(x).filter((k, i, a) => k !== a[i - 1])).toEqual(['updating', 'starting', 'button'])
+  await x.advance(5 * MIN)
+  expect(count(x, 'ensureBinary')).toBe(1)
+  expect(x.prompts.length).toBe(0)
+})
+
+test('自動の切り替え：一度も押していないフォルダーでは、古いバージョンがあっても、押すまでダウンロードしない', async () => {
+  const x = world({ autoOk: true })
+  await x.start()
+  await x.advance(20 * MIN)
+  expect(x.log).not.toContain('ensureBinary')
+  expect(x.band()).toEqual(BUTTON)
+  await pressAndSend(x)
+  expect(count(x, 'ensureBinary')).toBe(1)
+})
+
+test('自動の切り替え：失敗したら、1分後と10分後にもう一度だけ試し、3回で止めて失敗の帯を出す。押せばまた試す', async () => {
+  for (const ensure of ['problem', 'throws'] as const) {
+    const x = world({ opened: true, autoOk: true })
+    x.w.ensure = ensure
+    const from = x.now()
+    const until = (ms: number) => x.advance(from + ms - x.now())
+    await x.start()
+    await until(1000)
+    expect(count(x, 'ensureBinary')).toBe(1)
+    expect(x.band()).toEqual(BUTTON) // 次を待つあいだは、ふだんのボタン
+    await until(59_000)
+    expect(count(x, 'ensureBinary')).toBe(1)
+    await until(95_000) // 1分たったあとの、30秒ごとの見直し
+    expect(count(x, 'ensureBinary')).toBe(2)
+    expect(x.band()).toEqual(BUTTON)
+    await until(60_000 + 599_000)
+    expect(count(x, 'ensureBinary')).toBe(2)
+    await until(95_000 + 635_000)
+    expect(count(x, 'ensureBinary')).toBe(3)
+    expect(x.band()).toEqual(FAILED)
+    await x.advance(60 * MIN)
+    expect(count(x, 'ensureBinary')).toBe(3)
+    expect(x.band()).toEqual(FAILED)
+    x.w.ensure = 'ok'
+    await pressAndSend(x)
+    expect(count(x, 'ensureBinary')).toBe(4)
+    expect(x.prompts.length).toBe(1)
+  }
+})
+
+test('自動の切り替え：3回で止めたあとでも、ほかのチャットがファイルを置けば、押さずに動き出す', async () => {
+  const x = world({ opened: true, autoOk: true })
+  x.w.ensure = 'problem'
+  await x.start()
+  await x.advance(15 * MIN)
+  expect(x.band()).toEqual(FAILED)
+  x.w.installed = true
+  await x.advance(35_000)
+  expect(count(x, 'ensureBinary')).toBe(3)
+  expect(count(x, 'startServer')).toBe(1)
+  expect(x.band()).toEqual(BUTTON)
+})
+
+test('自動の切り替え：置いてあるファイルを確かめられなかったときは、ダウンロードせず、失敗にも数えない。確かめられたら動き出す', async () => {
+  const x = world({ opened: true, autoOk: true, installed: 'unchecked' })
+  await x.start()
+  await x.advance(20 * MIN)
+  expect(x.log).not.toContain('ensureBinary')
+  expect(x.band()).toEqual({ kind: 'problem', text: text('ja', 'install.unchecked'), button: true })
+  x.w.installed = true
+  await x.advance(35_000)
+  expect(count(x, 'startServer')).toBe(1)
+  expect(x.log).not.toContain('ensureBinary')
+})
+
+test('自動の切り替え：壊れていたので消したときは、ダウンロードし直す', async () => {
+  const x = world({ opened: true, autoOk: true, installed: 'problem' })
+  await x.start()
+  await x.advance(10_000)
+  expect(count(x, 'ensureBinary')).toBe(1)
+  expect(count(x, 'startServer')).toBe(1)
+})
+
+test('自動の切り替え：画面のないチャットでは始めない。10秒を過ぎてから、知らせなしで画面が付いても、30秒以内に始める（アプリでもターミナルでも）', async () => {
+  for (const surface of ['desktop', 'terminal']) {
+    const x = world({ opened: true, autoOk: true, surfaces: [] })
+    await x.start()
+    await x.advance(5 * MIN)
+    expect(x.log).not.toContain('ensureBinary')
+    expect(x.band()).toBe(null)
+    x.w.surfaces = [surface]
+    await x.advance(35_000)
+    expect(count(x, 'ensureBinary')).toBe(1)
+    expect(count(x, 'startServer')).toBe(1)
+  }
+})
+
+test('画面を見直すタイマーは、同じModに session.start がまた来ても1つのまま', async () => {
+  const x = world({ surfaces: [] })
+  let asked = 0
+  x.$.session.surfaces = async () => { asked++; return [] }
+  await x.start()
+  await x.advance(12_000)
+  await x.start()
+  await x.advance(12_000)
+  asked = 0
+  await x.advance(5 * MIN)
+  expect(asked).toBe(10)
+})
+
+test('自動の切り替え：ダウンロードの途中で押しても、自動の側は増えず、開く頼みは1回', async () => {
+  const x = world({ opened: true, autoOk: true })
+  x.w.ensureDelayMs = 20_000
+  await x.start()
+  await x.advance(5000)
+  await x.nd.press(false)
+  expect(x.band()).toEqual({ kind: 'preparing' })
+  await x.advance(40_000)
+  expect(count(x, 'ensureBinary')).toBe(2) // 自動の1回と、押した1回（本物ではロックで1つになる）
+  expect(count(x, 'startServer')).toBe(1)
+  expect(x.prompts.length).toBe(1)
+})
+
+test('自動の切り替え：調べているあいだに押されたら、自動の側は始めない', async () => {
+  const x = world({ opened: true, autoOk: false })
+  await x.start()
+  x.io.canAutoUpdate = async () => {
+    await x.nd.press(false) // 調べているあいだに押された
+    return true
+  }
+  x.w.ensureDelayMs = 5000
+  await x.advance(60_000)
+  expect(count(x, 'ensureBinary')).toBe(1) // 押した側だけ
+  expect(x.prompts.length).toBe(1)
+})
+
+test('自動の切り替え：ダウンロードのあいだに、押したことのないフォルダーへ移ったら、起動しない', async () => {
+  const x = spareWorld({ autoOk: true })
+  x.files.set(`${STATE}/opened.json`, JSON.stringify({ [SPARE]: { at: 1 } }))
+  x.dirs.add('/V/other')
+  x.w.ensureDelayMs = 50_000
+  await x.start()
+  expect(x.band()).toEqual({ kind: 'updating' })
+  claim(x, '/V/other')
+  await x.advance(3 * MIN)
+  expect(count(x, 'ensureBinary')).toBe(1)
+  expect(x.vaultRoots).toEqual([])
+  expect(x.log).not.toContain('startServer')
+  expect(x.band()).toEqual(BUTTON)
+})
+
+test('自動の切り替え：30秒ごとの見直しより早くダウンロードが終わっても、始める前にフォルダーを取り直し、前の Vault では起動しない', async () => {
+  for (const pressed of [false, true]) {
+    for (const { moveMs, tookMs } of [{ moveMs: 1200, tookMs: 3500 }, { moveMs: 100, tookMs: 1000 }, { moveMs: 35_000, tookMs: 50_000 }]) {
+      const x = spareWorld({ autoOk: true })
+      x.files.set(`${STATE}/opened.json`, JSON.stringify({ [SPARE]: { at: 1 }, ...(pressed ? { '/V/other': { at: 1 } } : {}) }))
+      x.dirs.add('/V/other')
+      x.w.ensureDelayMs = tookMs
+      await x.start()
+      await x.advance(moveMs)
+      x.w.root = '/V/other' // 前のフォルダーは残っている
+      await x.advance(tookMs - moveMs + 100)
+      expect(x.vaultRoots).toEqual([])
+      expect(x.band()).toEqual(BUTTON)
+      await x.advance(3 * MIN)
+      // 移った先で前に押していれば、次の見直しから、そちらの Vault で動き出す。
+      expect(x.vaultRoots).toEqual(pressed ? ['/V/other'] : [])
+      expect(count(x, 'ensureBinary')).toBe(1)
+      expect(count(x, 'startServer')).toBe(pressed ? 1 : 0)
+    }
+  }
+})
+
+test('自動の切り替え：ダウンロードしたファイルで Vault を調べられなければ、「起動しています」のまま残さず理由を出す', async () => {
+  const x = world({ opened: true, autoOk: true })
+  x.w.ensureDelayMs = 1000
+  await x.start()
+  x.dirs.delete(ROOT)
+  await x.advance(2000)
+  expect(x.band()).toEqual({ kind: 'problem', text: text('ja', 'register.vaultCheckFailed'), button: true })
+})
+
+test('自動の切り替え：置いたファイルがあとで消されても（ウイルス対策の隔離など）、取り直すのは3回まで', async () => {
+  const x = world({ opened: true, autoOk: true })
+  x.io.ensureBinary = async () => {
+    x.log.push('ensureBinary')
+    return { bin: BIN } // 置けたと返るが、installedBinary は見つけられないまま
+  }
+  x.dirs.delete(ROOT) // 起動できない（Vault を調べられない）
+  x.io.canonicalRoot = async () => ROOT
+  await x.start()
+  await x.advance(50_000)
+  expect(count(x, 'ensureBinary')).toBe(1)
+  await x.advance(30 * MIN)
+  expect(count(x, 'ensureBinary')).toBe(3)
+  expect(x.band()).toEqual({ kind: 'problem', text: text('ja', 'register.vaultCheckFailed'), button: true })
 })

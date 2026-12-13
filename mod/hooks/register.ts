@@ -7,7 +7,7 @@ import type { Band, ChatLinks } from '../types'
 import { chatFile, hexOf, hideKeys, isSentText, lineMention, linkDir, MAX_TEXT, newLinkText, quoteForPrompt, readMentions, titleFrom, withNote, type EditorState } from './chat'
 import { summarizeTranscript } from './chat-log'
 import { builtinNames, chatCommands, commandOfTurn, findCommand, parseSlash, sameCommand, type ChatCommand } from './commands'
-import { compareVersions, ensureBinary, installedBinary, newerMod, onlyNewerInstalled, removeOldVersions } from './install'
+import { canAutoUpdate, compareVersions, ensureBinary, installedBinary, isUnchecked, onlyNewerInstalled, removeOldVersions } from './install'
 import { resolveLang, text, type Lang } from './i18n'
 import { addNoteDockLinks } from './links'
 import { editorUrl, openPrompt, retryPrompt } from './open'
@@ -27,7 +27,8 @@ const LOOP_MS = 500 // 裏の処理が状態を見直す間隔
 const SCREEN_WAIT_MS = 10_000 // 画面が付くのを待つ長さ
 const TICK_MS = 5000 // 見張りの間隔
 const SETTINGS_MS = 10_000 // settings.json（今日のノート）を読み直す間隔
-const OPENED_MS = 30_000 // opened.json を読み直す間隔
+const OPENED_MS = 30_000 // opened.json を読み直す間隔。10秒のうちに画面が付かなかったチャットで、画面を見直す間隔にも使う
+const AUTO_GAPS = [0, 60_000, 600_000] // 自動のダウンロードを、前の回の終わりから待つ長さ。3回で止める（AIの判断）
 const NEED_MS = 1000 // need-ticket.json を見る間隔
 const OPEN_WAIT_MS = 15 * 60_000 // 頼んでから、帯を opening のままにする上限。open-pending の最初の期限
 const RETRY_WINDOW_MS = 2 * 60_000 // 番が始まってから、頼み直しを受け付ける長さ
@@ -43,7 +44,6 @@ const LOG_BEAT_MS = 5000 // Claudeの作業中は、5秒ごとに書き直して
 const CHAT_RECENT_MS = 30 * 60_000 // 送った文の番を待つ上限
 const SEND_STALE_MS = 2 * 60_000 // エディターが書いてから、これより時間がたった送る文は送らない（AIの判断）
 const PLUGIN_NAME = 'notedock' // plugin.json の name。Modが動かしたコマンドの prompt.submit では、origin の name になる
-const NEWER_MS = 60_000 // 新しい版のModが届いたかを見る間隔（AIの判断）
 const COMMANDS_MS = 60_000 // チャット欄に出すスラッシュコマンドの一覧を読み直す間（AIの判断）
 const MAX_SENT_COMMANDS = 50 // 会話の記録で「/名前 引数」と出すために覚える、チャット欄から送ったコマンドの数（AIの判断）
 const TOOLS_RETRY_MS = 30_000 // ツールを登録できなかったとき、登録し直す間隔
@@ -88,9 +88,9 @@ export type Io = {
   // lang は、返す理由（problem）の言語。
   installedBinary: (host: HostInfo, lang?: Lang) => Promise<string | { problem: string } | null>
   ensureBinary: (host: HostInfo, lang?: Lang) => Promise<{ bin: string } | { problem: string }>
+  canAutoUpdate: (host: HostInfo) => Promise<boolean> // 押さずにダウンロードしてよいか（古いバージョンだけがある）
   removeOldVersions: (host: HostInfo) => Promise<boolean | void> // false＝消せないフォルダーがあった
   superseded: (host: HostInfo) => Promise<boolean> // 自分のファイルが無く、新しいバージョンのフォルダーがある
-  newerMod: () => Promise<string | null> // 隣に届いた、このModより新しい版の名前（無ければ null）
   requestShutdown: (host: HostInfo, vaultId: string, version: string) => Promise<ShutdownResult>
   readHandover: (host: HostInfo, vaultId: string) => Promise<{ to: string; at: number } | null>
   vaultIdOf: (bin: string, root: string) => Promise<string | null>
@@ -148,9 +148,9 @@ export function ioFor($: Host, over: Partial<Io> = {}): Io {
     saveRefresh: (host, entry) => saveRefresh($, host, entry),
     installedBinary: (host, lang) => installedBinary($, host, undefined, lang),
     ensureBinary: (host, lang) => ensureBinary($, host, () => {}, undefined, lang),
+    canAutoUpdate: host => canAutoUpdate($, host),
     removeOldVersions: host => removeOldVersions($, host),
     superseded: host => onlyNewerInstalled($, host),
-    newerMod: () => newerMod($),
     requestShutdown: (host, id, version) => requestShutdown($, host, id, version),
     readHandover: (host, id) => readHandover($, host, id),
     vaultIdOf: (bin, root) => vaultIdOf($, bin, root),
@@ -243,6 +243,9 @@ export function bandTree(band: Exclude<Band, null>, ui: any, press: (today: bool
     case 'preparing':
       row = [note(text(lang, 'register.preparing'))]
       break
+    case 'updating':
+      row = [note(text(lang, 'register.updating'))]
+      break
     case 'starting':
       row = [note(text(lang, 'register.starting'))]
       break
@@ -314,12 +317,10 @@ export function createNotedock(opts: { version?: string } = {}) {
   // 古いModに戻した（作業場所の開発用のModも同じ）とみなし、このチャットでは案内を出さず、いつもどおりダウンロードして使う。
   // 始まったチャットには入れてあるModが読み込まれ、開いているチャットは、読み込み直すまで前のModのまま（公式の説明）。
   let startedSuperseded = false
-  // 新しい版のModが届いた知らせ（update.json）。startNewer はチャットが始まったときにもう隣にあった一番新しい版で、
-  // それより新しい版だけを知らせる（古い版に戻したとき、残っている新しい版のフォルダーで知らせを出さないため）。
-  let startNewer: string | null = null
-  let newerWritten: string | null | undefined = undefined // 最後に update.json に書いた版。undefined は、まだ書いていない
-  let newerBusy = false
-  let lastNewer = 0
+  // 押さずに新しい版をダウンロードした回（0.1.19、log-083 の 3C）
+  let autoTries = 0 // 試した回数。置けたあとでファイルが消されることもある（ウイルス対策の隔離など）ので、置けた回も数える
+  let autoNext = 0 // この時刻までは、次を始めない
+  let autoP: Promise<string | null> | null = null
   let watcher: ReturnType<typeof createWatcher> | null = null
   let watchState: WatchState | null = null
   let tickBusy = false
@@ -569,6 +570,7 @@ export function createNotedock(opts: { version?: string } = {}) {
       return
     }
     if (attached || (await hasScreen())) return onScreen()
+    screenTimer?.cancel() // 同じModに session.start がまた来たときに、前の見回りを残さない
     stage = 'waitScreen'
     const started = await now()
     screenTimer = io.every(LOOP_MS, () => {
@@ -576,9 +578,14 @@ export function createNotedock(opts: { version?: string } = {}) {
         if (stage !== 'waitScreen') return
         if (await hasScreen()) return onScreen()
         if ((await now()) - started >= SCREEN_WAIT_MS) {
-          // 画面のないチャット。あとで session.attach が来たら続ける。
+          // 画面のないチャット。あとで session.attach が来るか、30秒ごとの見直しで画面が付いていたら続ける。
           stage = 'noScreen'
           screenTimer?.cancel()
+          screenTimer = io.every(OPENED_MS, () => {
+            void (async () => {
+              if (await hasScreen()) await onScreen()
+            })().catch(() => {})
+          })
         }
       })().catch(() => {})
     })
@@ -606,18 +613,57 @@ export function createNotedock(opts: { version?: string } = {}) {
     } catch {
       startedSuperseded = false
     }
-    try {
-      startNewer = await io.newerMod()
-    } catch {
-      startNewer = null
-    }
     const opened = await io.readOpened(b.host)
     if (opened[b.key]) {
-      const have = await io.installedBinary(b.host, lang)
-      if (typeof have === 'string') await activate(have)
+      const have = await ownBinary(b)
+      if (typeof have === 'string') await startWith(b, have)
       else if (have) baseBand = { kind: 'problem', text: have.problem, button: true }
     }
     await render()
+  }
+
+  // 押したことのあるフォルダーで、自分のバージョンのファイルを用意する（呼ぶ側が、画面と opened.json を確かめてから呼ぶ）。
+  // 新しい版のModが届いて、ファイルがまだ無いときは、押さなくてもダウンロードする。返すのは installedBinary と同じ形。
+  async function ownBinary(b: Extract<Base, { kind: 'ok' }>): Promise<string | { problem: string } | null> {
+    const l = lang
+    const have = await io.installedBinary(b.host, l)
+    if (typeof have === 'string') return have
+    // 確かめられなかったときは、ファイルが残っている。取り直さず、失敗にも数えず、次の見回りで確かめ直す。
+    if (have && isUnchecked(have.problem, l)) return have
+    if (autoP) return autoP
+    if (autoTries >= AUTO_GAPS.length || (await now()) < autoNext || !(await io.canAutoUpdate(b.host))) return have
+    if (busy) return have // 押した処理が自分でダウンロードする
+    autoP ??= autoDownload(b).finally(() => (autoP = null))
+    return autoP
+  }
+
+  async function autoDownload(b: Extract<Base, { kind: 'ok' }>): Promise<string | null> {
+    baseBand = { kind: 'updating' }
+    await render()
+    let bin: string | null = null
+    try {
+      const got = await io.ensureBinary(b.host, lang)
+      if ('bin' in got) bin = got.bin
+    } catch {
+      // 失敗として扱う。
+    }
+    autoTries++
+    autoNext = (await now()) + (AUTO_GAPS[autoTries] ?? 0)
+    await refreshBase(false) // 30秒ごとの見直しより早く終わると、待つあいだにチャットのフォルダーが替わったことに気づいていない（startWith が見る）
+    if (bin !== null) baseBand = { kind: 'starting' }
+    else {
+      // 次を待つあいだは、ふだんのボタンに戻す。3回で止めたあとも、ほかのチャットがファイルを置けば pollOpened が使う。
+      baseBand = autoTries < AUTO_GAPS.length ? { kind: 'button', today: false } : { kind: 'problem', text: say('register.updateFailed'), button: true }
+    }
+    await render()
+    return bin
+  }
+
+  // 用意できたファイルで見張りを始める。待つあいだにフォルダーが替わっていたら（そこは押されていないかもしれない）、次の見回りに任せる。
+  async function startWith(b: Base, file: string): Promise<boolean> {
+    if (base === b) return activate(file)
+    baseBand = { kind: 'button', today: false }
+    return false
   }
 
   // サーバーのファイルがあるとき：Vaultを調べ、ツールを登録し、見張りを始める。
@@ -665,11 +711,10 @@ export function createNotedock(opts: { version?: string } = {}) {
       })
       needSeen = Number((await readJson(joinPath(host.os, vaultDirOf(host, id), 'need-ticket.json')))?.at) || 0
       active = true
-      lastTick = lastSettings = lastNewer = lastLang = await now()
+      lastTick = lastSettings = lastLang = await now()
       void autoLink().catch(() => {})
       void refreshLang().catch(() => {})
       void tick()
-      void checkNewer()
       void readToday()
       return true
     }
@@ -713,36 +758,6 @@ export function createNotedock(opts: { version?: string } = {}) {
       await render()
     } finally {
       tickBusy = false
-    }
-  }
-
-  // 新しい版のModが届いたかを見て、前に書いた版と違うときだけ update.json に書く。サーバーがこれを読み、
-  // 自分より新しい版のときだけ health に載せ、エディターが上の段の下に知らせを出す。
-  // 見張りを始めて最初の1回は、見つからなくても、前のチャットが書いた update.json が残っていれば消す（version を null にする）。
-  async function checkNewer(): Promise<void> {
-    const dir = vaultDir()
-    if (newerBusy || !dir || base?.kind !== 'ok') return
-    const os = base.host.os
-    newerBusy = true
-    try {
-      let found: string | null
-      try {
-        found = await io.newerMod()
-      } catch {
-        found = null
-      }
-      if (found !== null && startNewer !== null && compareVersions(found, startNewer) <= 0) found = null
-      if (found === newerWritten) return
-      // Vault別フォルダーはサーバーが作る。まだ無ければ書かず、次の見回りで見直す。
-      if (!(await io.exists(dir))) return
-      const file = joinPath(os, dir, 'update.json')
-      // 消すものが無ければ、知らせの無いファイルを新しく作らない。
-      if (found !== null || (await io.exists(file))) await io.write(file, JSON.stringify({ version: found, at: await now() }))
-      newerWritten = found
-    } catch {
-      // 書けなければ、次の見回りで書き直す。
-    } finally {
-      newerBusy = false
     }
   }
 
@@ -843,10 +858,14 @@ export function createNotedock(opts: { version?: string } = {}) {
     // 待つあいだに押されたら、押した処理が自分で取り直すので、ここでは何もしない。
     await refreshBase(false)
     if (base?.kind !== 'ok' || active || busy) return
-    const opened = await io.readOpened(base.host)
-    if (!opened[base.key]) return
-    const have = await io.installedBinary(base.host, lang)
-    if (typeof have === 'string' && (await activate(have))) await render()
+    const b = base
+    const opened = await io.readOpened(b.host)
+    if (!opened[b.key]) return
+    const have = await ownBinary(b)
+    if (typeof have === 'string') {
+      await startWith(b, have)
+      await render()
+    }
   }
 
   function inWindow(s: Sent, t: number): boolean {
@@ -1457,10 +1476,6 @@ export function createNotedock(opts: { version?: string } = {}) {
     }
     if (active && toolCtx && !toolsDone && !toolsBusy && t - lastToolTry >= TOOLS_RETRY_MS) {
       void tryTools().catch(() => {})
-    }
-    if (active && !newerBusy && t - lastNewer >= NEWER_MS) {
-      lastNewer = t
-      void checkNewer().catch(() => {})
     }
     if (active && t - lastSettings >= SETTINGS_MS) {
       lastSettings = t

@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import {
   baseName, binaryName, canonicalRoot, downloadCmd, hostInfo, joinPath, makeDirsCmd, makeExecutableCmd, makeStateDirCmd,
-  mkdirExclusiveCmd, moveCmd, parseSha256, refusedReason, removeDirCmd, rootKey, runCmd, sha256Cmd, type HostInfo,
+  mkdirExclusiveCmd, moveCmd, moveNoReplaceCmd, parseSha256, placeCmd, refusedReason, removeDirCmd, rootKey, runCmd, sha256Cmd, type HostInfo,
 } from './platform'
 
 // テストの `$` には env・process・fs が無い（エンジンは持たない）ので、使う分だけの代役を渡す。
@@ -209,4 +209,16 @@ test('baseName は / と \\ の両方で切る', async () => {
   expect(baseName('/a/b/Notes')).toBe('Notes')
   expect(baseName('C:\\a\\b\\Notes\\')).toBe('Notes')
   expect(baseName('C:\\a/b\\x')).toBe('x')
+})
+
+test('上書きしない置き方：Macは ln と mv -n、Windowsは -Force なしの Move-Item。場所は文字列に入れない', () => {
+  const mac: HostInfo = { os: 'darwin', home: '/Users/yamada', stateDir: '/S', target: 'aarch64-apple-darwin', systemRoot: null }
+  expect(placeCmd(mac, '/a b', '/c').argv).toEqual(['/bin/ln', '/a b', '/c'])
+  expect(moveNoReplaceCmd('/a b', '/c').argv).toEqual(['/bin/mv', '-n', '/a b', '/c'])
+  const win = placeCmd({ ...mac, os: 'win32', target: 'x86_64-pc-windows-msvc', systemRoot: 'C:\\Windows' }, 'C:\\山田', 'C:\\to')
+  const script = win.argv[win.argv.length - 1]
+  expect(script).toContain('Move-Item')
+  expect(script).not.toContain('-Force')
+  expect(script).not.toContain('山田')
+  expect(win.env).toEqual({ ND_FROM: 'C:\\山田', ND_TO: 'C:\\to' })
 })
