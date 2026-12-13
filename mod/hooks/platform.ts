@@ -138,6 +138,17 @@ export function moveCmd(host: HostInfo, from: string, to: string): Cmd {
   return { argv: ['/bin/mv', '-f', from, to] }
 }
 
+// 移す先に既にファイルがあれば、上書きせずに 0 以外で終わる。Macでは元のファイルが残るので、呼ぶ側が消す。
+export function placeCmd(host: HostInfo, from: string, to: string): Cmd {
+  if (host.os === 'win32') return powershell(host, 'Move-Item -LiteralPath $env:ND_FROM -Destination $env:ND_TO', { ND_FROM: from, ND_TO: to })
+  return { argv: ['/bin/ln', from, to] }
+}
+
+// Macで ln を使えないディスクのための代わり。既にあれば移さない（移さなくても 0 で終わることがある）。
+export function moveNoReplaceCmd(from: string, to: string): Cmd {
+  return { argv: ['/bin/mv', '-n', from, to] }
+}
+
 export function removeDirCmd(host: HostInfo, dir: string): Cmd {
   if (host.os === 'win32') return powershell(host, 'if (Test-Path -LiteralPath $env:ND_DIR) { Remove-Item -LiteralPath $env:ND_DIR -Recurse -Force }', { ND_DIR: dir })
   return { argv: ['/bin/rm', '-rf', dir] }

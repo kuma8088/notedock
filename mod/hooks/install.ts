@@ -1,9 +1,10 @@
-// サーバーのファイルを用意する。ダウンロードするのは、帯のボタンを押したときだけ（ensureBinary）。
+// サーバーのファイルを用意する。ダウンロードするのは、帯のボタンを押したときと、押したことのあるフォルダーで
+// 新しい版のModが届いたとき（register.ts の ownBinary）だけ（ensureBinary）。
 // 大きさと指紋（SHA-256）が合ったものだけを置き場に置く。同時に2つのチャットが取りに行かないよう、ロックで守る。
 import { text, type Lang } from './i18n'
 import { ASSETS, BASE_URL, VERSION } from './release'
 import {
-  binaryName, downloadCmd, joinPath, makeDirsCmd, makeExecutableCmd, mkdirExclusiveCmd, moveCmd, parseSha256, removeDirCmd,
+  binaryName, downloadCmd, joinPath, makeDirsCmd, makeExecutableCmd, mkdirExclusiveCmd, moveNoReplaceCmd, parseSha256, placeCmd, removeDirCmd,
   runCmd, sha256Cmd, type HostInfo,
 } from './platform'
 import { VERSION_RE } from './target'
@@ -33,6 +34,8 @@ export function resetVerifiedForTest(): void {
 const SHA_FAIL_LIMIT = 3
 let shaFailStreak = 0
 const unchecked = (lang: Lang) => text(lang, shaFailStreak >= SHA_FAIL_LIMIT ? 'install.noSha' : 'install.unchecked')
+// installedBinary の理由が「確かめられなかった」か（ファイルは残っている）。「壊れていたので消した」と見分ける。
+export const isUnchecked = (problem: string, lang: Lang) => problem === text(lang, 'install.unchecked') || problem === text(lang, 'install.noSha')
 
 function binRoot(host: HostInfo): string {
   return joinPath(host.os, host.stateDir, 'bin')
@@ -186,13 +189,16 @@ async function download($: Host, host: HostInfo, url: string, part: string, asse
     await runCmd($, removeDirCmd(host, part))
     return { problem: text(lang, 'install.cantWrite') }
   }
-  if ((await runCmd($, moveCmd(host, part, bin))).exitCode !== 0) {
-    // Windowsでは、ほかのチャットやウイルス対策が先に同じファイルを置くと移せないことがある。
-    // 置き場に指紋の合うファイルがあれば、それを使う。
-    const ok = host.os === 'win32' && (await $.fs.exists(bin)) && (await matches($, host, bin, asset.size, asset.sha256)) === 'ok'
-    await runCmd($, removeDirCmd(host, part))
-    if (!ok) return { problem: text(lang, 'install.cantWrite') }
+  // 置き場に既にファイルがあれば、上書きせずに失敗する置き方（動いているサーバーのファイルを差し替えないため）。
+  let ok = (await runCmd($, placeCmd(host, part, bin))).exitCode === 0
+  if (!ok) {
+    // Macの ln は、リンクを使えないディスク（exFAT など）では失敗する。置き場が空いているときだけ、上書きしない移し方に替える。
+    if (host.os === 'darwin' && !(await $.fs.exists(bin))) await runCmd($, moveNoReplaceCmd(part, bin))
+    // 移せたか、先にほかが置いたかは、終了コードではなく、置き場のファイルの指紋で決める。
+    ok = (await $.fs.exists(bin)) && (await matches($, host, bin, asset.size, asset.sha256)) === 'ok'
   }
+  await runCmd($, removeDirCmd(host, part))
+  if (!ok) return { problem: text(lang, 'install.cantWrite') }
   verified.add(bin)
   return { bin }
 }
@@ -207,7 +213,7 @@ async function removeLeftoverParts($: Host, host: HostInfo, dir: string): Promis
   }
 }
 
-// ボタンを押したときだけ呼ぶ。置き場に無ければダウンロードして、指紋を確かめてから置く。
+// ボタンを押したときと、自動の切り替え（register.ts の ownBinary）だけが呼ぶ。置き場に無ければダウンロードして、指紋を確かめてから置く。
 export async function ensureBinary($: Host, host: HostInfo, onStage: (stage: Stage) => void, release: ReleaseInfo = REAL, lang: Lang = 'en'): Promise<Installed> {
   const asset = release.ASSETS[host.target]
   if (!asset) return { problem: text(lang, 'install.unsupported') }
@@ -215,7 +221,7 @@ export async function ensureBinary($: Host, host: HostInfo, onStage: (stage: Sta
   const have = await installedBinary($, host, release, lang)
   if (typeof have === 'string') return { bin: have }
   // 確かめられなかったときは、ファイルを残したまま、ダウンロードもしない（もう一度押してもらう）。
-  if (have && (have.problem === text(lang, 'install.unchecked') || have.problem === text(lang, 'install.noSha'))) return have
+  if (have && isUnchecked(have.problem, lang)) return have
   // 壊れていて消した場合は、そのままダウンロードし直す。
 
   const dir = binDir(host, release.VERSION)
@@ -250,6 +256,10 @@ export async function ensureBinary($: Host, host: HostInfo, onStage: (stage: Sta
       await inflight
       const timer = $.clock.every(BEAT_EVERY_MS, beat)
       try {
+        // ロックを取るまでのあいだに、ほかのチャットが置き終えていることがある。あれば取らない。壊れていて消した場合は、そのまま取る。
+        const placed = await installedBinary($, host, release, lang)
+        if (typeof placed === 'string') return { bin: placed }
+        if (placed && isUnchecked(placed.problem, lang)) return placed
         await removeLeftoverParts($, host, dir)
         const part = joinPath(host.os, dir, `.part-${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`)
         return await download($, host, release.BASE_URL + asset.file, part, asset, onStage, bin, lang)
@@ -322,34 +332,15 @@ export async function removeOldVersions($: Host, host: HostInfo, release: Releas
   return all
 }
 
-// 同じ名前のModの、自分より新しい版が届いていれば、その中で一番新しい版の名前を返す。無い・読めないときは null。
-// 届いたModは、自分のフォルダー（$.plugin.root）の隣に別のフォルダーとして置かれる（デスクトップアプリの synced でも、
-// CLI の cache でも同じ）。隣のフォルダーの .claude-plugin/plugin.json の name と version を読んで比べる。
-export async function newerMod($: Host, version: string = VERSION): Promise<string | null> {
+// 押さずにダウンロードしてよいか（前の版を使っていた人のところに、新しい版のModとして届いたとき）。
+// 自分より古いバージョンのフォルダーがあり、新しいバージョンのフォルダーがないときだけ true。読めなければ false。
+export async function canAutoUpdate($: Host, host: HostInfo, release: ReleaseInfo = REAL): Promise<boolean> {
   try {
-    const root = String($.plugin.root).replace(/[\\/]+$/, '')
-    const cut = Math.max(root.lastIndexOf('/'), root.lastIndexOf('\\'))
-    if (cut <= 0) return null
-    const parent = root.slice(0, cut)
-    const self = root.slice(cut + 1)
-    const sep = root[cut]
-    const name = JSON.parse(await $.fs.read(root + sep + '.claude-plugin' + sep + 'plugin.json'))?.name
-    if (typeof name !== 'string') return null
-    let best: string | null = null
-    for (const e of await $.fs.list(parent)) {
-      if (e.kind !== 'dir' || e.name === self) continue
-      try {
-        const j = JSON.parse(await $.fs.read(parent + sep + e.name + sep + '.claude-plugin' + sep + 'plugin.json'))
-        const v = j?.version
-        if (j?.name !== name || typeof v !== 'string' || !VERSION_RE.test(v) || compareVersions(v, version) <= 0) continue
-        if (best === null || compareVersions(v, best) > 0) best = v
-      } catch {
-        // 読めないフォルダー（ほかのものや、置いている途中のもの）は飛ばす。
-      }
-    }
-    return best
+    const entries: { name: string; kind: string }[] = await $.fs.list(binRoot(host))
+    const order = entries.filter(e => e.kind === 'dir' && VERSION_RE.test(e.name)).map(e => compareVersions(e.name, release.VERSION))
+    return order.some(c => c < 0) && !order.some(c => c > 0)
   } catch {
-    return null
+    return false
   }
 }
 

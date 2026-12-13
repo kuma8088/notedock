@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { binDir, compareVersions, ensureBinary, installedBinary, newerMod, onlyNewerInstalled, removeOldVersions, resetVerifiedForTest, type Stage } from './install'
+import { binDir, canAutoUpdate, compareVersions, ensureBinary, installedBinary, onlyNewerInstalled, removeOldVersions, resetVerifiedForTest, type Stage } from './install'
 import type { HostInfo } from './platform'
 
 const SHA = 'a'.repeat(64)
@@ -29,6 +29,8 @@ type Opt = {
   lockFails?: boolean
   makeDirsFails?: boolean
   shaFails?: boolean // 指紋のコマンドが失敗する（時間切れ、起動できない）
+  noLinks?: boolean // リンクを使えないディスク（exFAT など）
+  placedWhileDownloading?: string // ダウンロードしているあいだに、ほかが置き場へ置いたファイルの指紋
 }
 function fake(o: Opt = {}) {
   const files = new Map<string, any>(Object.entries(o.files ?? {}).map(([k, v]) => [k, { size: 0, mtimeMs: 0, ...v }]))
@@ -85,6 +87,11 @@ function fake(o: Opt = {}) {
           const f = files.get(a[2])
           if (!f) return { ...ok, exitCode: 1 }
           return { ...ok, stdout: `${f.sha}  ${a[2]}\n` }
+        } else if (cmd === '/bin/ln') {
+          if (o.noLinks || files.has(a[1])) return { ...ok, exitCode: 1 }
+          files.set(a[1], files.get(a[0]))
+        } else if (cmd === '/bin/mv' && a[0] === '-n' && files.has(a[2])) {
+          // 既にあれば移さない。Macの mv -n は、移さなくても 0 で終わることがある。
         } else if (cmd === '/bin/mv') {
           files.set(a[2], files.get(a[1]))
           files.delete(a[1])
@@ -102,6 +109,7 @@ function fake(o: Opt = {}) {
         async function* gen() {
           events.push({ at: t, what: 'spawn beat=' + files.has(BEAT) })
           if (dl.throws) throw new Error('起動できません')
+          if (o.placedWhileDownloading) files.set(BIN, { size: 5, sha: o.placedWhileDownloading, mtimeMs: 7 })
           if ((dl.code ?? 0) === 0) files.set(out, { size: dl.size ?? 5, sha: dl.sha ?? SHA, mtimeMs: t })
           yield { stream: 'stderr', text: '' }
           return { code: dl.code === undefined ? 0 : dl.code, signal: null }
@@ -174,7 +182,7 @@ test('保存フォルダーも bin/ もない初回でも、作ってからダ�
   const idx = (needle: string) => f.log.findIndex(l => l.includes(needle))
   const order = [
     idx('/bin/mkdir -p ' + DIR), idx('/bin/mkdir ' + LOCK), idx('spawn /usr/bin/curl'),
-    idx('/usr/bin/shasum'), idx('/bin/chmod 755'), idx('/bin/mv'), f.log.lastIndexOf('/bin/rm -rf ' + LOCK),
+    idx('/usr/bin/shasum'), idx('/bin/chmod 755'), idx('/bin/ln'), f.log.lastIndexOf('/bin/rm -rf ' + LOCK),
   ]
   expect(order.every(i => i >= 0)).toBe(true)
   expect([...order].sort((a, b) => a - b)).toEqual(order)
@@ -464,6 +472,37 @@ test('ensureBinary：置き場に正しいファイルがあればそのまま�
   expect(f.spawned.length).toBe(0)
 })
 
+test('ensureBinary：ロックを取るまでのあいだにほかのチャットが置いていたら、もう一度ダウンロードせず、ロックを外して返す', async () => {
+  // ロックを作るコマンドと同時に、ほかのチャットが置き終えたことにする。
+  const race = (sha: string, shaFails = false) => {
+    resetVerifiedForTest()
+    const f = fake({ shaFails })
+    const run = f.$.process.run
+    f.$.process.run = async (argv: string[]) => {
+      if (argv[0] === '/bin/mkdir' && argv[1] === LOCK && !f.files.has(BIN)) f.files.set(BIN, { size: 5, sha, mtimeMs: 7 })
+      return run(argv)
+    }
+    return f
+  }
+  const good = race(SHA)
+  expect(await ensureBinary(good.$, mac, () => {}, RELEASE)).toEqual({ bin: BIN })
+  expect(good.spawned.length).toBe(0)
+  expect(good.files.get(BIN).mtimeMs).toBe(7)
+  expect(good.dirs.has(LOCK)).toBe(false)
+  // 確かめられないときは、消さず、ダウンロードもしない。
+  const unknown = race(SHA, true)
+  expect(((await ensureBinary(unknown.$, mac, () => {}, RELEASE)) as any).problem).toBe("Couldn't check the server file. Press “Open note” again.")
+  expect(unknown.spawned.length).toBe(0)
+  expect(unknown.files.has(BIN)).toBe(true)
+  expect(unknown.dirs.has(LOCK)).toBe(false)
+  // 違うファイルなら、消してダウンロードする。
+  const bad = race(BAD)
+  expect(await ensureBinary(bad.$, mac, () => {}, RELEASE)).toEqual({ bin: BIN })
+  expect(bad.spawned.length).toBe(1)
+  expect(bad.files.get(BIN).sha).toBe(SHA)
+  expect(bad.dirs.has(LOCK)).toBe(false)
+})
+
 test('ensureBinary：置き場のファイルが壊れていれば、消してダウンロードし直す', async () => {
   resetVerifiedForTest()
   const f = fake({ files: { [BIN]: { size: 5, sha: BAD } } })
@@ -608,74 +647,6 @@ test('onlyNewerInstalled は、自分のファイルが無く、自分より新�
 })
 
 
-// 隣のフォルダーに届いたModの代役。root は自分のフォルダー、mods は親フォルダーの中身（null は plugin.json が無い・壊れている）。
-function plugins(root: string, mods: Record<string, { name?: string; version?: unknown } | null | 'file'>, mine = { name: 'notedock', version: '0.1.8' }) {
-  const sep = root.includes('\\') ? '\\' : '/'
-  const parent = root.slice(0, root.lastIndexOf(sep))
-  const self = root.slice(root.lastIndexOf(sep) + 1)
-  const json = (d: string) => [parent, d, '.claude-plugin', 'plugin.json'].join(sep)
-  const files = new Map<string, string>([[json(self), JSON.stringify(mine)]])
-  for (const [d, m] of Object.entries(mods)) if (m && m !== 'file') files.set(json(d), JSON.stringify(m))
-  const all = { [self]: 'dir', ...Object.fromEntries(Object.entries(mods).map(([d, m]) => [d, m === 'file' ? 'file' : 'dir'])) }
-  const broken = Object.entries(mods).filter(([, m]) => m === null).map(([d]) => json(d))
-  return {
-    plugin: { root, name: 'notedock' },
-    fs: {
-      read: async (p: string) => {
-        if (broken.includes(p)) return '{壊れている'
-        if (!files.has(p)) throw new Error('ENOENT')
-        return files.get(p)!
-      },
-      list: async (p: string) => {
-        if (p !== parent) throw new Error('ENOENT')
-        return Object.entries(all).map(([name, kind]) => ({ name, kind }))
-      },
-    },
-  }
-}
-
-test('newerMod は、隣のフォルダーの同じ名前のModで、自分より新しい中の一番新しい版を返す', async () => {
-  const root = '/U/.claude/plugins/synced/acct/notedock~g2'
-  const $ = plugins(root, {
-    notedock: { name: 'notedock', version: '0.1.10' },
-    'notedock~g3': { name: 'notedock', version: '0.1.9' },
-    'notedock~g4': { name: 'notedock', version: '0.1.7' },
-    'notedock~g5': null,
-    'notedock~g6': { name: 'notedock', version: '0.2.0x' },
-    'notedock~g7': { name: 'notedock', version: 9 },
-    'other-plugin': { name: 'other-plugin', version: '9.9.9' },
-    'notes.txt': 'file',
-  })
-  expect(await newerMod($, '0.1.8')).toBe('0.1.10')
-})
-
-test('newerMod は、同じ版・古い版・-dev の付いた同じ番号の版だけなら null', async () => {
-  const root = '/U/.claude/plugins/cache/m/notedock/0.1.8'
-  expect(await newerMod(plugins(root, { '0.1.7': { name: 'notedock', version: '0.1.7' } }), '0.1.8')).toBe(null)
-  expect(await newerMod(plugins(root, { other: { name: 'notedock', version: '0.1.8' } }), '0.1.8')).toBe(null)
-  expect(await newerMod(plugins(root, { other: { name: 'notedock', version: '0.1.8-dev' } }), '0.1.8')).toBe(null)
-  // 境目のすぐ外：一つ上の版と、-dev の付いていない同じ番号（-dev の自分より新しい）
-  expect(await newerMod(plugins(root, { '0.1.9': { name: 'notedock', version: '0.1.9' } }), '0.1.8')).toBe('0.1.9')
-  expect(await newerMod(plugins(root, { other: { name: 'notedock', version: '0.1.8' } }), '0.1.8-dev')).toBe('0.1.8')
-})
-
-test('newerMod は、Windows の区切りでも探し、自分のフォルダーは数えない', async () => {
-  const root = 'C:\\Users\\u\\.claude\\plugins\\synced\\acct\\notedock'
-  expect(await newerMod(plugins(root, { 'notedock~g2': { name: 'notedock', version: '0.2.0' } }), '0.1.8')).toBe('0.2.0')
-  // 自分の plugin.json の版が新しくても、自分のフォルダーは比べない
-  expect(await newerMod(plugins(root, {}, { name: 'notedock', version: '0.9.0' }), '0.1.8')).toBe(null)
-})
-
-test('newerMod は、自分の名前が読めない・親フォルダーを読めないときは null', async () => {
-  const root = '/U/p/notedock'
-  const noName = plugins(root, { x: { name: 'notedock', version: '0.2.0' } }, { version: '0.1.8' } as any)
-  expect(await newerMod(noName, '0.1.8')).toBe(null)
-  const noList = plugins(root, { x: { name: 'notedock', version: '0.2.0' } })
-  noList.fs.list = async () => { throw new Error('ENOENT') }
-  expect(await newerMod(noList, '0.1.8')).toBe(null)
-  expect(await newerMod({ plugin: { root: 'notedock' }, fs: noList.fs }, '0.1.8')).toBe(null)
-})
-
 test('日本語の表示：知らせは日本語の表から引き、確かめられなかったときも同じくダウンロードしない', async () => {
   resetVerifiedForTest()
   expect(await ensureBinary(fake().$, intel, () => {}, RELEASE, 'ja')).toEqual({ problem: 'このOSにはまだ対応していません。' })
@@ -684,4 +655,61 @@ test('日本語の表示：知らせは日本語の表から引き、確かめ�
   expect(r.problem).toBe('サーバーのファイルを確かめられませんでした。もう一度「ノートを開く」を押してください。')
   expect(f.files.has(BIN)).toBe(true)
   expect(f.spawned.length).toBe(0)
+})
+
+test('置き場に先に正しいファイルが置かれていたら、上書きせずにそれを使い、自分の分を消す。リンクを使えないディスクでも同じ', async () => {
+  for (const noLinks of [false, true]) {
+    resetVerifiedForTest()
+    const f = fake({ placedWhileDownloading: SHA, noLinks })
+    expect(await ensureBinary(f.$, mac, () => {}, RELEASE)).toEqual({ bin: BIN })
+    expect(f.files.get(BIN).mtimeMs).toBe(7) // 先に置かれたもののまま
+    expect([...f.files.keys()].some(k => k.includes('.part-'))).toBe(false)
+    expect(f.dirs.has(LOCK)).toBe(false)
+  }
+})
+
+test('置き場に先に違うファイルが置かれていたら、上書きも使いもせず、理由を返す', async () => {
+  for (const noLinks of [false, true]) {
+    resetVerifiedForTest()
+    const f = fake({ placedWhileDownloading: BAD, noLinks })
+    expect(((await ensureBinary(f.$, mac, () => {}, RELEASE)) as any).problem).toContain("Couldn't write to the storage folder")
+    expect(f.files.get(BIN).sha).toBe(BAD)
+    expect([...f.files.keys()].some(k => k.includes('.part-'))).toBe(false)
+  }
+})
+
+test('リンクを使えないディスクでは、上書きしない移し方で置く', async () => {
+  resetVerifiedForTest()
+  const f = fake({ noLinks: true })
+  expect(await ensureBinary(f.$, mac, () => {}, RELEASE)).toEqual({ bin: BIN })
+  expect(f.files.get(BIN)?.sha).toBe(SHA)
+  expect(f.log.some(l => l.startsWith('/bin/mv -f'))).toBe(false)
+})
+
+test('canAutoUpdate は、自分より古いバージョンのフォルダーがあり、新しいバージョンのフォルダーがないときだけ true', async () => {
+  const can = (names: string[], files: string[] = []) =>
+    canAutoUpdate(fake({ dirs: Object.fromEntries(names.map(n => [BIN_ROOT + '/' + n, 0])), files: Object.fromEntries(files.map(n => [BIN_ROOT + '/' + n, {}])) }).$, mac, RELEASE) // 自分は 0.1.0-dev
+  expect(await can(['0.0.9'])).toBe(true)
+  expect(await can(['0.0.9', '0.1.0-dev', '.download-lock', 'notes'])).toBe(true) // 途中で止まった自分のフォルダーとロックが残っていても
+  expect(await can(['0.0.9', '0.1.0'])).toBe(false) // 新しいバージョンがある（古いModが古い版を取り直さない）
+  expect(await can([])).toBe(false)
+  expect(await can(['0.1.0-dev', '.download-lock', 'notes'])).toBe(false)
+  expect(await can([], ['0.0.9'])).toBe(false) // フォルダーではない
+  const g = fake({ dirs: { [BIN_ROOT + '/0.0.9']: 0 } })
+  g.$.fs.list = async () => { throw new Error('ENOENT') }
+  expect(await canAutoUpdate(g.$, mac, RELEASE)).toBe(false)
+})
+
+test('ダウンロードの途中でModが読み込み直されても、残ったロックと途中のファイルから取り直す', async () => {
+  resetVerifiedForTest()
+  const part = DIR + '/.part-old1'
+  const f = fake({
+    dirs: { [BIN_ROOT + '/0.0.9']: 0, [DIR]: 0, [LOCK]: 1_000_000 },
+    files: { [BEAT]: { text: JSON.stringify({ t: 1_000_000 }) }, [part]: { size: 3, sha: BAD } },
+  })
+  expect(await canAutoUpdate(f.$, mac, RELEASE)).toBe(true)
+  expect(await ensureBinary(f.$, mac, () => {}, RELEASE)).toEqual({ bin: BIN })
+  expect(f.files.has(part)).toBe(false)
+  expect(f.dirs.has(LOCK)).toBe(false)
+  expect(f.now() - 1_000_000).toBeLessThan(40_000)
 })
