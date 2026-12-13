@@ -2,6 +2,10 @@
 export default {
   en: {
     'dialogs.cancel': 'Cancel',
+    'dialogs.restart.body': "Press “Restart” to quit the Claude app and open it again.\n\n**Any chat that is still working in the app is forcibly stopped partway through its work.** This includes chats in other folders, Cowork tasks, and commands in the app's own terminal. NoteDock can't tell which ones are working, so check the list on the left.\n\n- **After it opens again:** choose a chat in your notes folder from the list on the left and press “Open note” above the message box. If the button isn't there, switch to another chat and back, or send a message\n- **NoteDock may not switch:** if the new version hasn't reached the Claude app yet, restarting doesn't change anything. If that happens, NoteDock shows you what to do next. If you installed from a zip file, install the new one before you restart: download notedock-mod-{version}.zip from “Releases” of kuma8088/notedock on GitHub, choose it in the Claude app under Customize → Plugins → Add → Upload plugin, and press “Upload”. Even then, NoteDock may stay on the old version\n- **What you lose:** text and images you haven't sent in NoteDock's chat box. Notes on this screen are saved before the app quits. If NoteDock is open anywhere else, make sure it shows “saved”\n- **If you don't want to interrupt anything:** press “Cancel”. NoteDock may switch without a restart once the working chats are done. Opening Customize → Plugins in the Claude app may also bring the new version in right away",
+    'dialogs.restart.title': 'Restart the Claude app?',
+    'dialogs.restart.ok': 'Restart',
+    'dialogs.restart.unsent': 'You have unsent text or images in the chat box. Send or copy them first if you want to keep them.',
     'dialogs.ok': 'OK',
     'dialogs.yes': 'Yes',
     'dialogs.close': 'Close',
@@ -28,6 +32,10 @@ export default {
   },
   ja: {
     'dialogs.cancel': 'やめる',
+    'dialogs.restart.body': '「再起動する」を押すと、Claude アプリを終了して、開き直します。\n\n**アプリで動いているチャットの作業は、途中で強制的に中断されます。** ほかのフォルダーのチャット、Cowork の作業、アプリの中のターミナルのコマンドも止まります。どれが動いているかは NoteDock からは分からないので、左の一覧で確かめてください。\n\n- **開き直したら：** 左の一覧からノートのフォルダーのチャットを選び、入力欄の上の「ノートを開く」を押します。ボタンが出ていなければ、別のチャットを選んでから戻るか、メッセージを1つ送ってください\n- **再起動しても切り替わらないことがあります：** 新しいバージョンが、まだ Claude アプリに届いていないときです。そのときは、次にすることを NoteDock の画面に出します。zip ファイルから入れた場合は、再起動の前に、GitHub の kuma8088/notedock の「Releases」から notedock-mod-{version}.zip をダウンロードします。そのあと、Claude アプリの「Customize」→「Plugins」→「Add」→「Upload plugin」でその zip ファイルを選び、「Upload」を押します。zip を入れ直しても、切り替わらないことがあります\n- **消えるもの：** NoteDock のチャット欄に残っている、まだ送っていない文と画像。この画面のノートは保存してから終了します。NoteDock をほかにも開いていれば、「saved」になっているかを見てください\n- **作業を止めたくないとき：** 「やめる」を押します。動いているチャットの作業が終わると、再起動しなくても切り替わることがあります。Claude アプリの「Customize」→「Plugins」を開くと、その場で新しいバージョンが入ることもあります',
+    'dialogs.restart.title': 'Claude アプリを再起動しますか？',
+    'dialogs.restart.ok': '再起動する',
+    'dialogs.restart.unsent': '今、チャット欄に、まだ送っていないものが残っています。残したいときは、先に送るか、コピーしてください。',
     'dialogs.ok': '決定',
     'dialogs.yes': 'はい',
     'dialogs.close': '閉じる',

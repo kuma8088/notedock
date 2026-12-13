@@ -172,11 +172,30 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           {
+            # 更新のしかた。README と CHANGELOG のいちばん上と同じ文（前のバージョンの画面では知らせられないため、ここに置く）。
+            cat <<'EOF'
+          **今すぐ新しいバージョンにするには**
+
+          1. claude.ai の「Customize」→「Plugins」→「Add」→「Manage marketplaces」で、notedock の「…」から「Check for updates」を選び、「Updated to …」と出るのを待ちます
+             - zip ファイルから入れた場合は、代わりに、GitHub の kuma8088/notedock の「Releases」から新しい `notedock-mod-<バージョン>.zip` をダウンロードします。そのあと、Claude アプリの「Customize」→「Plugins」→「Add」→「Upload plugin」でその zip ファイルを選び、「Upload」を押します。zip を入れ直して新しいバージョンに切り替わるかは、まだ確かめていません
+          2. **Claude アプリを終了すると、動いているチャットの作業は、途中で強制的に中断されます。** 作業が終わってから、アプリを終了して開き直します。ウィンドウを閉じただけでは終了しないことがあります。Mac では Cmd+Q を押します。Windows では、画面の右下に Claude のアイコンが残っていたら、右クリックして終了します
+          3. 左の一覧からノートのフォルダーのチャットを選びます。入力欄の上に「Downloading the new version…」（日本語の表示では「新しいバージョンをダウンロードしています…」）と出ていたら、終わるまで待ちます。そのあと「Open note」（日本語の表示では「ノートを開く」）を押します。ダウンロード中の表示も「Open note」のボタンも出ていなければ、別のチャットを選んでから戻るか、メッセージを1つ送ってください
+
+          **To switch to the new version now**
+
+          1. On claude.ai, go to Customize → Plugins → Add → Manage marketplaces, press “…” next to notedock, choose “Check for updates”, and wait for “Updated to …”
+             - If you installed from a zip file, instead download the new `notedock-mod-<version>.zip` from “Releases” of kuma8088/notedock on GitHub, choose it in the Claude app under Customize → Plugins → Add → Upload plugin, and press “Upload”. Whether this replaces the old version hasn't been checked yet
+          2. **Quitting the Claude app forcibly stops any chat that is still working.** When your chats are done, quit the app and open it again. Closing the window may not quit it. On Mac, press Cmd+Q. On Windows, if the Claude icon is still at the bottom right of the screen, right-click it and quit
+          3. Choose a chat in your notes folder from the list on the left. If “Downloading the new version…” appears above the message box, wait until it finishes. Then press “Open note”. If you see neither that message nor the “Open note” button, switch to another chat and back, or send a message
+
+          ---
+
+          EOF
             case "$VERSION" in *-rc.*) echo "NoteDock のプラグイン $VERSION です。正式版の前に動作を確かめるための、リリース候補（プレリリース）です。" ;; *) echo "NoteDock のプラグイン $VERSION です。" ;; esac
             echo
-            echo "通常は、README の手順でリポジトリから入れてください。その手順でうまくいかないときは、添付の \`notedock-mod-$VERSION.zip\` を、Claude のデスクトップアプリの「Upload plugin」から入れてください。"
+            echo "通常は、README の手順で、リポジトリ（GitHub で NoteDock のファイルを置いている場所）から入れてください。その手順でうまくいかないときは、添付の \`notedock-mod-$VERSION.zip\` を、Claude アプリの「Upload plugin」から入れてください。"
             echo
-            echo "初めて「ノートを開く」を押したときに、プラグインが server-v$VERSION のリリースから、サーバーの実行ファイルをダウンロードします。"
+            echo "初めて「ノートを開く」を押したときに、プラグインがサーバーのリリース（server-v${VERSION}）から、サーバーの実行ファイルをダウンロードします。"
             echo
             echo "## SHA256SUMS"
             echo

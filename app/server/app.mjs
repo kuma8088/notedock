@@ -26,6 +26,8 @@ import { moveTableWidths, readTableWidths, writeTableWidths } from './table-widt
 import { checkTableWidths } from '../src/table-widths.mjs'
 import { NOTE_WIDTHS } from '../src/appearance.mjs'
 import { replaceFile } from './durable.mjs'
+import { launchRestart, lookUpApp } from './restart.mjs'
+import { createUpdater } from './update.mjs'
 import { checkVaultSettings, readVaultSettings } from './vault-settings.mjs'
 import { resolveAssetPath, resolveNotePath, scanVault } from './paths.mjs'
 import { CSP, checkRequest } from './security.mjs'
@@ -139,7 +141,7 @@ export function statusOf(error) {
 
 // preferredPort は、--port なしで起動したときにVaultから決まる番号。違う番号で動いたら health の portMoved で知らせる。
 // lockNonce はロックと同じ値。起動情報のファイルに書き、どのロックの持ち主が書いたかを分かるようにする。終わってもファイルは消さない。
-export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUBLIC_DIR, sameAs, noToken = false, ticketMs = TICKET_MS, scanLimits = {}, backlinkOptions = {}, tagOptions = {}, searchOptions = {}, trashRun = null, preferredPort, lockNonce = null, onShutdown = null }) {
+export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUBLIC_DIR, sameAs, noToken = false, ticketMs = TICKET_MS, scanLimits = {}, backlinkOptions = {}, tagOptions = {}, searchOptions = {}, trashRun = null, updateOptions = {}, restartOptions = {}, preferredPort, lockNonce = null, onShutdown = null }) {
   if (!stateDir) throw new Error('stateDir is required')
   if (!vaultDir) throw new Error('vaultDir is required')
   // VaultごとのファイルはvaultDir、全Vault共通の設定（見た目）はstateDirに置く。
@@ -154,15 +156,10 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
   // scanLimits はテスト用に件数と深さを小さくするため。一覧に出さないフォルダー（unlisted）は、問い合わせのたびに settings.json から読む。
   const baseScanOptions = { isHidden: (p) => isHiddenFile(p), ...scanLimits }
   const settings = () => readVaultSettings(vaultDir, root)
-  // 新しい版のModが届いた知らせ（Modが update.json に書く）。このサーバーより新しい版のときだけ、その版を返す。
-  const newerVersion = () => {
-    try {
-      const v = JSON.parse(fs.readFileSync(path.join(vaultDir, 'update.json'), 'utf8'))?.version
-      return typeof v === 'string' && VERSION_RE.test(v) && compareVersions(v, SERVER_VERSION) > 0 ? v : null
-    } catch {
-      return null
-    }
-  }
+  // 新しい版の確認とダウンロード。自動の確認は、main.mjs が --watch-parent のときだけ始める。updateOptions はテスト用。
+  const updater = createUpdater({ stateDir, ...updateOptions })
+  // Claude アプリの開き直し（0.1.19）。restartOptions はテスト用。
+  const { look = lookUpApp, launch = launchRestart } = restartOptions
   const scanOptionsOf = (loaded) => ({ ...baseScanOptions, unlisted: loaded.unlisted })
   // タスクのノートの一覧。求められたときに、変わったファイルだけ読み直す。
   const taskIndex = createTaskIndex(root, { isHidden: (p) => isHiddenFile(p), notes: () => notes() })
@@ -583,6 +580,7 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
     if (typeof from !== 'string' || !VERSION_RE.test(from)) return send(res, 400, { error: 'version' })
     if (compareVersions(from, SERVER_VERSION) <= 0) return send(res, 409, { error: 'not newer' })
     shuttingDown = true
+    updater.stop() // 確認の答えを待っている要求があると、止まるのが遅れるため
     inflight.delete(res)
     let started = false
     let fallback = null
@@ -611,6 +609,12 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
     return send(res, 204, '')
   }
 
+  // 自動の確認の設定と、最後の確認の結果（null はまだ確認していない、'ok'、'failed'）。新しい版があれば health と同じ update も付ける。
+  function updateCheck() {
+    const update = updater.status()
+    return { check: updater.automatic(), result: updater.result(), ...(update ? { update } : {}) }
+  }
+
   async function api(req, res, url) {
     if (req.method === 'POST' && url.pathname === '/api/claim') return claim(req, res)
     if (req.method === 'POST' && url.pathname === '/api/need-ticket') return needTicket(req, res, url)
@@ -629,7 +633,7 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       case 'POST /api/chat-pick':
         return chatPick(req, res)
       case 'GET /api/health': {
-        const newer = newerVersion()
+        const update = updater.status()
         return send(res, 200, {
           ok: true,
           root: path.basename(root),
@@ -639,7 +643,7 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
           portMoved: preferredPort !== undefined && actualPort !== preferredPort,
           settingsErrors: settings().errors,
           ...(fileKey ? { fileKey } : {}),
-          ...(newer ? { newer } : {}),
+          ...(update ? { update } : {}),
         })
       }
       case 'GET /api/settings': {
@@ -679,6 +683,47 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         if (!LANGUAGE_SETTINGS.includes(value)) return send(res, 400, { errors: [t('server.language.invalid', { value: String(value) })] })
         replaceFile(path.join(stateDir, 'language.json'), `${JSON.stringify({ language: value })}\n`, { mode: 0o600 })
         return send(res, 200, { language: value })
+      }
+      // 新しい版（0.1.19、log-084）。POST は、合言葉なしのサーバーでは断る。ダウンロードは待たずに答え、進み具合は health の update で知らせる。
+      case 'POST /api/update':
+        if (noToken) return send(res, 403, { error: 'no-token' })
+        if (!updater.download()) return send(res, 409, { error: 'no update' })
+        return send(res, 202, { update: updater.status() })
+      case 'POST /api/update-check':
+        if (noToken) return send(res, 403, { error: 'no-token' })
+        await updater.check()
+        return send(res, 200, updateCheck())
+      // Claude アプリを終了して開き直す（Macだけ）。ダウンロード済みの新しい版があるときだけ動く。相手はサーバーが調べ直して決め、画面からは確認した版（今の版と違えば断る）と、表示の言語（小さな窓の文を選ぶ）だけを受け取る。
+      case 'POST /api/restart-app': {
+        if (noToken) return send(res, 403, { error: 'no-token' })
+        let body = null
+        try { body = JSON.parse(await readBody(req, 1024)) } catch (error) {
+          if (error.status) throw error
+        }
+        const ready = () => {
+          const update = updater.status()
+          return Boolean(update) && update.version === body?.version && ['ready', 'notArrived'].includes(update.stage)
+        }
+        if (!ready()) return send(res, 409, { error: 'no update' })
+        const found = await look()
+        if (!ready()) return send(res, 409, { error: 'no update' }) // 調べているあいだに、次の版が見つかったか、ファイルがなくなった
+        if (found?.count !== 1 || !found.pid || !found.path) return send(res, 409, { error: 'app' })
+        updater.rememberRestart()
+        launch(found, body?.language === 'ja' ? 'ja' : 'en')
+        return send(res, 202, {})
+      }
+      case 'GET /api/update-check':
+        return send(res, 200, updateCheck())
+      // 自動で確認するか。言語と同じく NoteDock 全体で1つで、データフォルダーの一番上の update-settings.json に置く。
+      case 'PUT /api/update-check': {
+        let body
+        try { body = JSON.parse(await readBody(req, 1024)) } catch (error) {
+          if (error.status) throw error
+          return send(res, 400, { errors: [t('server.request.notJson')] })
+        }
+        if (typeof body?.check !== 'boolean') return send(res, 400, { error: 'check' })
+        updater.setAutomatic(body.check)
+        return send(res, 200, updateCheck())
       }
       // 表の列の幅（0.1.18）も一緒に返す。開いた時点で幅をそろえて描けるように。
       case 'GET /api/note':
@@ -994,6 +1039,7 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
 
   return {
     backups,
+    updater,
     // 127.0.0.1 と ::1 の両方で待ち受ける。呼ぶたびに新しく作るので、ふさがっていたら次の番号で呼び直せる。
     listen(port) {
       return new Promise((resolve, reject) => {

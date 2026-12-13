@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { MSG, createReplyWaiters, draftKey, isPaneMessage, pickDraft, rightPaneUrl, targetPane } from '../src/pane.mjs'
+import { MSG, createReplyWaiters, draftKey, isPaneMessage, pickDraft, rightPaneUrl, strandedDrafts, targetPane } from '../src/pane.mjs'
 
 test('右の枠は、左と同じ言語をリンクの lang で渡して開く（開いたあとに全体の設定が変わっても左右で割れない）', () => {
   assert.equal(rightPaneUrl('ja'), '/?pane=right&lang=ja')
@@ -49,6 +49,17 @@ test('どの一時保存を戻すかの選び方', () => {
   assert.deepEqual(pickDraft({ pane: 'left', left: L, right: R, rightOpen: false }), { draft: L, removeRight: false })
   assert.deepEqual(pickDraft({ pane: 'left', left: null, right: R, rightOpen: false }), { draft: R, removeRight: true })
   assert.deepEqual(pickDraft({ pane: 'left', left: null, right: R, rightOpen: true }), { draft: null, removeRight: false })
+})
+
+test('取り残された一時保存：今その枠で開いていて保存できるノートの分だけを除く', () => {
+  const keys = ['access-token', draftKey('v1', 'a.md', 'left'), draftKey('v1', 'a.md', 'right'), draftKey('v1', 'b:c/左 **x**.md', 'right'), draftKey('v10', 'other.md', 'left'), 'folds:v1:a.md']
+  const all = [{ path: 'a.md', pane: 'left' }, { path: 'a.md', pane: 'right' }, { path: 'b:c/左 **x**.md', pane: 'right' }]
+  assert.deepEqual(strandedDrafts(keys, 'v1', { left: null, right: null }), all)
+  // 同じノートでも、別の枠の一時保存は戻らないので残る
+  assert.deepEqual(strandedDrafts(keys, 'v1', { left: 'a.md', right: null }), [all[1], all[2]])
+  assert.deepEqual(strandedDrafts(keys, 'v1', { left: null, right: 'a.md' }), [all[0], all[2]])
+  assert.deepEqual(strandedDrafts(keys, 'v1', { left: 'a.md', right: 'b:c/左 **x**.md' }), [all[1]])
+  assert.deepEqual(strandedDrafts([], 'v1', { left: 'a.md', right: null }), [])
 })
 
 test('返事の待ち：同じ id の返事だけで解ける。切れたあとに遅れて来た返事で、次の待ちを解かない', async () => {

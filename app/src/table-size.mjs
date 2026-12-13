@@ -4,32 +4,69 @@
 
 import { t } from './i18n/index.mjs'
 import { iconElement } from './icons.mjs'
-import { dragTableWidths, fitTableWidths, restoreTableWidths } from './table-widths.mjs'
+import { autoTableWidth, columnFloors, dragTableWidths, droppedTableWidths, longestRow, rowNeeds, shownTableWidths, tableWidthLimit } from './table-widths.mjs'
 
 // 表の右の列の幅（style.css の .cm-table-wrap の grid-template-columns）。編集できる表は「＋」の列、
 // 編集できない表は、収まらない表にだけ広げて見るボタンの列（.cm-table-readonly.cm-table-wide）を置く。
 const SIDE_COLUMN = 22
+// マスの左右の余白と枠（style.css の .cm-table td。10px＋10px＋1px）。
+const CELL_SPACE = 21
 
 // 列ごとの幅（px か null）を、全部の行のマスに付ける。幅はマスの枠まで含めた幅（box-sizing: border-box。style.css の .cm-table-sized）。
 // 自動の表の並べ方のまま、幅を書いたマスには min-width も書くので、ほかの列に押されて狭くならない。
-export function applyColumnWidths(table, widths) {
+// 幅を決めていない表では、floors（列ごとの下限。columnFloors）だけを min-width に書く（0.1.19）。
+export function applyColumnWidths(table, widths, floors = null) {
   const sized = Array.isArray(widths) && widths.some((w) => w !== null)
   table.classList.toggle('cm-table-sized', sized)
   for (const row of table.rows) {
     for (const cell of row.cells) {
       const w = sized ? widths[Number(cell.dataset.col)] : null
       cell.style.width = w ? `${w}px` : ''
-      cell.style.minWidth = w ? `${w}px` : ''
+      const least = sized ? w : floors?.[Number(cell.dataset.col)]
+      cell.style.minWidth = least ? `${least}px` : ''
     }
   }
 }
 
+// エディターごとに、何番目の表の行ごとに要る幅（rowNeeds）をいくつと測ったか。
+// マスを書き戻すと表の部品が作り直されるので、編集しているあいだ同じ幅を保つために持つ。
+const measured = new WeakMap()
+
+// 表を折り返さずに1回並べて測る。文字の大きさが同じあいだは測り直さない（中身が変わると表の部品が作り直される）。
+// マスを編集しているあいだは needs を変えない。編集が終わったら測り直す（widgets.mjs の focusout）。
+// 返すもの：natural（折り返さないときの表の幅）、columns（同じく列の幅）、needs（行ごとに要る幅。見出しの行は入れない）。
+function measureTable(view, wrap, table) {
+  const key = getComputedStyle(table).fontSize
+  const editing = wrap.querySelector('.cm-cell-editing') !== null
+  if (wrap.noteAuto?.key === key && (editing || !wrap.noteAuto.editing)) return wrap.noteAuto
+  applyColumnWidths(table, null)
+  table.style.width = 'max-content'
+  const natural = Math.ceil(table.getBoundingClientRect().width)
+  const columns = [...longestRow([...table.rows]).cells].map((cell) => cell.getBoundingClientRect().width)
+  const notes = measured.get(view) ?? new Map()
+  measured.set(view, notes)
+  const needs = (editing && notes.get(wrap.noteIndex)) || rowNeeds([...table.tBodies[0].rows].map((row) => [...row.cells].map(contentWidth)), columns)
+  notes.set(wrap.noteIndex, needs)
+  table.style.width = ''
+  wrap.noteAuto = { key, editing, natural, columns, needs }
+  return wrap.noteAuto
+}
+
+// マスの中身の幅（余白と枠を足した幅）。マスの幅は列でそろうので、中身だけを測る。
+function contentWidth(cell) {
+  const range = document.createRange()
+  range.selectNodeContents(cell)
+  return range.getBoundingClientRect().width + CELL_SPACE
+}
+
 // 表の並べ方を決める。枠の大きさ（窓、本文の幅の設定、右の列の開閉、左右に分けたとき）が変わるたびに呼ぶ。
-// 1. 覚えた幅（wrap.noteWidths）を、表が使える一番広い幅（本文の幅と左右の空きを足した幅）に収まるよう同じ割合で縮めて付ける（log-073 の 1B）。
-// 2. 本文の幅に収まらない表（.cm-table-wide）は、エディターの枠の幅いっぱいまで、本文の真ん中から左右へ同じだけ広げる（4A、log-073 の 5A）。
-//    収まるかは、折り返さないときの表の幅（max-content）で見る。広げられる幅は、本文の左右の空き（.cm-scroller の左右の padding）まで。
+// 1. 覚えた幅（wrap.noteWidths）を付ける。割合だけを覚えた表（wrap.noteTotal が 'auto'）では、合計を自動の幅にそろえる（0.1.19）。
+//    全体の幅も決めた表（'fixed'）では、覚えた幅のまま付ける。0.1.18 で決めた表（null）では、上限まで縮める（chosenTableWidths）。
+//    表が使える一番広い幅（本文の幅と左右の空きを足した幅）を超えるときは、同じ割合で縮める（log-073 の 1B）。
+// 2. 本文の幅に収まらない表（.cm-table-wide）は、自動の幅（autoTableWidth）まで、本文の真ん中から左右へ同じだけ広げる（log-073 の 5A、log-082）。
+//    収まるかは、列の幅を決めていないときの、折り返さない表の幅（max-content）で見る。広げられる幅は、本文の左右の空き（.cm-scroller の左右の padding）まで。
 //    窓が狭い・本文の幅がパネルいっぱい・左右に分けた枠では空きがないので、左右には広げないが、収まらない表には広げて見るボタンを出す（log-073 の 3A）。
-// wrap.noteRoom に、表が使える一番広い幅を置く（つまみで広げるときの上限）。
+// wrap.noteRoom に、表が使える一番広い幅を置く（つまみで広げるときの上限）。wrap.noteLong は、元の表が本文の幅に収まらないか。
 export function layoutWideTable(view, wrap) {
   if (!view.contentDOM.contains(wrap) || wrap.dataset.dragging !== undefined) return
   const table = wrap.querySelector('.cm-table')
@@ -45,14 +82,24 @@ export function layoutWideTable(view, wrap) {
   const extra = readonly ? SIDE_COLUMN : 0
   // 2px は表の外側の線の分。
   wrap.noteRoom = fits + 2 * room - extra - 2
-  applyColumnWidths(table, fitTableWidths(wrap.noteWidths, wrap.noteRoom))
-  table.style.width = 'max-content'
-  const natural = table.offsetWidth
-  table.style.width = ''
+  const auto = measureTable(view, wrap, table)
+  const noteWidth = getComputedStyle(view.scrollDOM).getPropertyValue('--note-width')
+  wrap.noteLimit = tableWidthLimit(noteWidth)
+  let width = autoTableWidth({ ...auto, fits, room: wrap.noteRoom, noteWidth: parseFloat(noteWidth) })
+  // 左右へ同じだけ広げるので、増やす幅は偶数にそろえる（列を動かす前とあとで表の幅が変わらないように）。
+  if (width > fits) width = Math.min(auto.natural, fits + 2 * Math.ceil((width - fits) / 2))
+  wrap.noteLong = auto.natural > fits + 1
+  if (wrap.noteWidths) {
+    // 列の幅の合計は、表の外側の線の分（1px）だけ表の幅より小さい。
+    applyColumnWidths(table, shownTableWidths({ stored: wrap.noteWidths, total: wrap.noteTotal, columns: auto.columns, space: width - 1, room: wrap.noteRoom, limit: wrap.noteLimit }))
+    table.style.width = 'max-content'
+    width = table.offsetWidth
+    table.style.width = ''
+  } else applyColumnWidths(table, null, width < auto.natural ? columnFloors(auto.columns, width) : null)
   // 決めた幅の合計が本文の幅を超える表も、収まらない表にする（狭い枠では決めた幅を縮めて収めるので、並べたあとの幅だけでは見分けられない）。
   const chosen = (wrap.noteWidths ?? []).reduce((a, w) => a + (w ?? 40), 0)
-  if (natural > fits + 1 || chosen > fits + 1) {
-    const out = Math.min(room, Math.max(0, Math.ceil((natural + extra - fits) / 2)))
+  if (wrap.noteLong || chosen > fits + 1) {
+    const out = Math.min(room, Math.max(0, Math.ceil((width + extra - fits) / 2)))
     wrap.style.setProperty('--table-out', `${out}px`)
     wrap.classList.add('cm-table-wide')
   }
@@ -69,6 +116,8 @@ function afterResize(view, wrap) {
 // 列の境目のつまみ。表の上に重ねて置く（マスの中に置くと、マスの編集で中身を入れ替えたときに消えるため）。
 // 動かすと、その時の全部の列の幅を控えてから、動かした列だけを変える（ほかの列が押されて変わらないように）。
 // 表が使える一番広い幅（wrap.noteRoom）まで来たら、隣の列を同じだけ縮めて、表全体の幅は変えない（log-073 の 1B）。
+// 本文の幅に収まらない表（wrap.noteLong）では、中の境目は隣の列と幅を分け合うだけで、表全体の幅は変えない（0.1.19。log-082）。
+// 覚えるのは列の割合で、表全体の幅は自動のまま、本文の幅の設定に付いてくる。右端の境目を動かしたときと、本文の幅に収まる表の境目を動かしたときは、表全体の幅も手で決めたことにする（'fixed'。droppedTableWidths）。
 // 離したら save(幅の並び) で覚える。狭い枠で縮めて見せている表では、縮めた割合で割り戻して覚える（log-074 の 1A。restoreTableWidths）。
 // つまみをダブルクリックすると、その表の幅を全部元に戻す（save(null)）。
 export function columnGrips(view, wrap, table, save) {
@@ -97,22 +146,30 @@ export function columnGrips(view, wrap, table, save) {
       event.stopPropagation()
       const cells = [...table.rows[0].cells]
       const start = cells.map((cell) => Math.round(cell.getBoundingClientRect().width))
-      const room = wrap.noteRoom
+      const inner = (wrap.noteLong || wrap.noteTotal === 'auto') && col + 1 < cells.length
+      const room = inner ? start.reduce((a, w) => a + w, 0) : wrap.noteRoom
       const x0 = event.clientX
       let widths = start
       wrap.dataset.dragging = ''
       node.setPointerCapture(event.pointerId)
       const move = (e) => {
-        widths = dragTableWidths(start, col, e.clientX - x0, room)
+        widths = dragTableWidths(start, col, e.clientX - x0, room, inner)
         applyColumnWidths(table, widths)
+        // 表全体の大きさが変わらないときは ResizeObserver（widgets.mjs）が動かないので、ここでつまみを置き直す。
+        place()
       }
       const end = () => {
         node.removeEventListener('pointermove', move)
         node.removeEventListener('pointerup', end)
         node.removeEventListener('pointercancel', end)
         delete wrap.dataset.dragging
-        if (widths !== start) save(restoreTableWidths(wrap.noteWidths, start, widths, col))
+        // 押して離しただけのときや、元の場所に戻して離したときは、何も覚えない。
+        if (widths.some((w, i) => w !== start[i])) {
+          const kept = droppedTableWidths({ stored: wrap.noteWidths, total: wrap.noteTotal, shown: start, next: widths, col, long: wrap.noteLong, limit: wrap.noteLimit })
+          save(kept.widths, kept.total)
+        }
         afterResize(view, wrap)
+        place()
       }
       node.addEventListener('pointermove', move)
       node.addEventListener('pointerup', end)
@@ -121,8 +178,9 @@ export function columnGrips(view, wrap, table, save) {
     node.addEventListener('dblclick', (event) => {
       event.preventDefault()
       event.stopPropagation()
-      save(null)
+      save(null, null)
       afterResize(view, wrap)
+      place()
     })
     return node
   }
@@ -178,13 +236,15 @@ export function openTableZoom(table) {
   close.append(iconElement('x', doc))
   close.addEventListener('click', () => dialog.close())
   const copy = doc.importNode(table, true)
+  const sized = copy.classList.contains('cm-table-sized')
   copy.classList.remove('cm-table-sized')
   for (const cell of copy.querySelectorAll('th, td')) {
     cell.removeAttribute('tabindex')
     cell.removeAttribute('contenteditable')
     cell.classList.remove('cm-cell-editing')
     cell.style.width = ''
-    cell.style.minWidth = ''
+    // 手で決めた幅は使わない。自動の表の列の下限（短い列を折らない）は残す。
+    if (sized) cell.style.minWidth = ''
   }
   const body = doc.createElement('div')
   body.className = 'table-zoom-body'

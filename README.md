@@ -104,7 +104,7 @@ The first time only, NoteDock downloads the server executable from GitHub. It is
 - The hash value is also checked the first time the server starts after the app loads NoteDock, not only when downloading. If it doesn't match, NoteDock deletes the file and doesn't start the server
 - When downloading, GitHub sees your IP address. Nothing reaches the author. All the author can see is the total download count that GitHub reports
 
-Installing NoteDock doesn't download anything by itself. The download happens the first time you press "Open note".
+Installing NoteDock doesn't download anything by itself. The download happens the first time you press "Open note". In folders where you have pressed it before, NoteDock downloads new versions on its own when the Claude app picks them up. Each version takes about 80 MB.
 
 When the editor opens, no note is open yet. The left side shows a "New note" button and a "Find" button. Once you have opened notes, a "Recently opened" list appears below them; click a note in the list to open it. The list shows up to 20 notes, newest first. Notes that were deleted or renamed, and notes in folders hidden from the file list, aren't shown. Before you have opened any note, the two buttons and a short guide appear instead of the list.
 
@@ -146,7 +146,7 @@ When the editor is opened in a window 640 pixels wide or narrower, the chat box 
 
 ## Pointing to lines and notes with @ in the chat
 
-Type `@` in the editor's chat box and a list of things you can point to appears. Pick one with the up and down arrow keys and choose it with Enter or Tab. Esc closes the list. What you choose appears as a chip above the message box, such as the note's name. Lines you select in the editor appear there on their own, as "Line 10 selected" or "Lines 10–12 selected". Press × on a chip to remove it. The message box doesn't show file paths; when you send, NoteDock adds the places the chips point to at the start of the message, in a form like `@Notes.md#L12-18`, and your message bubble shows them as the same chips. You can send up to 4,000 characters in one message from the chat box, including any chips and images.
+Type `@` in the editor's chat box and a list of things you can point to appears. Pick one with the up and down arrow keys and choose it with Enter or Tab. Esc closes the list. What you choose appears as a chip above the message box, such as the note's name. Lines you select in the editor appear there on their own, as "Line 10 selected" or "Lines 10–12 selected". Press × on a chip to remove it. Once a message is sent, its chips are removed. To send the same lines again, select them again. The message box doesn't show file paths; when you send, NoteDock adds the places the chips point to at the start of the message, in a form like `@Notes.md#L12-18`, and your message bubble shows them as the same chips. You can send up to 4,000 characters in one message from the chat box, including any chips and images.
 
 - **The lines you selected**: points to the lines selected in the editor. The list shows the line numbers and the start of the selected text, as in "Line 10: Open your .md notes…" or "Lines 10–12: …". If the lines are in a different note from the one open in the left pane, the note's name comes first
 - **Notes**: points to a whole note. Type a name after `@` to narrow down the list
@@ -186,13 +186,19 @@ This hasn't been tried in the actual Claude desktop app yet.
 
 To change the width of a table column, drag the border between columns. The pointer changes to a double arrow when it is over a border. The widths are kept by NoteDock in its data folder and aren't written into the note, so Obsidian and other apps still show the table with their usual widths. Double-click any border of a table to put all its columns back to their original widths. You can also change the widths of tables in notes that the editor can't edit.
 
-The widths stay with the table when you add or delete other tables in the note, add a column, or move a column with the right-click menu. One exception: in a note with two or more tables whose headings are exactly the same, adding or deleting a table can move the widths to another of those tables or put them back to the original widths. If this happens, set the widths again. A column you add starts at its original width. If you change the text of a column's heading, that column goes back to its original width. In a table with only two columns, changing either heading puts both columns back. When you rename a note or folder in NoteDock, the widths move with it. When you rename it in another app such as Finder, they go back to the original widths.
+The widths stay with the table when you add or delete other tables in the note, add a column, or move a column with the right-click menu. One exception: in a note with two or more tables whose headings are exactly the same, adding or deleting a table can move the widths to another of those tables or put them back to the original widths. If this happens, set the widths again. A column you add starts at its original width. If you change the text of a column's heading, its width stays too. The exception is a table with only two columns, where changing either heading puts both columns back to their original widths. When you rename a note or folder in NoteDock, the widths move with it. When you rename it in another app such as Finder, they go back to the original widths.
 
-When widening a column would make the table wider than the space it can use, the column next to it gets narrower by the same amount, so the whole table keeps its width. This is how tables work in Word and Google Docs. If you open the note in a narrower window, or with the editor split into left and right panes, the widths you set are all narrowed in the same proportion so that no column is pushed out of view. The widths you set aren't changed by this. If you drag a border while the table is narrowed like this, the change is scaled back by the same proportion before it is kept. When you go back to a wider window, every column except the two on either side of the border you dragged appears at the width it had.
+In a table that fits the body width, dragging a border between columns changes the column on its left, and the whole table gets wider or narrower with it. Once the table is as wide as the editor, the column next to it gets narrower instead. Once you have dragged a border, the width of the whole table stays the same when you add text to it. In a table that doesn't fit the body width, the column next to it always gives or takes the same amount, so the whole table keeps its width. This is how tables work in Word and Google Docs. NoteDock keeps the proportions between the columns, so when you change the body width, the table still gets wider or narrower with it, unless you have set the width of the whole table with its right edge.
+
+To change the width of the whole table, drag its right edge. The table can be as wide as the editor. Only the last column changes until the table is that wide. After that, making the last column wider makes the column to its left narrower. To give the added space to another column, drag the borders between the columns next. A width you set with the right edge stays the same when you add text to the table or change the body width. If the width of the whole table is still automatic and you drag the right edge in a narrow window, the table is set to the width you see, and it stays that width when you go back to a wider window. To go back to the automatic width, double-click any border of the table.
+
+Tables whose column widths you set in 0.1.18 are shown at up to 1.25 times the body width: 875 pixels for "Normal" and 1,125 pixels for "Wide". A table you had made wider than that is narrowed to this limit, keeping the proportions between its columns. A narrower table keeps the widths you set. To make a table wider again, drag its right edge. With "Panel width", there is no such limit other than the width of the editor.
+
+If you open the note in a narrower window, or with the editor split into left and right panes, the widths you set are all narrowed in the same proportion so that no column is pushed out of view. The widths you set aren't changed by this. If you drag a border while the table is narrowed like this, the change is scaled back by the same proportion before it is kept. When you go back to a wider window, every column except the two on either side of the border you dragged appears at the width it had.
 
 The width of the note body can be chosen on the settings screen (the gear button in the top row) under "Body width": "Normal (700 px)", "Wide (900 px)", or "Panel width", which uses the whole width of the editor. The body width changes as soon as you choose; close the settings screen to see it in your note. The setting is the same for every vault. Asking Claude to change the body width (with `set_appearance`) changes the same setting, so whichever you change last applies.
 
-A table that doesn't fit the body width, such as one with long text, is shown wider than the body, spreading equally left and right up to the width of the editor. Tables that fit aren't widened. A table that doesn't fit also gets a button at its top right, "Show the table across the whole panel", shown when you move the pointer over the table or reach it with Tab. Pressing it shows the table across the whole NoteDock panel, laid out to fit the panel's width instead of the widths you set. This view is for reading only. Close it with the × at the top right, the Esc key, or by clicking outside the table.
+A table that doesn't fit the body width, such as one with long text, is shown wider than the body, spreading equally left and right. The more rows with long text it has, the wider it gets, up to 1.25 times the body width: 875 pixels for "Normal" and 1,125 pixels for "Wide". If the editor is narrower than that, the limit is the width of the editor. A table with so many columns that it would still need to scroll sideways at 1.25 times can go wider, up to the width of the editor. Tables that fit aren't widened. A table that doesn't fit also gets a button at its top right, "Show the table across the whole panel", shown when you move the pointer over the table or reach it with Tab. The button stays there after you change the column widths. Pressing it shows the table across the whole NoteDock panel, laid out to fit the panel's width instead of the widths you set. This view is for reading only. Close it with the × at the top right, the Esc key, or by clicking outside the table.
 
 ## Display language
 
@@ -284,9 +290,46 @@ Opening a vault made with Obsidian's Notion importer hasn't been tried.
 
 ## Updating
 
-If you installed NoteDock from claude.ai, update it as follows.
+> **To switch to the new version now**
+>
+> 1. On claude.ai, go to Customize → Plugins → Add → Manage marketplaces, press “…” next to notedock, choose “Check for updates”, and wait for “Updated to …”
+>    - If you installed from a zip file, instead download the new `notedock-mod-<version>.zip` from “Releases” of kuma8088/notedock on GitHub, choose it in the Claude app under Customize → Plugins → Add → Upload plugin, and press “Upload”. Whether this replaces the old version hasn't been checked yet
+> 2. **Quitting the Claude app forcibly stops any chat that is still working.** When your chats are done, quit the app and open it again. Closing the window may not quit it. On Mac, press Cmd+Q. On Windows, if the Claude icon is still at the bottom right of the screen, right-click it and quit
+> 3. Choose a chat in your notes folder from the list on the left. If “Downloading the new version…” appears above the message box, wait until it finishes. Then press “Open note”. If you see neither that message nor the “Open note” button, switch to another chat and back, or send a message
 
-Before updating, make sure everything you wrote in the editor has been saved. Step 5 quits the desktop app, and what happens to unsaved work when the app quits or the server switches hasn't been tested yet.
+Step 1 comes first so that you don't reopen the app before the new version has reached claude.ai, which could mean reopening it again and stopping your chats twice.
+
+### Updating from the NoteDock screen
+
+When a new version comes out, NoteDock tells you at the top of its screen, within about an hour. The notice appears in 0.1.19 and later, so you first see it when a version after 0.1.19 comes out.
+
+1. Press "Update". NoteDock downloads the new version's server executable (about 80 MB). Nothing switches yet
+2. On Mac, press "Restart…" when the download finishes. A screen opens that explains what stops and what you lose. Pressing "Restart" there saves the notes on that screen, quits the Claude app, and opens it again. Pressing Enter right after the screen opens doesn't restart anything, because "Cancel" is selected
+3. After the app opens again, choose a chat in your notes folder and press "Open note". If the new version has reached the app, NoteDock opens without another download
+
+If other notes still have drafts that haven't been saved, that screen lists their names. The steps for quitting the app yourself (described below) list them too. Drafts are lost when the app quits. To keep one, close the screen with "Cancel", open that note, and wait for "saved". If the editor is split, open it in the pane shown next to its name.
+
+If chats are working, the Claude app may ask whether to quit now or wait until the work is done. If you choose to wait, you can keep using NoteDock until the app quits. NoteDock saves about two seconds after you stop typing, though, so if the app quits before that, what you wrote since the last save may be lost. The same is true when you quit the app yourself.
+
+On Windows, and on a Mac where NoteDock can't tell which app is the Claude app (for example, when two are running), the notice shows the steps for quitting and reopening the app yourself instead of "Restart…".
+
+If you press "Later", you can continue from "Updates" on the settings screen (the gear button in the top row). It shows the current version and the same text and buttons as the notice, along with "Check now".
+
+Clear "Check for new versions automatically" to stop the hourly check on GitHub. While it is off, no notice appears, but you can still use "Check now" and "Update" there.
+
+The one exception is when you press "Restart" on Mac and NoteDock is still on the old version after the app opens again. NoteDock then shows what to try next even while the check is off, without contacting GitHub.
+
+If NoteDock is still on the old version after you reopen the app, the new version may not have reached the Claude app yet. On Mac, about two minutes after the app opens, the NoteDock screen shows what to try, in order. NoteDock can't see whether the new version has reached claude.ai. If it hasn't, restarting doesn't switch versions. Even if it has, the Claude app may not have picked it up yet, and NoteDock stays on the old version.
+
+### Switching without a restart
+
+If you leave the Claude app open, it looks for new versions of plugins when it starts and then every 60 to 80 minutes. When it picks up a new version of NoteDock, folders where you have pressed "Open note" before download the server executable (about 80 MB) and switch to the new version on their own. From 0.1.19, this happens even if you haven't pressed "Update". While it downloads, the area above the message box shows "Downloading the new version…". This automatic switch hasn't been seen inside the Claude app yet; it was checked only with Claude Code run without a screen.
+
+### If it doesn't switch
+
+If you installed NoteDock from claude.ai, you can also go through the whole update as follows.
+
+Before updating, make sure everything you wrote in the editor has been saved. Step 5 quits the desktop app, and drafts that haven't been saved are lost when it quits.
 
 1. Open claude.ai in your browser and go to "Customize" → "Plugins" → "Add" → "Manage marketplaces"
 2. In the "Manage marketplaces" list, press "…" to the right of `notedock` and choose "Check for updates"
@@ -298,9 +341,9 @@ Before updating, make sure everything you wrote in the editor has been saved. St
 
 After step 3, opening Notedock under "Customize" → "Plugins" on claude.ai shows the new version number (for example, 0.1.0).
 
-When you press "Open note" in step 6, the server of the old version stops and the server of the new version takes over. The new version's executable is downloaded when you press this button. So opening a new chat alone doesn't switch versions; the switch happens when you press "Open note".
+When you press "Open note" in step 6, the server of the old version stops and the server of the new version takes over. If the new version's executable hasn't been downloaded yet, it is downloaded then. Opening a new chat doesn't make the Claude app look for new versions, so a new chat alone doesn't bring one in.
 
-Even with "Sync automatically" on, new versions don't necessarily install themselves in the desktop app. When a new version comes out, don't wait for it to arrive on its own. Update with the steps above.
+Even with "Sync automatically" on, new versions don't necessarily install themselves in the desktop app. If you want the new version right away, don't wait for it to arrive on its own. Follow "To switch to the new version now" at the top of this section.
 
 The rest of this section records what the author saw when trying this out. The update on claude.ai was done only once, after which the author checked on the Mac and Windows desktop apps whether each one switched over. What the author saw on Windows is in "Windows (experimental)" below.
 
@@ -308,7 +351,7 @@ The rest of this section records what the author saw when trying this out. The u
 - After choosing "Check for updates", the update took about 26 minutes to reach the desktop app on Mac
 - There is no known way yet to tell in the desktop app whether an update has arrived
 - On Mac, the first press of "Open note" didn't switch versions, but a second press a few minutes later did. The first press was in a chat that the AI the author works with had opened from outside the app; the author opened that chat in the desktop app and pressed the button right away. The cause is unknown
-- "Sync automatically", which is in the "…" menu from step 2, was left on as in the installation steps. Even so, the new version still hadn't been installed in the desktop app after about eight and a half hours. Whether it behaves differently when turned off hasn't been tested
+- The author left "Sync automatically", which is in the "…" menu from step 2, turned on, as in the installation steps. Even so, the new version still hadn't been installed in the desktop app after about eight and a half hours. Whether it behaves differently when turned off hasn't been tested. According to the app's log, the app looks for new versions when it starts and every 60 to 80 minutes. Why it took longer in this case is unknown
 - On Mac, in the author's environment, an editor from the old version had been left open. Without reloading the page, it connected to the new version's server as is. However, this editor hadn't been opened with "Open note". The AI the author works with had reopened it with a link carrying a one-time token
 - The old version's executable was gone within 2 minutes of the switch
 
@@ -337,7 +380,7 @@ Even after you remove NoteDock, the contents of its data folder stay on your com
 | Note backups | `backups` | 1 to 30 days depending on the kind (described below) |
 | Conversation history from the editor's chat box (the latest 20) | Inside `chats` in each folder under `vaults`. There is one folder for each running chat in that notes folder, even if you haven't pressed "Open note" in it. The conversation is kept only for chats where you opened the editor or that the editor connected to; the other folders hold only a marker that the chat is running (the folder name, the time it started, and similar) | 7 days after that chat is closed |
 | Images pasted into the editor's chat box | `chat-images` in each folder under `vaults` | 7 days |
-| Settings and records (listed below) | `appearance.json`, `language.json`, `opened.json`, `refresh.json`, and each folder under `vaults` | Until you delete the files yourself |
+| Settings and records (listed below) | `appearance.json`, `language.json`, `update-settings.json`, `update-restart.json`, `opened.json`, `refresh.json`, and each folder under `vaults` | Until you delete the files yourself |
 | The server executable (about 80 MB) | `bin` | The old version's file is deleted when a new version starts |
 
 Inside `vaults` there is one folder for each notes folder.
@@ -346,6 +389,8 @@ The settings and records are kept here:
 
 - Appearance: `appearance.json`
 - Display language: `language.json`
+- Whether to check for new versions automatically: `update-settings.json`
+- The new version you were switching to when you last pressed "Restart" (its version number and file size): `update-restart.json`
 - The list of folders opened before: `opened.json`
 - The record of folders NoteDock switched to: `refresh.json`. When you press "Open note" or use `/note`, NoteDock looks up the folder to open again, and records it here when it switches to a different folder. This happens when the Claude app had prepared a chat before its folder was chosen, and when "Open note" was pressed in a folder above the chat's folder after the chat started
 - Per-folder settings, recently opened notes, and the column widths of tables: each folder under `vaults`
@@ -445,16 +490,20 @@ NoteDock uses these plugin features:
 | Skills | Reading the rules Claude follows when it creates or completes tasks in a chat (notedock:tasks) |
 | Reading and writing files | Writing settings and state in the data folder. Reading the note lines you point to with `@` in the chat box from your notes folder |
 | Reading environment variables (settings values held by the OS) | Finding the data folder's location and the OS and CPU type |
-| Running programs | Starting the editor server. Also running commands that come with the OS |
+| Running programs | Starting the editor server. Also running commands that come with the OS. On Mac, pressing "Restart" on the NoteDock screen quits the Claude app and opens it again |
 | Network access | The plugin's network feature connects only to the editor server on your computer (`127.0.0.1`) |
 
 The commands that come with the OS are used for:
 
-- Downloading the server executable (`curl`)
+- Checking for new versions and downloading the server executable (`curl`)
 - Calculating hash values (`shasum` on Mac, `certutil` on Windows, see "Windows (experimental)")
 - Making the downloaded file executable
+- On Mac, seeing whether the Claude app is running and when it started, and, when you press "Restart", quitting it and opening it again (`osascript` and `open`). NoteDock asks the app to quit the same way Cmd+Q does and never forces it. The only app it quits is the Claude app
 
-NoteDock connects to the internet only to download the server executable from GitHub. This download uses `curl`, mentioned above. Nothing reaches the author.
+NoteDock connects to the internet only for GitHub, in these cases. All of them use `curl`, mentioned above. GitHub sees your IP address. Nothing reaches the author.
+
+- Checking for new versions: for each open folder, when NoteDock starts and then every hour while it's running. You can turn this off under "Updates" on the settings screen. "Check now" and "Update" check even when it's off
+- Downloading the server executable: when you press "Open note" or "Update", and on its own when the Claude app picks up a new version, in folders where you have pressed "Open note" before. This download happens even when the check is turned off
 
 ### About the editor server
 
@@ -685,7 +734,7 @@ claude.ai で追加できないときは、プラグインの zip ファイル�
 - ハッシュ値は、ダウンロードしたときのほかに、アプリが NoteDock を読み込んでから初めてサーバーを起動するときにも確かめます。合わなければ、そのファイルを削除し、起動しません
 - ダウンロードのとき、GitHub には、あなたの IP アドレスが伝わります。作者には届きません。作者に見えるのは、GitHub が出すダウンロード数の合計だけです
 
-入れただけでは、何もダウンロードしません。「Open note」を押したときに初めてダウンロードします。
+NoteDock を入れただけでは、何もダウンロードしません。「Open note」を押したときに初めてダウンロードします。前に「Open note」を押したことのあるフォルダーでは、Claude アプリが新しいバージョンを取り込むと、そのバージョンのサーバーの実行ファイルを自動でダウンロードします。1つのバージョンにつき約80MBです。
 
 エディターが開いた時点では、まだどのノートも開いていません。左には「New note」と「Find」（日本語の表示では「新しいノート」と「探す」）のボタンが出ます。ノートを開いたことがあれば、その下に「Recently opened」（日本語の表示では「最近開いたノート」）の一覧が出て、押すとそのノートが開きます。「Recently opened」の一覧に出るのは、新しい順に20件までです。削除したノートや名前を変えたノート、ファイルの一覧に出さないフォルダーの中のノートは、この一覧に出ません。まだ1つもノートを開いていないときは、この一覧の代わりに、「New note」と「Find」のボタンと短い案内の文が出ます。
 
@@ -729,7 +778,7 @@ NoteDock のツール（Claude が NoteDock の設定を変えるときに使う
 
 エディターのチャット欄で `@` を打つと、参照できるものの候補が出ます。上下の矢印キーで選び、Enter か Tab で決めます。Esc で閉じます。
 
-選んだものは、チップ（入力欄の上に出る小さな表示）になります。ノートを選ぶと、ノートの名前のチップが出ます。エディターで行を選ぶと、何もしなくても、その行のチップが付きます。チップには「Line 10 selected」「Lines 10–12 selected」（日本語の表示では「10行目を選択」「10〜12行目を選択」）のように出ます。チップの × を押すと外せます。
+選んだものは、チップ（入力欄の上に出る小さな表示）になります。ノートを選ぶと、ノートの名前のチップが出ます。エディターで行を選ぶと、何もしなくても、その行のチップが付きます。チップには「Line 10 selected」「Lines 10–12 selected」（日本語の表示では「10行目を選択」「10〜12行目を選択」）のように出ます。チップの × を押すと外せます。メッセージを送ると、付いていたチップは外れます。同じ行をもう一度送りたいときは、行を選び直してください。
 
 入力欄にはファイルの場所を出しません。送るときに、NoteDock が、チップの指す場所を `@メモ.md#L12-18` のような形で文の先頭に付けます。送ったあとの吹き出しにも、同じチップが出ます。チャット欄から1回に送れるのは、チップと画像の分も入れて4000文字までです。
 
@@ -779,16 +828,23 @@ Claude のデスクトップアプリでは、Claude の返事にノートのフ
 
 - ノートのほかの表を足したり消したりしたとき
 - 列を足したときや、右クリックのメニューで列を動かしたとき。足した列は、幅を変えていない列と同じように表示します
+- 列の見出しの文字を書き換えたとき。列が2つだけの表では、どちらかの見出しを書き換えると、両方の列の幅がはじめの幅に戻ります
 - NoteDock でノートやフォルダーの名前を変えたとき
 
-次のときは、はじめの幅に戻ります。
-
-- 列の見出しの文字を書き換えたとき。戻るのはその列の幅だけです。列が2つだけの表では、どちらかの見出しを書き換えると、両方の列の幅が戻ります
-- Finder などほかのアプリで、ノートやフォルダーの名前を変えたとき
+Finder などほかのアプリで、ノートやフォルダーの名前を変えたときは、はじめの幅に戻ります。
 
 見出しがまったく同じ表が2つ以上あるノートでは、表を足したり消したりすると、決めた幅が同じ見出しのほかの表へ移ったり、はじめの幅に戻ったりすることがあります。そうなったときは、幅を決め直してください。
 
-列を広げたときに、表全体の幅が表示できる幅を超える場合は、隣の列を同じだけ狭めて、表全体の幅は変えません。Word や Google ドキュメントの表と同じ動きです。
+列と列の境界線を動かしたときの表全体の幅は、表が本文の幅に収まるかどうかで変わります。
+
+- 本文の幅に収まる表では、境界線の左の列の幅が変わり、表全体も同じだけ広くなったり狭くなったりします。表がエディターの幅まで広がったら、そのあとは隣の列が狭くなります。動かしたあとは、表に文を足しても、表全体の幅は変わりません
+- 本文の幅に収まらない表では、境界線の左右の列が幅を分け合い、表全体の幅は変わりません。Word や Google ドキュメントの表と同じ動きです。NoteDock は列どうしの幅の割合を保存します。表全体の幅を右端の境界線で決めていなければ、本文の幅の設定を変えると、表全体の幅も合わせて変わります
+
+表全体の幅を変えるときは、表の右端の境界線をドラッグします。エディターの幅まで広げられます。このとき幅が変わるのは最後の列だけです。ただし、表がエディターの幅まで広がったあとは、最後の列を広げた分だけ、左隣の列が狭くなります。広げた分をほかの列に分けるには、続けて列と列の境界線を動かします。
+
+右端で決めた幅は、表に文を足しても、本文の幅の設定を変えても変わりません。幅が自動のままの表の右端を、狭いウィンドウで動かすと、そのとき見えている幅に決まります。広いウィンドウに戻しても、その幅のままです。自動の幅に戻すには、境界線のどれかをダブルクリックします。
+
+0.1.18 で列の幅を決めた表は、本文の幅の1.25倍までの幅で表示します。「ノーマル」なら875ピクセル、「ワイド」なら1125ピクセルです。それより広くしてあった表は、列どうしの幅の割合を保ったまま、この幅まで狭くなります。それより狭い表は、決めた幅のままです。狭くなった表をもう一度広げるときは、右端の境界線をドラッグしてください。本文の幅が「パネルいっぱい」のときは、1.25倍までという上限はありません。エディターの幅に収まれば、決めた幅のまま表示します。
 
 決めたときより狭いウィンドウでノートを開いたときや、エディターを左右に分けたときは、どの列も見えなくならないよう、自分で決めた幅を全部同じ割合で縮めて表示します。このとき、保存してある幅は変わりません。縮めて表示している表で境界線をドラッグすると、動かした分を、縮める前の大きさに直して保存します。広いウィンドウに戻すと、動かした境界線の両側の列は、この保存した幅で表示されます。ほかの列は、前に決めた幅のままです。
 
@@ -800,9 +856,9 @@ Claude のデスクトップアプリでは、Claude の返事にノートのフ
 
 選ぶとすぐに本文の幅が変わるので、設定の画面を閉じると本文で確かめられます。この設定はどの Vault でも同じです。Claude に頼んで本文の幅を変えたとき（`set_appearance`）も同じ設定が変わるので、最後に変えたほうの幅になります。
 
-長い文が入った表のように本文の幅に収まらない表は、本文より広く、左右へ同じだけ広げて表示します。広げるのはエディターの幅までです。本文の幅に収まる表は広げません。
+本文の幅に収まらない表（長い文が入った表など）は、左右へ同じだけ広げて表示します。長い文の入った行が多い表ほど広くなります。NoteDock が自動で広げるのは本文の幅の1.25倍までで、「ノーマル」なら875ピクセル、「ワイド」なら1125ピクセルです。エディターの幅がそれより狭いときは、エディターの幅までです。ただし、列がとても多く、1.25倍まで広げても横にスクロールしないと見えない表は、もっと広げることがあります。そのときも、エディターの幅より広くはしません。本文の幅に収まる表は広げません。
 
-収まらない表には、右上にボタンも出ます。ボタンは表にマウスを乗せたときと、Tab キーで選んだときに見えます。ボタンの名前は「Show the table across the whole panel」（日本語の表示では「表をパネルいっぱいに広げて見る」）です。押すと、その表だけを NoteDock の画面全体に大きく表示します。このときは自分で決めた列の幅を使わず、画面の幅に合わせて列の幅を決め直します。この表示では読むだけで、書き換えはできません。閉じるときは、右上の × か表の外を押すか、Esc キーを押します。
+収まらない表には、右上にボタンも出ます。ボタンは表にマウスを乗せたときと、Tab キーで選んだときに見えます。列の幅を変えたあとも、同じように出ます。ボタンの名前は「Show the table across the whole panel」（日本語の表示では「表をパネルいっぱいに広げて見る」）です。押すと、その表だけをパネルいっぱいに大きく表示します。このときは自分で決めた列の幅を使わず、パネルの幅に合わせて列の幅を決め直します。この表示では読むだけで、書き換えはできません。閉じるときは、右上の × か表の外を押すか、Esc キーを押します。
 
 ## 表示の言語
 
@@ -894,23 +950,60 @@ Obsidian で Notion のデータをインポートして作った Vault を開�
 
 ## 更新のしかた
 
-claude.ai から入れた場合は、次の手順で更新します。
+> **今すぐ新しいバージョンにするには**
+>
+> 1. claude.ai の「Customize」→「Plugins」→「Add」→「Manage marketplaces」で、notedock の「…」から「Check for updates」を選び、「Updated to …」と出るのを待ちます
+>    - zip ファイルから入れた場合は、代わりに、GitHub の kuma8088/notedock の「Releases」から新しい `notedock-mod-<バージョン>.zip` をダウンロードします。そのあと、Claude アプリの「Customize」→「Plugins」→「Add」→「Upload plugin」でその zip ファイルを選び、「Upload」を押します。zip を入れ直して新しいバージョンに切り替わるかは、まだ確かめていません
+> 2. **Claude アプリを終了すると、動いているチャットの作業は、途中で強制的に中断されます。** 作業が終わってから、アプリを終了して開き直します。ウィンドウを閉じただけでは終了しないことがあります。Mac では Cmd+Q を押します。Windows では、画面の右下に Claude のアイコンが残っていたら、右クリックして終了します
+> 3. 左の一覧からノートのフォルダーのチャットを選びます。入力欄の上に「Downloading the new version…」（日本語の表示では「新しいバージョンをダウンロードしています…」）と出ていたら、終わるまで待ちます。そのあと「Open note」（日本語の表示では「ノートを開く」）を押します。ダウンロード中の表示も「Open note」のボタンも出ていなければ、別のチャットを選んでから戻るか、メッセージを1つ送ってください
 
-更新の前に、エディターで書いた内容が保存されているか、確かめてください。手順5でデスクトップアプリを終了します。保存していない書きかけが、アプリの終了やサーバーの切り替わりでどうなるかは、まだ試していません。
+1を先にするのは、新しいバージョンが claude.ai に届く前にアプリを開き直すと、もう一度開き直すことになって、チャットの作業を2回止めてしまうことがあるからです。
+
+### NoteDock の画面から更新する
+
+新しいバージョンが出ると、1時間ほどのうちに、NoteDock の画面の上のほうに知らせが出ます。知らせが出るのは 0.1.19 からなので、初めて見えるのは、0.1.19 の次のバージョンが出たときです。
+
+1. 「Update」（日本語の表示では「更新する」）を押します。新しいバージョンのサーバーの実行ファイル（約80MB）をダウンロードします。この時点では、まだ何も切り替わりません
+2. Mac では、ダウンロードが終わったら「Restart…」（日本語の表示では「再起動する…」）を押します。何が止まり、何が消えるかを書いた確認の画面が開きます。そこで「Restart」（日本語の表示では「再起動する」）を押すと、その画面のノートを保存してから、Claude アプリを終了して開き直します。開いたときは「Cancel」（日本語の表示では「やめる」）が選ばれているので、Enter を押しただけでは再起動しません
+3. アプリがもう一度開いたら、ノートのフォルダーのチャットを選んで「Open note」を押します。新しいバージョンがアプリに届いていれば、もうダウンロードを待たずに開きます
+
+今開いているノートのほかに、保存できていない下書きが残っているノートがあれば、確認の画面に、そのノートの名前が出ます。自分で終了する手順（下に書きます）にも出ます。下書きは、アプリを終了すると消えます。残したいときは、確認の画面を「Cancel」で閉じ、そのノートを開いて「saved」と出るまで待ってください。エディターを左右に分けているときは、名前の横に書いてある枠で開きます。
+
+チャットが動いていると、すぐに終了するか、作業が終わるのを待つかを、Claude アプリが聞いてくることがあります。待つほうを選ぶと、アプリが終了するまで NoteDock を使い続けられます。ただし、NoteDock が保存するのは、文字を打つのをやめてから約2秒後です。保存する前にアプリが終了すると、前の保存のあとに書いた分は消えることがあります。自分でアプリを終了するときも同じです。
+
+Windows では、「Restart…」の代わりに、自分で終了して開き直す手順が出ます。Mac でも、Claude アプリが2つ動いているなどの理由で、どれを終了すればいいか NoteDock が決められないときは、同じ手順が出ます。
+
+「Later」（日本語の表示では「あとで」）を押したときは、設定の画面（上の段の歯車のボタンで開きます）の「Updates」（日本語の表示では「新しいバージョン」）から続けられます。この欄には、今のバージョンが出ます。知らせと同じ文とボタンも出ます。「Check now」（日本語の表示では「今すぐ確認する」）で、新しいバージョンが出ていないかをその場で確認することもできます。
+
+「Check for new versions automatically」（日本語の表示では「新しいバージョンが出ていないか自動で確認する」）のチェックを外すと、1時間おきの GitHub への確認が止まり、知らせも出なくなります。そのあいだも、この欄の「Check now」と「Update」は使えます。
+
+ただし、Mac で「Restart」を押して開き直しても前のバージョンのままだったときは、チェックを外していても、次に試すことを画面に出します。このとき GitHub には確認しません。
+
+アプリを開き直しても前のバージョンのままなら、新しいバージョンがまだ Claude アプリに届いていないことがあります。Mac では、アプリが開いてから2分ほどたつと、NoteDock の画面に、試すことが、試す順に並んで出ます。新しいバージョンが claude.ai まで届いたかどうかは、NoteDock からは分かりません。まだ届いていなければ、再起動しても切り替わりません。届いていても、Claude アプリがまだ取り込めず、切り替わらないことがあります。
+
+### 再起動しないで切り替わるとき
+
+Claude アプリは、起動したときと、そのあと60〜80分ごとに、プラグインの新しいバージョンを見に行きます。アプリを開いたままにしておいて、アプリが NoteDock の新しいバージョンを取り込むと、前に「Open note」を押したことのあるフォルダーでは、サーバーの実行ファイル（約80MB）を自動でダウンロードし、新しいバージョンに切り替わります。この自動の切り替えは 0.1.19 からの動きで、「Update」を押していなくても起こります。ダウンロードのあいだは、入力欄の上に「Downloading the new version…」（日本語の表示では「新しいバージョンをダウンロードしています…」）と出ます。この自動の切り替えは、Claude Code を画面なしで動かして確かめました。Claude アプリの中で切り替わるところは、まだ見ていません。
+
+### 切り替わらないとき
+
+claude.ai から入れた場合は、次の手順で、初めから順に更新することもできます。
+
+更新の前に、エディターで書いた内容が保存されているか、確かめてください。手順5で Claude アプリを終了します。保存できていない下書きは、アプリを終了すると消えます。
 
 1. ブラウザで claude.ai を開き、「Customize」→「Plugins」→「Add」→「Manage marketplaces」の順に進みます
 2. 「Manage marketplaces」の一覧に出る `notedock` の右の「…」を押し、「Check for updates」を選びます
 3. 画面の右下に「Updated to …」と出れば、claude.ai 側の更新は済んでいます
-4. 更新がデスクトップアプリに反映されるまで、しばらく待ちます。作者が試したときは、7分から26分かかりました
-5. Claude のデスクトップアプリを一度終了して、開き直します。アプリを開いたままにすると、新しいバージョンで足したコマンド（たとえば `/notedock:setup`）が、入力欄の「/」のメニューに出ないことがあります
-6. デスクトップアプリで新しいチャットを開き、「Open note」を押します
+4. 更新が Claude アプリに反映されるまで、しばらく待ちます。作者が試したときは、7分から26分かかりました
+5. Claude アプリを一度終了して、開き直します。アプリを開いたままにすると、新しいバージョンで足したコマンド（たとえば `/notedock:setup`）が、入力欄の「/」のメニューに出ないことがあります
+6. Claude アプリで新しいチャットを開き、「Open note」を押します
 7. 新しいバージョンに切り替わらないときは、もう一度「Open note」を押してください
 
 手順3のあと、claude.ai の「Customize」→「Plugins」で Notedock を開くと、新しいバージョン番号（たとえば 0.1.0）が出ます。
 
-手順6で「Open note」を押すと、古いバージョンのサーバーが止まり、新しいバージョンのサーバーに切り替わります。新しいバージョンの実行ファイルは、このボタンを押したときにダウンロードされるので、新しいチャットを開いただけでは切り替わりません。
+手順6で「Open note」を押すと、古いバージョンのサーバーが止まり、新しいバージョンのサーバーに切り替わります。新しいバージョンの実行ファイルをまだダウンロードしていなければ、このときにダウンロードします。新しいチャットを開いても、Claude アプリは新しいバージョンを見に行きません。そのため、新しいチャットを開いただけでは、新しいバージョンは入りません。
 
-「Sync automatically」をオンにしていても、デスクトップアプリに新しいバージョンが自動で入るとは限りません。新しいバージョンが出たときは、自動で入るのを待たずに、上の手順で更新してください。
+手順2の「…」の中にある「Sync automatically」という設定をオンにしていても、Claude アプリに新しいバージョンが自動で入るとは限りません。すぐに新しいバージョンにしたいときは、自動で入るのを待たずに、「更新のしかた」のいちばん上の「今すぐ新しいバージョンにするには」の手順で更新してください。
 
 ここからは、作者が実際に試したときの記録です。claude.ai で更新したのは1回だけで、そのあと Mac と Windows のデスクトップアプリで、それぞれ新しいバージョンに切り替わるかを確かめました。Windows での記録は、下の「Windows（試験中）」に書いています。
 
@@ -918,7 +1011,7 @@ claude.ai から入れた場合は、次の手順で更新します。
 - 「Check for updates」を選んでから、更新が Mac のデスクトップアプリに反映されるまで、約26分かかりました
 - デスクトップアプリで更新が反映されたかを見分ける方法は、まだ分かっていません
 - Mac では、1回目に「Open note」を押したときは切り替わらず、数分後に押し直した2回目で切り替わりました。1回目に押したのは、作者が作業に使っている AI がアプリの外から開いたチャットの中でした。そのチャットをデスクトップアプリで開いて、すぐに押していました。原因は分かっていません
-- 手順2の「…」の中にある「Sync automatically」という設定は、入れるときの手順どおり、オンのままにしていました。ただ、約8時間半たっても、デスクトップアプリに新しいバージョンは入りませんでした。オフのときと違いがあるかは試していません
+- 作者が試したときは、「Sync automatically」を、入れるときの手順どおりオンのままにしていました。ただ、約8時間半たっても、Claude アプリに新しいバージョンは入りませんでした。オフのときと違いがあるかは試していません。アプリの記録では、アプリが新しいバージョンを見に行くのは、起動したときと60〜80分ごとです。それなのに、このとき長くかかった理由は分かっていません
 - Mac では、作者の環境で、古いバージョンのエディターを開いたままにしていました。ページを読み込み直さなくても、そのまま新しいバージョンのサーバーにつながっていました。ただ、このエディターは「Open note」から開いたものではなく、作者が作業に使っている AI が、ワンタイムトークンの付いたリンクで開き直したものです
 - 古いバージョンの実行ファイルは、切り替わってから2分以内になくなっていました
 
@@ -949,7 +1042,7 @@ NoteDock を削除しても、データフォルダーの中身はパソコン�
 | ノートのバックアップ | `backups` | 種類によって1〜30日（下に書きます） |
 | エディターのチャット欄の会話の記録（最近の20件） | `vaults` の中の各フォルダーの `chats` の中（下に書きます） | そのチャットを閉じてから7日 |
 | エディターのチャット欄に貼った画像 | `vaults` の中の各フォルダーの `chat-images` | 7日 |
-| 設定と記録（下に書きます） | `appearance.json`、`language.json`、`opened.json`、`refresh.json`、`vaults` の中の各フォルダー | ファイルを自分で消すまで残ります |
+| 設定と記録（下に書きます） | `appearance.json`、`language.json`、`update-settings.json`、`update-restart.json`、`opened.json`、`refresh.json`、`vaults` の中の各フォルダー | ファイルを自分で消すまで残ります |
 | サーバーの実行ファイル（約80MB） | `bin` | 新しいバージョンが起動すると、古いバージョンの分は削除されます |
 
 チャット欄の会話の記録を入れる `chats` の中には、そのノートのフォルダーで動いているチャットごとに、フォルダーが1つずつできます。「Open note」を押していないチャットの分もできます。会話が書き込まれるのは、エディターを開いたチャットのフォルダーと、エディターがつながったチャットのフォルダーだけです。ほかのチャットの分のフォルダーには、そのチャットが動いていることを示す情報だけが入ります。チャットが動いているフォルダーの名前や、始めた時刻などです。
@@ -958,6 +1051,8 @@ NoteDock を削除しても、データフォルダーの中身はパソコン�
 
 - 見た目：`appearance.json`
 - 表示の言語：`language.json`
+- 新しいバージョンを自動で確認するか：`update-settings.json`
+- 最後に「Restart」を押したとき、切り替えようとしていた新しいバージョンの番号とファイルの大きさ：`update-restart.json`
 - 一度開いたフォルダーの一覧：`opened.json`
 - 開くフォルダーを差し替えた記録：`refresh.json`。「Open note」を押すか `/note` を使うと、NoteDock は開くフォルダーを調べ直します。そこで別のフォルダーに差し替えたら、その記録をここに残します。差し替えが起きるのは、Claude アプリがフォルダーを決める前に用意しておいたチャットのときと、チャットを始めたあとで、そのチャットのフォルダーより上のフォルダーで「Open note」が押されたときです
 - フォルダーごとの設定と、最近開いたノートと、表の列の幅：`vaults` の中の各フォルダー
@@ -1060,16 +1155,20 @@ NoteDock が使っているプラグインの機能は、次のとおりです�
 | スキル | Claude がチャットでタスクを作る・完了にするときの決まり（notedock:tasks）を読む |
 | ファイルを読む・書く | データフォルダーの中に、設定や状態を書く。チャット欄の `@` で参照したノートの行を、ノートのフォルダーから読む |
 | 環境変数（OS が持っている設定の値）を読む | データフォルダーの場所と、OS や CPU の種類を調べる |
-| プログラムを実行する | エディターのサーバーを起動する。ほかに、OS に標準で入っているコマンドを実行する |
+| プログラムを実行する | エディターのサーバーを起動する。ほかに、OS に標準で入っているコマンドを実行する。Mac では、NoteDock の画面で「Restart」（日本語の表示では「再起動する」）を押すと、Claude アプリを終了して開き直す |
 | 通信する | プラグインの通信の機能でつなぐ先は、パソコンの中のエディターのサーバー（`127.0.0.1`）だけ |
 
 OS に標準で入っているコマンドは、次のことに使います。
 
-- サーバーの実行ファイルのダウンロード（`curl`）
+- 新しいバージョンの確認と、サーバーの実行ファイルのダウンロード（`curl`）
 - ハッシュ値の計算。Mac は `shasum`、Windows は `certutil` を使います。くわしくは下の「Windows（試験中）」を見てください
 - ダウンロードしたファイルを、実行できるようにする設定
+- Mac で、Claude アプリが動いているかと、いつ起動したかを調べること。「Restart」を押したときに、Claude アプリを終了して開き直すこと（`osascript` と `open`）。終了のしかたは Cmd+Q と同じで、強制終了はしません。終了するのは Claude アプリだけです
 
-インターネットにつなぐのは、サーバーの実行ファイルを GitHub からダウンロードするときだけです。このダウンロードには、上の `curl` を使います。作者のところには何も届きません。
+インターネットでつなぐ先は GitHub だけで、次のときにつなぎます。どれも、上の `curl` を使います。GitHub には、あなたの IP アドレスが伝わります。作者のところには何も届きません。
+
+- 新しいバージョンの確認：開いているフォルダーごとに、NoteDock が起動したときと、そのあと1時間おき。設定の画面の「Updates」（日本語の表示では「新しいバージョン」）で止められます。「Check now」と「Update」を押したときは、止めていても確認します
+- サーバーの実行ファイルのダウンロード：「Open note」か「Update」を押したとき。前に「Open note」を押したことのあるフォルダーでは、Claude アプリが新しいバージョンを取り込んだときにも、自動でダウンロードします。新しいバージョンの確認を止めていても、この自動のダウンロードは止まりません
 
 ### エディターのサーバーについて
 

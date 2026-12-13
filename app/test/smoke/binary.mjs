@@ -14,6 +14,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { WINDOW_TEXT, launchRestart } from '../../server/restart.mjs'
+import { RELEASE_URL, binFile, createUpdater, placeFile, targetOf } from '../../server/update.mjs'
+
 const ARGS = globalThis.Deno ? [...globalThis.Deno.args] : process.argv.slice(2)
 const WIN = process.platform === 'win32'
 const ALREADY_RUNNING = 75
@@ -23,6 +26,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 if (ARGS[0] === '--launcher') {
   runLauncher(ARGS.slice(1))
+} else if (ARGS[0] === '--curl') {
+  runCurl(ARGS.slice(1))
 } else {
   main(ARGS).then(
     (code) => process.exit(code),
@@ -39,6 +44,18 @@ function runLauncher([cmd, ...args]) {
   child.on('exit', () => process.exit(0))
   child.on('error', () => process.exit(1))
   setInterval(() => {}, 1000)
+}
+
+// curl の代役（update の項目）：<フォルダー> の release.ts か body を、-o の先に出す。hang があれば、出したあとも動き続ける。
+function runCurl([dir, ...args]) {
+  const out = args[args.indexOf('-o') + 1]
+  if (args.at(-1) === RELEASE_URL) fs.writeSync(1, fs.readFileSync(path.join(dir, 'release.ts')))
+  else {
+    fs.writeFileSync(path.join(dir, 'pid'), String(process.pid))
+    fs.copyFileSync(path.join(dir, 'body'), out)
+    if (fs.existsSync(path.join(dir, 'hang'))) return setInterval(() => {}, 1000)
+  }
+  process.exit(0)
 }
 
 // 自分自身をもう一度起動するためのコマンド。Nodeとdeno run、作った実行ファイルで違う。
@@ -688,6 +705,126 @@ async function main(argv) {
       }
     })
 
+    // Claude アプリを開き直すプログラムの起動（0.1.19。Macだけ）。中身は、受け取った引数と親の番号を書くだけの代役に替える。アプリには触らない。
+    if (process.platform === 'darwin') {
+      await item('restart', async () => {
+        const out = path.join(tmp, "restart it's $HOME.json")
+        const script = `ObjC.import('Foundation')
+function run(args) {
+  $.NSThread.sleepForTimeInterval(1)
+  const me = Application.currentApplication(); me.includeStandardAdditions = true
+  const parent = me.doShellScript('/bin/ps -o ppid= -p ' + Number($.NSProcessInfo.processInfo.processIdentifier)).trim()
+  $(JSON.stringify({ args, parent })).writeToFileAtomicallyEncodingError(args[1], true, 4, null)
+}`
+        launchRestart({ pid: 4242, path: out }, 'ja', script)
+        const deadline = Date.now() + 20000
+        while (!fs.existsSync(out) && Date.now() < deadline) await sleep(50)
+        check(fs.existsSync(out), 'the program did not run')
+        const got = JSON.parse(fs.readFileSync(out, 'utf8'))
+        check(JSON.stringify(got.args) === JSON.stringify(['4242', out, ...WINDOW_TEXT.ja]), `arguments: ${JSON.stringify(got.args)}`)
+        check(got.parent === '1', `the program is still a child of ${got.parent}`)
+      })
+    }
+
+    // 新しい版のダウンロード（0.1.19）。サーバーと同じ部品を、この実行環境で動かす。GitHub には行かず、curl は自分自身を代役にする。
+    await item('update', async () => {
+      const dir = path.join(tmp, 'curl')
+      const updateState = path.join(tmp, 'update state')
+      fs.mkdirSync(dir)
+      fs.mkdirSync(updateState)
+      const body = crypto.randomBytes(1024 * 1024)
+      const bodyFd = fs.openSync(path.join(dir, 'body'), 'w')
+      const hash = crypto.createHash('sha256')
+      for (let i = 0; i < 80; i++) {
+        fs.writeSync(bodyFd, body)
+        hash.update(body)
+      }
+      fs.closeSync(bodyFd)
+      const size = 80 * body.length
+      const target = targetOf()
+      const name = `notedock-server-${target}${WIN ? '.exe' : ''}`
+      fs.writeFileSync(
+        path.join(dir, 'release.ts'),
+        `export const VERSION = "9.9.9"\nexport const BASE_URL = "https://github.com/kuma8088/notedock/releases/download/server-v9.9.9/"\nexport const ASSETS = {\n  "${target}": { file: "${name}", size: ${size}, sha256: "${hash.digest('hex')}" },\n}\n`,
+      )
+      // 作った実行ファイルのときは、写しを起動する（Deno 2.7.5 では、自分自身を起動すると引数が書き換わるため）。
+      let [self, selfArgs] = selfCommand()
+      if (globalThis.Deno && !selfArgs.length) {
+        fs.copyFileSync(self, path.join(tmp, WIN ? 'curl-fake.exe' : 'curl-fake'))
+        self = path.join(tmp, WIN ? 'curl-fake.exe' : 'curl-fake')
+      }
+      const make = () => createUpdater({ stateDir: updateState, curl: [self, ...selfArgs, '--curl', dir], lookApp: async () => ({ count: 1, startedAt: 1 }) })
+      const bin = binFile(updateState, '9.9.9')
+      const names = () => fs.readdirSync(path.join(updateState, 'bin')).sort().join()
+      const ended = async (updater) => {
+        const deadline = Date.now() + 60000
+        while (updater.status()?.stage === 'downloading' && Date.now() < deadline) await sleep(20)
+        return updater.status()?.stage
+      }
+      const done = WIN ? 'manual' : 'ready'
+
+      // 途中で止めると、curl も止まり、途中のファイルが残らない。
+      fs.writeFileSync(path.join(dir, 'hang'), '')
+      const stopping = make()
+      await stopping.check()
+      check(stopping.status()?.stage === 'available', `after the check: ${JSON.stringify(stopping.status())} result=${stopping.result()}`)
+      stopping.download()
+      const deadline = Date.now() + 30000
+      while (stopping.status().percent !== 100 && Date.now() < deadline) await sleep(20)
+      check(stopping.status().percent === 100, `percent: ${JSON.stringify(stopping.status())}`)
+      const curlPid = Number(fs.readFileSync(path.join(dir, 'pid'), 'utf8'))
+      stopping.stop()
+      await ended(stopping)
+      await sleep(500)
+      let curlAlive = true
+      try {
+        process.kill(curlPid, 0)
+      } catch {
+        curlAlive = false
+      }
+      check(!curlAlive, 'curl is still running after stop()')
+      check(names() === '', `files left after stop(): ${names()}`)
+      fs.rmSync(path.join(dir, 'hang'))
+
+      // 2つ同時に取りに行っても、どちらも成功し、先に置いたほうを使う。
+      let gap = 0
+      let last = Date.now()
+      const ticker = setInterval(() => {
+        gap = Math.max(gap, Date.now() - last)
+        last = Date.now()
+      }, 5)
+      const two = [make(), make()]
+      for (const one of two) await one.check()
+      for (const one of two) one.download()
+      for (const one of two) check((await ended(one)) === done, `stage: ${JSON.stringify(one.status())}`)
+      clearInterval(ticker)
+      console.log(`INFO update: longest pause while downloading and checking 2 x 80MB: ${gap}ms`)
+      check(names() === '9.9.9', `files: ${names()}`)
+      const first = fs.statSync(bin)
+      check(first.size === size && (WIN || (first.mode & 0o777) === 0o755), `size ${first.size} mode ${first.mode.toString(8)}`)
+
+      // もうあるファイルは、リンクでも、リンクを使えないときの置き方でも変えない。
+      const part = path.join(dir, 'part')
+      const noLink = () => {
+        throw new Error('not supported')
+      }
+      fs.writeFileSync(part, 'other')
+      await placeFile(part, bin)
+      await placeFile(part, bin, noLink)
+      check(fs.statSync(bin).size === size && fs.statSync(bin).mtimeMs === first.mtimeMs, 'the existing file was replaced')
+      await placeFile(part, path.join(dir, 'placed'), noLink)
+      check(fs.readFileSync(path.join(dir, 'placed'), 'utf8') === 'other', 'could not place without a link')
+      check(!fs.existsSync(part), 'copied instead of moving: an unfinished file can appear under the final name')
+
+      // 自動の確認を切って再起動を頼むと、次に起動したサーバーは、確認しなくてもその版の段階を知らせる。
+      two[0].setAutomatic(false)
+      two[0].rememberRestart()
+      const next = make()
+      next.status()
+      await sleep(50)
+      check(next.result() === null && next.status()?.version === '9.9.9' && next.status().stage === done, `after the restart: ${JSON.stringify(next.status())}`)
+    })
+
     await item('single', async () => {
       await ensureServer()
       const second = startServer()
@@ -724,6 +861,8 @@ async function main(argv) {
         current = null
       }
       const previous = readJson()?.pid
+      // --watch-parent のサーバーが GitHub へ新しい版を確認しに行かないように、自動の確認を切っておく（0.1.19）。
+      fs.writeFileSync(path.join(stateDir, 'update-settings.json'), '{"check":false}')
       const launcher = startLauncher(watch ? ['--watch-parent'] : [])
       const info = await waitServing((i) => i.pid !== previous && i.pid !== launcher.pid, { child: launcher })
       if (previousToken) {

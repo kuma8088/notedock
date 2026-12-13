@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import { createApp } from '../server/app.mjs'
 import { TABLE_WIDTH_NOTES_MAX, moveTableWidths, readTableWidths, writeTableWidths } from '../server/table-widths.mjs'
 import { tableHead } from '../src/table-model.mjs'
-import { TABLE_ENTRIES_MAX, checkTableWidths, dragTableWidths, fitTableWidths, pickTableEntry, rememberTableWidths, restoreTableWidths, tableKey, tableWidthsFor } from '../src/table-widths.mjs'
+import { TABLE_ENTRIES_MAX, autoTableWidth, columnFloors, checkTableWidths, dragTableWidths, droppedTableWidths, fitTableWidths, longestRow, pickTableEntry, rememberTableWidths, restoreTableWidths, rowNeeds, shownTableWidths, spreadTableWidths, tableKey, tableTotalFor, tableWidthLimit, tableWidthsFor } from '../src/table-widths.mjs'
 import { makeTempDir } from './tmp.mjs'
 
 const A = ['名前', '説明']
@@ -48,11 +48,15 @@ test('見分け：列を足しても、列を動かしても、見出しの文�
   assert.deepEqual(lookup(saved, [{ head: ['説明', '名前'] }], 0), [300, 100])
 })
 
-test('見分け：見出しの文字を1つ直したら、その列だけ元の幅。2列の表は両方元の幅。直したあと幅を変えると前の覚えと入れ替わる', () => {
+test('見分け：見出しの文字を1つ直しても、その列の幅は変わらない。2列の表は両方元の幅。直したあと幅を変えると前の覚えと入れ替わる', () => {
   const C3 = ['名前', '説明', '状態']
   let saved = save([], [{ head: C3 }], 0, [100, 300, 60])
   const edited = [{ head: ['名前', '中身', '状態'] }]
-  assert.deepEqual(lookup(saved, edited, 0), [100, null, 60])
+  assert.deepEqual(lookup(saved, edited, 0), [100, 300, 60])
+  // 列を足したあとで見出しを直しても残り、足した列は元の幅。
+  assert.deepEqual(lookup(save([], [{ head: [...C3, '担当'] }], 0, [100, 300, 60, 80]), [{ head: ['名前', '中身', '状態', '担当', '日付'] }], 0), [100, 300, 60, 80, null])
+  // 列を1つ消して別の見出しの列を足した表では、同じ場所の見出しが残っているので、足した列だけ元の幅。
+  assert.deepEqual(lookup(saved, [{ head: ['名前', '状態', '中身'] }], 0), [100, 60, null])
   assert.equal(lookup(saved, [{ head: ['ほか', '中身', '状態'] }], 0), null)
   assert.equal(lookup(save([], [{ head: A }], 0, [100, 300]), [{ head: ['名前', '中身'] }], 0), null)
   saved = save(saved, edited, 0, [100, 200, 60])
@@ -121,6 +125,97 @@ test('ドラッグ：使える幅までは表が広がり、そこから先は�
   assert.deepEqual(dragTableWidths([40, 40, 40], 0, 30, 100), [40, 40, 40])
 })
 
+test('ドラッグ：本文の幅に収まらない長い表は、列を狭めると隣の列（最後の列なら左）がその分広がり、表全体の幅は小さくならない', () => {
+  assert.deepEqual(dragTableWidths([100, 200, 100], 1, -50, 1000, true), [100, 150, 150])
+  assert.deepEqual(dragTableWidths([100, 200, 100], 2, -50, 1000, true), [100, 250, 50])
+  // 40px より狭くしない。隣の列が広がるのも、実際に狭めた分だけ。
+  assert.deepEqual(dragTableWidths([100, 200, 100], 1, -500, 1000, true), [100, 40, 260])
+  // 広げるときは、今までどおり使える幅まで広がる。
+  assert.deepEqual(dragTableWidths([100, 200, 100], 0, 50, 1000, true), [150, 200, 100])
+  // 列が1つの表は、広げる隣がないのでそのまま狭くなる。
+  assert.deepEqual(dragTableWidths([300], 0, -50, 1000, true), [250])
+})
+
+// ノーマル（本文 700）で、表が使える広さ 661、画面には十分な空きがある表。
+const auto = (over) => autoTableWidth({ fits: 661, room: 1421, noteWidth: 700, natural: 3000, columns: [49, 3000, 49], needs: [3000], ...over })
+
+test('自動の幅：行ごとに要る幅を、本文の幅から上限（本文の幅の設定の1.25倍）までに収めて平均する', () => {
+  assert.equal(auto({ needs: [300, 200] }), 661)
+  assert.equal(auto({ needs: [3000, 900] }), 875)
+  // 1行は上限まで、1行は本文の幅で足りる。
+  assert.equal(auto({ needs: [3000, 200] }), 768)
+  // 上限までのあいだの行は、要る分だけ。
+  assert.equal(auto({ needs: [761, 661] }), 711)
+  assert.equal(auto({ fits: 861, noteWidth: 900 }), 1125)
+  assert.equal(auto({ needs: [] }), 661)
+})
+
+test('自動の幅：1つのマスの文を1文字ずつ伸ばしても、幅は少しずつ広がり、狭くならない', () => {
+  // 番号、区分、説明、状態の10行の表。説明は1行だけ長い。1文字は 14px、マスの余白と枠は 21px。
+  for (const grow of [1, 2]) {
+    let before = 0
+    for (let chars = 1; chars <= 120; chars += 1) {
+      const rows = Array.from({ length: 10 }, (_, i) => [29, i ? 105 : 91, i ? 63 : 1561, 49])
+      rows[4][grow] = 21 + 14 * chars
+      const columns = rows[0].map((_, c) => Math.max(49, ...rows.map((row) => row[c])))
+      const natural = columns.reduce((a, w) => a + w, 1)
+      const width = auto({ natural, columns, needs: rowNeeds(rows, columns) })
+      if (before) assert.ok(width >= before && width - before <= 15, `${chars}字：${before} → ${width}`)
+      before = width
+    }
+  }
+})
+
+test('自動の幅：折り返さずに収まる幅と、画面の幅より広くしない。パネルいっぱい（100%）と左右に空きのない画面では広げない', () => {
+  assert.equal(auto({ natural: 745 }), 745)
+  assert.equal(auto({ natural: 104, needs: [104] }), 104)
+  assert.equal(auto({ fits: 861, noteWidth: 900, room: 931 }), 931)
+  assert.equal(auto({ fits: 1421, room: 1419, noteWidth: 100 }), 1421)
+  assert.equal(auto({ fits: 461, room: 459 }), 461)
+})
+
+test('自動の幅：列がとても多い表は、上限を超えても、横のスクロールが消える最小の幅まで広げる。画面の幅は超えない', () => {
+  const columns = Array(26).fill(49)
+  assert.equal(auto({ natural: 1275, columns, needs: [300] }), 1041)
+  assert.equal(auto({ natural: 1275, columns, needs: [300], room: 931 }), 931)
+})
+
+test('行ごとに要る幅：マスの中身の幅を足す。中身の少ないマスも、列の幅（160px まで）の場所は取る', () => {
+  // 番号の列は見出しの幅（49）、説明の列は長い行があっても 160 まで。
+  assert.deepEqual(rowNeeds([[29, 800, 49], [29, 63, 49]], [49, 800, 49]), [899, 259])
+  // どの行も同じ長さなら、折り返さないときの表の幅と同じ（1文字だけ次の行に残らない）。
+  assert.deepEqual(rowNeeds([[29, 767, 49]], [49, 767, 49]), [866])
+})
+
+test('列の下限：折り返さない幅か160pxの小さいほう。合計が表の幅の7割を超えるときは、広い列からそろって下げる。40px より狭くしない', () => {
+  assert.deepEqual(columnFloors([49, 120, 1600, 49], 700), [49, 120, 160, 49])
+  assert.deepEqual(columnFloors([97, 400, 400, 500, 77, 900], 880), [97, 110.5, 110.5, 110.5, 77, 110.5])
+  assert.deepEqual(columnFloors(Array(26).fill(49), 1041), Array(26).fill(40))
+})
+
+test('列の下限：列が1文字ずつ広くなっても、下限は1文字分より大きく動かない', () => {
+  let before = null
+  for (let w = 49; w <= 400; w += 14) {
+    const floors = columnFloors([49, w, w, w, 1600], 661)
+    if (before) assert.ok(floors.every((x, i) => Math.abs(x - before[i]) <= 43), `${w}：${before} → ${floors}`)
+    before = floors
+  }
+})
+
+test('割合：覚えた幅を割合として、合計を表全体の幅にそろえる。広げるときも縮めるときも同じ割合。40px より狭くしない', () => {
+  assert.deepEqual(spreadTableWidths([100, 300], 800, [100, 300]), [200, 600])
+  assert.deepEqual(spreadTableWidths([100, 300], 200, [100, 300]), [50, 150])
+  assert.deepEqual(spreadTableWidths([60, 940], 500, [60, 940]), [40, 460])
+  // 割り切れない分は一番広い列に足し、合計をそろえる。
+  const widths = spreadTableWidths([101, 303, 77], 874, [1, 1, 1])
+  assert.equal(total(widths), 874)
+})
+
+test('割合：幅を覚えていない列（足した列、見出しを直した列）は、折り返さない幅で数える。ただし覚えた列の平均まで', () => {
+  assert.deepEqual(spreadTableWidths([100, null, 300], 900, [0, 50, 0]), [200, 100, 600])
+  assert.deepEqual(spreadTableWidths([100, null, 300], 600, [0, 2000, 0]), [100, 200, 300])
+})
+
 // 狭い窓や左右に分けた枠で、縮めて見せている表の列を動かす（log-074 の 1A）。画面と同じく、縮めて見せる → 動かす → 割り戻して覚える → 広い枠で縮めて見せる。
 const narrowDrag = (stored, room, col, dx, wide) => {
   const shown = fitTableWidths(stored, room)
@@ -181,9 +276,169 @@ test('割り戻し：縮めていない表、まだ幅を覚えていない表�
   assert.deepEqual(restoreTableWidths([100, null], [50, 60], [70, 60], 0), [140, 60])
 })
 
-test('割り戻し：つまみを離したときは、見えている幅ではなく割り戻した幅を覚える', () => {
+test('割り戻し：表が使える幅まで広がり、そこから先は隣の列が縮んだときも、離す前に見えていた幅のまま覚える', () => {
+  const stored = [100, 50, 300, 200]
+  const next = dragTableWidths(stored, 2, 500, 1000)
+  assert.deepEqual(next, [100, 50, 800, 50])
+  assert.deepEqual(restoreTableWidths(stored, stored, next, 2), next)
+})
+
+test('割り戻し：割合として広げて見せている表で中の境目を動かすと、見えている幅をそのまま覚え、離したあとも同じ幅で見える', () => {
+  // 狭い窓で覚えた幅（合計 460）を、広い窓の自動の幅（874）に広げて見せている。
+  const stored = [45, 315, 100]
+  const shown = spreadTableWidths(stored, 874, [0, 0, 0])
+  const next = dragTableWidths(shown, 1, -120, total(shown), true)
+  const saved = restoreTableWidths(stored, shown, next, 1, true)
+  assert.deepEqual(saved, next)
+  assert.deepEqual(spreadTableWidths(saved, 874, [0, 0, 0]), next)
+})
+
+test('つまみ：押しただけ、動かして元の場所に戻しただけのときは、幅を覚えない（0.1.19）', () => {
   const src = fs.readFileSync(new URL('../src/table-size.mjs', import.meta.url), 'utf8')
-  assert.ok(src.includes('save(restoreTableWidths(wrap.noteWidths, start, widths, col))'))
+  const end = src.slice(src.indexOf('const end = () => {'), src.indexOf("node.addEventListener('pointermove', move)"))
+  assert.ok(end.includes('if (widths.some((w, i) => w !== start[i])) {'))
+  assert.ok(end.indexOf('widths.some(') < end.indexOf('save('))
+  // 0px の動きと、上限で止まった動きは、並びは別でも値は同じ。
+  assert.deepEqual(dragTableWidths([100, 200, 60], 2, 0, 800, false), [100, 200, 60])
+  assert.deepEqual(dragTableWidths([100, 200, 60], 1, 0, 360, true), [100, 200, 60])
+})
+
+const LIMIT = tableWidthLimit('700px')
+const shownFor = (over) => shownTableWidths({ total: null, columns: over.stored, space: 660, room: 1419, limit: LIMIT, ...over })
+
+test('上限：本文の幅の1.25倍。「パネルいっぱい」（100%）では画面のほかに上限はない', () => {
+  assert.equal(tableWidthLimit('700px'), 875)
+  assert.equal(tableWidthLimit(' 900px'), 1125)
+  assert.equal(tableWidthLimit('100%'), Infinity)
+})
+
+test('0.1.18 で決めた幅：上限までは決めた幅のまま。中身の長さ（折り返さない幅、自動の幅）が変わっても、表の幅は変わらない', () => {
+  for (const stored of [[49, 80, 200], [100, 250], [40, 300], [300, 560]]) {
+    for (const space of [200, 659, 660, 661, 662, 874]) {
+      for (const long of [100, 3000]) assert.deepEqual(shownFor({ stored, space, columns: [49, long, 49].slice(0, stored.length) }), stored)
+    }
+  }
+})
+
+test('0.1.18 で決めた幅：上限より広い表は、上限まで同じ割合で縮める。0.1.19 で右端を決めた表は縮めない。どちらも画面は超えない', () => {
+  const stored = [80, 200, 950, 170]
+  const shown = shownFor({ stored })
+  assert.ok(total(shown) <= 874 && total(shown) >= 870, String(shown))
+  assert.deepEqual(shownFor({ stored, limit: tableWidthLimit('100%') }), stored)
+  assert.deepEqual(shownFor({ stored, total: 'fixed' }), stored)
+  for (const kind of [null, 'fixed']) assert.ok(total(shownFor({ stored, total: kind, room: 459 })) <= 459)
+})
+
+test('0.1.18 で決めた幅：画面を1pxずつ狭めても、決めた幅から滑らかに狭くなる', () => {
+  let before = null
+  for (let room = 1419; room >= 300; room -= 1) {
+    const now = total(shownFor({ stored: [300, 600], room }))
+    if (before !== null) assert.ok(now <= before + 1 && now >= before - 3, `${room}：${before} → ${now}`)
+    before = now
+  }
+})
+
+const dropped = (over) => droppedTableWidths({ stored: null, total: null, shown: [100, 200, 300], next: [130, 170, 300], col: 0, long: false, limit: LIMIT, ...over })
+
+test('離したとき：右端と、本文の幅に収まる表の境目は、全体の幅も決めたことにする。長い表の中の境目は割合だけ。前に決めた印は変えない', () => {
+  assert.deepEqual(dropped({}), { widths: [130, 170, 300], total: 'fixed' })
+  assert.deepEqual(dropped({ long: true }), { widths: [130, 170, 300], total: 'auto' })
+  for (const long of [true, false]) {
+    for (const before of [null, 'auto', 'fixed']) {
+      const stored = before && [100, 200, 300]
+      assert.equal(dropped({ long, stored, total: before, next: [100, 200, 350], col: 2 }).total, 'fixed')
+      if (before) assert.equal(dropped({ long, stored, total: before }).total, before)
+    }
+  }
+  // 割合で見せている表の右端を動かしたら、見えている幅で決める。
+  assert.deepEqual(dropped({ stored: [50, 100, 150], total: 'auto', next: [100, 200, 350], col: 2 }).widths, [100, 200, 350])
+  assert.deepEqual(dropped({ stored: [200, 400, 600], total: 'auto', next: [100, 200, 280], col: 2 }).widths, [100, 200, 280])
+})
+
+test('離したとき：0.1.18 で決めた表を動かしても、離す前と同じ幅で見える。長い表は印のないまま、収まる表は全体の幅も決めたことになる', () => {
+  for (const stored of [[49, 80, 200], [100, 250, 650], [300, 600, 500]]) {
+    const shown = shownFor({ stored })
+    for (const [col, dx, long] of [[0, 30, true], [1, -35, true], [0, 60, false], [1, -35, false], [2, 120, false], [2, 120, true]]) {
+      const next = dragTableWidths(shown, col, dx, long && col < 2 ? total(shown) : 1419, long && col < 2)
+      const kept = dropped({ stored, shown, next, col, long })
+      assert.equal(kept.total, long && col < 2 ? null : 'fixed')
+      const again = shownFor({ stored: kept.widths, total: kept.total })
+      assert.ok(again.every((w, i) => Math.abs(w - next[i]) <= 3), `${stored}：${next} → ${again}`)
+    }
+  }
+  // 上限で縮めて見せている長い表は、ワイドにすると広がる割合を残す。
+  const shown = shownFor({ stored: [300, 600, 500] })
+  const kept = dropped({ stored: [300, 600, 500], shown, next: dragTableWidths(shown, 0, 30, total(shown), true), long: true })
+  assert.ok(Math.abs(total(shownFor({ ...kept, stored: kept.widths, limit: tableWidthLimit('900px') })) - 1124) <= 3)
+})
+
+test('離したとき：幅を覚えていない列のある表も、離す前と同じ幅で見える', () => {
+  const stored = [700, 700, null]
+  const shown = [417, 417, 60]
+  const next = [447, 387, 60]
+  assert.deepEqual(dropped({ stored, shown, next, long: true }), { widths: next, total: null })
+  assert.deepEqual(dropped({ stored, shown, next, long: true, total: 'auto' }), { widths: next, total: 'auto' })
+})
+
+test('離したとき：割合だけの表は、広げて見せていても、細くした列が離したときに太く戻らない', () => {
+  for (const [stored, space, col, dx] of [[[40, 300], 874, 0, -62], [[49, 107, 254, 49], 874, 0, -45], [[49, 107, 254, 49], 874, 2, -300], [[60, 50, 90, 900, 260, 110], 460, 3, -20], [[60, 50, 90, 900, 260, 110], 460, 0, 30], [[60, 900, 50, 260], 460, 1, -30]]) {
+    const shown = spreadTableWidths(stored, space, stored)
+    const next = dragTableWidths(shown, col, dx, total(shown), true)
+    const kept = droppedTableWidths({ stored, total: 'auto', shown, next, col, long: true, limit: LIMIT })
+    const again = spreadTableWidths(kept.widths, space, stored)
+    assert.ok(again.every((w, i) => Math.abs(w - next[i]) <= 2), `${stored}：${next} → ${again}`)
+    assert.ok(kept.widths.every((w) => w >= 40))
+  }
+})
+
+test('離したとき：割合だけの表を狭い画面で動かしても、40px で止めて見せていた、動かしていない列の割合は変わらない', () => {
+  const stored = [60, 50, 90, 900, 260, 110]
+  const shown = spreadTableWidths(stored, 460, stored)
+  const { widths } = droppedTableWidths({ stored, total: 'auto', shown, next: dragTableWidths(shown, 3, -20, 460, true), col: 3, long: true, limit: LIMIT })
+  for (const i of [0, 1, 2, 5]) assert.equal(widths[i], stored[i])
+  const [wide, before] = [spreadTableWidths(widths, 874, stored), spreadTableWidths(stored, 874, stored)]
+  for (const i of [0, 1, 2, 5]) assert.ok(Math.abs(wide[i] - before[i]) <= 2, `${before} → ${wide}`)
+})
+
+test('見出しよりマスの多い行：いちばんマスの多い行で列を測り、行ごとに要る幅も自動の幅も数になる', () => {
+  const rows = [{ cells: [1, 2] }, { cells: [1, 2, 3] }, { cells: [1, 2, 3] }, { cells: [1] }]
+  assert.equal(longestRow(rows), rows[1])
+  const needs = rowNeeds([[40, 49, 1284], [40, 44]], [40, 49, 1284])
+  assert.deepEqual(needs, [1374, 90])
+  assert.equal(auto({ natural: 1374, columns: [40, 49, 1284], needs }), 768)
+})
+
+test('見出しよりマスの多い行：見出しのある列は覚えた幅のまま、残りを見出しのない列に渡す。合計は自動の幅と画面を超えない', () => {
+  for (const kind of ['auto', 'fixed', null]) {
+    assert.deepEqual(shownFor({ stored: [49, 40], total: kind, columns: [40, 49, 1284], space: 768 }), [49, 40, 679])
+    // 見出しのない列も、折り返さないときの幅より広げない。
+    assert.deepEqual(shownFor({ stored: [49, 40], total: kind, columns: [40, 49, 60.4], space: 768 }), [49, 40, 61])
+    const narrow = shownFor({ stored: [49, 700], total: kind, columns: [49, 900, 300, 49], space: 460, room: 459 })
+    assert.ok(total(narrow) <= 460 && narrow.length === 4 && narrow.every((w) => w >= 40), String(narrow))
+  }
+})
+
+test('つなぎ方：画面の表の部品は、見せる幅も離したときに覚える幅も table-widths.mjs で決める', () => {
+  const src = fs.readFileSync(new URL('../src/table-size.mjs', import.meta.url), 'utf8')
+  assert.ok(src.includes('applyColumnWidths(table, shownTableWidths({ stored: wrap.noteWidths, total: wrap.noteTotal, columns: auto.columns, space: width - 1, room: wrap.noteRoom, limit: wrap.noteLimit }))'))
+  assert.ok(src.includes('droppedTableWidths({ stored: wrap.noteWidths, total: wrap.noteTotal, shown: start, next: widths, col, long: wrap.noteLong, limit: wrap.noteLimit })'))
+  assert.ok(src.includes('save(kept.widths, kept.total)'))
+  assert.ok(src.includes('const columns = [...longestRow([...table.rows]).cells]'))
+})
+
+test('表全体の幅：割合だけか、右端で決めたかを一緒に覚える。0.1.18 の覚えには印がない。知らない印は断る', () => {
+  const key = K(0, A)
+  assert.equal(tableTotalFor(rememberTableWidths([], key, [100, 300]), key), null)
+  assert.equal(tableTotalFor(rememberTableWidths([], key, [100, 300], null, 'fixed'), key), 'fixed')
+  const twice = rememberTableWidths(rememberTableWidths([], key, [100, 300], null, 'fixed'), key, [90, 310], null, 'auto')
+  assert.equal(tableTotalFor(twice, key), 'auto')
+  assert.equal(tableTotalFor([], key), null)
+  const body = { index: 0, nth: 0, head: A, widths: [100, 300] }
+  for (const value of ['auto', 'fixed', null]) assert.equal(checkTableWidths({ ...body, total: value }), true)
+  for (const value of ['wide', 1, {}]) assert.equal(checkTableWidths({ ...body, total: value }), false)
+  const dir = makeTempDir('table-widths-')
+  writeTableWidths(dir, 'a.md', { ...body, total: 'fixed' })
+  assert.equal(readTableWidths(dir, 'a.md')[0].total, 'fixed')
 })
 
 test('形の確かめ：番号・何番目か・見出し・幅の数と範囲・前の覚えの形が合わないものは断る', () => {

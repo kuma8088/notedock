@@ -424,7 +424,6 @@ button[aria-pressed='true'] > .tool-caret { color: inherit; }
 
 #banner,
 #port-moved-notice,
-#update-notice,
 #task-notice {
   padding: 8px 14px;
   background: var(--warn-bg);
@@ -451,6 +450,34 @@ button[aria-pressed='true'] > .tool-caret { color: inherit; }
   background: var(--hover);
   color: inherit;
   border-bottom: 1px solid var(--line);
+}
+
+/* 段落・太字・箇条書きのある文（0.1.19。rich-text.mjs）。注意（太字で始まる段落）は、ほかの知らせの注意と同じ色で囲む。 */
+.rich-text > * { margin: 0 0 8px; overflow-wrap: anywhere; }
+.rich-text > :last-child { margin-bottom: 0; }
+.rich-text ol, .rich-text ul { padding-left: 1.5em; }
+.rich-text li + li { margin-top: 6px; }
+.rich-warn { background: var(--warn-bg); color: var(--warn-text); border-radius: 6px; padding: 8px 10px; }
+.rich-warn > p { margin: 0 0 6px; }
+.rich-warn > ul { margin: 0; }
+.update-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* 新しい版の知らせ（0.1.19）。警告ではないので、タスクの知らせと同じ落ち着いた色にする。
+   手順の長い段階は文を上、ボタンを下に置き、本文が隠れないよう文だけをスクロールさせる。 */
+#update-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 14px; background: var(--hover); border-bottom: 1px solid var(--line); font-size: 13px; }
+#update-notice .rich-text { flex: 0 1 auto; min-width: 0; line-height: 1.5; }
+#update-notice[data-stage='manual'],
+#update-notice[data-stage='notArrived'] { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+#update-notice[data-stage='manual'] .rich-text,
+#update-notice[data-stage='notArrived'] .rich-text {
+  max-height: 45vh;
+  overflow: auto;
+  /* 続きがある側の端にだけ影を出す（端まで送ると、文と一緒に動く地の色が影を隠す）。 */
+  background:
+    linear-gradient(var(--hover) 50%, transparent) top / 100% 28px local no-repeat,
+    linear-gradient(transparent, var(--hover) 50%) bottom / 100% 28px local no-repeat,
+    linear-gradient(color-mix(in srgb, var(--text) 18%, transparent), transparent) top / 100% 10px scroll no-repeat,
+    linear-gradient(transparent, color-mix(in srgb, var(--text) 18%, transparent)) bottom / 100% 10px scroll no-repeat;
 }
 
 /* キーの設定の知らせ（0.1.8 BL-044）は、使えなかった理由を1行ずつ出す。 */
@@ -1511,6 +1538,7 @@ dialog::backdrop { background: rgb(0 0 0 / 30%); }
 #history-list li[aria-selected='true'] { background: var(--hover); }
 #history-text { margin: 0; height: 60vh; overflow: auto; background: var(--code-bg); padding: 8px; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.restart-ask .dialog-actions[hidden] { display: none; }
 
 .note-ask { padding: 16px; width: min(420px, calc(100vw - 32px)); font-size: 14px; }
 .note-ask p { margin: 0 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -1524,6 +1552,11 @@ dialog::backdrop { background: rgb(0 0 0 / 30%); }
 .note-ask .dialog-actions { flex-wrap: wrap; }
 .note-ask .dialog-actions button { white-space: nowrap; }
 .note-ask.note-ask-wide { width: min(520px, calc(100vw - 32px)); }
+/* 再起動の確認（0.1.19）。長い文は中でスクロールさせ、ボタンは下の端にいつも見せる。 */
+.note-ask.restart-ask { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; }
+.note-ask.restart-ask:focus { outline: none; }
+.restart-ask .rich-text { line-height: 1.5; }
+.note-ask.restart-ask .dialog-actions:not([hidden]) { margin-top: 14px; }
 /* キーの設定（0.1.8 BL-044。hotkey-settings.mjs）。一覧だけをスクロールさせ、上の知らせと下のボタンはいつも見せる。 */
 .note-ask.hotkey-settings { width: min(600px, calc(100vw - 32px)); max-height: calc(100vh - 32px); display: flex; flex-direction: column; overflow: auto; }
 .note-ask.hotkey-settings:not([open]) { display: none; }
@@ -1555,7 +1588,8 @@ dialog::backdrop { background: rgb(0 0 0 / 30%); }
 .hotkey-settings .hotkey-summary:empty { display: none; }
 .hotkey-settings .hotkey-foot { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; }
 /* 「閉じる」は画面の下の端にいつも見せる（幅の狭い窓で、設定の欄が長くてもスクロールせずに押せるように。0.1.18）。 */
-.hotkey-settings .dialog-actions { justify-content: flex-end; position: sticky; bottom: -16px; margin: 0 -16px -16px; padding: 10px 16px 16px; background: inherit; border-top: 1px solid var(--line); flex: none; }
+.hotkey-settings .dialog-actions,
+.restart-ask .dialog-actions:not([hidden]) { justify-content: flex-end; position: sticky; bottom: -16px; margin: 0 -16px -16px; padding: 10px 16px 16px; background: inherit; border-top: 1px solid var(--line); flex: none; }
 /* 設定の画面の欄（0.1.9）。表示の言語、キー、初期設定のコマンドを、それぞれ枠で囲んで分ける。キーの欄だけが縮み、その中の一覧がスクロールする。
    キーの欄は 240px（一覧が4行ほど見える高さ）より縮めない。重複のまとめが出ているときは、その分だけ 300px にする。窓が低くて入らないときは、画面全体をスクロールする。 */
 .hotkey-settings .settings-section { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 0 0 10px; flex: none; }
@@ -1566,6 +1600,14 @@ dialog::backdrop { background: rgb(0 0 0 / 30%); }
 .hotkey-settings .settings-heading { font-weight: 600; margin: 0 0 6px; }
 .hotkey-settings .settings-hint { margin: 6px 0 0; color: var(--muted); font-size: 12.5px; }
 .hotkey-settings .settings-language-note { margin: 6px 0 0; }
+/* 新しい版の欄（0.1.19） */
+.settings-update > p { margin: 0 0 8px; }
+.settings-update > p:empty { display: none; }
+.settings-update .update-status:not([hidden]) { margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: 13px; line-height: 1.5; }
+.settings-update .update-actions { margin-top: 8px; }
+.note-ask .settings-update label { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; cursor: pointer; }
+.note-ask .settings-update input { width: auto; margin: 0; accent-color: var(--accent); }
+.settings-update button:disabled { opacity: 0.45; cursor: not-allowed; }
 /* 本文の幅を選んだあとの知らせ（0.1.18）。文字は上の説明と同じ大きさにする（log-074 の 3）。 */
 .hotkey-settings .settings-note-width-note { font-size: 12.5px; }
 .hotkey-settings .settings-language-note:empty { display: none; }
@@ -1605,7 +1647,8 @@ dialog::backdrop { background: rgb(0 0 0 / 30%); }
 .place-head { margin: 6px 0 2px !important; font-size: 12px; color: var(--muted); }
 .place-empty { margin: 4px 8px !important; color: var(--muted); }
 .place-where { margin: 0 0 8px !important; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.note-ask .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.note-ask .primary,
+#update-notice .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 /* 押せないときは薄くする（デイリーノートの置き場を選ぶ画面で、Vault の一番上にいるときの決めるボタン。A-004 log-038）。 */
 .note-ask .primary:disabled { opacity: 0.45; cursor: not-allowed; }
 

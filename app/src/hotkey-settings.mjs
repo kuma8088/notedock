@@ -1,11 +1,13 @@
-// 設定の画面（0.1.8。0.1.9 で欄を分けた）。上から表示の言語の欄（A-004 log-024）、本文の幅の欄（0.1.18。A-004 log-071）、デイリーノートの置き場の欄、キーの割り当ての欄（BL-044。A-004 log-022）、
+// 設定の画面（0.1.8。0.1.9 で欄を分けた）。上から表示の言語の欄（A-004 log-024）、新しい版の欄（0.1.19。A-004 log-084）、本文の幅の欄（0.1.18。A-004 log-071）、デイリーノートの置き場の欄、キーの割り当ての欄（BL-044。A-004 log-022）、
 // Claude に頼める設定の例（0.1.15）、初期設定のコマンド /notedock:setup の案内（A-004 log-030）。左の枠の上の段のボタンから開く。
 // キーを読む・調べる・保存するのは main.mjs の currentHotkeys・checkHotkey・changeHotkey、言語を読む・保存するのは main.mjs の language で、ここは並べて見せるだけ。
 // 画面の文字は i18n/hotkey-settings.mjs の表にある。hotkeys.mjs が返す理由の文は、i18n/hotkeys.mjs の表にある。
 // 言語を選ぶと、main.mjs が書きかけを保存してから読み込み直す（0.1.9。A-004 log-029）。
 
 import { HOTKEY_COMMANDS, hotkeyLabel, keyFromEvent } from './hotkeys.mjs'
+import { updateSettings } from './connection.mjs'
 import { t, tn } from './i18n/index.mjs'
+import { richText } from './rich-text.mjs'
 
 // 言語の選択肢。値はデータフォルダーの language.json の language（NoteDock 全体で1つ）。English と日本語は、どちらの言語の画面でもその言語の名前で出す。
 const LANGUAGE_CHOICES = [
@@ -117,6 +119,54 @@ function languageSection(language) {
     })
   })
   return box
+}
+
+// 新しい版の欄（0.1.19）。updates は { current（今のバージョン）, state() → GET /api/update-check の答え, draw(枠, 段階の表示)（画面の上の知らせと同じ文とボタンを入れる）,
+// check()（今すぐ確認する）, setAutomatic(オンか) → { ok: true } か { ok: false, why } }。確認やダウンロードが進むたびに、main.mjs が refresh を呼ぶ。
+function updateSection(updates) {
+  const box = document.createElement('section')
+  box.className = 'settings-section settings-update'
+  const current = document.createElement('p')
+  current.textContent = t('hotkey-settings.update.current', { current: updates.current })
+  const status = document.createElement('div')
+  status.className = 'update-status'
+  const note = document.createElement('p')
+  note.className = 'settings-update-note'
+  note.setAttribute('role', 'status')
+  const automatic = document.createElement('input')
+  automatic.type = 'checkbox'
+  const refresh = () => {
+    const state = updates.state()
+    const shown = updateSettings(state)
+    updates.draw(status, shown.view)
+    note.textContent = shown.note ? t(`hotkey-settings.update.${shown.note}`) : ''
+    if (!automatic.disabled) automatic.checked = state.check
+  }
+  const check = button(t('hotkey-settings.update.check'), async () => {
+    check.disabled = true
+    await updates.check().finally(() => {
+      check.disabled = false
+      check.focus()
+    })
+  })
+  const label = document.createElement('label')
+  label.append(automatic, t('hotkey-settings.update.automatic'))
+  const failed = document.createElement('p')
+  failed.className = 'hotkey-message'
+  failed.setAttribute('role', 'status')
+  automatic.addEventListener('change', async () => {
+    automatic.disabled = true
+    const result = await updates.setAutomatic(automatic.checked)
+    automatic.disabled = false
+    refresh()
+    failed.dataset.kind = 'error'
+    failed.textContent = result.ok ? '' : t('hotkey-settings.notSaved', { reason: result.why })
+  })
+  const text = richText(t('hotkey-settings.update.hint'))
+  text.classList.add('settings-hint')
+  refresh()
+  box.append(heading(t('hotkey-settings.update')), current, status, note, check, label, failed, text)
+  return { box, refresh }
 }
 
 // 本文の幅の欄（0.1.18。A-004 log-071 の 3B）。noteWidth は { current() → { choice, width }, save(choice) → { ok: true } か { ok: false, why } }。
@@ -251,9 +301,10 @@ function setupSection() {
 
 // 画面を開く。current() は { keys: コマンド → キーの Map, marks: コマンド → 印（hotkeys.mjs の hotkeyMarks）, written: hotkeys.mjs の writtenHotkeys }、check(id, key) と change(id, key) は main.mjs の checkHotkey と changeHotkey。
 // language は上の languageSection の形（main.mjs の language）。noteWidth は上の noteWidthSection の形。periodic は上の periodicSection の形。
+// updates は上の updateSection の形で、返り値の refreshUpdates() がその欄を描き直す。close() は画面を閉じる。
 // 返り値の refresh() は、ほかから（右の枠、settings.json の読み直し）キーが変わったときに一覧を描き直す。onClose は閉じたときに呼ぶ。
 // ask(文) は、Claude に頼める設定の例を押したときに、画面を閉じたあとで呼ぶ（main.mjs がエディターのチャット欄に入れる）。
-export function openHotkeySettings({ current, check, change, mac, language, noteWidth, periodic, ask, onClose }) {
+export function openHotkeySettings({ current, check, change, mac, language, updates, noteWidth, periodic, ask, onClose }) {
   const dialog = document.createElement('dialog')
   dialog.className = 'note-ask hotkey-settings'
   dialog.setAttribute('aria-label', t('hotkey-settings.title'))
@@ -286,7 +337,8 @@ export function openHotkeySettings({ current, check, change, mac, language, note
     dialog.close()
     ask?.(text)
   }
-  dialog.append(title, languageSection(language), noteWidthSection(noteWidth), periodicSection(periodic), keysBox, askSection(Boolean(periodic.current()), pick), setupSection(), box)
+  const updating = updateSection(updates)
+  dialog.append(title, languageSection(language), updating.box, noteWidthSection(noteWidth), periodicSection(periodic), keysBox, askSection(Boolean(periodic.current()), pick), setupSection(), box)
 
   // 読み取り中のコマンドの名前（なければ null）。保存を待つ間は busy。
   let capturing = null
@@ -458,5 +510,5 @@ export function openHotkeySettings({ current, check, change, mac, language, note
   draw()
   document.body.append(dialog)
   dialog.showModal()
-  return { refresh: draw }
+  return { refresh: draw, refreshUpdates: updating.refresh, close: () => dialog.close() }
 }
