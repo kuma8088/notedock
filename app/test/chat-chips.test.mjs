@@ -3,7 +3,10 @@ import test from 'node:test'
 
 import fs from 'node:fs'
 
-import { CHAT_TEXT_MAX, chipFromToken, chipLabel, chipToken, samePath, splitChips, tooLongBy, uniqueChips, withChips } from '../src/chat-chips.mjs'
+import { EditorSelection, EditorState } from '@codemirror/state'
+
+import { CHAT_TEXT_MAX, chipFromToken, chipLabel, chipToken, createChipOff, samePath, splitChips, tooLongBy, uniqueChips, withChips } from '../src/chat-chips.mjs'
+import { pickedLines, selectedLines } from '../src/lines.mjs'
 
 test('札の場所の文と、その逆（0.1.18、log-076）', () => {
   assert.equal(chipToken({ path: 'a/b.md', from: 10, to: 10 }), '@a/b.md#L10')
@@ -75,4 +78,94 @@ test('送る文の長さ：超えるときは送る前に知らせて止まり�
   assert.match(images, /recheckLength\(\)/)
   const put = main.slice(main.indexOf('putInChat = (text) =>'), main.indexOf("$('chat-fold').addEventListener('click'"))
   assert.match(put, /recheckLength\(\)/)
+})
+
+// エディターの代わり。main.mjs の onUpdate と同じく、選び直すたびに pick を進める。
+function editorWithLines(pane = 'left') {
+  let state = EditorState.create({ doc: Array.from({ length: 20 }, (_, i) => `${i + 1}行目`).join('\n') })
+  let pick = 0
+  const run = (spec) => {
+    const tr = state.update(spec)
+    state = tr.state
+    if (pickedLines({ transactions: [tr] })) pick += 1
+  }
+  return {
+    run,
+    select: (from, to = from) => run({ selection: EditorSelection.range(state.doc.line(from).from, state.doc.line(to).to) }),
+    clear: () => run({ selection: { anchor: 0 } }),
+    chip: () => {
+      const lines = selectedLines(state)
+      return lines && { path: 'a.md', ...lines, pane, pick }
+    },
+  }
+}
+
+test('行の札：送ったら外れ、選び直さずに続けて送っても付かない。同じ行でも選び直したらまた付く（0.1.19、log-081 の 2A）', () => {
+  const editor = editorWithLines()
+  const off = createChipOff()
+  assert.equal(off.shown(editor.chip()), false)
+  editor.select(10)
+  assert.equal(off.shown(editor.chip()), true)
+  off.hide(editor.chip())
+  assert.equal(off.shown(editor.chip()), false)
+  editor.clear()
+  editor.select(10)
+  assert.equal(off.shown(editor.chip()), true)
+  off.hide(editor.chip())
+  editor.select(10, 12)
+  assert.equal(off.shown(editor.chip()), true)
+  // ほかの行を選んでから、送った行に戻したときも付く。
+  editor.select(10)
+  assert.equal(off.shown(editor.chip()), true)
+})
+
+test('行の札：送ったあとに Claude がノートを書き換えて行の番号がずれても、外れたまま（0.1.19）', () => {
+  const editor = editorWithLines()
+  const off = createChipOff()
+  editor.select(10)
+  off.hide(editor.chip())
+  editor.run({ changes: { from: 0, insert: '足した行\n足した行\n' } })
+  assert.equal(editor.chip().from, 12)
+  assert.equal(off.shown(editor.chip()), false)
+  // 書き換えと同時に選択が動いたとき（元に戻すなど）も、選び直しに数えない。
+  editor.run({ changes: { from: 0, to: 5 }, selection: { anchor: 5, head: 8 } })
+  assert.equal(off.shown(editor.chip()), false)
+})
+
+test('行の札：左右の枠は別々に覚える。右へ移って戻っても、左で送った行は外れたまま（0.1.19）', () => {
+  const left = editorWithLines('left')
+  const right = editorWithLines('right')
+  const off = createChipOff()
+  left.select(3)
+  right.select(5)
+  right.select(3)
+  off.hide(left.chip())
+  assert.equal(off.shown(right.chip()), true)
+  off.hide(right.chip())
+  assert.equal(off.shown(right.chip()), false)
+  assert.equal(off.shown(left.chip()), false)
+  // 何も選ばずに送ったときは、何も覚えない。
+  off.hide(null)
+  assert.equal(off.shown(left.chip()), false)
+})
+
+test('行の札：送れたときだけ外す。長すぎるとき、つながっていないとき、送れなかったときは残す（main.mjs のソース）', () => {
+  const main = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8')
+  const start = main.indexOf("box.addEventListener('submit'")
+  const submit = main.slice(start, main.indexOf("input.addEventListener('keydown'", start))
+  const at = (text) => {
+    const i = submit.indexOf(text)
+    assert.ok(i >= 0, text)
+    return i
+  }
+  // 送る前に選んでいた行を控え、送れたことを確かめたあとで外す。送っているあいだに選び直した行は残る。
+  assert.ok(at('sending || noPartner) return') < at('if (sayTooLong(text)) return'))
+  assert.ok(at('if (sayTooLong(text)) return') < at('const sentLines = autoChip()'))
+  assert.ok(at('const sentLines = autoChip()') < at('await sendState({ sendChat: { text, at } })'))
+  assert.ok(submit.lastIndexOf('return\n') < at('chipOff.hide(sentLines)\n    drawChips()'))
+  assert.equal(submit.split('chipOff.hide(').length, 2)
+  // 選び直した数は、左は onUpdate で、右は STATE の知らせで進む。
+  assert.ok(main.includes('if (pickedLines(update)) pickCount += 1'))
+  assert.ok(main.includes("pane: 'left', pick: pickCount") && main.includes("pane: 'right', pick: rightState.pick"))
+  assert.ok(main.includes('pick: pickCount,\n      excerpt: open') && main.includes('rightState.pick = data.pick'))
 })

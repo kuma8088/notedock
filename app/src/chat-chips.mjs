@@ -43,6 +43,18 @@ export function chipLabel(chip, current) {
   return one ? t('chat-chips.noteLine', { note, from: chip.from }) : t('chat-chips.noteLines', { note, from: chip.from, to: chip.to })
 }
 
+// 選んでいる行の札を外した印（0.1.19、log-081 の 2A）。送ったときと × を押したときに外し、選び直すまで出さない。
+// 行の番号ではなく、枠（pane）ごとの、選び直すたびに変わる数（pick）で覚える。Claude がノートを書き換えて行がずれても、外したままにするため。
+export function createChipOff() {
+  const off = new Map()
+  return {
+    hide: (chip) => {
+      if (chip) off.set(chip.pane, chip.pick)
+    },
+    shown: (chip) => Boolean(chip) && off.get(chip.pane) !== chip.pick,
+  }
+}
+
 // 札を同じ場所ごとに1つにまとめる。
 export function uniqueChips(chips) {
   const seen = new Set()

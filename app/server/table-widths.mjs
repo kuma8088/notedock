@@ -43,11 +43,11 @@ export function readTableWidths(vaultDir, rel) {
 
 // 1つの表の分だけを差し替える（左右の枠で同じノートを開いていても、もう片方の表の分を消さない）。
 // ファイルが壊れているときは書かずに null を返す（中身を黙って消さないため。app.mjs が 409 で断る）。
-export function writeTableWidths(vaultDir, rel, { index, nth, head, widths, from = null }) {
+export function writeTableWidths(vaultDir, rel, { index, nth, head, widths, from = null, total = null }) {
   const notes = readAll(vaultDir)
   if (!notes) return null
   const key = keyOf(rel)
-  const next = rememberTableWidths(Array.isArray(notes[key]) ? notes[key] : [], { index, nth, head }, widths, from)
+  const next = rememberTableWidths(Array.isArray(notes[key]) ? notes[key] : [], { index, nth, head }, widths, from, total)
   // 変えたノートを後ろへ回す（上限を超えたら前から外す）。
   delete notes[key]
   if (next.length) notes[key] = next

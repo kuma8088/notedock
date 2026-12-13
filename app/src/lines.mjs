@@ -9,6 +9,12 @@ export function selectedLines(state) {
   return { from, to }
 }
 
+// 本人が選び直したか（0.1.19、A-004 log-081 の 2A）。送ったあとや外したあとの行のチップを、また付けるかを決めるのに使う。
+// 外からの書き換えで行がずれただけのときや、文を打ったときは、選び直しに数えない。
+export function pickedLines(update) {
+  return update.transactions.some((tr) => tr.selection && !tr.docChanged)
+}
+
 // 選んでいる文の最初の部分。@ の候補の「10行目：…」に出す（log-075 の 3A）。
 // 空白と改行は1つの空白にまとめ、行の頭の Markdown の印（見出しの #、箇条書きの - * +、番号、引用の >、チェックの [ ]）は外す。
 // EXCERPT_MAX 文字より長ければ切って … を付ける。何も選んでいない、または空白だけなら ''。

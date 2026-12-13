@@ -19,15 +19,15 @@ import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/s
 import { EditorView, crosshairCursor, drawSelection, dropCursor, hoverTooltip, keymap, rectangularSelection } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 
-import { bindChatCode, rememberChatLink, CHAT_PARTNER_TEXT, chatImageUrl, chatLinkFromHash, fileUrl, keepChatDraft, markKeyRefused, needTicketUrl, recalledChatLink, sendFailText, setFileKey, stashBindCode, takeChatDraft, takeChatDraftChips, takeKeyRefused, ticketFromHash, tokenFromHash } from './access.mjs'
+import { bindChatCode, rememberChatLink, CHAT_PARTNER_TEXT, chatImageUrl, chatLinkFromHash, fileUrl, keepChatDraft, keepChatImages, markKeyRefused, needTicketUrl, recalledChatLink, sendFailText, setFileKey, stashBindCode, takeChatDraft, takeChatDraftChips, takeChatImages, takeKeyRefused, ticketFromHash, tokenFromHash } from './access.mjs'
 import { appearanceVars, noteWidthChoice } from './appearance.mjs'
-import { pickTableEntry, rememberTableWidths, tableWidthsFor } from './table-widths.mjs'
+import { pickTableEntry, rememberTableWidths, tableTotalFor, tableWidthsFor } from './table-widths.mjs'
 import { findHeading, hashKeys, hashMarkField, hashTooltipClass, headingsOf, linkCompletion, tagCompletion, wikiLinkCompletion } from './complete.mjs'
 import { calendarModel, shiftMonth } from './calendar.mjs'
 import { createTimelineSide } from './timeline-side.mjs'
 import { panelKey, periodicPanelAfterChange, periodicPanelShown, periodInfo, todayButtonHidden } from './periodic.mjs'
 import { PRODUCT } from './product.mjs'
-import { askChoice, askConfirm, askNewNote, askNewTask, askPlace, askText, showCopyable, showMessage } from './dialogs.mjs'
+import { askChoice, askConfirm, askNewNote, askNewTask, askPlace, askRestart, askText, showCopyable, showMessage } from './dialogs.mjs'
 import { copyText } from './copy.mjs'
 import { IS_MAC, isBodyKey, isChatSendKey, keyLabel, localizeKeyHints } from './keys.mjs'
 import { HOTKEY_COMMANDS, applyHotkeyHints, builtinKeys, hotkeyMarks, hotkeyProblem, resolveHotkeys, sameHotkeyMarks, sameHotkeys, saveHotkey, writtenHotkeys } from './hotkeys.mjs'
@@ -41,7 +41,7 @@ import { continueListMarkup } from './list-enter.mjs'
 import { foldedLines, foldsChanged, listMarkerFold } from './folds.mjs'
 import { hangingIndent } from './hanging.mjs'
 import { noteMarkdown } from './markdown-ext.mjs'
-import { MSG, createReplyWaiters, draftKey, isPaneMessage, pickDraft, targetPane } from './pane.mjs'
+import { MSG, createReplyWaiters, draftKey, isPaneMessage, pickDraft, strandedDrafts, targetPane } from './pane.mjs'
 import { minimalChange } from './merge.mjs'
 import { editableExtensions, endQuietAfterClick, focusEndsQuiet, frontmatterEnd, frontmatterGuard, frontmatterRepair, partCursor, partKind, pasteOpensNote, pastePlace, pressedPart, propsBlankAt, refocusesBody } from './modes.mjs'
 import { cursorQuiet, keyEndsQuiet, hrefAt, madeTaskLine, noteContext, noteMode, previewField, setComposing, setCursorQuiet, setMode, setNoteBusy, setTagColors, setTaskRelated, setTaskTable, tagColorsField, taskRelatedField, taskTableField, togglePropsPanel, typingStart } from './preview.mjs'
@@ -49,11 +49,12 @@ import { sameTagColors, tagColorOf, tagColorTableOf } from './tag-colors.mjs'
 import { createSaver } from './save.mjs'
 import { createSplit } from './split.mjs'
 import { calloutSpec, checklistSpec, codeBlockSpec, commentSpec, currentFormat, headingSpec, horizontalRuleSpec, inlineSpec, lineKindSpec, linkSpec, tableSpec } from './toolbar.mjs'
-import { createConnectionWatch, createVersionWatch, newerToShow } from './connection.mjs'
-import { excerptFrom, linesFrom, selectedExcerpt, selectedLines } from './lines.mjs'
+import { createConnectionWatch, createUpdateNotice, createVersionWatch } from './connection.mjs'
+import { richText } from './rich-text.mjs'
+import { excerptFrom, linesFrom, pickedLines, selectedExcerpt, selectedLines } from './lines.mjs'
 import { aliasHits, bodyHits, lineParts } from './switcher-search.mjs'
 import { applyMention, headingTarget, mentionCandidates, mentionQuery, sectionsOf, unwritableCount, writablePath } from './mention.mjs'
-import { CHAT_TEXT_MAX, chipFromToken, chipLabel, chipToken, splitChips, tooLongBy, uniqueChips, withChips } from './chat-chips.mjs'
+import { CHAT_TEXT_MAX, chipFromToken, chipLabel, chipToken, createChipOff, splitChips, tooLongBy, uniqueChips, withChips } from './chat-chips.mjs'
 import { RESUME_GAP_MS, createLogTurns, reconnectPlan, waitingForPartner } from './chat-reconnect.mjs'
 import { slashCandidates, slashQuery } from './slash.mjs'
 import { beginTableCell, historyStep, showMenu } from './widgets.mjs'
@@ -97,7 +98,10 @@ function setRightOpen(open) {
 // 右の枠が操作中か（右の枠で使う）。左から ACTIVE で知らされる。
 let paneActive = false
 // 左の枠で使う。右の枠から OPENED と STATE で知らされた、右の枠のノートの様子。
-let rightState = { path: null, dirty: false, headings: null, lines: null, excerpt: '', related: false }
+let rightState = { path: null, dirty: false, headings: null, lines: null, pick: 0, excerpt: '', related: false }
+// この枠で行を選び直すたびに変わる数（pickedLines）。送った行のチップを、選び直すまで出さないために使う（0.1.19）。
+// 右の枠を開き直しても前と同じ数にならないように、時刻から始める。
+let pickCount = Date.now()
 // 右の枠の準備ができたら開いてもらうノート。分けた直後や、分けてすぐ右で開くときに使う。
 let rightWant = null
 // 右の枠が最後に知らせてきた、開いているノート。同じノートの OPENED は見出しの更新として扱う。
@@ -424,9 +428,9 @@ async function checkConnection() {
   const timer = setTimeout(() => controller.abort(), CHECK_TIMEOUT_MS)
   try {
     const { version, data } = await request('/api/health', { signal: controller.signal })
+    if (PANE !== 'right' && (data?.update || updateState.update)) setTimeout(() => syncUpdate().catch(() => {}), 0)
     if (versionWatch && version) setTimeout(() => versionWatch.seen(version).catch(() => {}), 0)
     if (languageWatch) setTimeout(() => syncLanguage().catch(() => {}), 0)
-    if (data) showUpdateNotice(data)
     return 'up'
   } catch {
     return 'down'
@@ -478,9 +482,10 @@ async function saveBeforeReload() {
   return 'saved'
 }
 
-// 版や言語が変わって読み込み直すとき、チャット欄に送らずに残していた文と、@ で選んだ札を退避する。チャット欄を組むとき（setupChatBox）に戻す（0.1.9 のレビュー）。
+// 版や言語が変わって読み込み直すとき、チャット欄に送らずに残していた文と、@ で選んだ札と、添付した画像を退避する。チャット欄を組むとき（setupChatBox）に戻す（0.1.9 のレビュー。画像は 0.1.19）。
 function reloadKeepingChat() {
   keepChatDraft(sessionStore, $('chat-input').value, pinnedChips())
+  keepChatImages(sessionStore, chatImages())
   location.reload()
 }
 
@@ -514,6 +519,151 @@ async function syncLanguage() {
   if (ok) await languageWatch?.seen(languageSettingOf(data))
 }
 
+// ---- 新しい版の知らせ（0.1.19。A-004 log-084） ----
+// health の update で新しい版があると分かったら、確認の設定も一緒に GET /api/update-check で読み、画面の上の知らせと設定の「新しい版」の欄に出す。
+// ダウンロードのあいだは、進み具合を出すために短い間隔で読む。右の枠では出さない。
+const UPDATE_POLL_MS = 500
+const UPDATE_TEXT = {
+  available: 'main.update.available',
+  downloading: 'main.update.downloading',
+  ready: 'main.update.ready',
+  manual: 'main.update.manual',
+  notArrived: 'main.update.notArrived',
+  failed: 'main.update.failed',
+  later: 'main.update.later',
+}
+const UPDATE_BUTTON = {
+  update: ['main.update.action.update', startUpdate],
+  retry: ['main.update.action.retry', startUpdate],
+  restart: ['main.update.action.restart', openRestart],
+  later: ['main.update.action.later', putOffUpdate],
+  close: ['main.close', putOffUpdate],
+}
+const RESTART_TEXT = {
+  saveFailed: 'main.restart.saveFailed',
+  quitting: 'main.restart.quitting',
+  asking: 'main.restart.asking',
+  waiting: 'main.restart.waiting',
+  notFound: 'main.restart.notFound',
+  offline: 'main.banner.offline',
+}
+// この画面を読み込んだときのサーバーのバージョン。
+let currentVersion = ''
+let updateState = { check: true, result: null }
+let updateTurn = 0
+let updateTimer = null
+
+// 保存できていないノートの下書きが残っていれば、その注意。アプリを終了すると下書きは消える。残っていなければ null。
+// 左右に分けているときは、下書きが戻る枠も書く（書いた枠で開かないと戻らないため）。
+function draftsLeft() {
+  let keys = []
+  try {
+    keys = Object.keys(localStorage)
+  } catch {
+    // 保存領域を読めなければ、下書きもない。
+  }
+  const open = Boolean(split?.isOpen())
+  const left = strandedDrafts(keys, vaultName, { left: canSave() ? currentPath : null, right: open && rightState.canSave ? rightState.path : null })
+  return [...new Set(left.map(({ path, pane }) => (open ? t(pane === 'right' ? 'main.restart.draftRight' : 'main.restart.draftLeft', { path }) : path)))]
+}
+
+function draftWarning(names) {
+  if (!names.length) return null
+  const box = document.createElement('div')
+  box.className = 'rich-warn'
+  const text = document.createElement('p')
+  text.textContent = t('main.restart.drafts')
+  const list = document.createElement('ul')
+  list.append(...names.map((name) => Object.assign(document.createElement('li'), { textContent: name })))
+  box.append(text, list)
+  return box
+}
+
+// 段階の表示（connection.mjs の updateView）を、文とボタンにして box に入れる。同じ内容なら触らない（選んでいるボタンとスクロールの位置を残すため）。
+// 自分で終了する手順（manual）には、残っている下書きの注意も入れる。再起動の確認の画面では、そこに出す（openRestart）。
+function drawUpdate(box, view) {
+  const drafts = view?.stage === 'manual' ? draftsLeft() : []
+  const shown = view ? JSON.stringify([view.version, view.stage, view.percent, drafts]) : ''
+  if (box.dataset.shown === shown) return
+  box.dataset.shown = shown
+  box.dataset.stage = view?.stage ?? ''
+  box.hidden = !view
+  if (!view) return box.replaceChildren()
+  const buttons = document.createElement('div')
+  buttons.className = 'update-actions'
+  buttons.append(...view.actions.map((action) => bannerButton(t(UPDATE_BUTTON[action][0]), UPDATE_BUTTON[action][1])))
+  // 先頭が主なボタン。「閉じる」だけのときは控えの見た目にする。
+  if (view.actions.length > 1) buttons.firstChild.className = 'primary'
+  const text = richText(t(UPDATE_TEXT[view.stage], { version: view.version, percent: view.percent, current: currentVersion }))
+  const warning = draftWarning(drafts)
+  if (warning) text.firstChild.after(warning)
+  box.replaceChildren(text, ...(view.actions.length ? [buttons] : []))
+}
+
+const updateNotice = createUpdateNotice({ store: sessionStore, show: (view) => drawUpdate($('update-notice'), view) })
+
+function takeUpdate(state) {
+  updateTurn += 1
+  updateState = state
+  updateNotice.seen(state)
+  hotkeySettings?.refreshUpdates()
+  clearTimeout(updateTimer)
+  if (state.update?.stage === 'downloading') updateTimer = setTimeout(() => syncUpdate().catch(() => {}), UPDATE_POLL_MS)
+}
+
+async function syncUpdate() {
+  const turn = updateTurn
+  const { ok, data } = await request('/api/update-check')
+  // 読んでいるあいだに、確認や設定の答えが先に届いていたら、古い答えを使わない。
+  if (ok && turn === updateTurn) takeUpdate(data)
+}
+
+async function startUpdate() {
+  const { ok, data } = await request('/api/update', { method: 'POST' }).catch(() => ({ ok: false }))
+  if (ok) takeUpdate({ ...updateState, update: data.update })
+  else await syncUpdate().catch(() => {})
+}
+
+// 「あとで」と「閉じる」。設定の画面で押したときは、どこから続けられるかの文が見えるように、設定の画面も閉じる。
+function putOffUpdate() {
+  updateNotice.later()
+  hotkeySettings?.close()
+}
+
+async function openRestart() {
+  const { version } = updateState.update // 確認の画面を開いたときの版。開いているあいだに次の版が見つかったら、サーバーが断る
+  await askRestart({
+    version,
+    unsent: Boolean($('chat-input').value.trim() || pinnedChips().length || chatImages().length),
+    drafts: draftWarning(draftsLeft()),
+    save: saveBeforeReload,
+    restart: async () => {
+      const { status, data } = await request('/api/restart-app', { method: 'POST', body: JSON.stringify({ version, language: language() }) })
+      return status === 202 ? 'quitting' : data?.error === 'app' ? 'notFound' : 'stale'
+    },
+    text: (stage) => t(RESTART_TEXT[stage]),
+  })
+  await syncUpdate().catch(() => {})
+}
+
+// 設定の「新しい版」の欄（hotkey-settings.mjs の updateSection の形）。
+const updateChoice = {
+  get current() {
+    return currentVersion
+  },
+  state: () => updateState,
+  draw: drawUpdate,
+  check: async () => {
+    const { ok, data } = await request('/api/update-check', { method: 'POST' }).catch(() => ({ ok: false }))
+    takeUpdate(ok ? data : { ...updateState, result: 'failed' })
+  },
+  setAutomatic: async (check) => {
+    const { ok, data } = await request('/api/update-check', { method: 'PUT', body: JSON.stringify({ check }) }).catch(() => ({ ok: false }))
+    if (ok) takeUpdate(data)
+    return ok ? { ok } : { ok, why: t('main.status.offline') }
+  },
+}
+
 function startConnectionWatch() {
   if (connectionWatch) return
   connectionWatch = createConnectionWatch({ check: checkConnection, onChange: connectionChanged })
@@ -525,38 +675,6 @@ function startConnectionWatch() {
 
 // タブを開いている間に1回だけ出すための印。中身は今までどおり notedock.portMovedShown。
 const PORT_MOVED_KEY = `${PRODUCT.toLowerCase()}.portMovedShown`
-
-// 新しい版のModが届いたのに、古い版のサーバーと画面を使っているときの知らせ（上の段のすぐ下）。
-// 閉じた版は、このタブではもう出さない（sessionStorage に覚える）。右の枠には出さない。
-const UPDATE_DISMISSED_KEY = `${PRODUCT.toLowerCase()}.updateDismissed`
-const updateText = (version) => t('main.notice.update', { version })
-
-function showUpdateNotice(health) {
-  if (PANE === 'right') return
-  let dismissed = null
-  try {
-    dismissed = sessionStorage.getItem(UPDATE_DISMISSED_KEY)
-  } catch {
-    // 覚えられないときは、閉じるまで出す。
-  }
-  const version = newerToShow(health, dismissed)
-  const notice = $('update-notice')
-  if (!version) {
-    notice.hidden = true
-    return
-  }
-  if (!notice.hidden && notice.dataset.version === version) return
-  notice.dataset.version = version
-  notice.replaceChildren(document.createTextNode(updateText(version)), bannerButton(t('main.close'), () => {
-    notice.hidden = true
-    try {
-      sessionStorage.setItem(UPDATE_DISMISSED_KEY, version)
-    } catch {
-      // 覚えられなくても、今は閉じる。
-    }
-  }))
-  notice.hidden = false
-}
 
 function showPortMovedOnce(health) {
   if (!health.portMoved) return
@@ -1187,21 +1305,22 @@ const tableWidthKey = (path) => path.normalize('NFC')
 function tableWidthsOf(path) {
   return {
     get: (key) => tableWidthsFor(tableWidthCache.get(tableWidthKey(path)), key, key.present),
-    save: (key, widths) => saveTableWidths(path, key, widths),
+    total: (key) => tableTotalFor(tableWidthCache.get(tableWidthKey(path)), key, key.present),
+    save: (key, widths, total) => saveTableWidths(path, key, widths, total),
   }
 }
 
-async function saveTableWidths(path, key, widths) {
+async function saveTableWidths(path, key, widths, total = null) {
   const cacheKey = tableWidthKey(path)
   const entries = tableWidthCache.get(cacheKey)
   // 見出しを直した・列を足した前の覚えが当たっていたら、それも差し替える（同じ表の覚えを2つ残さない）。
   const picked = pickTableEntry(entries, key, key.present)
   const from = picked ? { head: picked.head, nth: picked.nth ?? 0 } : null
   const { index, nth, head } = key
-  tableWidthCache.set(cacheKey, rememberTableWidths(entries, key, widths, from))
+  tableWidthCache.set(cacheKey, rememberTableWidths(entries, key, widths, from, total))
   let result = null
   try {
-    result = await request('/api/table-widths', { method: 'PUT', body: JSON.stringify({ path, index, nth, head, widths, from }) })
+    result = await request('/api/table-widths', { method: 'PUT', body: JSON.stringify({ path, index, nth, head, widths, from, total }) })
   } catch {
     // 下で知らせる。
   }
@@ -1217,6 +1336,7 @@ function onUpdate(update) {
     if (PANE === 'right' && paneActive) schedulePaneOutline()
     scheduleTimelineText()
   }
+  if (pickedLines(update)) pickCount += 1
   if (update.docChanged || update.selectionSet) {
     scheduleState()
     syncToolbar()
@@ -1307,6 +1427,8 @@ function applyMode(requested) {
 }
 
 const CLEAN_STATES = new Set(['saved', 'updated', 'readonly'])
+// 開いているノートを、このまま保存できるか（書いている途中でも、止まっていなければ保存できる）。
+const canSave = () => Boolean(saver) && ['saved', 'updated', 'dirty', 'saving'].includes($('status').dataset.state)
 
 const CHAT_POLL_MS = 1500
 // つなぎ直したときの「〇〇につなぎました」をチャット欄に出しておく長さ（0.1.18。AI の判断。読み終えられる長さ）。
@@ -1382,9 +1504,9 @@ function readerView(parent, text) {
 const MENTION_FRESH_MS = 5000
 function editorForMention() {
   // 右の枠で、左とは別のノートの行を選んでいるときだけ、候補にノートの名前を添える（other）。
-  if (rightActive()) return { path: rightState.path, lines: rightState.lines, dirty: rightState.dirty, excerpt: rightState.excerpt, other: rightState.path !== currentPath }
+  if (rightActive()) return { path: rightState.path, lines: rightState.lines, pane: 'right', pick: rightState.pick, dirty: rightState.dirty, excerpt: rightState.excerpt, other: rightState.path !== currentPath }
   if (!currentPath || !view) return { path: null, lines: null, dirty: false }
-  return { path: currentPath, lines: selectedLines(view.state), dirty: !CLEAN_STATES.has($('status').dataset.state), excerpt: selectedExcerpt(view.state), other: false }
+  return { path: currentPath, lines: selectedLines(view.state), pane: 'left', pick: pickCount, dirty: !CLEAN_STATES.has($('status').dataset.state), excerpt: selectedExcerpt(view.state), other: false }
 }
 function noteIsDirty(path) {
   if (!path) return false
@@ -1627,6 +1749,9 @@ let putInChat = null
 let refreshChatChips = null
 // @ で選んだ札。読み込み直す前に退避する（reloadKeepingChat）。setupChatBox が作る。
 let pinnedChips = () => []
+// 添付した画像。退避と、読み込み直したあとに戻す処理（0.1.19）。setupChatBox が作る。
+let chatImages = () => []
+let restoreChatImages = () => {}
 // @ の候補のうち、札にするもの（選んでいる行・開いているノート・ほかのノート・見出し）。スラッシュコマンドは今までどおり入力欄に入れる。
 const MENTION_CHIP_KINDS = new Set(['selection', 'current', 'note', 'heading'])
 
@@ -1675,7 +1800,7 @@ function setupChatBox() {
     input.style.overflowY = want > max ? 'auto' : 'hidden'
   }
   input.addEventListener('input', sizeInput)
-  // 版や言語が変わって読み込み直す前に退避した文を戻す（reloadKeepingChat）。添付した画像は戻さない。
+  // 版や言語が変わって読み込み直す前に退避した文を戻す（reloadKeepingChat）。添付した画像は、見本を読む鍵が届いてから戻す（restoreChatImages）。
   const draft = takeChatDraft(sessionStore)
   if (draft && !input.value) {
     input.value = draft
@@ -1691,23 +1816,22 @@ function setupChatBox() {
     sizeInput()
   }).observe(input)
   let commands = [] // Mod が log.json に入れたスラッシュコマンドの一覧（古い Mod なら空）
-  // 入力欄の上の札（0.1.18、log-076）。エディターで選んでいる行は自分で札になり、× で外せる（外した選択は、選び直すまで出さない）。
+  // 入力欄の上の札（0.1.18、log-076）。エディターで選んでいる行は自分で札になり、× で外せる。
+  // 送ったときも外す（0.1.19、log-081 の 2A）。外した札は、行を選び直すまで出さない（createChipOff）。
   // @ で選んだノートや行も札にする。送るときに、札の場所を文の頭に付ける（withChips）。
   const chipsBox = $('chat-chips')
   // 読み込み直す前に退避した札を戻す。退避するのは @ で選んだ札だけ。選んでいる行の札と × で外した印は、読み込み直すとエディターの選択が消えるので覚えない。
   let pinned = takeChatDraftChips(sessionStore)
   pinnedChips = () => pinned
-  let dismissed = ''
+  const chipOff = createChipOff()
   const autoChip = () => {
     const editor = editorForMention()
     if (!editor.path || !editor.lines || !writablePath(editor.path)) return null
-    return { path: editor.path, from: editor.lines.from, to: editor.lines.to, auto: true }
+    return { path: editor.path, from: editor.lines.from, to: editor.lines.to, auto: true, pane: editor.pane, pick: editor.pick }
   }
   const currentChips = () => {
     const auto = autoChip()
-    // 何も選んでいなくなったら、外した印も忘れる（同じ行を選び直したら、また札にする）。
-    if (!auto) dismissed = ''
-    return uniqueChips([...(auto && chipToken(auto) !== dismissed ? [auto] : []), ...pinned])
+    return uniqueChips([...(chipOff.shown(auto) ? [auto] : []), ...pinned])
   }
   const drawChips = () => {
     const list = currentChips()
@@ -1717,7 +1841,7 @@ function setupChatBox() {
           const key = chipToken(chip)
           pinned = pinned.filter((other) => chipToken(other) !== key)
           const auto = autoChip()
-          if (auto && chipToken(auto) === key) dismissed = key
+          if (auto && chipToken(auto) === key) chipOff.hide(auto)
           drawChips()
           input.focus()
         }),
@@ -1749,7 +1873,6 @@ function setupChatBox() {
   refreshChatChips = drawChips
   const mentions = setupMentions(input, () => commands, (chip) => {
     pinned = uniqueChips([...pinned, chip])
-    if (chipToken(chip) === dismissed) dismissed = ''
     drawChips()
   })
   drawChips()
@@ -2320,6 +2443,11 @@ function setupChatBox() {
     )
     recheckLength()
   }
+  chatImages = () => images
+  restoreChatImages = () => {
+    images = [...takeChatImages(sessionStore), ...images]
+    showImages()
+  }
   const addImages = async (list) => {
     for (const file of list) {
       if (!CHAT_IMAGE_TYPES.has(file.type)) continue
@@ -2379,6 +2507,7 @@ function setupChatBox() {
     // 長すぎるときは、切って送らずに知らせる。文・札・画像は残す。
     const text = outgoing()
     if (sayTooLong(text)) return
+    const sentLines = autoChip()
     const at = Date.now()
     sending = true
     syncSend()
@@ -2399,6 +2528,7 @@ function setupChatBox() {
     sizeInput()
     mentions.close()
     pinned = []
+    chipOff.hide(sentLines)
     drawChips()
     images = []
     showImages()
@@ -2439,8 +2569,10 @@ function sendState(extra = {}) {
       type: MSG.STATE,
       path: open ? currentPath : null,
       lines: open ? selectedLines(view.state) : null,
+      pick: pickCount,
       excerpt: open ? selectedExcerpt(view.state) : '',
       dirty: open && !CLEAN_STATES.has($('status').dataset.state),
+      canSave: open && canSave(),
       ...(extra.askChat ? { askChat: extra.askChat } : {}),
     })
     return Promise.resolve(null)
@@ -5136,6 +5268,7 @@ async function openHotkeys() {
   } catch {
     // 読めなければ、前に読んだ値のまま開く。
   }
+  await syncUpdate().catch(() => {})
   // デイリーノートの置き場の欄に出す、今の置き場（A-004 log-038）。
   await drawCalendar().catch(() => {})
   if (hotkeySettings) return
@@ -5144,7 +5277,7 @@ async function openHotkeys() {
     layout: () => periodicState?.dailyLayout,
     choose: choosePeriodicRoot,
   }
-  hotkeySettings = openHotkeySettings({ current: currentHotkeys, check: checkHotkey, change: changeHotkey, mac: IS_MAC, language: languageChoice, noteWidth: noteWidthSetting, periodic, ask: (text) => putInChat?.(text), onClose: () => { hotkeySettings = null } })
+  hotkeySettings = openHotkeySettings({ current: currentHotkeys, check: checkHotkey, change: changeHotkey, mac: IS_MAC, language: languageChoice, updates: updateChoice, noteWidth: noteWidthSetting, periodic, ask: (text) => putInChat?.(text), onClose: () => { hotkeySettings = null } })
 }
 
 // 使えなかったキーの理由を、閉じるボタン付きのお知らせで出す。文が前と同じなら出し直さない。右の枠では出さない（左が同じ設定を読んで出す）。
@@ -6084,7 +6217,7 @@ async function closeSplit() {
   setRightOpen(false)
   rightWant = null
   rightShown = null
-  rightState = { path: null, dirty: false, headings: null, lines: null, excerpt: '', related: false }
+  rightState = { path: null, dirty: false, headings: null, lines: null, pick: 0, excerpt: '', related: false }
   syncSplitButton()
   if (reloadAfterSplit) {
     reloadAfterSplit = false
@@ -6170,7 +6303,9 @@ function receiveFromRight(data) {
   } else if (data.type === MSG.STATE) {
     rightState.path = typeof data.path === 'string' ? data.path : null
     rightState.dirty = Boolean(data.dirty)
+    rightState.canSave = data.canSave === true
     rightState.lines = linesFrom(data.lines)
+    rightState.pick = data.pick
     rightState.excerpt = excerptFrom(data.excerpt)
     refreshChatChips?.()
     if (data.askChat) {
@@ -6466,11 +6601,13 @@ async function start() {
   if (reply.status === 401) return
   const health = reply.data
   setFileKey(health.fileKey)
+  if (PANE !== 'right') restoreChatImages()
   await syncAppearance()
   darkScheme.addEventListener('change', applyTheme)
   setInterval(syncAppearance, APPEARANCE_POLL_MS)
   vaultName = health.rootId
   rootId = health.rootId
+  currentVersion = reply.version ?? ''
   startVersionWatch(reply.version)
   startLanguageWatch()
   startConnectionWatch()
@@ -6481,6 +6618,7 @@ async function start() {
     await startRight()
     return
   }
+  if (health.update) syncUpdate().catch(() => {})
   filesOpen = new Set(storage.get(`files-open:${vaultName}`, []))
   // 640px 以下の窓では、右の列が本文に重なる。広い窓で出したことを覚えていても、開いたときは右の列を閉じておく
   // （覚えた値は書き換えない。上の段のボタンで出せる。A-004 proposals.md の24）。
@@ -6527,7 +6665,6 @@ async function start() {
     renderStart()
   }
   showPortMovedOnce(health)
-  showUpdateNotice(health)
   setInterval(() => {
     refreshNotes()
     drawCalendar().catch(() => {})

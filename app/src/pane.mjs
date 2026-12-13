@@ -80,6 +80,16 @@ export function pickDraft({ pane, left, right, rightOpen }) {
   return { draft: null, removeRight: false }
 }
 
+// 保存できずに残っている一時保存（アプリを終了すると消える）を { path, pane } で返す。keys は保存領域の全部のキー、
+// open は左右の枠で今開いていて保存できるノート（なければ null）。一時保存は書いた枠で開き直したときに戻るので、枠ごとに見る。
+export function strandedDrafts(keys, vault, open) {
+  const head = draftKey(vault, '', 'left')
+  return keys
+    .filter((key) => key.startsWith(head))
+    .map((key) => (key.endsWith(':right') ? { path: key.slice(head.length, -':right'.length), pane: 'right' } : { path: key.slice(head.length), pane: 'left' }))
+    .filter(({ path, pane }) => open[pane] !== path)
+}
+
 // 返事を待つ頼みごとの控え。頼みごとごとに id を付け、返事は同じ id の待ちだけを解く
 // （待ちが切れたあとに遅れて来た古い返事で、次の頼みごとの待ちを解かないように）。
 // id は、枠を読み込み直しても前の頼みごとと重ならないよう、作った時刻と乱数から始める。

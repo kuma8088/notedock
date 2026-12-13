@@ -131,6 +131,35 @@ export function takeChatDraftChips(store) {
   }
 }
 
+// 添付した画像の場所と名前（0.1.19）。文や札とは別の名前で退避し、前の版の画面が退避したものも今までどおり読めるようにする。
+// 中身はサーバーの作業フォルダーにあるので退避せず、見本は chatImageUrl で読む。
+const CHAT_DRAFT_IMAGES_KEY = 'notedock-chat-draft-images'
+const CHAT_IMAGE_NAME_RE = /^\d+-[0-9a-f]{8}\.(png|jpe?g|gif|webp)$/ // server/app.mjs の GET /api/chat-image と同じにする
+
+export function keepChatImages(store, images) {
+  try {
+    if (images.length) store?.setItem(CHAT_DRAFT_IMAGES_KEY, JSON.stringify(images.map(({ path, name }) => ({ path, name }))))
+    else store?.removeItem(CHAT_DRAFT_IMAGES_KEY)
+  } catch {
+    // 保存領域が使えなければ、戻せない（0.1.18 までと同じ）。
+  }
+}
+
+// 退避した画像。読めない中身と、サーバーが付けた名前の形でない場所は捨てる。setFileKey のあとに呼ぶ（見本のアドレスに鍵が要るため）。
+export function takeChatImages(store) {
+  try {
+    const saved = JSON.parse(store?.getItem(CHAT_DRAFT_IMAGES_KEY) ?? '[]')
+    store?.removeItem(CHAT_DRAFT_IMAGES_KEY)
+    return saved.flatMap((item) => {
+      const file = typeof item?.path === 'string' ? item.path.split(/[\\/]/).pop() : ''
+      if (!CHAT_IMAGE_NAME_RE.test(file)) return []
+      return [{ path: item.path, name: typeof item.name === 'string' ? item.name : file, preview: chatImageUrl(file) }]
+    })
+  } catch {
+    return []
+  }
+}
+
 // 結び付けの合図は、引き換えが済むまでタブの中（sessionStorage）に退避する。アドレスから消したあとや、
 // 合言葉がまだ無くて引き換えられなかったあと（読み込み直しても）、もう一度引き換えられるようにするため。
 const CHAT_BIND_KEY = 'notedock-chat-bind'

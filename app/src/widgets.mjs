@@ -827,10 +827,13 @@ export class TableWidget extends WidgetType {
     const key = this.key
     if (sizes && key) {
       wrap.noteWidths = sizes.get(key)
+      wrap.noteTotal = sizes.total(key)
+      wrap.noteIndex = key.index
       applyColumnWidths(table, wrap.noteWidths)
-      const grips = columnGrips(view, wrap, table, (widths) => {
+      const grips = columnGrips(view, wrap, table, (widths, total) => {
         wrap.noteWidths = widths
-        sizes.save(key, widths)
+        wrap.noteTotal = total
+        sizes.save(key, widths, total)
       })
       scroller.append(grips.layer)
       wrap.append(zoomButton(table))
@@ -839,6 +842,17 @@ export class TableWidget extends WidgetType {
       onTable.observe(table)
       const onEditor = new ResizeObserver(() => layoutWideTable(view, wrap))
       onEditor.observe(view.scrollDOM)
+      // 本文の左右に空きがあるあいだは、窓の幅や右の列が変わっても scrollDOM の内側（左右の padding を除いた幅）は変わらない。外側の幅も見る。
+      onEditor.observe(view.dom)
+      // マスの編集が表の外へ移ったら、編集中は変えなかった自動の幅を決め直す（次のマスへ移っただけなら変えない）。
+      wrap.addEventListener('focusout', () => requestAnimationFrame(() => {
+        if (!wrap.querySelector('.cm-cell-editing')) layoutWideTable(view, wrap)
+      }))
+      // マスの画像は、表を測ったあとで読み込まれて大きさが決まる。読み込んだら測り直す（load は上へ伝わらないので、下りで受ける）。
+      wrap.addEventListener('load', () => {
+        wrap.noteAuto = null
+        layoutWideTable(view, wrap)
+      }, true)
       wrap.noteStop = () => {
         onTable.disconnect()
         onEditor.disconnect()

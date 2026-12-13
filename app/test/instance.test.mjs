@@ -675,6 +675,12 @@ test('起動するとVault別フォルダーにroot.txtを作り、バックア�
   }
 })
 
+// --watch-parent で起動するテストが GitHub へ確認に行かないように、自動の確認を切っておく（0.1.19）。
+function noUpdateCheck(stateDir) {
+  fs.mkdirSync(stateDir, { recursive: true })
+  fs.writeFileSync(path.join(stateDir, 'update-settings.json'), '{"check":false}')
+}
+
 // 起動元（sh）の下でサーバーを起動し、起動の途中で起動元を強制終了する。サーバーのプロセス番号を返す。
 async function startUnderDoomedParent(args, killAfterMs) {
   const dir = tempDir('inst-parent-')
@@ -703,6 +709,7 @@ test('起動の途中で起動元が終わっても、起動し終えたサー�
   const root = tempDir('inst-orphan-root-')
   const stateDir = path.join(tempDir('inst-orphan-state-'), 'state')
   const vaultDir = vaultDirOf(stateDir, vaultIdOf(canonicalRoot(root)))
+  noUpdateCheck(stateDir)
   const pid = await startUnderDoomedParent(['--root', root, '--state-dir', stateDir, '--watch-parent', '--no-token'], 400)
   try {
     const info = await waitFor(() => {
@@ -722,6 +729,7 @@ test('ロックを待っている間に起動元が終わっても、待ち終�
   const stateDir = path.join(tempDir('inst-orphan-wait-state-'), 'state')
   const vaultDir = vaultDirOf(stateDir, vaultIdOf(canonicalRoot(root)))
   fs.mkdirSync(vaultDir, { recursive: true })
+  noUpdateCheck(stateDir)
   // 動いているが答えない持ち主。サーバーはロックを最大25秒待つ。
   const holder = stopOnExit(spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' }))
   const nonce = plantLock(vaultDir, holder.pid)

@@ -94,7 +94,9 @@ try {
 // server.json は残す。起動し直したとき、同じVaultとポートなら同じ合言葉を使い続け、開いているタブが止まらないようにするため。
 // 残ったserver.jsonのポートはもう答えないので、次の起動の確かめ（isServingCheck）は false になり、すぐ動き出せる。
 let lock = null
+let app = null
 process.on('exit', () => {
+  app?.updater.stop()
   lock?.release()
 })
 
@@ -123,7 +125,7 @@ try {
 
 const fixedPort = values.port === undefined ? undefined : Number(values.port)
 const preferred = preferredPort(vaultId)
-const app = createApp({
+app = createApp({
   root,
   backupDir,
   stateDir,
@@ -152,5 +154,7 @@ try {
   console.error(t('server.cli.listenFailed', { message: error.message }))
   process.exit(1)
 }
+// 新しい版の自動の確認。Mod から起動したときだけ始める（テストや手で起動したサーバーが GitHub に行かないようにするため）。
+if (values['watch-parent']) app.updater.start()
 console.log(`NoteDock: http://127.0.0.1:${server.address().port}/ root=${root}`)
 if (!values['no-token']) console.log(t('server.cli.openFromClaude'))

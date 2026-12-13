@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { test } from 'node:test'
 
-import { CHAT_PARTNER_TEXT, keepChatDraft, markKeyRefused, needTicketUrl, sendFailText, takeChatDraft, takeChatDraftChips, takeKeyRefused } from '../src/access.mjs'
+import { CHAT_PARTNER_TEXT, keepChatDraft, keepChatImages, markKeyRefused, needTicketUrl, sendFailText, setFileKey, takeChatDraft, takeChatDraftChips, takeChatImages, takeKeyRefused } from '../src/access.mjs'
 import { t } from '../src/i18n/index.mjs'
 
 // 開けない画面が need-ticket に付ける印。鍵を断られたときだけ hadKey=1。
@@ -148,6 +148,51 @@ test('チャット欄の札：0.1.17 が退避した文だけのとき、読め�
   assert.deepEqual(takeChatDraftChips(undefined), [])
 })
 
+// 添付した画像も退避して戻す（0.1.19）。
+test('チャット欄の画像：場所と名前だけを退避し、読み込み直しのあと1回だけ取り出せる。見本はサーバーから鍵付きで読む', () => {
+  const store = fakeStore()
+  const mac = { path: '/S/Note Dock/vaults/x/chat-images/1800000000000-0a1b2c3d.png', name: '画面.png', preview: 'data:image/png;base64,AAAA' }
+  const win = { path: 'C:\\S\\chat-images\\1800000000001-0a1b2c3e.jpg', name: 'b.jpg', preview: 'data:,' }
+  assert.deepEqual(takeChatImages(store), [])
+  keepChatImages(store, [mac, win])
+  assert.ok(!store.getItem('notedock-chat-draft-images').includes('data:'), '画像の中身は覚えない')
+  setFileKey('KEY')
+  try {
+    assert.deepEqual(takeChatImages(store), [
+      { path: mac.path, name: '画面.png', preview: '/api/chat-image?file=1800000000000-0a1b2c3d.png&k=KEY' },
+      { path: win.path, name: 'b.jpg', preview: '/api/chat-image?file=1800000000001-0a1b2c3e.jpg&k=KEY' },
+    ])
+  } finally {
+    setFileKey('')
+  }
+  assert.deepEqual(takeChatImages(store), [], '2回は戻さない')
+  keepChatImages(store, [mac])
+  keepChatImages(store, [])
+  assert.deepEqual(takeChatImages(store), [], '外してから読み込み直したら、前の画像を戻さない')
+  // 文と札の退避（前の版の画面も読む名前）は変えない。
+  keepChatDraft(store, '文', [{ path: 'a.md' }])
+  keepChatImages(store, [mac])
+  assert.equal(takeChatDraft(store), '文')
+  assert.deepEqual(takeChatDraftChips(store), [{ path: 'a.md' }])
+})
+
+test('チャット欄の画像：決まった形でない名前と、読めない中身は捨てる', () => {
+  const good = '/S/chat-images/1800000000000-0a1b2c3d.webp'
+  for (const bad of ['', '{', 'null', '3', '{"path":"x"}']) {
+    const store = fakeStore()
+    store.setItem('notedock-chat-draft-images', bad)
+    assert.deepEqual(takeChatImages(store), [], bad)
+  }
+  const some = fakeStore()
+  const paths = ['/etc/passwd', '/S/chat-images/a.png', `${good}/../x`, `${good}.html`, '/S/1800000000000-0A1B2C3D.png', '/S/1800000000000-0a1b2c3d.svg', 5, null, good]
+  some.setItem('notedock-chat-draft-images', JSON.stringify([null, 1, ...paths.map((path) => ({ path, name: 7 }))]))
+  assert.deepEqual(takeChatImages(some), [{ path: good, name: '1800000000000-0a1b2c3d.webp', preview: '/api/chat-image?file=1800000000000-0a1b2c3d.webp' }])
+  const broken = { getItem() { throw new Error('x') }, setItem() { throw new Error('x') }, removeItem() { throw new Error('x') } }
+  keepChatImages(broken, [{ path: good, name: 'a' }])
+  assert.deepEqual(takeChatImages(broken), [])
+  assert.deepEqual(takeChatImages(undefined), [])
+})
+
 test('チャット欄の書きかけ：言語と版の読み込み直しの前に退避し、チャット欄を組むときに戻す（main.mjs のソース）', () => {
   const main = fs.readFileSync(new URL('../src/main.mjs', import.meta.url), 'utf8')
   const watches = [...main.matchAll(/(versionWatch|languageWatch) = createVersionWatch\(\{[\s\S]*?\n  \}\)/g)]
@@ -160,4 +205,8 @@ test('チャット欄の書きかけ：言語と版の読み込み直しの前�
   // 退避するのも戻すのも、@ で選んだ札（pinned）だけ。
   assert.match(box, /let pinned = takeChatDraftChips\(sessionStore\)/)
   assert.match(box, /pinnedChips = \(\) => pinned/)
+  // 画像は、見本を読む鍵（setFileKey）が届いてから戻す。
+  assert.match(keep, /keepChatImages\(sessionStore, chatImages\(\)\)\n  location\.reload\(\)/)
+  assert.match(box, /chatImages = \(\) => images\n/)
+  assert.match(main, /setFileKey\(health\.fileKey\)\n  if \(PANE !== 'right'\) restoreChatImages\(\)/)
 })

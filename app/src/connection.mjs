@@ -124,9 +124,67 @@ export function createVersionWatch({ loaded, save, reload, notify }) {
   }
 }
 
-// health の newer（Modが見つけた、このサーバーより新しい版）を、上の段の下の知らせに出すかを決める。
-// このタブで閉じた版（dismissed）は出さない。出さないときは null。
-export function newerToShow(health, dismissed) {
-  const version = health?.newer
-  return typeof version === 'string' && version !== '' && version !== dismissed ? version : null
+// 新しい版の段階（サーバーの update.mjs の status）ごとに出すボタン（0.1.19）。画面の上の知らせと設定の「新しい版」の欄で同じものを使う。
+// 文は、段階ごとに main.mjs の UPDATE_TEXT で引く。ここにない段階（settling）では何も出さない。
+const UPDATE_ACTIONS = {
+  available: ['update', 'later'],
+  downloading: [],
+  ready: ['restart', 'later'],
+  manual: ['close'],
+  notArrived: ['restart', 'later'],
+  failed: ['retry', 'later'],
+}
+
+export function updateView(update) {
+  if (!update || !Object.hasOwn(UPDATE_ACTIONS, update.stage)) return null
+  return { stage: update.stage, version: update.version, percent: update.percent, actions: UPDATE_ACTIONS[update.stage] }
+}
+
+// 設定の「新しい版」の欄に出すもの。state は GET /api/update-check の答え。note は i18n/hotkey-settings.mjs の hotkey-settings.update.* の名前か null。
+export function updateSettings({ result, update }) {
+  const note = result === 'failed' ? 'checkFailed' : update ? null : result === 'ok' ? 'none' : 'notChecked'
+  return { view: updateView(update), note }
+}
+
+// 画面の上の知らせ。「あとで」と「閉じる」は、版と段階の組でこのタブに覚える。段階が進めば、また出る。
+// 押したあとの10秒は、どこから続けられるかを出す（段階は 'later'）。
+// 自動の確認を切っているときは出さない。開き直しても入らなかったとき（notArrived）だけは、再起動の確認の画面で約束しているので出す。
+const UPDATE_LATER_KEY = 'notedock-update-later'
+const UPDATE_LATER_MS = 10_000
+
+export function createUpdateNotice({ store, show, setTimer = setTimeout, clearTimer = clearTimeout }) {
+  let put = []
+  try {
+    const saved = JSON.parse(store?.getItem(UPDATE_LATER_KEY) ?? '[]')
+    if (Array.isArray(saved)) put = saved
+  } catch {
+    // 読めなければ、何も押していないことにする。
+  }
+  let view = null
+  let timer = null
+  const mark = (of) => `${of.version} ${of.stage}`
+  return {
+    seen({ check, update }) {
+      view = updateView(update)
+      const wanted = view && (check || view.stage === 'notArrived') && !put.includes(mark(view)) ? view : null
+      if (!wanted && timer !== null) return
+      clearTimer(timer)
+      timer = null
+      show(wanted)
+    },
+    later() {
+      if (view) put = [...put.filter((one) => one !== mark(view)), mark(view)]
+      try {
+        store?.setItem(UPDATE_LATER_KEY, JSON.stringify(put))
+      } catch {
+        // 覚えられなくても、この画面のあいだは出さない。
+      }
+      clearTimer(timer)
+      timer = setTimer(() => {
+        timer = null
+        show(null)
+      }, UPDATE_LATER_MS)
+      show({ stage: 'later', actions: [] })
+    },
+  }
 }

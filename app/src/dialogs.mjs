@@ -1,5 +1,6 @@
 // ブラウザパネルでは標準の入力ダイアログが使えない場合があるので、自前の小さな画面で聞く。
 import { t } from './i18n/index.mjs'
+import { richText } from './rich-text.mjs'
 
 function open(build) {
   return new Promise((resolve) => {
@@ -103,6 +104,69 @@ export function askConfirm(message, yes = t('dialogs.yes')) {
     label.textContent = message
     dialog.append(label, actions(button(t('dialogs.cancel'), () => finish(false)), button(yes, () => finish(true), true)))
   }).then(Boolean)
+}
+
+// 「再起動する」を押したあとの進み方（0.1.19）。保存しきれなければ、サーバーに頼まない。
+// save は 'saved' のときだけ先へ進む。restart はサーバーの答え（'quitting'・'notFound'・'stale'）。show(段階) で画面を変える。
+const ASKING_MS = 5000 // アプリの確認の画面の選び方を出すまで（AIの判断。確認がなければ、その前に終了する）
+const WAITING_MS = 120_000 // まだ再起動していないと出すまで。server/restart.mjs が、聞かずに開き直すのをやめる長さと同じ
+
+export async function runRestart({ save, restart, show, setTimer = setTimeout }) {
+  const result = await save().catch(() => 'failed')
+  if (result !== 'saved') return show('saveFailed')
+  const answer = await restart().catch(() => 'offline')
+  show(answer)
+  if (answer !== 'quitting') return
+  setTimer(() => show('asking'), ASKING_MS)
+  setTimer(() => show('waiting'), WAITING_MS)
+}
+
+// 窓を閉じられない段階。選び方を出したあとは、「キャンセル」や「Claude を待つ」を選んだ人が続きを書けるように、いつでも閉じられる。
+export const restartHolds = (stage) => stage === 'quitting'
+
+// Claude アプリを再起動するかを聞く。version は取り込む版、unsent はチャット欄に送っていないものがあるか、drafts は残っている下書きの注意の枠（なければ null）、text(段階) は押したあとに出す文。
+// 初めに「やめる」を選んでおくので、Enter を押しただけでは再起動しない。頼んだあとは、アプリが終了するか、5秒後に「閉じる」が出るまで閉じない。
+export function askRestart({ version, unsent, drafts, save, restart, text }) {
+  return open((dialog, finish) => {
+    dialog.classList.add('restart-ask')
+    dialog.tabIndex = -1
+    const title = document.createElement('p')
+    title.className = 'dialog-title'
+    title.textContent = t('dialogs.restart.title')
+    const body = richText(t('dialogs.restart.body', { version }))
+    body.querySelector('ul').before(...(unsent ? richText(`**${t('dialogs.restart.unsent')}**`).children : []), ...(drafts ? [drafts] : []))
+    const status = document.createElement('div')
+    status.setAttribute('role', 'status')
+    let locked = false
+    const cancel = button(t('dialogs.cancel'), () => finish(null))
+    cancel.autofocus = true
+    const go = button(t('dialogs.restart.ok'), () => {
+      locked = true
+      cancel.disabled = go.disabled = true
+      runRestart({ save, restart, show })
+    }, true)
+    const close = button(t('main.close'), () => finish(null), true)
+    const box = actions(cancel, go)
+    const show = (stage) => {
+      if (stage === 'stale') return finish(null) // 段階が変わっていた。画面の上の知らせが、新しい段階を出す。
+      title.hidden = body.hidden = true
+      status.replaceChildren(richText(text(stage)))
+      locked = restartHolds(stage)
+      box.replaceChildren(...(locked ? [] : [close]))
+      box.hidden = locked
+      // ボタンが消えても、選ばれている所を窓の中に残す。外へ出ると、Esc を2回続けて押したときにブラウザーが窓を閉じる。
+      if (locked) dialog.focus()
+      else close.focus()
+    }
+    const hold = (event) => {
+      if (!locked || (event.type === 'keydown' && event.key !== 'Escape')) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    }
+    dialog.addEventListener('keydown', hold)
+    dialog.addEventListener('cancel', hold)
+    dialog.append(title, body, status, box)
+  })
 }
 
 // 置き場所を選ぶ部品。今いる場所、1つ下の階層のフォルダー、名前で探す欄、最近使った場所を出す。
