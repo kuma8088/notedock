@@ -3,8 +3,8 @@ import type { Target } from './target'
 export const VERSION = "0.1.20"
 export const BASE_URL = "https://github.com/kuma8088/notedock/releases/download/server-v0.1.20/"
 export const ASSETS: Partial<Record<Target, { file: string; size: number; sha256: string }>> = {
-  "aarch64-apple-darwin": { file: "notedock-server-aarch64-apple-darwin", size: 78529634, sha256: "5fa38baa688511dbfe5c168f994ebefc8bbe5f06f24f9742bbaf5b83641a693f" },
-  "x86_64-apple-darwin": { file: "notedock-server-x86_64-apple-darwin", size: 90818811, sha256: "57ba78b27bb3539b268d626db1dbc4f24adddea19502791575a5b6088a2f175b" },
-  "aarch64-pc-windows-msvc": { file: "notedock-server-aarch64-pc-windows-msvc.exe", size: 83822750, sha256: "6171b5746541e1cc59551c9df8d9c4e9ee46b5fec7538b375f51287b83183d0f" },
-  "x86_64-pc-windows-msvc": { file: "notedock-server-x86_64-pc-windows-msvc.exe", size: 90689181, sha256: "0a77cfe283ad000d242ea94b0e6c2386b0c2850e6ec55e0d4fe9eb0d6ae25756" },
+  "aarch64-apple-darwin": { file: "notedock-server-aarch64-apple-darwin", size: 78529634, sha256: "6ac9e39c3138eb815cc8f6235183ec56d4efdab5166cab1ec2b581f0423716ba" },
+  "x86_64-apple-darwin": { file: "notedock-server-x86_64-apple-darwin", size: 90827921, sha256: "2e85aff4603133847c51c7e397fd979d5dea2682d0158d70d9b4665cb4b065a8" },
+  "aarch64-pc-windows-msvc": { file: "notedock-server-aarch64-pc-windows-msvc.exe", size: 83831860, sha256: "895be96573953003fae52e794b88a8ef850fc27046a7809c9781a39d63e05161" },
+  "x86_64-pc-windows-msvc": { file: "notedock-server-x86_64-pc-windows-msvc.exe", size: 90698291, sha256: "a18a5b1ff830760422daac8d4650ac305e887d33e5c364e802615c3925322248" },
 }
