@@ -3,6 +3,7 @@
 // 登録される正式な名前は mcp__notedock__<name>。plugin.json の名前を変えたら、register.ts のフックの名前も直す。
 // 中身は $ を使わない。読む・書く・差し替える・問い合わせるは ToolIo の口を通す（register.ts の ioFor がつなぐ）。
 import { appearanceProblem, COLOR_KEYS, mergeLook } from './appearance'
+import { SHOW_PANEL } from './open'
 import { joinPath, PRODUCT, type HostInfo, type Os } from './platform'
 import type { Running, ServerInfo } from './server'
 
@@ -113,7 +114,7 @@ export const OPEN_NOTE_TOOL = {
     ASK_ONLY +
     'The request may come together with other work in the same message, for example "Summarize this week\'s meetings into a note and show it". ' +
     'To jump to a heading, give the path with .md, then # and the heading (e.g. Meetings/2026-12-10.md#Decisions). If the whole path ends with .md, it is taken as the name of the note even when it contains .md#. ' +
-    'This tool does not read or change notes. It returns an address: open it in the browser panel and do nothing else. If the note does not exist, the editor asks the user whether to create it.',
+    'This tool does not read or change notes. It returns an address: open it in the browser panel as the result says, and do nothing else. If the note does not exist, the editor asks the user whether to create it.',
   isDeferred: true,
   inputSchema: {
     type: 'object',
@@ -165,7 +166,7 @@ function splitNoteAnchor(input: string): [string, string] {
 
 // open_note の結果。Claude に読ませる文なので英語。開いているノートの場所は、リンクの中にだけ入れる（ツールに渡された文を、指示の文に混ぜない）。
 export function openNoteAnswer(port: number, url: string): string {
-  return `In the browser panel, call preview_start with http://localhost:${port} and then navigate to ${url} without doing anything else. If the browser panel can't be used, give the user that link.`
+  return `In the browser panel, call preview_start with http://localhost:${port} and then navigate to ${url} without doing anything else on the page. ${SHOW_PANEL} If the browser panel can't be used, give the user that link.`
 }
 
 const SETTING_KEYS = ['attachmentDir', 'periodicRoot', 'dailyLayout', 'periodicTemplates', 'unlisted'] as const

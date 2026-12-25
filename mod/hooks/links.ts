@@ -97,7 +97,7 @@ function inLine(line: string, at: Target): string {
     const image = opens.pop()!
     const canLink = opens.length >= dead
     dead = Math.min(dead, opens.length)
-    const dest = line[i + 1] === '(' && (image || canLink) ? readDest(line, i + 2) : null
+    const dest = line[i + 1] === '(' && (image || canLink) ? readNoteDest(line, i + 2, at) : null
     if (!dest) {
       i++
       continue
@@ -172,6 +172,41 @@ function readDest(line: string, j: number): { href: string; end: number } | null
   return { href, end: j + 1 }
 }
 
+// 空白があるのに < > で囲んでいない場所を読む上限（文字）。リンクになりかけの文字が長く続く行で、何度も行の終わりまで読まないため。
+const MAX_SPACED = 1024
+// .md のすぐ後ろの行番号（:13、:13-20、:13:5）
+const LINE_NUMBERS = /(\.md):\d+(?:[-:]\d+)*$/i
+
+// ふつうに読んだ場所がノートでなければ、空白のある場所として読み直す。どちらもノートでなければ、ふつうに読んだほうを返す。
+function readNoteDest(line: string, j: number, at: Target): { href: string; end: number } | null {
+  const plain = readDest(line, j)
+  if (plain && noteOfHref(plain.href, at)) return plain
+  return readSpacedDest(line, j, at.os) ?? plain
+}
+
+// 空白のある場所は、Markdown の決まりでは < > で囲まないとリンクにならないが、
+// Claude は囲まずに書くことがあり、Claude アプリはそれもリンクとして出す（2026-12-13 に Windows で確かめた）。
+// 読むのは、絶対パスで始まり、閉じる ) までの全体（題を除く）が1つの .md で終わるものだけ。文が続くもの（a.md を見て）や、2つの場所を並べたもの（a.md:13 と b.md）は null。
+// Windows の \ はフォルダーの区切りでもあるので、\( もかっことして数える（C:\V\(old)\a b.md。a \(1\).md も、かっこの数が合うので読める）。
+function readSpacedDest(line: string, j: number, os: Target['os']): { href: string; end: number } | null {
+  const text = line.slice(j, j + MAX_SPACED)
+  if (!/^ *(\/|[A-Za-z]:[\\/]|file:\/\/)/i.test(text)) return null
+  let paren = 0
+  let k = 0
+  for (; k < text.length; k++) {
+    if (text[k] === '\\' && os !== 'win32') k++
+    else if (text[k] === '(' && ++paren > MAX_PARENS) return null
+    else if (text[k] === ')' && paren-- === 0) break
+  }
+  if (k >= text.length) return null
+  let href = text.slice(0, k).trim()
+  // リンクの題（"…"、'…'）は外す。
+  const quote = href.at(-1)
+  if (quote === '"' || quote === "'") href = href.slice(0, Math.max(0, href.lastIndexOf(quote, href.length - 2))).trimEnd()
+  const path = href.replace(/(\.md)\\?#.*$/i, '$1').replace(LINE_NUMBERS, '$1')
+  return /\.md$/i.test(path) && !/\.md(?:[:,;、。][^\\/]*)?\s/i.test(path) ? { href, end: j + k + 1 } : null
+}
+
 // リンクの場所が Vault の中のノートなら、Vault から見た場所（区切りは /）。それ以外は null。
 // 読むのは絶対パスの3つの書き方だけ：/Users/…/a.md（Windows では C:\…\a.md と C:/…/a.md）と file:///…/a.md。
 // 相対の場所、http(s)、mailto、# だけのリンクには足さない。場所の読み取りは open_note と同じ決まり（notePathOf）。
@@ -182,8 +217,9 @@ export function noteOfHref(href: string, at: Pick<Target, 'roots' | 'os'>): stri
   // 見出しや行の印（#見出し・#L12）は使わない（ノートを開くだけ）。open_note（tools.ts の splitNoteAnchor）と同じく、最初の .md# で分ける。
   // それより前の # は、フォルダーやノートの名前の一部（C#/a.md）。open_note と違い、全体が .md で終わるときも分ける
   // （リンクの a.md#x.md は、名前が .md で終わる見出しを指すため。0.1.18、A-004 log-078）。
+  // .md のすぐ後ろの行番号（a.md:13）も使わない（Claude は行を指すときにこう書く。2026-12-25）。
   // # の前の \ は Markdown のエスケープ。見出しの中の文字がエスケープの読み方に関わらないよう、先に切る。
-  h = unescapeMarkdown(h.replace(/(\.md)\\?#.*$/is, '$1'), at.os)
+  h = unescapeMarkdown(h.replace(/(\.md)\\?#.*$/is, '$1').replace(LINE_NUMBERS, '$1'), at.os)
   if (!/\.md$/i.test(h)) return null
   try {
     h = decodeURIComponent(h)

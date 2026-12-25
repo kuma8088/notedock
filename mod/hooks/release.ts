@@ -1,7 +1,7 @@
 // このファイルは scripts/write-release.mjs が作る。手で直さない。
 import type { Target } from './target'
-export const VERSION = "0.1.19"
-export const BASE_URL = "https://github.com/kuma8088/notedock/releases/download/server-v0.1.19/"
+export const VERSION = "0.1.20"
+export const BASE_URL = "https://github.com/kuma8088/notedock/releases/download/server-v0.1.20/"
 export const ASSETS: Partial<Record<Target, { file: string; size: number; sha256: string }>> = {
   "aarch64-apple-darwin": { file: "notedock-server-aarch64-apple-darwin", size: 78529634, sha256: "5fa38baa688511dbfe5c168f994ebefc8bbe5f06f24f9742bbaf5b83641a693f" },
   "x86_64-apple-darwin": { file: "notedock-server-x86_64-apple-darwin", size: 90818811, sha256: "57ba78b27bb3539b268d626db1dbc4f24adddea19502791575a5b6088a2f175b" },

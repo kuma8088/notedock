@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { editorUrl, openPrompt, retryPrompt } from './open'
+import { editorUrl, openPrompt, retryPrompt, SHOW_PANEL } from './open'
 
 test('editorUrl：何もなければ一番上のページ。表示の言語は en のときも付ける', () => {
   expect(editorUrl({ port: 8801, today: false, lang: 'en' })).toBe('http://localhost:8801/?lang=en')
@@ -23,7 +23,7 @@ test('editorUrl：今日のノート、ノートの場所、鍵の付け方', ()
 
 test('openPrompt：決めた文のとおりに、鍵付きのURLを入れる。Claude に読ませる文なので、表示の言語が ja でも英語', () => {
   expect(openPrompt({ port: 8801, ticket: 'K1', today: false, lang: 'en' })).toBe(
-    'Open NoteDock. In the browser panel, call preview_start with http://localhost:8801 and then navigate to http://localhost:8801/?lang=en#c=K1 without doing anything else. (Sent from the "Open note" button above the message box.)',
+    'Open NoteDock. In the browser panel, call preview_start with http://localhost:8801 and then navigate to http://localhost:8801/?lang=en#c=K1 without doing anything else on the page. ' + SHOW_PANEL + ' Do nothing else. (Sent from the "Open note" button above the message box.)',
   )
   const today = openPrompt({ port: 8801, ticket: 'K1', today: true, lang: 'ja' })
   expect(today).toContain('navigate to http://localhost:8801/?today=1&lang=ja#c=K1 without')
@@ -36,9 +36,24 @@ test('openPrompt：鍵が無いときは #c= を付けない', () => {
 
 test('retryPrompt：決めた文のとおりに、鍵付きのURLを入れる', () => {
   expect(retryPrompt({ port: 8801, ticket: 'K2', today: false, lang: 'en' })).toBe(
-    'NoteDock did not open. Navigate to http://localhost:8801/?lang=en#c=K2 and do not do anything else.',
+    'NoteDock did not open. Navigate to http://localhost:8801/?lang=en#c=K2 without doing anything else on the page. ' + SHOW_PANEL + ' Do nothing else.',
   )
   expect(retryPrompt({ port: 8801, ticket: 'K2', today: false, lang: 'ja' })).toBe(
-    'NoteDock did not open. Navigate to http://localhost:8801/?lang=ja#c=K2 and do not do anything else.',
+    'NoteDock did not open. Navigate to http://localhost:8801/?lang=ja#c=K2 without doing anything else on the page. ' + SHOW_PANEL + ' Do nothing else.',
   )
+})
+
+// アプリは、ページを開いてもパネルを前に出さないことがあり、そのことを Claude に知らせないこともある（A-004、2026-12-25）。
+test('頼む文：結果の文に頼らず、いつもパネルを出す道具を呼び、出なかったときに押す「開く」も案内するよう頼む', () => {
+  expect(SHOW_PANEL).toContain('mcp__ccd_view__show_pane with pane "preview" if you have that tool')
+  // NoteDock の言語とアプリの言語が違うことがあるので、ボタンの名前は両方を書かせる（Windows の実機で、英語のアプリに「開く」とだけ案内した。2026-12-25）。
+  expect(SHOW_PANEL).toContain('press the "Open" / 「開く」 button')
+  expect(SHOW_PANEL).toContain('Write both labels')
+  expect(SHOW_PANEL).not.toContain('tool result')
+  const o = { port: 8801, ticket: 'K1', today: false, lang: 'ja' as const }
+  for (const ask of [openPrompt(o), openPrompt({ ...o, today: true }), retryPrompt(o)]) {
+    expect(ask).toContain(SHOW_PANEL)
+    // 「ほかに何もするな」は、パネルを出す頼みより後ろに書く（先に書くと、出さずに終わる）。
+    expect(ask.indexOf('Do nothing else.')).toBeGreaterThan(ask.indexOf(SHOW_PANEL))
+  }
 })
