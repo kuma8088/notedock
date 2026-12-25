@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { ancestorsOf, buildTree, checkNewNote, defaultNoteDir, newNotePath, noteFolders, planFailure, resolvePasted } from '../src/files.mjs'
+import { ancestorsOf, buildTree, checkNewNote, defaultNoteDir, newNotePath, noteFolders, planFailure, resolvePasted, trashQuestion } from '../src/files.mjs'
+import { setLanguage } from '../src/i18n/index.mjs'
 
 test('フォルダーを先に、名前の順に並べる', () => {
   const tree = buildTree(['b.md', 'z/2.md', 'a/x.md', 'z/10.md', 'a/sub/y.md'])
@@ -121,4 +122,30 @@ test('動かす計画が断られた理由を見分ける', () => {
   assert.equal(planFailure(409, { error: 'exists' }), 'exists')
   assert.equal(planFailure(409, undefined), 'exists')
   assert.equal(planFailure(500, { error: 'x' }), 'other')
+})
+
+test('消すときの確認：Windows では .trash フォルダーへ移ることと戻し方を書き、Mac では Finder のゴミ箱と書く。日本語と英語、ノートとフォルダーの両方', () => {
+  const ask = (platform) => [trashQuestion('メモ.md', 'note', 0, platform), trashQuestion('資料', 'folder', 1, platform), trashQuestion('資料', 'folder', 3, platform)]
+  try {
+    for (const lang of ['ja', 'en']) {
+      setLanguage(lang)
+      for (const text of ask('win32')) {
+        assert.doesNotMatch(text, /Finder/)
+        assert.match(text, /\.trash/)
+        assert.match(text, lang === 'ja' ? /エクスプローラー/ : /File Explorer/)
+      }
+      for (const text of ask('darwin')) {
+        assert.match(text, lang === 'ja' ? /Finderのゴミ箱から戻せます。$/ : /You can restore it from the Trash in Finder\.$/)
+        assert.doesNotMatch(text, /\.trash/)
+      }
+      for (const platform of ['win32', 'darwin']) {
+        const [note, one, many] = ask(platform)
+        assert.match(note, /メモ\.md/)
+        assert.match(one, lang === 'ja' ? /資料.*1件/ : /資料.*\(1 note\)/)
+        assert.match(many, lang === 'ja' ? /資料.*3件/ : /資料.*\(3 notes\)/)
+      }
+    }
+  } finally {
+    setLanguage('ja')
+  }
 })

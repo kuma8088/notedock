@@ -4,7 +4,7 @@
 
 import { t } from './i18n/index.mjs'
 import { iconElement } from './icons.mjs'
-import { autoTableWidth, columnFloors, dragTableWidths, droppedTableWidths, longestRow, rowNeeds, shownTableWidths, tableWidthLimit } from './table-widths.mjs'
+import { autoTableWidth, columnFloors, dragStart, dragTableWidths, droppedTableWidths, longestRow, mendTableWidths, rowNeeds, shownTableWidths, tableWidthLimit } from './table-widths.mjs'
 
 // 表の右の列の幅（style.css の .cm-table-wrap の grid-template-columns）。編集できる表は「＋」の列、
 // 編集できない表は、収まらない表にだけ広げて見るボタンの列（.cm-table-readonly.cm-table-wide）を置く。
@@ -145,15 +145,22 @@ export function columnGrips(view, wrap, table, save) {
       event.preventDefault()
       event.stopPropagation()
       const cells = [...table.rows[0].cells]
-      const start = cells.map((cell) => Math.round(cell.getBoundingClientRect().width))
+      const { columns } = wrap.noteAuto
       const inner = (wrap.noteLong || wrap.noteTotal === 'auto') && col + 1 < cells.length
+      const { start, most } = dragStart({
+        shown: cells.map((cell) => cell.getBoundingClientRect().width),
+        columns,
+        room: wrap.noteRoom,
+        auto: wrap.noteTotal === 'auto' || (wrap.noteLong && !wrap.noteWidths),
+        inner,
+      })
       const room = inner ? start.reduce((a, w) => a + w, 0) : wrap.noteRoom
       const x0 = event.clientX
       let widths = start
       wrap.dataset.dragging = ''
       node.setPointerCapture(event.pointerId)
       const move = (e) => {
-        widths = dragTableWidths(start, col, e.clientX - x0, room, inner)
+        widths = mendTableWidths(dragTableWidths(start, col, e.clientX - x0, room, inner), columns, most, col)
         applyColumnWidths(table, widths)
         // 表全体の大きさが変わらないときは ResizeObserver（widgets.mjs）が動かないので、ここでつまみを置き直す。
         place()
@@ -164,8 +171,10 @@ export function columnGrips(view, wrap, table, save) {
         node.removeEventListener('pointercancel', end)
         delete wrap.dataset.dragging
         // 押して離しただけのときや、元の場所に戻して離したときは、何も覚えない。
+        // 動かしているあいだに引ききれなかった分（数 px）があれば、先に合計をそろえる。
+        widths = mendTableWidths(widths, columns, most)
         if (widths.some((w, i) => w !== start[i])) {
-          const kept = droppedTableWidths({ stored: wrap.noteWidths, total: wrap.noteTotal, shown: start, next: widths, col, long: wrap.noteLong, limit: wrap.noteLimit })
+          const kept = droppedTableWidths({ stored: wrap.noteWidths, total: wrap.noteTotal, shown: start, next: widths, col, long: wrap.noteLong, limit: wrap.noteLimit, columns, room: wrap.noteTotal === 'auto' ? start.reduce((a, w) => a + w, 0) : wrap.noteRoom })
           save(kept.widths, kept.total)
         }
         afterResize(view, wrap)
@@ -221,6 +230,7 @@ function panelDocument() {
 }
 
 // 写しは読むだけ（マスの編集、右クリックの表の操作、つまみはない）。覚えた幅は使わず、窓の幅に合わせて並べ直す（log-073 の 2A）。
+// 短い列が1文字ずつ折れないよう、列ごとの下限（columnFloors）を窓の幅から決める。手で幅を決めた表でも同じ。
 // 閉じるのは右上の ×、Esc、表の外を押す、の3つ。
 export function openTableZoom(table) {
   document.activeElement?.closest?.('.cm-cell-editing')?.blur()
@@ -236,15 +246,11 @@ export function openTableZoom(table) {
   close.append(iconElement('x', doc))
   close.addEventListener('click', () => dialog.close())
   const copy = doc.importNode(table, true)
-  const sized = copy.classList.contains('cm-table-sized')
   copy.classList.remove('cm-table-sized')
   for (const cell of copy.querySelectorAll('th, td')) {
     cell.removeAttribute('tabindex')
     cell.removeAttribute('contenteditable')
     cell.classList.remove('cm-cell-editing')
-    cell.style.width = ''
-    // 手で決めた幅は使わない。自動の表の列の下限（短い列を折らない）は残す。
-    if (sized) cell.style.minWidth = ''
   }
   const body = doc.createElement('div')
   body.className = 'table-zoom-body'
@@ -257,6 +263,9 @@ export function openTableZoom(table) {
   dialog.addEventListener('close', () => dialog.remove())
   doc.body.append(dialog)
   dialog.showModal()
+  const columns = table.closest('.cm-table-wrap').noteAuto.columns
+  const space = getComputedStyle(body)
+  applyColumnWidths(copy, null, columnFloors(columns, body.clientWidth - parseFloat(space.paddingLeft) - parseFloat(space.paddingRight)))
   close.focus()
   return dialog
 }

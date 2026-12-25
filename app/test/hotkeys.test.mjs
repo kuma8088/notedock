@@ -151,10 +151,10 @@ test('画面で選んだキーを調べる：使えない、ぶつかる（保�
   // ほかのコマンドを変えていれば、そのコマンドの既定のキーは空いている。
   const moved = new Map(keys).set('italic', 'Mod-j')
   assert.equal(hotkeyProblem(moved, 'bold', 'Mod-i', MAC), null)
-  // 届かないキー。Mac の Dock のキーは Mac だけ。
-  for (const [id, key] of [['checklist', 'Mod-l'], ['selectNext', 'Mod-Alt-x'], ['htmlComment', 'Mod-Alt-/']]) {
+  // 届かないキー。Mac の Dock のキーは Mac だけ。Ctrl+Alt+X と Ctrl+Alt+/ は、Windows の Claude アプリでは届く（2026-12-13 に確かめた）。
+  for (const [id, key, win] of [['checklist', 'Mod-l', 'unreachable'], ['selectNext', 'Mod-Alt-x', undefined], ['htmlComment', 'Mod-Alt-/', undefined]]) {
     assert.equal(hotkeyProblem(keys, id, key, MAC)?.kind, 'unreachable', key)
-    assert.equal(hotkeyProblem(keys, id, key, WIN)?.kind, 'unreachable', key)
+    assert.equal(hotkeyProblem(keys, id, key, WIN)?.kind, win, key)
     // ほかのコマンドが使っているときは、ぶつかるほうを先に知らせる。
     assert.equal(hotkeyProblem(keys, 'bold', key, MAC)?.kind, 'conflict', key)
   }
@@ -370,7 +370,9 @@ test('hotkeyMarks：設定画面を開いた時点の印。届かないと分か
   for (const mark of marks.values()) assert.equal(mark.kind, 'unreachable')
   assert.match(marks.get('checklist').text, /Cmd\+L/)
   assert.match(marks.get('table').text, /Cmd\+Shift\+T/)
-  // Windows でも Mod-l などは届かない（mac だけの Dock のキーは入らない）。
+  // Windows で印が付くのは、URL の欄が選ばれる Ctrl+L と、ブラウザーが先に使う Ctrl+Shift+T だけ（2026-12-13 に Windows の Claude アプリで確かめた）。
+  const winPlain = resolveHotkeys(undefined, WIN)
+  assert.deepEqual([...hotkeyMarks(winPlain.keys, winPlain.clashes, WIN).keys()].sort(), ['checklist', 'table'])
   const win = resolveHotkeys({ bold: 'Mod-Alt-d' }, WIN)
   assert.equal(hotkeyMarks(win.keys, win.clashes, WIN).has('bold'), false, 'Windows の Ctrl+Alt+D は Dock ではない')
   const mac = resolveHotkeys({ bold: 'Mod-Alt-d' }, MAC)

@@ -54,14 +54,15 @@ export const FIXED_KEYS = [
 ]
 
 // 押しても NoteDock まで届かないと分かっているキー。選べるが、選ぶと知らせる。
-// mac: true は Mac だけ。Claude アプリの3つは、0.1.7 を本人の Mac で確かめて届かなかったもの（2026-12-06）。
+// mac: true は Mac だけ。Claude アプリの3つ（Mod-l、Mod-Alt-x、Mod-Alt-/）は、0.1.7 を本人の Mac で確かめて届かなかったもの（2026-12-06）。
+// Windows の Claude アプリでは、Ctrl+L だけが届かず、Ctrl+Alt+X と Ctrl+Alt+/ は届いた（0.1.19、2026-12-13）。
 // browser は、Chrome や Claude アプリがタブや窓を閉じる・開く、読み込み直すのに使い、ページから止められないことがあるキー（0.1.8 のレビューの D）。
 // Windows の Ctrl+Q は Chrome が使わないので、Cmd+Q だけにする。
 // reason は表の hotkeys.unreachable.<reason>（{key} にキーの名前を入れた1つの文）。
 export const UNREACHABLE_KEYS = [
   { key: 'Mod-l', reason: 'urlBar' },
-  { key: 'Mod-Alt-x', reason: 'panel' },
-  { key: 'Mod-Alt-/', reason: 'panel' },
+  { key: 'Mod-Alt-x', reason: 'panel', mac: true },
+  { key: 'Mod-Alt-/', reason: 'panel', mac: true },
   { key: 'Mod-Alt-d', reason: 'dock', mac: true },
   { key: 'Mod-w', reason: 'browser' },
   { key: 'Mod-t', reason: 'browser' },

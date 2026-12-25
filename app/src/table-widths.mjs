@@ -78,6 +78,17 @@ function chosenTableWidths(widths, total, limit) {
   return total === null ? fitTableWidths(widths, limit - 1) : widths
 }
 
+// 使える幅が、覚えた幅の合計に少しだけ（この幅まで）足りないとき、その分を一番広い列から引く。Windows のスクロールバー（15px）が出たり、
+// 出ていない窓で決めた幅を見せたりしたときに、全部の列を縮めると、日付や名前のような短い列が折れるため（2026-12-25、Windows の実機で見つけた）。
+// 足りない分がこれより多ければ、引かずに、今までどおり全部の列を同じ割合で縮める（log-073 の 1B）。この幅までを引いて残りを縮めると、
+// 離したときの割り戻し（restoreTableWidths）で引いた分を戻せず、動かすたびに幅がずれる（2026-12-25 のレビュー）。
+// 窓の幅を変えてこの境目を越えると、一番広い列が最大でこの幅だけ動く。
+const NEARLY_FITS = 20
+function nearlyFit(widths, columns, room) {
+  const lack = widths.reduce((a, w) => a + (w ?? TABLE_WIDTH_MIN), 0) - Math.floor(room)
+  return lack > 0 && lack <= NEARLY_FITS && widths.length === columns.length ? mendTableWidths(widths, columns, Math.floor(room)) : widths
+}
+
 // 覚えた幅を、使える幅（room）に収める。合計が room を超えるときは、同じ割合で縮める（40px より狭くはしない）。
 // 窓を狭めたとき、左右に分けたときに、右の列が横のスクロールの外に隠れないように（log-073 の 1B）。null の列は 40px と数える。
 // 40px まで縮んだ列はそこで止め、残りの列だけで縮め直す（止めた分で合計が room を超えないように）。
@@ -177,11 +188,45 @@ export function spreadTableWidths(widths, total, columns) {
 // 折り返さないときの幅より広くはしない。
 export function shownTableWidths({ stored, total, columns, space, room, limit }) {
   const more = columns.slice(stored.length)
-  if (total === 'auto' && !more.length) return spreadTableWidths(stored, space, columns)
-  const widths = fitTableWidths(chosenTableWidths(stored, total, limit), room - more.length * TABLE_WIDTH_MIN)
-  if (!more.length) return widths
+  if (total === 'auto' && !more.length) return mendTableWidths(spreadTableWidths(stored.includes(null) ? stored : nearlyFit(stored, columns, space), space, columns), columns, space)
+  const most = room - more.length * TABLE_WIDTH_MIN
+  const widths = fitTableWidths(nearlyFit(chosenTableWidths(stored, total, limit), columns.slice(0, stored.length), most), most)
+  if (!more.length) return mendTableWidths(widths, columns, Math.floor(room))
   const left = space - widths.reduce((a, w) => a + (w ?? TABLE_WIDTH_MIN), 0)
   return [...widths, ...(more.reduce((a, w) => a + w, 0) <= left ? more.map(Math.ceil) : shareWidths(more, left))]
+}
+
+// 折り返さない幅（columns）に 1px 足りないまでの列を、折れない幅（整数に切り上げ）にする。1px 未満の切り捨てで、触っていない列の日付や名前が折れないように。
+// 見せるとき（shownTableWidths）、境目を押したとき、動かしているときの全部で通すので、離したあとも同じ幅で見え、0.1.19 までの四捨五入で折れた表も直る。
+// 足した分で合計が most を超えたら、超えた分を、折り返している列か、折れない幅より広い列のうち、一番広い列から引く。引ける列がなければ、折れないほうを取る。
+// held は、境目をつかんで動かしている列。引くとつまみがマウスからずれるので、ほかの列からだけ引く。
+export function mendTableWidths(widths, columns, most, held = null) {
+  const whole = columns.map(Math.ceil)
+  // 四捨五入してから比べる。先に比べると、もう一度通したときに幅が変わる。
+  const out = widths.map((width, i) => {
+    if (width === null) return null
+    const w = Math.round(width)
+    return w > columns[i] - 1 && w < whole[i] ? whole[i] : w
+  })
+  let over = out.reduce((a, w) => a + (w ?? TABLE_WIDTH_MIN), 0) - most
+  while (over > 0) {
+    const spare = (i) => out[i] - (out[i] >= whole[i] ? whole[i] : TABLE_WIDTH_MIN)
+    const free = out.flatMap((w, i) => (w !== null && i !== held && spare(i) > 0 ? [i] : []))
+    if (!free.length) break
+    const widest = free.reduce((a, i) => (out[i] > out[a] ? i : a))
+    const take = Math.min(over, spare(widest))
+    out[widest] -= take
+    over -= take
+  }
+  return out
+}
+
+// 境目を押したとき。start は動かす前の列の幅（整数）、most は動かしているあいだの合計の上限（mendTableWidths）。
+// auto は、表全体の幅が自動の表か（これから決める長い表も）。合計を今の幅のままにする。ほかの表は、使える幅（room）まで広がってよい。
+export function dragStart({ shown, columns, room, auto, inner }) {
+  const sum = Math.floor(shown.reduce((a, w) => a + w, 0))
+  const wide = Math.floor(Math.max(room, sum))
+  return { start: mendTableWidths(shown, columns, auto ? sum : wide), most: auto && inner ? sum : wide }
 }
 
 // 列 col の右の境目を dx 動かしたあとの幅。表の合計が room を超える分は、隣の列（右。最後の列なら左）から同じだけ引き、
@@ -242,14 +287,17 @@ export function restoreTableWidths(stored, shown, next, col, spread = false) {
 // - 中の境目：一度決めた 'auto'・'fixed' は変えない。覚えのない長い表は割合だけ（'auto'）。本文の幅に収まる表は、見えている幅を決めたことにする（'fixed'）。
 //   印なしのまま覚えると、上限より広げたときに、離すと上限まで戻る。
 // - 0.1.18 で決めた長い表は、印のないまま覚える（上限が本文の幅の設定に付いてくる）。
-export function droppedTableWidths({ stored, total, shown, next, col, long, limit }) {
+// columns は折り返さないときの列の幅、room は表の列の合計に使える幅。広い列から引くだけで収めている表（nearlyFit）は、引いたあとの幅を元にする
+// （離したときに、引いた列が元の幅に戻って跳ばないように）。
+export function droppedTableWidths({ stored, total, shown, next, col, long, limit, columns = null, room = null }) {
   const last = col === next.length - 1
   const after = last ? 'fixed' : total ?? (long ? (stored ? null : 'auto') : 'fixed')
   // 割合だけの表の全体の幅を決めるときと、幅を覚えていない列があるときは、見えている幅をそのまま覚える。
   if (total === 'auto' && (last || stored.includes(null))) return { widths: next, total: after }
   // 上限で縮めて見せていた 0.1.18 の幅は、全体の幅を決めた印を付けるなら、縮めた幅を元にする（離したときに前の幅へ広がらないように）。
   const base = after === 'fixed' || stored?.includes(null) ? chosenTableWidths(stored, total, limit) : stored
-  return { widths: restoreTableWidths(base, shown, next, col, total === 'auto'), total: after }
+  const seen = base && columns && !base.includes(null) ? nearlyFit(base, columns, room) : base
+  return { widths: restoreTableWidths(seen, shown, next, col, total === 'auto'), total: after }
 }
 
 const isWidth = (w) => w === null || (Number.isFinite(w) && w >= TABLE_WIDTH_MIN && w <= TABLE_WIDTH_MAX)
