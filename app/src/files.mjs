@@ -1,5 +1,5 @@
 // フォルダーの一覧と、貼り付けたパスの解釈。画面には触らない。
-import { t } from './i18n/index.mjs'
+import { t, tn } from './i18n/index.mjs'
 
 const compareNames = (a, b) => a.name.localeCompare(b.name, 'ja', { numeric: true })
 
@@ -144,4 +144,11 @@ export function resolvePasted(text, rootPaths, notes, platform = 'darwin') {
   if (exact && !climbed) return exact
   const candidates = notes.filter((note) => same(note) === value || same(note).endsWith(`/${value}`))
   return candidates.length === 1 ? candidates[0] : null
+}
+
+// ノートやフォルダーを消すときの確認の文。Windows では標準のごみ箱を使わず、Vault のいちばん上の .trash へ移す（server/platform.mjs の moveToTrash）ので、
+// 行き先と戻し方を分けて書く。platform はサーバーが動いているパソコンの種類（main.mjs の platform）。count はフォルダーの中のノートの数。
+export function trashQuestion(path, kind, count, platform) {
+  const where = platform === 'win32' ? '.windows' : ''
+  return kind === 'folder' ? tn(`files.trash.folder${where}`, count, { path }) : t(`files.trash.note${where}`, { path })
 }

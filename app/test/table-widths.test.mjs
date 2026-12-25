@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import { createApp } from '../server/app.mjs'
 import { TABLE_WIDTH_NOTES_MAX, moveTableWidths, readTableWidths, writeTableWidths } from '../server/table-widths.mjs'
 import { tableHead } from '../src/table-model.mjs'
-import { TABLE_ENTRIES_MAX, autoTableWidth, columnFloors, checkTableWidths, dragTableWidths, droppedTableWidths, fitTableWidths, longestRow, pickTableEntry, rememberTableWidths, restoreTableWidths, rowNeeds, shownTableWidths, spreadTableWidths, tableKey, tableTotalFor, tableWidthLimit, tableWidthsFor } from '../src/table-widths.mjs'
+import { TABLE_ENTRIES_MAX, autoTableWidth, columnFloors, checkTableWidths, dragStart, dragTableWidths, droppedTableWidths, fitTableWidths, longestRow, mendTableWidths, pickTableEntry, rememberTableWidths, restoreTableWidths, rowNeeds, shownTableWidths, spreadTableWidths, tableKey, tableTotalFor, tableWidthLimit, tableWidthsFor } from '../src/table-widths.mjs'
 import { makeTempDir } from './tmp.mjs'
 
 const A = ['名前', '説明']
@@ -138,6 +138,99 @@ test('ドラッグ：本文の幅に収まらない長い表は、列を狭め�
 
 // ノーマル（本文 700）で、表が使える広さ 661、画面には十分な空きがある表。
 const auto = (over) => autoTableWidth({ fits: 661, room: 1421, noteWidth: 700, natural: 3000, columns: [49, 3000, 49], needs: [3000], ...over })
+
+// 実測（幅 1105 の窓）：期限の列は 100.05px 必要。100px にすると、触っていない日付が折れる（2026-12-13 の Windows での確かめ）。
+test('1px 未満の不足：折れない幅に足し、合計が上限を超えた分は、折り返しているか余っている一番広い列から引く', () => {
+  const columns = [147.4, 700, 49.2, 100.05, 400]
+  assert.deepEqual(mendTableWidths([130.47, 262.89, 49.2, 100.05, 181.55], columns, 724), [130, 261, 50, 101, 182])
+  assert.deepEqual(mendTableWidths([130, 173, 139, 100, 182], columns, 724), [130, 173, 139, 101, 181])
+  // 本人が細くした列（1px より大きく足りない）は広げない。足りている表と、上限までの表は変えない。
+  assert.deepEqual(mendTableWidths([130, 214, 139, 60, 181], columns, 724), [130, 214, 139, 60, 181])
+  assert.deepEqual(mendTableWidths([92.4, 40, 60.02], [92.4, 40, 60.02], 600), [93, 40, 61])
+  // 引ける列がなければ、折れないほうを取る。幅のない列（null）はそのまま。
+  assert.deepEqual(mendTableWidths([92.4, 60.02], [92.4, 60.02], 152), [93, 61])
+  assert.deepEqual(mendTableWidths([100, null], [100.05, 80], 600), [101, null])
+})
+
+test('1px 未満の不足：何回通しても同じ幅になる（押して離しただけで幅を覚えない）', () => {
+  for (let k = 0; k < 4000; k++) {
+    const columns = [79.96, 100.05, 60.4, 300].map((c, i) => c + ((k * (i + 3)) % 128) / 64)
+    const shown = columns.map((c, i) => c - ((k * (2 * i + 5)) % 256) / 64)
+    const once = mendTableWidths(shown, columns, 540)
+    assert.deepEqual(mendTableWidths(once, columns, 540), once, `${shown} / ${columns}`)
+  }
+})
+
+// 画面と同じ順に、押す（start）、動かす（next）、離して覚える（kept）、見せる（after）をたどる。saved は前の版の覚え。
+function dragThrough({ columns, shown, saved = null, kind = null, col, dx, long, space, room, limit = 875 }) {
+  const see = (widths, total) => shownTableWidths({ stored: widths, total, columns, space, room, limit })
+  const seen = saved ? see(saved, kind) : shown
+  const inner = (long || kind === 'auto') && col + 1 < columns.length
+  const { start, most } = dragStart({ shown: seen, columns, room, auto: kind === 'auto' || (long && !saved), inner })
+  const moving = mendTableWidths(dragTableWidths(start, col, dx, inner ? total(start) : room, inner), columns, most, col)
+  const next = mendTableWidths(moving, columns, most)
+  // 画面と同じく、押す前と変わらなければ覚えない。
+  if (next.every((w, i) => w === start[i])) return { seen, start, moving, next, after: next }
+  const kept = droppedTableWidths({ stored: saved, total: kind, shown: start, next, col, long, limit })
+  return { seen, start, moving, next, after: see(kept.widths, kept.total) }
+}
+const foldedIn = (widths, columns) => widths.flatMap((w, i) => (w < columns[i] ? [i] : []))
+
+test('ドラッグ：短い列だけの長い表でも、離したあと、触っていない列は折れず、動かしているときと同じ幅で見える', () => {
+  for (const n of [6, 8, 9]) {
+    for (let k = 0; k < 60; k++) {
+      const columns = Array.from({ length: n }, (_, i) => 97 + ((i * 37 + k * 13) % 64) / 64)
+      const space = Math.floor(total(columns))
+      for (const dx of [-15, -2, 1, 20]) {
+        const got = dragThrough({ columns, shown: columns, col: 1, dx, long: true, space, room: 1100 })
+        assert.deepEqual(got.after, got.next, `${columns} ${dx}`)
+        assert.deepEqual(foldedIn(got.after, columns).filter((i) => i !== 1 && i !== 2), [], `${columns} ${dx} → ${got.after}`)
+      }
+    }
+  }
+})
+
+test('ドラッグ：短い列だけの長い表でも、つかんだ境目は 1px ずつマウスに付いてくる。跳ばず、逆向きに動かない', () => {
+  for (const n of [6, 8, 9]) {
+    const columns = Array.from({ length: n }, (_, i) => 96.3 + ((i * 37) % 64) / 100)
+    for (let dx = -40; dx <= 40; dx++) {
+      const got = dragThrough({ columns, shown: columns, col: 1, dx, long: true, space: Math.floor(total(columns)), room: 1100 })
+      // 折れない幅に 1px 足りない所だけは、折れない幅にそろえる（1px）。
+      assert.ok(Math.abs(got.moving[1] - (got.start[1] + dx)) <= 1, `${n}列 ${dx}：${got.start} → ${got.moving}`)
+      assert.deepEqual(foldedIn(got.moving, columns).filter((i) => i !== 1 && i !== 2), [], String(got.moving))
+      // つかんだ列の幅を合計に合わせて変えるのは、足した分（列の数まで）より小さく動かして離したときだけ。
+      if (Math.abs(dx) >= n) assert.deepEqual(got.after, got.moving, `${n}列 ${dx}`)
+    }
+  }
+})
+
+test('ドラッグ：0.1.19 までの四捨五入で折れた表は、覚え方のどの種類でも、開いただけで直り、また動かして離しても折れない', () => {
+  const columns = [147.4, 700, 49.2, 100.05, 400]
+  const saved = [130, 173, 139, 100, 182]
+  for (const [kind, long] of [['auto', true], ['fixed', true], [null, true]]) {
+    const got = dragThrough({ columns, saved, kind, col: 1, dx: 30, long, space: 724, room: 900 })
+    for (const at of ['seen', 'start', 'next', 'after']) assert.ok(got[at][3] >= 100.05, `${kind} ${at} ${got[at]}`)
+    assert.deepEqual(got.after, got.next, String(kind))
+  }
+  // 本文の幅に収まる小さい表（fixed）。
+  const small = [92.4, 88.3, 100.05, 60.2]
+  const got = dragThrough({ columns: small, saved: [120, 88, 100, 60], kind: 'fixed', col: 0, dx: 10, long: false, space: 341, room: 900 })
+  for (const at of ['seen', 'after']) assert.deepEqual(foldedIn(got[at], small), [], `${at} ${got[at]}`)
+  // 広い窓で決めた割合を、狭い窓で縮めて見せているとき。
+  for (let space = 500; space < 1100; space++) {
+    const w = shownTableWidths({ stored: [150, 250, 160, 116, 199], total: 'auto', columns, space, room: 1200, limit: 1125 })
+    assert.equal(total(w), space)
+    assert.ok(w[3] >= 100.05 || w[3] <= 99.05, `${space} ${w}`)
+  }
+})
+
+test('ドラッグ：表が使える幅いっぱいのとき、右端と中の境目を動かして離しても、触っていない短い列は折れない', () => {
+  const columns = [80.4, 80.3, 80.6, 80.2, 80.7, 80.1]
+  const got = dragThrough({ columns, shown: columns, col: 0, dx: 12, long: false, space: 482, room: 483 })
+  assert.deepEqual(got.after, got.next)
+  assert.deepEqual(foldedIn(got.after, columns).filter((i) => i > 1), [], String(got.after))
+  assert.ok(total(got.after) <= 483)
+})
 
 test('自動の幅：行ごとに要る幅を、本文の幅から上限（本文の幅の設定の1.25倍）までに収めて平均する', () => {
   assert.equal(auto({ needs: [300, 200] }), 661)
@@ -421,8 +514,11 @@ test('見出しよりマスの多い行：見出しのある列は覚えた幅�
 test('つなぎ方：画面の表の部品は、見せる幅も離したときに覚える幅も table-widths.mjs で決める', () => {
   const src = fs.readFileSync(new URL('../src/table-size.mjs', import.meta.url), 'utf8')
   assert.ok(src.includes('applyColumnWidths(table, shownTableWidths({ stored: wrap.noteWidths, total: wrap.noteTotal, columns: auto.columns, space: width - 1, room: wrap.noteRoom, limit: wrap.noteLimit }))'))
-  assert.ok(src.includes('droppedTableWidths({ stored: wrap.noteWidths, total: wrap.noteTotal, shown: start, next: widths, col, long: wrap.noteLong, limit: wrap.noteLimit })'))
+  assert.ok(src.includes('droppedTableWidths({ stored: wrap.noteWidths, total: wrap.noteTotal, shown: start, next: widths, col, long: wrap.noteLong, limit: wrap.noteLimit, columns, room: wrap.noteTotal === \'auto\' ? start.reduce((a, w) => a + w, 0) : wrap.noteRoom })'))
   assert.ok(src.includes('save(kept.widths, kept.total)'))
+  assert.ok(src.includes('mendTableWidths(dragTableWidths(start, col, e.clientX - x0, room, inner), columns, most, col)'))
+  // パネルいっぱいの表示は、幅を動かした表でも、短い列の下限を窓の幅から決める。
+  assert.ok(src.includes('columnFloors(columns, '))
   assert.ok(src.includes('const columns = [...longestRow([...table.rows]).cells]'))
 })
 
@@ -558,5 +654,58 @@ test('API：PUT で1つの表の分を覚え、ノートを読む答えに一緒
     assert.equal(fs.readFileSync(file, 'utf8'), '{broken')
   } finally {
     await server.stop()
+  }
+})
+
+// Windows のスクロールバーは 15px の場所を取る。表が縦に伸びて出たときや、出ていない窓で決めた幅を見せるときに、日付などの短い列を折らない。
+const SCROLLBAR = { columns: [107.3, 700, 49.2, 93.1, 400] }
+test('使える幅がスクロールバー1本分だけ足りないときは、折り返している一番広い列から引き、短い列は縮めない', () => {
+  const stored = [122, 107, 140, 94, 152]
+  for (const total of ['fixed', 'auto']) {
+    const shown = shownTableWidths({ stored, total, columns: SCROLLBAR.columns, space: 600, room: 600, limit: 875 })
+    assert.equal(shown.reduce((a, w) => a + w, 0), 600)
+    assert.equal(shown[3], 94)
+    assert.equal(shown[2], 140)
+    assert.equal(shown[0], 122)
+  }
+})
+test('0.1.19 までに 1px 足りない幅で覚えた列は、使える幅が 15px 減った窓で開いても折れない幅になる', () => {
+  const shown = shownTableWidths({ stored: [121, 105, 49, 93, 247], total: 'fixed', columns: SCROLLBAR.columns, space: 600, room: 600, limit: 875 })
+  assert.ok(shown[2] >= 49.2 && shown[3] >= 93.1, shown.join(' '))
+  assert.ok(shown.reduce((a, w) => a + w, 0) <= 600)
+})
+test('使える幅を 1px ずつ減らすと、足りない分が 20px を超えるところだけ、一番広い列が 20px まで動く。ほかでは跳ばない', () => {
+  const stored = [122, 107, 140, 94, 152]
+  const at = (room) => shownTableWidths({ stored, total: 'fixed', columns: SCROLLBAR.columns, space: room, room, limit: 875 })
+  for (let room = 639; room >= 300; room--) {
+    const moved = Math.max(...at(room).map((w, i) => Math.abs(w - at(room + 1)[i])))
+    assert.ok(moved <= (room === 615 - 21 ? 20 : 3), `${room}: ${at(room + 1).join(' ')} → ${at(room).join(' ')}`)
+  }
+})
+test('スクロールバー1本分だけ縮めて見せている表で列を動かしても、離したときに跳ばない', () => {
+  const stored = [122, 107, 140, 94, 152]
+  const at = (widths, total) => shownTableWidths({ stored: widths, total, columns: SCROLLBAR.columns, space: 600, room: 600, limit: 875 })
+  for (const total of ['fixed', 'auto']) for (const [col, dx] of [[0, 15], [0, -15], [2, -30], [3, 20]]) {
+    const shown = at(stored, total)
+    const next = dragTableWidths(shown, col, dx, 600, total === 'auto')
+    const dropped = droppedTableWidths({ stored, total, shown, next, col, long: true, limit: 875, columns: SCROLLBAR.columns, room: 600 })
+    const after = at(dropped.widths, dropped.total)
+    for (const i of after.keys()) assert.ok(Math.abs(after[i] - next[i]) <= 2, `${total} ${col} ${dx}: ${next.join(' ')} → ${after.join(' ')}`)
+  }
+})
+test('使える幅が 20px を超えて足りない枠では、どの列を繰り返し動かしても、離したときに跳ばず、広げて狭めると覚えが元に戻る', () => {
+  const at = (stored, total) => shownTableWidths({ stored, total, columns: SCROLLBAR.columns, space: 500, room: 500, limit: 875 })
+  assert.ok(at([122, 107, 140, 94, 152], 'fixed')[2] < 120, '短い列も同じ割合で縮む')
+  for (const total of ['fixed', 'auto']) for (const col of [0, 1, 2, 3]) {
+    const first = [122, 107, 140, 94, 152]
+    let stored = first
+    for (const dx of [12, 12, -12, -12]) {
+      const shown = at(stored, total)
+      const next = dragTableWidths(shown, col, dx, 500, true)
+      stored = droppedTableWidths({ stored, total, shown, next, col, long: true, limit: 875, columns: SCROLLBAR.columns, room: 500 }).widths
+      const after = at(stored, total)
+      for (const i of after.keys()) assert.ok(Math.abs(after[i] - next[i]) <= 3, `${total} ${col} ${dx}: ${next.join(' ')} → ${after.join(' ')}`)
+    }
+    for (const i of stored.keys()) assert.ok(Math.abs(stored[i] - first[i]) <= 8, `${total} ${col}: ${stored.join(' ')}`)
   }
 })

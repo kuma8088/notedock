@@ -35,7 +35,7 @@ import { openHotkeySettings } from './hotkey-settings.mjs'
 import { formatDateTime, knowsAutoLanguage, language, languageSettingOf, saveLanguageSetting, t, tn } from './i18n/index.mjs'
 import './html-text.mjs'
 import { isExternal, normalizeKey, relativeHref, resolveHref, wikiLinkOf } from './links.mjs'
-import { absolutePath, ancestorsOf, buildTree, checkNewNote, childFolders, defaultNoteDir, newNotePath, noteFolders, planFailure, rememberPlace, resolvePasted, searchFolders } from './files.mjs'
+import { absolutePath, ancestorsOf, buildTree, checkNewNote, childFolders, defaultNoteDir, newNotePath, noteFolders, planFailure, rememberPlace, resolvePasted, searchFolders, trashQuestion } from './files.mjs'
 import { alphaChildEnter, alphaListEnter } from './alpha-list.mjs'
 import { continueListMarkup } from './list-enter.mjs'
 import { foldedLines, foldsChanged, listMarkerFold } from './folds.mjs'
@@ -3901,8 +3901,7 @@ async function doMove(from, to, rename = false, confirm = false) {
 
 async function trashItem(path, kind) {
   const count = kind === 'folder' ? allNotes.filter((note) => note.startsWith(`${path}/`)).length : 0
-  const question = kind === 'folder' ? tn('main.trash.folder', count, { path }) : t('main.trash.note', { path })
-  if (!(await askConfirm(question, t('main.files.trash')))) return
+  if (!(await askConfirm(trashQuestion(path, kind, count, platform), t('main.files.trash')))) return
   const holdsCurrent = currentPath && inside(currentPath, path)
   if (holdsCurrent) {
     commitOpenField()

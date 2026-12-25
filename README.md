@@ -18,7 +18,7 @@ The screenshot shows the editor opened with a test notes folder. In the desktop 
 - Open daily notes (one note for each day) from the calendar. Today's schedule lists the events you write in today's daily note. Tasks are kept as one note per task
 - Follow `[[links]]` and see which notes link to the open note (Backlinks). Obsidian callouts and `![[image.png]]` images are shown too
 - Ask Claude in the chat to show a note in the editor, for example "Summarize this week's meetings into a note and show it in NoteDock". This works in the Claude desktop app, in a chat where you have pressed "Open note". It hasn't been tried in the actual Claude desktop app yet
-- In a chat where NoteDock is open, click the "NoteDock" link that appears after a link to a note in Claude's reply to open that note in the editor. See "Opening notes from links in Claude's replies" below. It hasn't been tried in the actual Claude desktop app yet
+- In a chat where NoteDock is open, click the "NoteDock" link that appears after a link to a note in Claude's reply to open that note in the editor. See "Opening notes from links in Claude's replies" below
 - Drag the borders between table columns to change their widths, and choose the body width on the settings screen. Tables too wide for the body are shown wider. See "Tables and the body width" below
 - Find a note with "Find" by its name, by an alias written in `aliases` in its properties, or by text in the note. Notes that contain the text are listed under "Notes containing this text", each with the line that contains it
 
@@ -106,6 +106,8 @@ The first time only, NoteDock downloads the server executable from GitHub. It is
 
 Installing NoteDock doesn't download anything by itself. The download happens the first time you press "Open note". In folders where you have pressed it before, NoteDock downloads new versions on its own when the Claude app picks them up. Each version takes about 80 MB.
 
+If the editor doesn't appear on the right side of the app, press the "Open" button on the browser card in the chat.
+
 When the editor opens, no note is open yet. The left side shows a "New note" button and a "Find" button. Once you have opened notes, a "Recently opened" list appears below them; click a note in the list to open it. The list shows up to 20 notes, newest first. Notes that were deleted or renamed, and notes in folders hidden from the file list, aren't shown. Before you have opened any note, the two buttons and a short guide appear instead of the list.
 
 In a folder where you have pressed "Open note" once, the editor server starts automatically from then on whenever you start a chat. In folders where you haven't pressed it, NoteDock only shows the button and doesn't start anything.
@@ -172,7 +174,7 @@ In the Claude desktop app, when one of Claude's replies has a link to a note in 
 - In this chat, you have pressed "Open note", used `/note`, or had Claude open a note in NoteDock, and the NoteDock server is running
 - The running NoteDock server is the same version as the NoteDock plugin the chat uses, or newer. If you update as described in "Updating" below and press "Open note" in a new chat, the chat meets this condition. While an older server is still running, "NoteDock" doesn't appear
 - Links in the chat open in the app's Browser pane. The first time you click a link in a chat, the Claude app asks whether links open in the Browser pane or in your default browser. Choose the Browser pane
-- The link is a Markdown link (blue text) to a `.md` file in your notes folder, written as a full path, for example `/Users/you/notes/Plan.md`, or `C:\Users\you\notes\Plan.md` on Windows
+- The link is a Markdown link (blue text) to a `.md` file in your notes folder, written as a full path, for example `/Users/you/notes/Plan.md`, or `C:\Users\you\notes\Plan.md` on Windows. A path with spaces works too, and so does a line number after the path, such as `Plan.md:13`. With a line number, NoteDock opens the note but doesn't jump to that line
 
 It doesn't appear after a path written in a gray code box (including code indented by four spaces) or as plain text, after a link to a file outside your notes folder, in a folder whose name starts with `.`, or in a `node_modules` folder, or after a link written as a relative path.
 
@@ -180,7 +182,7 @@ In a chat started in a folder inside a folder where you have pressed "Open note"
 
 The "NoteDock" link holds only the editor's address, the note's path, and the display language, not the token that opens the editor. So it opens the editor only in a browser where the editor was opened before with "Open note" or a `/note` link. If the link opens in your default browser, such as Chrome, "Couldn’t open the editor" appears. To open links in the Browser pane again, turn on "Open links in built-in browser" in the Browser pane's ⋯ menu. If it isn't there, open More settings in that menu. An editor opened in a new tab from "NoteDock" starts without a connected chat. It connects to a running chat in the same vault as described in "You can't send from the editor's chat" below; if it doesn't connect, press "Open note" to send.
 
-This hasn't been tried in the actual Claude desktop app yet.
+The author has seen these links in the actual Claude desktop app, on a Mac with 0.1.17 and on Windows 11 (ARM64) with 0.1.20 just before its release.
 
 ## Tables and the body width
 
@@ -301,10 +303,10 @@ Step 1 comes first so that you don't reopen the app before the new version has r
 
 ### Updating from the NoteDock screen
 
-When a new version comes out, NoteDock tells you at the top of its screen, within about an hour. The notice appears in 0.1.19 and later, so you first see it when a version after 0.1.19 comes out.
+When a new version comes out, NoteDock tells you at the top of its screen, within about an hour. The notice appears in 0.1.19 and later. If you use 0.1.18 or earlier, update with the steps under "To switch to the new version now" above.
 
 1. Press "Update". NoteDock downloads the new version's server executable (about 80 MB). Nothing switches yet
-2. On Mac, press "Restart…" when the download finishes. A screen opens that explains what stops and what you lose. Pressing "Restart" there saves the notes on that screen, quits the Claude app, and opens it again. Pressing Enter right after the screen opens doesn't restart anything, because "Cancel" is selected
+2. On Mac, press "Restart…" when the download finishes. A screen opens that explains what stops and what you lose. Pressing "Restart" there saves the notes on that screen, quits the Claude app, and opens it again. Pressing Enter right after the screen opens doesn't restart anything, because "Cancel" is selected. This restart has been tried from a small test page, but not yet from NoteDock itself. If the app doesn't open again, open it yourself
 3. After the app opens again, choose a chat in your notes folder and press "Open note". If the new version has reached the app, NoteDock opens without another download
 
 If other notes still have drafts that haven't been saved, that screen lists their names. The steps for quitting the app yourself (described below) list them too. Drafts are lost when the app quits. To keep one, close the screen with "Cancel", open that note, and wait for "saved". If the editor is split, open it in the pane shown next to its name.
@@ -435,6 +437,10 @@ When you delete a note in the editor, it isn't erased right away. It moves to on
 - It can't be used in places such as your home folder itself or the top of a drive. Open the folder that contains your notes
 - On accounts managed by a company or another organization, an admin's settings may block plugins
 
+### You pressed "Open note", but the editor doesn't appear
+
+The Claude app sometimes opens the editor without bringing the browser panel into view. Press the "Open" button on the browser card in the chat, and the editor appears in the browser panel. NoteDock also asks Claude to show the panel each time, but the panel may stay hidden depending on the version of the Claude app.
+
 ### "This computer can't compute file checksums"
 
 The "checksums" in this message are the hash values explained above. To calculate hash values, NoteDock uses `/usr/bin/shasum`, which comes with macOS (for Windows, see "Windows (experimental)" below). This message appears when antivirus software or company settings block this command. Ask the administrator of your computer.
@@ -481,7 +487,7 @@ NoteDock uses these plugin features:
 |---|---|
 | Banner and buttons | Showing buttons such as "Open note" and the current status |
 | The `/note` command | Showing a link that opens the editor |
-| Sending messages to Claude | Asking Claude to open the editor in the browser panel. Sending messages written in the editor's chat box |
+| Sending messages to Claude | Asking Claude to open the editor in the browser panel and to show the panel. Sending messages written in the editor's chat box |
 | Reading the chat's conversation | Showing recent conversation in the editor's chat box |
 | Reading and running the slash command list | Listing skills and your own commands when you type `/` in the editor's chat box, and running the one you choose and send just as if you had typed it in the message box. Commands built into Claude Code (such as `/clear`) and MCP commands aren't run |
 | Changing how Claude's replies are displayed | Adding a "NoteDock" link after links to notes in Claude's replies in the desktop app. Only the display changes. The saved conversation stays the same |
@@ -580,6 +586,7 @@ What the author has tried on Windows:
 - In the same update, Notedock had been left open under "Customize" → "Plugins" in the desktop app, and it still showed the old version number after the update had arrived. Whether reopening it changes the number hasn't been checked
 - In the same update, pressing "Open note" in a chat opened with "New" in the desktop app switched versions on the first press
 - In the same update, a chat started on the old version was left open and watched for about 3 minutes. The server neither started twice nor stopped and restarted. However, the editor tab was no longer in that chat's browser panel. When this started, and whether the update caused it, is unknown
+- Just before 0.1.20 was released, the author checked its fixes on this Windows 11, with version 20.3155.1.0 of the Claude app. Pressing "Open note" showed the browser panel all 10 times. The "NoteDock" links appeared after paths with spaces and with line numbers. The other fixes were checked in Chrome on the same Windows. The way column widths are calculated was adjusted once more after that, and this last change was checked only in Chrome on a Mac
 
 Not tested yet:
 
@@ -648,7 +655,7 @@ NoteDock の画面は、英語で出るのが基本です。日本語にも切�
 - カレンダーからデイリーノート（日付ごとに1つ作るノート）を開けます。今日の時間割には、今日のデイリーノートに書いた予定が並びます。タスクは1件を1つのノートにして管理します
 - `[[リンク]]` をたどれます。開いているノートへリンクしているノート（バックリンク）も見られます。Obsidian の callout と `![[画像.png]]` の画像も、そのまま表示します
 - チャットで Claude に「今週の打ち合わせをノートにまとめて、NoteDock で開いて」のように頼むと、そのノートをエディターで開いてくれます。使えるのは Claude のデスクトップアプリで、そのチャットで「Open note」を押したあとです。実際の Claude のデスクトップアプリでは、まだ試していません
-- NoteDock を開いているチャットでは、Claude の返事の中のノートへのリンクの後ろに「NoteDock」と出ます。押すと、そのノートをエディターで開けます。くわしくは下の「Claude の返事のリンクからノートを開く」を見てください。実際の Claude のデスクトップアプリでは、まだ試していません
+- NoteDock を開いているチャットでは、Claude の返事の中のノートへのリンクの後ろに「NoteDock」と出ます。押すと、そのノートをエディターで開けます。くわしくは下の「Claude の返事のリンクからノートを開く」を見てください
 - 表の列の幅を、列の境界線をドラッグして変えられます。本文の幅も設定の画面で選べます。本文の幅に収まらない表は広げて表示します。くわしくは下の「表と本文の幅」を見てください
 - 「探す」で、ノートの名前のほかに、先頭のプロパティの `aliases` に書いた別名や、本文の言葉でもノートを探せます。本文にその言葉を含むノートは「本文に含むノート」の下に並び、その言葉を含む本文の行も一緒に出ます
 
@@ -736,6 +743,8 @@ claude.ai で追加できないときは、プラグインの zip ファイル�
 
 NoteDock を入れただけでは、何もダウンロードしません。「Open note」を押したときに初めてダウンロードします。前に「Open note」を押したことのあるフォルダーでは、Claude アプリが新しいバージョンを取り込むと、そのバージョンのサーバーの実行ファイルを自動でダウンロードします。1つのバージョンにつき約80MBです。
 
+アプリの右側にエディターが出ないときは、チャットの中にある、ブラウザを開いたことを示すカードの「Open」（Claude アプリが日本語の表示なら「開く」）を押してください。
+
 エディターが開いた時点では、まだどのノートも開いていません。左には「New note」と「Find」（日本語の表示では「新しいノート」と「探す」）のボタンが出ます。ノートを開いたことがあれば、その下に「Recently opened」（日本語の表示では「最近開いたノート」）の一覧が出て、押すとそのノートが開きます。「Recently opened」の一覧に出るのは、新しい順に20件までです。削除したノートや名前を変えたノート、ファイルの一覧に出さないフォルダーの中のノートは、この一覧に出ません。まだ1つもノートを開いていないときは、この一覧の代わりに、「New note」と「Find」のボタンと短い案内の文が出ます。
 
 一度「Open note」を押したフォルダーでは、次からチャットを始めたときに、エディターのサーバーが自動で起動します。押していないフォルダーでは、ボタンを出すだけで、何も起動しません。
@@ -808,7 +817,7 @@ Claude のデスクトップアプリでは、Claude の返事にノートのフ
 - そのチャットで「Open note」（日本語の表示では「ノートを開く」）を押したか、`/note` を使ったか、Claude にノートを NoteDock で開いてもらったことがあり、NoteDock のサーバーが動いている
 - 動いている NoteDock のサーバーのバージョンが、そのチャットの NoteDock のプラグインと同じか、それより新しい。下の「更新のしかた」のとおりに更新して、新しいチャットで「Open note」を押せば、この条件に当てはまります。古いバージョンのサーバーが動いているあいだは出ません
 - チャットのリンクを、アプリのブラウザパネルで開く設定になっている。チャットで初めてリンクを押すと、Claude アプリが、リンクをブラウザパネルで開くか、ふだん使うブラウザーで開くかを聞きます。ブラウザパネルを選んでください
-- Markdown のリンク（青い文字）で、ノートのフォルダーの中の `.md` のファイルをフルパスで指している。たとえば `/Users/you/notes/計画.md`、Windows では `C:\Users\you\notes\計画.md` のような書き方です
+- Markdown のリンク（青い文字）で、ノートのフォルダーの中の `.md` のファイルをフルパスで指している。たとえば `/Users/you/notes/計画.md`、Windows では `C:\Users\you\notes\計画.md` のような書き方です。パスに空白があっても、`計画.md:13` のように行番号が付いていても、「NoteDock」は出ます。行番号が付いたリンクでは、ノートを開くだけで、その行までは移動しません
 
 灰色の枠の中（4つの空白でインデントしたコードブロックも含む）やふつうの文字で書かれたパスの後ろには出ません。リンクでも、ノートのフォルダーの外のファイルや、`.` で始まる名前のフォルダーか `node_modules` の中のファイルを指すもの、相対パスで書かれたものの後ろには出ません。
 
@@ -818,7 +827,7 @@ Claude のデスクトップアプリでは、Claude の返事にノートのフ
 
 「NoteDock」のリンクから新しいタブで開いたエディターは、どのチャットともつながっていない状態で始まります。NoteDock は、そのエディターを、同じ Vault（ノートのフォルダー）で動いているチャットにつなぎます。つなぎ方は、下の「エディターのチャット欄から送れない」に書いています。つながらないときは、「Open note」を押してから送ってください。
 
-実際の Claude のデスクトップアプリでは、まだ試していません。
+作者は、実際の Claude のデスクトップアプリで、このリンクが出ることを確かめました。確かめたのは、Mac の 0.1.17 と、公開の前に Windows 11（ARM64）に入れた 0.1.20 です。
 
 ## 表と本文の幅
 
@@ -961,10 +970,10 @@ Obsidian で Notion のデータをインポートして作った Vault を開�
 
 ### NoteDock の画面から更新する
 
-新しいバージョンが出ると、1時間ほどのうちに、NoteDock の画面の上のほうに知らせが出ます。知らせが出るのは 0.1.19 からなので、初めて見えるのは、0.1.19 の次のバージョンが出たときです。
+新しいバージョンが出ると、1時間ほどのうちに、NoteDock の画面の上のほうに知らせが出ます。知らせが出るのは 0.1.19 からです。0.1.18 までを使っているときは、上の「今すぐ新しいバージョンにするには」の手順で更新してください。
 
 1. 「Update」（日本語の表示では「更新する」）を押します。新しいバージョンのサーバーの実行ファイル（約80MB）をダウンロードします。この時点では、まだ何も切り替わりません
-2. Mac では、ダウンロードが終わったら「Restart…」（日本語の表示では「再起動する…」）を押します。何が止まり、何が消えるかを書いた確認の画面が開きます。そこで「Restart」（日本語の表示では「再起動する」）を押すと、その画面のノートを保存してから、Claude アプリを終了して開き直します。開いたときは「Cancel」（日本語の表示では「やめる」）が選ばれているので、Enter を押しただけでは再起動しません
+2. Mac では、ダウンロードが終わったら「Restart…」（日本語の表示では「再起動する…」）を押します。何が止まり、何が消えるかを書いた確認の画面が開きます。そこで「Restart」（日本語の表示では「再起動する」）を押すと、その画面のノートを保存してから、Claude アプリを終了して開き直します。開いたときは「Cancel」（日本語の表示では「やめる」）が選ばれているので、Enter を押しただけでは再起動しません。この開き直しは、試験用に作ったページではうまくいきましたが、NoteDock の画面からはまだ試していません。アプリが開かないときは、自分で開いてください
 3. アプリがもう一度開いたら、ノートのフォルダーのチャットを選んで「Open note」を押します。新しいバージョンがアプリに届いていれば、もうダウンロードを待たずに開きます
 
 今開いているノートのほかに、保存できていない下書きが残っているノートがあれば、確認の画面に、そのノートの名前が出ます。自分で終了する手順（下に書きます）にも出ます。下書きは、アプリを終了すると消えます。残したいときは、確認の画面を「Cancel」で閉じ、そのノートを開いて「saved」と出るまで待ってください。エディターを左右に分けているときは、名前の横に書いてある枠で開きます。
@@ -1097,6 +1106,10 @@ NoteDock を削除しても、データフォルダーの中身はパソコン�
 - ホームフォルダーそのものやドライブのルート（`C:\` など）では使えません。ノートを入れたフォルダーを開いてください
 - 会社などで管理されているアカウントでは、管理者の設定でプラグインが無効にされている場合があります
 
+### 「Open note」を押しても、エディターが出ない
+
+Claude アプリがエディターを開いても、ブラウザパネルが画面に出ないことがあります。そのときは、チャットの中にある、ブラウザを開いたことを示すカードを見てください。そのカードの「Open」（Claude アプリが日本語の表示なら「開く」）を押すと、ブラウザパネルにエディターが出ます。NoteDock は、エディターを開くたびに、パネルを出すことも Claude に頼みます。それでも、Claude アプリのバージョンによっては出ないことがあります。
+
 ### 「This computer can't compute file checksums」と出る
 
 日本語の表示では「このパソコンでファイルの指紋を調べられません」と出ます。このメッセージの「checksums」と、日本語の表示の「指紋」は、上で説明したハッシュ値のことです。ハッシュ値の計算には、macOS に標準で入っている `/usr/bin/shasum` を使います。Windows については、下の「Windows（試験中）」を見てください。このメッセージが出るのは、ウイルス対策ソフトや会社の設定で、このコマンドがブロックされているときです。パソコンの管理者に聞いてください。
@@ -1146,7 +1159,7 @@ NoteDock が使っているプラグインの機能は、次のとおりです�
 |---|---|
 | 帯とボタン | 「Open note」などのボタンと、今の状態を出す |
 | コマンド `/note` | エディターを開くリンクを出す |
-| Claude にメッセージを送る | 「ブラウザパネルでエディターを開いて」と頼む。エディターのチャット欄に書いたメッセージを送る |
+| Claude にメッセージを送る | 「ブラウザパネルでエディターを開いて」と頼み、パネルを画面に出すことも頼む。エディターのチャット欄に書いたメッセージを送る |
 | チャットの会話を読む | エディターのチャット欄に、最近の会話を並べる |
 | スラッシュコマンドの一覧を読む・動かす | エディターのチャット欄で `/` を打ったときに、スキルと自分で作ったコマンドを一覧に出す。選んで送ったものを、あなたが入力欄で打ったのと同じように動かす。Claude Code に最初から入っているコマンド（`/clear` など）と MCP のものは動かさない |
 | Claude の返事の表示を変える | デスクトップアプリで、Claude の返事の中のノートへのリンクの後ろに「NoteDock」のリンクを足す。変えるのは画面の表示だけで、保存された会話は変わらない |
@@ -1249,6 +1262,7 @@ Windows では、次の点が Mac と違います。
 - 同じ更新で、デスクトップアプリの「Customize」→「Plugins」で Notedock を開いたままにしていたところ、更新が反映されたあとも、古いバージョン番号が出ていました。開き直せば番号が変わるのかは、確かめていません
 - 同じ更新で、デスクトップアプリの「New」から開いたチャットで「Open note」を押したところ、1回で切り替わりました
 - 同じ更新で、古いバージョンで始めたチャットを開いたまま、3分ほど様子を見ました。サーバーが二重に起動することも、止まって再起動することもありませんでした。ただ、そのチャットのブラウザパネルには、エディターのタブが残っていませんでした。いつからそうだったのか、更新が原因かどうかは分かっていません
+- 0.1.20 で直したことは、公開の前にこの Windows 11 で確かめました。使った Claude アプリは 20.3155.1.0 です。「Open note」を10回押すと10回ともブラウザパネルが出て、空白のあるパスや、行番号の付いたパスのリンクにも「NoteDock」が出ました。ほかの直しは、同じ Windows の Chrome で確かめています。ただし、表の列の幅の計算にはそのあとでもう一度手を入れたので、今の計算を確かめたのは Mac の Chrome だけです
 
 まだ試していないことは次のとおりです。
 
