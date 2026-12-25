@@ -35,6 +35,61 @@ test('返事のリンク：見出しや行の印（#）の付いたリンクは�
   expect(addNoteDockLinks('[a](/Users/u/notes/a.md#L12)', MAC)).toBe(`[a](/Users/u/notes/a.md#L12)${nd('a.md')}`)
 })
 
+test('返事のリンク：行番号（:13、:13-20、:13:5）の付いたリンクは、ノートだけを開く。Windows の書き方でも同じ', () => {
+  for (const at of [':13', ':13-20', ':13:5']) {
+    expect(addNoteDockLinks(`[a](/Users/u/notes/a.md${at})`, MAC)).toBe(`[a](/Users/u/notes/a.md${at})${nd('a.md')}`)
+    expect(addNoteDockLinks(`[a](C:\\Users\\u\\notes\\a.md${at})`, WIN)).toBe(`[a](C:\\Users\\u\\notes\\a.md${at})${nd('a.md', WIN)}`)
+  }
+  // 行番号でないもの、.md のあとでないもの、Vault の外には足さない。
+  for (const href of ['/Users/u/notes/a.md:', '/Users/u/notes/a.md:x', '/Users/u/notes/a.txt:13', '/Users/u/other/a.md:13']) {
+    expect(addNoteDockLinks(`[a](${href})`, MAC)).toBe(`[a](${href})`)
+  }
+  // 名前の途中の :13 は名前の一部。
+  expect(noteOfHref('/Users/u/notes/a.md:13/b.md', MAC)).toBe('a.md:13/b.md')
+})
+
+test('返事のリンク：場所に空白があり、< > で囲んでいないリンクにも足す（Claude アプリはリンクとして出す）', () => {
+  const win = { ...WIN, roots: ['C:\\Users\\u\\nd 試験 ノート'] }
+  expect(addNoteDockLinks('[Home.md](C:\\Users\\u\\nd 試験 ノート\\Home.md) です', win)).toBe(`[Home.md](C:\\Users\\u\\nd 試験 ノート\\Home.md)${nd('Home.md', win)} です`)
+  for (const [href, note] of [
+    ['/Users/u/notes/会議 メモ.md', '会議 メモ.md'],
+    ['/Users/u/notes/会議 メモ.md:13', '会議 メモ.md'],
+    ['/Users/u/notes/会議 メモ.md#決めた こと', '会議 メモ.md'],
+    ['file:///Users/u/notes/a b/c.md', 'a b/c.md'],
+  ] as const) {
+    expect(addNoteDockLinks(`[x](${href})`, MAC)).toBe(`[x](${href})${nd(note)}`)
+  }
+  expect(addNoteDockLinks('[x](/Users/u/notes/a (1) b.md)', MAC)).toBe('[x](/Users/u/notes/a (1) b.md) [NoteDock](http://localhost:8801/?note=a%20%281%29%20b.md&lang=ja)')
+  // Windows の、かっこで始まるフォルダー（\\( はエスケープではなく、区切りとかっこ）。
+  for (const [tail, note] of [['Team Notes\\(old)\\Plan.md:13', 'Team Notes/(old)/Plan.md'], ['(old)\\Team Notes\\Plan.md', '(old)/Team Notes/Plan.md'], ['a b\\(1\\).md', 'a b(1).md']] as const) {
+    const url = encodeURIComponent(note).replace(/\(/g, '%28').replace(/\)/g, '%29')
+    expect(addNoteDockLinks(`[x](${win.roots[0]}\\${tail})`, win)).toBe(`[x](${win.roots[0]}\\${tail}) [NoteDock](http://localhost:8802/?note=${url}&lang=en)`)
+  }
+  // 題つき、1行に2つ。
+  expect(addNoteDockLinks('[x](/Users/u/notes/a b.md "題")', MAC)).toBe(`[x](/Users/u/notes/a b.md "題")${nd('a b.md')}`)
+  expect(addNoteDockLinks('[x](/Users/u/notes/a b.md) と [y](/Users/u/notes/c d.md)', MAC)).toBe(`[x](/Users/u/notes/a b.md)${nd('a b.md')} と [y](/Users/u/notes/c d.md)${nd('c d.md')}`)
+})
+
+test('返事のリンク：空白のある場所でも、Vault の中の1つのノートと読めないものには足さない', () => {
+  for (const text of [
+    '[x](/Users/u/notes/a.md を見て)',
+    '[x](/Users/u/notes/a.md と /Users/u/notes/b.md)',
+    '[x](/Users/u/notes/a.md:13 と /Users/u/notes/b.md)',
+    '[x](/Users/u/notes/a.md:13 b.md)',
+    '[x](/Users/u/notes/a.md, b c.md)',
+    '[x](/Users/u/other/a b.md)',
+    '[x](資料 フォルダー/a.md)',
+    '[x](/Users/u/notes/a b.txt)',
+    '[x](/Users/u/notes/a b.md',
+    '![図](/Users/u/notes/a b.md)',
+    '`[x](/Users/u/notes/a b.md)`',
+  ]) {
+    expect(addNoteDockLinks(text, MAC)).toBe(text)
+  }
+  // 読めなかったリンクの後ろのリンクには、今までどおり足す。
+  expect(addNoteDockLinks('[x](/a b [c](/Users/u/notes/c.md)', MAC)).toBe(`[x](/a b [c](/Users/u/notes/c.md)${nd('c.md')}`)
+})
+
 test('返事のリンク：Vault の外、..、.md でないもの、相対の場所、http、mailto、# だけには足さない', () => {
   for (const href of [
     '/Users/u/other/a.md',
@@ -264,7 +319,7 @@ test('返事のリンク：[ と ] の組は、閉じていない [ や、文字
 test('返事のリンク：閉じていない [ などが長く続いても止まらない', () => {
   const fill = (s: string) => s.repeat(Math.ceil(60_000 / s.length))
   const end = '[b](/Users/u/notes/b.md)'
-  for (const head of [fill('['), fill('[`'), fill('[a]('), fill('\\``'), Array(20).fill('-   '.repeat(24) + 'x').join('\n')]) {
+  for (const head of [fill('['), fill('[`'), fill('[a]('), fill('[a](/ '), fill('[a](/ )'), fill('[a](/b c.md d) '), fill('[a](/' + ' '.repeat(900) + 'x'), fill('[a](/ \\()'), fill('\\``'), Array(20).fill('-   '.repeat(24) + 'x').join('\n')]) {
     const t = Date.now()
     const out = addNoteDockLinks(head + '\n\n' + end, MAC)
     expect(Date.now() - t).toBeLessThan(100)

@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { HostInfo } from './platform'
+import { SHOW_PANEL } from './open'
 import { APPEARANCE_TOOL, LANGUAGE_TOOL, OPEN_NOTE_TOOL, openNoteAnchor, openNoteAnswer, openNotePath, setAppearance, setLanguage, setVaultSettings, unsavedPeriodicKeys, VAULT_SETTINGS_TOOL, type ToolIo } from './tools'
 import { VERSION } from './release'
 
@@ -475,4 +476,5 @@ test('開くノートのツール：結果はブラウザパネルで開くこ�
   const r = openNoteAnswer(8801, 'http://localhost:8801/?note=a.md&lang=en#c=KEY1')
   expect(r).toContain('preview_start with http://localhost:8801 ')
   expect(r).toContain('navigate to http://localhost:8801/?note=a.md&lang=en#c=KEY1 without doing anything else')
+  expect(r).toContain(SHOW_PANEL)
 })
