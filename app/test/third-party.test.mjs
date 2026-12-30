@@ -116,6 +116,18 @@ test('third-party は画面のアイコンの Lucide のライセンスを、ISC
   assert.match(missing.stderr, /Lucide/)
 })
 
+test('third-party は取り込んだ Polaris Planner の計算のライセンス（MIT）を、Deno の前に載せる', () => {
+  const f = fixture({ alpha: { license: 'MIT', files: { LICENSE: 'A' } } }, ['node_modules/alpha/i.js'])
+  const r = run(f)
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.text, /Polaris Planner 0\.1\.2 {2}\(MIT\)[^\n]*\n=+\nMIT License\n\nCopyright \(c\) 2026 EdgeShift\n/)
+  assert.ok(!r.text.includes('で始まるこの3行'), '# で始まるコメント行は入れない')
+  assert.ok(r.text.indexOf('Polaris Planner 0.1.2') < r.text.indexOf('Deno  (MIT)'))
+  const missing = spawnSync(process.execPath, [script, '--root', f.root, '--meta', path.join(f.root, 'dist', 'meta.json'), '--deno', f.deno, '--polaris', path.join(f.root, 'nai.txt'), '--out', f.out], { encoding: 'utf8' })
+  assert.equal(missing.status, 2, missing.stderr)
+  assert.match(missing.stderr, /Polaris Planner/)
+})
+
 test('third-party は license の欄がない部品を UNKNOWN で通さず、いちばん上と見出しに目立つ形で出し、知らせる', () => {
   const f = fixture(
     { alpha: { license: 'MIT', files: { LICENSE: 'A' } }, nofield: { license: undefined, files: { license: 'NOFIELD-MIT-TEXT' } } },

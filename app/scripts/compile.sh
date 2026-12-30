@@ -140,7 +140,8 @@ for target in $TARGETS; do
   # shellcheck disable=SC2086
   "$DENO" compile --allow-all --no-check --include public --exclude node_modules $SERVER_MODULES \
     --target "$target" --output "dist/notedock-server-$target$e" server/main.mjs
-  "$DENO" compile --allow-all --no-check --exclude node_modules \
+  # 連動の項目が、Polaris Planner の試験用の材料を読む。
+  "$DENO" compile --allow-all --no-check --exclude node_modules --include test/fixtures/polaris \
     --target "$target" --output "dist/notedock-smoke-$target$e" test/smoke/binary.mjs
 done
 

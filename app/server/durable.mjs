@@ -18,11 +18,13 @@ function sleep(ms) {
 }
 
 // Windowsでは、ウイルス対策ソフトなどがファイルを使っている間、差し替えが一時的に失敗することがある。
-export function renameWithRetry(from, to, platform = process.platform) {
+// 待ったあとは、check（差し替えてよいか）をもう一度見る。待っているあいだに変わっていれば、差し替えずに false を返す。
+export function renameWithRetry(from, to, platform = process.platform, check = null) {
   for (let attempt = 0; ; attempt += 1) {
     try {
+      if (attempt && check && !check()) return false
       fs.renameSync(from, to)
-      return
+      return true
     } catch (error) {
       if (platform !== 'win32' || !RETRY_CODES.has(error.code) || attempt >= RETRIES) throw error
       sleep(RETRY_WAIT_MS)
@@ -53,7 +55,10 @@ export function replaceFile(file, data, { mode, check, platform = process.platfo
       fs.rmSync(temp, { force: true })
       return false
     }
-    renameWithRetry(temp, file, platform)
+    if (!renameWithRetry(temp, file, platform, check)) {
+      fs.rmSync(temp, { force: true })
+      return false
+    }
   } catch (error) {
     fs.rmSync(temp, { force: true })
     throw error

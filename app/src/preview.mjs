@@ -5,6 +5,7 @@ import { Decoration, EditorView } from '@codemirror/view'
 import { alphaItemsIn } from './alpha-list.mjs'
 import { encodePathPart, imageEmbedOf, isExternal, normalizeKey, parseWikiLink, resolveHref, wikiLinkOf } from './links.mjs'
 import { plainTitle } from './task-buckets.mjs'
+import { PolarisWidget, isTodayBlock, todayModel } from './polaris/widget.mjs'
 import { sameTaskTable, taskOfLink } from './task-check.mjs'
 import { sameRelated } from './task-related.mjs'
 import { sameTagColors, tagColorOf } from './tag-colors.mjs'
@@ -143,6 +144,36 @@ export const tagColorsField = StateField.define({
     return value
   },
 })
+
+// 「Polaris Planner と連動」で、「今日」のブロックを部品に替えるための答え（GET /api/polaris?date=。polaris/widget.mjs の todayModel に渡す）。
+// null は連動していない（ブロックは今までどおりコードで見せる）、{ view: null } は連動しているが、まだ答えが届いていない。
+// main.mjs が、ノートを開くたびに polarisField.init で入れ、読み直したら setPolaris で入れ替える。中身が同じなら入れ替えない。
+// この欄のない状態（マウスを乗せたときの小窓、チャット欄、テスト）では、部品にしない。
+export const setPolaris = StateEffect.define()
+export const polarisField = StateField.define({
+  create: () => null,
+  update(value, tr) {
+    for (const effect of tr.effects) {
+      if (effect.is(setPolaris)) value = JSON.stringify(value) === JSON.stringify(effect.value ?? null) ? value : effect.value ?? null
+    }
+    return value
+  },
+})
+
+// 部品にする「今日」のブロック（ノートのいちばん上の段にあるもの）の範囲。
+export function todayBlocks(state) {
+  const tree = ensureSyntaxTree(state, state.doc.length, 500) ?? syntaxTree(state)
+  const found = []
+  for (let node = tree.topNode.firstChild; node; node = node.nextSibling) if (isTodayFence(state.doc, node)) found.push({ from: node.from, to: node.to })
+  return found
+}
+function isTodayFence(doc, node) {
+  if (node.name !== 'FencedCode' || node.parent?.name !== 'Document') return false
+  const info = node.getChild('CodeInfo')
+  const text = node.getChild('CodeText')
+  return Boolean(info && text) && isTodayBlock(doc.sliceString(info.from, info.to).trim(), doc.sliceString(text.from, text.to))
+}
+const polarisActions = (view) => view.state.facet(noteContext).polaris ?? {}
 
 export const noteContext = Facet.define({
   combine: (values) => values[0] ?? { path: 'note.md', known: null, api: null },
@@ -558,6 +589,12 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
             add(span.from, span.to, Decoration.replace({ widget: new MermaidWidget(source), block: true }))
             return false
           }
+          const polaris = state.field(polarisField, false) ?? null
+          if (polaris && !touches(span.from, span.to) && !ctx.isTooltip && isTodayFence(doc, node.node)) {
+            const { add: canAdd, make, check } = ctx.polaris ?? {}
+            add(span.from, span.to, Decoration.replace({ widget: new PolarisWidget(todayModel(polaris.view, { add: canAdd, make, check }), polarisActions), block: true }))
+            return false
+          }
           const open = touches(span.from, span.to)
           const firstLine = doc.lineAt(span.from).number
           const lastLine = doc.lineAt(span.to).number
@@ -965,6 +1002,8 @@ export const previewField = StateField.define({
     if (tr.startState.field(taskRelatedField, false) !== tr.state.field(taskRelatedField, false)) changed = true
     // タグの色の表が入れ替わったとき（tagColorsField は、同じ中身なら入れ替えない。M4）。
     if (tr.startState.field(tagColorsField, false) !== tr.state.field(tagColorsField, false)) changed = true
+    // Polaris Planner の答えが入れ替わったとき（polarisField は、同じ中身なら入れ替えない）。
+    if (tr.startState.field(polarisField, false) !== tr.state.field(polarisField, false)) changed = true
     // 日本語の変換中は表示を切り替えない。変換が終わってからまとめて直す。
     // 印は変換中も覚えておく（開いてすぐ日本語を打ったときに、印が残ったままにならないように）。
     if (composing) return { ...value, composing, mode, propsOpen, busy, quiet, deco: value.deco.map(tr.changes) }

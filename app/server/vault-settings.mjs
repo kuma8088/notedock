@@ -130,6 +130,17 @@ export function checkVaultSettings(json, root) {
       result.tagColors = tagColorTable(t.colors)
     }
   }
+  // Polaris Planner と連動するか（polaris.link）。true のときだけ、答えに polarisLink を足す（オフの人の答えの形を変えないため）。
+  if (json.polaris !== undefined) {
+    const p = json.polaris
+    if (!p || typeof p !== 'object' || Array.isArray(p)) {
+      result.errors.push(say('server.polaris.notObject'))
+    } else if (p.link === true) {
+      result.polarisLink = true
+    } else if (p.link !== undefined && p.link !== false) {
+      result.errors.push(say('server.polaris.linkInvalid', { value: String(p.link) }))
+    }
+  }
   // キーの割り当て（hotkeys。0.1.8 BL-044）。サーバーが見るのは形とコマンドの名前だけ。ぶつかりは OS で変わるので画面が見る（hotkeys.mjs の resolveHotkeys）。
   checkHotkeys(json.hotkeys, result.errors)
   return result

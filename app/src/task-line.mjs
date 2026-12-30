@@ -454,7 +454,8 @@ const FOOTNOTE = /^\[\^[^\]\n]+\]:/
 //   children: その行の子の行（childrenOf の結果）。子がなければ null。ただの文の行は、いつも null（行は変えず、リンクを足すだけ。設計4）。
 //   checkbox: 行のチェックボックス（checkboxOf の結果。行の頭からの位置）。なければ null。作るときに外す。
 //   status: チェックボックスの記号から決めた status（statusOfCheckbox）。チェックボックスがなければ ''（サーバーの初期値の未着手）。
-export function taskFromLine({ path, text, line, periodicRoot, periodicUnknown = false, known }) {
+// taskFolder：Polaris Planner と連動しているときの、タスクのフォルダー（「03_タスク」など）。その中のノートへのリンクも、もうタスクの行とみなす。
+export function taskFromLine({ path, text, line, periodicRoot, periodicUnknown = false, known, taskFolder = '' }) {
   const source = taskSourceOf({ path, text, periodicRoot, periodicUnknown })
   if (!source) return { ok: false, reason: 'no-source' }
   const rows = analyzeLines(text)
@@ -484,7 +485,7 @@ export function taskFromLine({ path, text, line, periodicRoot, periodicUnknown =
   if (body === '') return no('empty')
   if (isWeekLinkOnly(body)) return no('week-link')
   if (isStruck(body)) return no('struck')
-  if (hasTaskLink(body, path, known)) return no('has-task-link')
+  if (hasTaskLink(body, path, known) || (taskFolder && hasTaskLink(body, path, known, taskFolder))) return no('has-task-link')
   const list = row.kind === 'list'
   const title = list ? goalTextOf(row.text) : body
   if (source.kind === 'unknown') return { ok: false, reason: 'periodic-unknown', title, list }

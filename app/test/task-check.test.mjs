@@ -234,9 +234,15 @@ test('押してすぐ変えた見た目：重ねて見せ、書けなければ�
   const view = createTaskView()
   assert.equal(view.shown(), null)
   view.setServer({ tasks: [{ path: 'Tasks/a.md', status: '進行中' }, { path: 'Tasks/b.md', status: '未着手' }], truncated: false })
-  assert.equal(view.begin('Tasks/a.md', '完了'), true)
-  // 同じタスクを書いている途中にもう一度押しても、受け付けない（大文字小文字の違いも同じタスク）。
-  assert.equal(view.begin('tasks/A.md', '進行中'), false)
+  const first = view.begin('Tasks/a.md', '完了', true)
+  assert.equal(view.isLast('Tasks/a.md', first), true)
+  // 書いている途中に同じ向きでもう一度押しても、受け付けない（大文字小文字の違いも同じタスク）。
+  assert.equal(view.begin('tasks/A.md', '完了', true), false)
+  // 反対に押したら、あとの分だけを見せる。
+  const second = view.begin('tasks/A.md', '進行中', false)
+  assert.deepEqual([view.isLast('Tasks/a.md', first), view.isLast('tasks/A.md', second), view.shown().tasks[0].status], [false, true, '進行中'])
+  const third = view.begin('Tasks/a.md', '完了', true)
+  assert.equal(view.isLast('Tasks/a.md', third), true)
   assert.deepEqual(view.shown().tasks.map((t) => t.status), ['完了', '未着手'])
   // 押している間に読み直しが届いても（まだ書く前の一覧）、押した見た目のまま。
   view.setServer({ tasks: [{ path: 'Tasks/a.md', status: '進行中' }, { path: 'Tasks/b.md', status: '未着手' }] })
@@ -305,11 +311,11 @@ test('中1：大文字小文字だけ違う2つのタスクで、押した分は
     { path: 'Tasks/A.md', status: '未着手' },
     { path: 'Tasks/a.md', status: '未着手' },
   ] })
-  assert.equal(view.begin('Tasks/a.md', TASK_DONE_STATUS), true)
+  assert.ok(view.begin('Tasks/a.md', TASK_DONE_STATUS, true))
   // A.md は押していないので、まだ押せる・見た目も変わらない
   assert.equal(view.isPending('Tasks/A.md'), false)
   assert.deepEqual(view.shown().tasks.map((task) => task.status), ['未着手', TASK_DONE_STATUS])
-  assert.equal(view.begin('Tasks/A.md', TASK_DONE_STATUS), true)
+  assert.ok(view.begin('Tasks/A.md', TASK_DONE_STATUS, true))
   view.fail('Tasks/A.md')
   assert.equal(view.isPending('Tasks/a.md'), true)
   view.succeed('Tasks/a.md', TASK_DONE_STATUS)

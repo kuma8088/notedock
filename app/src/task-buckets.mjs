@@ -1,7 +1,7 @@
 // サイドバーの「タスク」で使う、区分けと見せ方。DOM にもサーバーにも頼らない。
 // 日付は 'YYYY-MM-DD' の文字だけで扱う（同じ形なら文字の大小がそのまま日付の前後になる）。
 import { t } from './i18n/index.mjs'
-import { isValidDate, periodInfo } from './periodic.mjs'
+import { isValidDate, periodInfo, periodicNoteOf } from './periodic.mjs'
 import { TASK_STATUSES, isTaskDone, statusKind, statusLabel } from './tasks.mjs'
 
 // 「直近」の日数の初期値と、設定で受け付ける範囲（整数）。Vault の settings.json の tasks.soonDays に持つ（段階1-F）。
@@ -250,8 +250,13 @@ export function dueView(task, baseDate) {
 
 // 開いているノートがデイリーノートなら、その日付。場所は3つ（0.1.14）：<periodicRoot>/<年>/Daily/<月>/YYYY-MM-DD.md、
 // 0.1.13 までの <periodicRoot>/<年>/Daily/YYYY-MM-DD.md、直下に並べる形の <periodicRoot>/YYYY-MM-DD.md。置き方の設定に関係なく、どれも認める。
+// Polaris Planner と連動しているときは、periodicRoot に場所の決まり（periodic.mjs の periodicPlaceOf）を渡す。
 export function dailyDateOf(path, periodicRoot) {
   if (!periodicRoot || !path) return null
+  if (typeof periodicRoot === 'object') {
+    const note = periodicNoteOf(periodicRoot, String(path))
+    return note?.period === 'daily' ? note.name : null
+  }
   const text = String(path)
   if (!text.startsWith(`${periodicRoot}/`)) return null
   const match = text.slice(periodicRoot.length + 1).match(/^(?:(\d{4})\/Daily\/(?:(\d{2})\/)?)?(\d{4}-\d{2}-\d{2})\.md$/)

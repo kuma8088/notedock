@@ -1,4 +1,4 @@
-// 設定の画面（0.1.8。0.1.9 で欄を分けた）。上から表示の言語の欄（A-004 log-024）、新しい版の欄（0.1.19。A-004 log-084）、本文の幅の欄（0.1.18。A-004 log-071）、デイリーノートの置き場の欄、キーの割り当ての欄（BL-044。A-004 log-022）、
+// 設定の画面（0.1.8。0.1.9 で欄を分けた）。上から表示の言語の欄（A-004 log-024）、新しい版の欄（0.1.19。A-004 log-084）、本文の幅の欄（0.1.18。A-004 log-071）、デイリーノートの置き場の欄、Polaris Planner と連動の欄（入っている Vault だけ）、キーの割り当ての欄（BL-044。A-004 log-022）、
 // Claude に頼める設定の例（0.1.15）、初期設定のコマンド /notedock:setup の案内（A-004 log-030）。左の枠の上の段のボタンから開く。
 // キーを読む・調べる・保存するのは main.mjs の currentHotkeys・checkHotkey・changeHotkey、言語を読む・保存するのは main.mjs の language で、ここは並べて見せるだけ。
 // 画面の文字は i18n/hotkey-settings.mjs の表にある。hotkeys.mjs が返す理由の文は、i18n/hotkeys.mjs の表にある。
@@ -225,6 +225,7 @@ function noteWidthSection(noteWidth) {
 // デイリーノートの置き場の欄（A-004 log-038）。今の置き場を押せる欄に出し、押すと Vault の中のフォルダーから選ぶ画面を開く。
 // periodic は { current() → 置き場のフォルダーか null, layout() → デイリーノートの置き方（'nested' か 'flat'）, choose() → { ok: true, root } か { ok: false, why } か null（やめた） }。
 // 選ぶ画面と保存は main.mjs の choosePeriodicRoot（カレンダーと時間割の欄の「置き場を選ぶ」のボタンと同じもの）。
+// linked() は、Polaris Planner と連動しているあいだだけ { folder, problem }（ふだんは null）。そのあいだは欄を押せなくし、今の場所と理由を出す。
 function periodicSection(periodic) {
   const box = document.createElement('section')
   box.className = 'settings-section settings-periodic'
@@ -234,6 +235,14 @@ function periodicSection(periodic) {
   field.setAttribute('aria-describedby', title.id)
   const text = hint('')
   const show = () => {
+    const linked = periodic.linked?.()
+    field.disabled = Boolean(linked)
+    if (linked) {
+      field.textContent = linked.folder ? `${linked.folder}/` : t('hotkey-settings.polaris.top')
+      field.dataset.unset = 'false'
+      text.textContent = [t('hotkey-settings.polaris.place'), linked.problem && t(linked.problem.key, linked.problem.params)].filter(Boolean).join('\n')
+      return
+    }
     const root = periodic.current()
     field.textContent = root ? `${root}/` : t('hotkey-settings.periodic.unset')
     field.dataset.unset = root ? 'false' : 'true'
@@ -263,6 +272,67 @@ function periodicSection(periodic) {
   }
   show()
   box.append(title, field, text, note)
+  const refresh = () => {
+    note.textContent = ''
+    show()
+  }
+  return { box, refresh }
+}
+
+// Polaris Planner と連動の欄。Polaris Planner が入っている Vault か、オンのままの Vault でだけ出す（main.mjs の polarisChoice が null なら出さない）。
+// polaris は { state() → { on, stopped, readOnly, folder, problem }（GET /api/polaris?installed=1 の答え）, save(オンか) → { ok: true, left } か { ok: false, why } }。
+// left は、今日のノートが切り替える前の場所にだけあるときの { path, to }。onChange は、切り替えたあとに置き場の欄などを描き直すため。
+function polarisSection(polaris, hasRoot, onChange) {
+  const box = document.createElement('section')
+  box.className = 'settings-section settings-polaris'
+  const title = heading(t('hotkey-settings.polaris'))
+  title.id = 'settings-polaris-title'
+  const toggle = document.createElement('input')
+  toggle.type = 'checkbox'
+  toggle.setAttribute('role', 'switch')
+  toggle.setAttribute('aria-labelledby', title.id)
+  const word = document.createElement('span')
+  const label = document.createElement('label')
+  label.append(toggle, word)
+  const note = document.createElement('p')
+  note.className = 'hotkey-message settings-polaris-note'
+  note.setAttribute('role', 'status')
+  const say = (text, kind) => {
+    note.textContent = text
+    note.dataset.kind = kind
+  }
+  const show = () => {
+    toggle.checked = polaris.state().on
+    word.textContent = t(toggle.checked ? 'hotkey-settings.polaris.on' : 'hotkey-settings.polaris.off')
+  }
+  const stopped = () => {
+    const { stopped: halted, readOnly } = polaris.state()
+    const why = halted ?? readOnly // 止まっているか、見るだけの理由
+    if (why) say(t(why.key, why.params), 'warn')
+    return Boolean(why)
+  }
+  toggle.addEventListener('change', async () => {
+    const on = toggle.checked
+    toggle.disabled = true
+    let result
+    try {
+      result = await polaris.save(on)
+    } finally {
+      toggle.disabled = false
+    }
+    show()
+    onChange()
+    toggle.focus()
+    if (!result.ok) return say(t('hotkey-settings.notSaved', { reason: result.why }), 'error')
+    if (stopped()) return
+    if (result.left) return say(t(on ? 'hotkey-settings.polaris.leftOn' : 'hotkey-settings.polaris.leftOff', result.left), 'warn')
+    // 今日のノートの場所が2つに分かれていると、開こうとしても作れない。先に直してもらう。
+    if (on && polaris.state().problem?.params.theirs) return say(t('hotkey-settings.polaris.savedOnSplit'), 'warn')
+    say(t(on ? 'hotkey-settings.polaris.savedOn' : hasRoot() ? 'hotkey-settings.polaris.savedOff' : 'hotkey-settings.polaris.savedOffUnset'), 'ok')
+  })
+  show()
+  stopped()
+  box.append(title, label, hint(t('hotkey-settings.polaris.hint')), note)
   return box
 }
 
@@ -299,12 +369,13 @@ function setupSection() {
   return box
 }
 
+// polaris は上の polarisSection の形か null（欄を出さない）。
 // 画面を開く。current() は { keys: コマンド → キーの Map, marks: コマンド → 印（hotkeys.mjs の hotkeyMarks）, written: hotkeys.mjs の writtenHotkeys }、check(id, key) と change(id, key) は main.mjs の checkHotkey と changeHotkey。
 // language は上の languageSection の形（main.mjs の language）。noteWidth は上の noteWidthSection の形。periodic は上の periodicSection の形。
 // updates は上の updateSection の形で、返り値の refreshUpdates() がその欄を描き直す。close() は画面を閉じる。
 // 返り値の refresh() は、ほかから（右の枠、settings.json の読み直し）キーが変わったときに一覧を描き直す。onClose は閉じたときに呼ぶ。
 // ask(文) は、Claude に頼める設定の例を押したときに、画面を閉じたあとで呼ぶ（main.mjs がエディターのチャット欄に入れる）。
-export function openHotkeySettings({ current, check, change, mac, language, updates, noteWidth, periodic, ask, onClose }) {
+export function openHotkeySettings({ current, check, change, mac, language, updates, noteWidth, periodic, polaris = null, ask, onClose }) {
   const dialog = document.createElement('dialog')
   dialog.className = 'note-ask hotkey-settings'
   dialog.setAttribute('aria-label', t('hotkey-settings.title'))
@@ -338,7 +409,17 @@ export function openHotkeySettings({ current, check, change, mac, language, upda
     ask?.(text)
   }
   const updating = updateSection(updates)
-  dialog.append(title, languageSection(language), updating.box, noteWidthSection(noteWidth), periodicSection(periodic), keysBox, askSection(Boolean(periodic.current()), pick), setupSection(), box)
+  // 連動しているあいだは、NoteDock の置き方とテンプレートを使わないので、その2つの例も出さない。
+  const askBox = () => askSection(Boolean(periodic.current()) && !periodic.linked?.(), pick)
+  const placing = periodicSection(periodic)
+  let asking = askBox()
+  const linking = polaris ? [polarisSection(polaris, () => Boolean(periodic.current()), () => {
+    placing.refresh()
+    const next = askBox()
+    asking.replaceWith(next)
+    asking = next
+  })] : []
+  dialog.append(title, languageSection(language), updating.box, noteWidthSection(noteWidth), placing.box, ...linking, keysBox, asking, setupSection(), box)
 
   // 読み取り中のコマンドの名前（なければ null）。保存を待つ間は busy。
   let capturing = null

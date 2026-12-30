@@ -20,7 +20,7 @@ const el = (doc, tag, className, text) => {
   return node
 }
 
-// box：欄の要素。load(day)：その日のノートを読む。{ state: 'ok', path, text } か { state: 'missing' | 'disabled' | 'error' }。
+// box：欄の要素。load(day)：その日のノートを読む。{ state: 'ok', path, text, heading } か { state: 'missing' | 'disabled' | 'error' }。heading は予定の見出し（なければ Today）。
 // notify(text)：予定が始まったときの知らせ。notifying()：知らせを出すか（欄を出す設定のときだけ）。
 // observeSize(element, fn)：要素の高さが変わったら fn を呼ぶ（ふだんは ResizeObserver。試験で差し替える）。
 // chooseRoot()：日付のノートの置き場が決まっていないときに出す「置き場を選ぶ」のボタンで呼ぶ（A-004 log-038）。渡さなければボタンを出さない。
@@ -41,6 +41,7 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
   let path = null
   let state = 'loading'
   let entries = []
+  let heading
   // タグの色の表（tag-colors.mjs の tagColorTable）。読めていなければ null（帯は全部今の色）。setColors で入れる（0.1.8 BL-047）。
   let colors = null
   // 前の日のノート { day, path, entries }。0時を過ぎて続く予定があるあいだだけ持ち、時計の回で終わったと分かったら外す（戻さない）。
@@ -89,7 +90,7 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
 
   // 左の枠で打っている文字（notePath のノートの）で描き直す。出していないノートなら何もしない。
   function setText(text, notePath = path) {
-    const list = parseTimeline(text).entries
+    const list = parseTimeline(text, heading).entries
     if (prev && notePath === prev.path) prev.entries = list
     else if (notePath && notePath === path) {
       entries = list
@@ -144,7 +145,7 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
     const result = await read(today)
     if (mine !== asked) return latest
     if (before) {
-      const list = before.state === 'ok' ? parseTimeline(before.text).entries : null
+      const list = before.state === 'ok' ? parseTimeline(before.text, before.heading).entries : null
       // 前の日の帯を続けている途中なら、続いていない文字を読んでも外さない（外すのは時計の回。settle）。
       if (list && (carriesOver(list, minute) || prev?.day === yesterday)) prev = { day: yesterday, path: before.path, entries: list }
       else if (!(before.state === 'error' && prev?.day === yesterday)) {
@@ -156,7 +157,10 @@ export function createTimelineSide({ box, load, notify, notifying = () => true, 
     day = today
     path = result?.state === 'ok' ? result.path : null
     state = result?.state ?? 'error'
-    if (state === 'ok') entries = parseTimeline(result.text).entries
+    if (state === 'ok') {
+      heading = result.heading
+      entries = parseTimeline(result.text, heading).entries
+    }
     // 同じ日のうちに一時的に読めなかったときは、持っている予定のまま。日付が変わったのに読めなければ、前の日の予定を今日の位置に残さない。
     else if (state !== 'error' || !sameDay) entries = []
     draw()

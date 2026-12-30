@@ -18,6 +18,7 @@ import {
   taskTree,
 } from './task-buckets.mjs'
 import { t } from './i18n/index.mjs'
+import { polarisFolds, polarisSections, sideModel } from './polaris/side.mjs'
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag)
@@ -37,10 +38,13 @@ const button = (className, text, title) => {
 // today(): 今日（区分けの基準と、期日を過ぎたかの判定）。onOpen(path, event)・onTrash(path)・onCreate()：押したとき。
 // onSoonDays(days): 「直近 □ 日」を変えたとき。保存できたら true を返す（できなければ元の日数に戻す）。
 // onCheck(path, done): 行のチェックボックスを押したとき（K3）。done は押したあとの状態（true なら完了にする）。
-export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCreate, onSoonDays, onCheck = null }) {
+// polarisAct：Polaris Planner と連動しているときの操作（main.mjs の polarisActions と insert）。連動しているあいだだけ、setPolaris で中身を渡す。
+export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCreate, onSoonDays, onCheck = null, polarisAct = {} }) {
   let data = null
   let failed = false
   let drawn = ''
+  // Polaris Planner と連動しているときの { view, noBlock }（view は GET /api/polaris?date=今日 の答え）。連動していなければ null。
+  let polaris = null
   // 「直近」の日数。一覧の返事に添えて届く（届くまでは3）。
   let soonDays = TASK_SOON_DAYS
   // 日数を変えた回数と、保存を待っている数。保存の前に頼んだ一覧の返事は古い日数を持っているので、その日数は使わない。
@@ -81,6 +85,8 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
   }
 
   const folds = () => sectionOpenState(store.get(keyOf('task-side-folds'), null))
+
+  const linkedFolds = () => polarisFolds(store.get(keyOf('polaris-side-folds'), null))
 
   const ghostNote = () => t('task-side.ghost')
 
@@ -238,7 +244,8 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
       return
     }
     const date = today()
-    const key = JSON.stringify([data, failed, date, folds(), soonDays, soonNote])
+    const linked = polaris && sideModel(polaris.view, polarisAct)
+    const key = JSON.stringify([data, failed, date, folds(), soonDays, soonNote, ...(linked ? [linked, polaris.noBlock, linkedFolds()] : [])])
     if (!force && key === drawn) return
     drawn = key
     pendingDraw = false
@@ -251,10 +258,29 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
     head.append(el('span', 'task-side-title', t('task-side.title')))
     const create = button('task-side-new', t('task-side.new'), t('task-side.newHint'))
     create.dataset.key = 'new'
-    create.addEventListener('click', () => onCreate())
-    head.append(create)
+    if (linked?.add === 'polaris') {
+      create.textContent = t('polaris.add')
+      create.title = ''
+      create.addEventListener('click', () => polarisAct.add())
+    } else create.addEventListener('click', () => onCreate())
+    if (linked?.add !== 'none') head.append(create)
     const parts = [head]
-    if (!data) {
+    if (linked) {
+      parts.push(...polarisSections(linked, {
+        noBlock: polaris.noBlock,
+        folds: linkedFolds(),
+        onFold: (key) => {
+          store.set(keyOf('polaris-side-folds'), { ...linkedFolds(), [key]: !linkedFolds()[key] })
+          draw({ force: true, focus: `polaris-${key}` })
+        },
+        act: polarisAct,
+      }))
+      // 前からの NoteDock のタスクが1件もなければ、その見出しも案内も出さない。
+      if (data?.tasks.length !== 0) parts.push(el('p', 'polaris-side-old', t('polaris.tasks.notedock')))
+    }
+    if (linked && data?.tasks.length === 0) {
+      // 上の区分だけを出す。
+    } else if (!data) {
       parts.push(el('p', 'task-empty', failed ? t('task-side.failed') : t('task-side.loading')))
     } else {
       const model = sideTaskModel(data.tasks, date, { soonDays })
@@ -324,5 +350,11 @@ export function createTaskSide({ box, store, keyOf, today, onOpen, onTrash, onCr
     draw()
   }
 
-  return { refresh, start, update, draw, data: () => data, soonDays: () => soonDays }
+  // 連動の答えを受け取る（null なら、連動していないときの見た目に戻す）。中身が同じなら描き直さない（draw）。
+  function setPolaris(next) {
+    polaris = next
+    draw()
+  }
+
+  return { refresh, start, update, setPolaris, draw, data: () => data, soonDays: () => soonDays }
 }

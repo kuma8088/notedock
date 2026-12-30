@@ -10,17 +10,21 @@ import { VAULT_HEADER, VERSION_HEADER, vaultIdOf } from './config.mjs'
 import { createBackups } from './backups.mjs'
 import { createFolder, moveItem, planMove, trashItem } from './fileops.mjs'
 import { createNote, readNote, writeNote } from './notes.mjs'
+import { createSettledWriter } from './settled-write.mjs'
 import { isHiddenFile } from './platform.mjs'
 import { createTaskIndex, createTaskNote } from './tasks.mjs'
 import { createBacklinkIndex } from './backlinks.mjs'
 import { SEARCH_QUERY_MAX, createSearchIndex } from './search.mjs'
 import { TAG_NAME_MAX, createTagIndex } from './tags.mjs'
+import { normalizeKey } from '../src/links.mjs'
+import { taskDoneChange } from '../src/task-check.mjs'
 import { TASK_FOLDER } from '../src/tasks.mjs'
 import { TAG_COLORS, isTagColor, tagColorName, withTagColor } from '../src/tag-colors.mjs'
 import { HOTKEY_COMMANDS, normalizeHotkey, withHotkey } from '../src/hotkeys.mjs'
-import { PERIODS } from '../src/periodic.mjs'
+import { PERIODS, isValidDate, notePath } from '../src/periodic.mjs'
 import { t } from '../src/i18n/index.mjs'
 import { dailyLayoutOf, openPeriodic, periodicMonth } from './periodic.mjs'
+import { createPolaris, isPeriodName, isPolarisTask, polarisDates } from './polaris.mjs'
 import { addRecent, readRecent } from './recent.mjs'
 import { moveTableWidths, readTableWidths, writeTableWidths } from './table-widths.mjs'
 import { checkTableWidths } from '../src/table-widths.mjs'
@@ -95,6 +99,9 @@ export function chatHashOf(link) {
 }
 // 止める指示に 204 を送ったあと、finish も close も来ないときに、止める処理へ進むまでの時間（AIの判断）。
 export const SHUTDOWN_FALLBACK_MS = 1_000
+// 書き込みの答えを、番号に替えずに待つ長さと、出た答えを取りに来るまで持っている長さ。
+const ANSWER_SOON_MS = 50
+const ANSWER_KEEP_MS = 60_000
 
 function send(res, status, body, type = 'application/json; charset=utf-8') {
   res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store' })
@@ -141,7 +148,7 @@ export function statusOf(error) {
 
 // preferredPort は、--port なしで起動したときにVaultから決まる番号。違う番号で動いたら health の portMoved で知らせる。
 // lockNonce はロックと同じ値。起動情報のファイルに書き、どのロックの持ち主が書いたかを分かるようにする。終わってもファイルは消さない。
-export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUBLIC_DIR, sameAs, noToken = false, ticketMs = TICKET_MS, scanLimits = {}, backlinkOptions = {}, tagOptions = {}, searchOptions = {}, trashRun = null, updateOptions = {}, restartOptions = {}, preferredPort, lockNonce = null, onShutdown = null }) {
+export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUBLIC_DIR, sameAs, noToken = false, ticketMs = TICKET_MS, scanLimits = {}, backlinkOptions = {}, tagOptions = {}, searchOptions = {}, polarisOptions = {}, settleTiming = null, trashRun = null, updateOptions = {}, restartOptions = {}, preferredPort, lockNonce = null, onShutdown = null }) {
   if (!stateDir) throw new Error('stateDir is required')
   if (!vaultDir) throw new Error('vaultDir is required')
   // VaultごとのファイルはvaultDir、全Vault共通の設定（見た目）はstateDirに置く。
@@ -170,6 +177,13 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
   const tagIndex = createTagIndex(root, { notes: () => notes(), ...tagOptions })
   // 本文の検索（探す画面）。初めて探したときに本文の写しを作る。searchOptions はテスト用に、一度に読む件数・待ち・上限を替えるため。
   const searchIndex = createSearchIndex(root, { notes: () => notes(), ...searchOptions })
+  // ノートの一部を直す書き込み（連動の書き込みと、タスクのチェック）。ほかのアプリで打っている途中でも残るように、時刻を選び、書いたあとを見届ける。
+  // settleTiming はテスト用に、待つ時間を替えるため。
+  const writer = createSettledWriter(root, { backups, ...(settleTiming ? { timing: settleTiming } : {}) })
+  // すぐ答えの出なかった書き込み。番号 → { answer（{ status, body }。まだなら null） }。画面が GET /api/wrote で聞きに来る。
+  const waiting = new Map()
+  // Polaris Planner と連動するときの読み口。作るだけでは何も読まない。polarisOptions はテスト用に、一度に読む件数と待ちを替えるため。
+  const polaris = createPolaris(root, { notes: () => notes(), isHidden: (p) => isHiddenFile(p), isOn: () => Boolean(settings().polarisLink), writer, ...polarisOptions })
   let notesCache = null
   let notesCachedAt = 0
   let notesCacheKey = ''
@@ -560,14 +574,27 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         else delete merged.hotkeys
       }
     }
+    // Polaris Planner と連動するか。settings.json では polaris.link。オフ（false）は項目ごと消し、空になった polaris も消す（オンにする前の中身に戻す）。
+    if (body.polarisLink !== undefined) {
+      const { link, ...rest } = merged.polaris && typeof merged.polaris === 'object' && !Array.isArray(merged.polaris) ? merged.polaris : {}
+      if (body.polarisLink === true) merged.polaris = { ...rest, link: true }
+      else if (body.polarisLink !== false) typeErrors.push(t('server.polaris.linkInvalid', { value: String(body.polarisLink) }))
+      else if (Object.keys(rest).length) merged.polaris = rest
+      else delete merged.polaris
+    }
     const errors = [...typeErrors, ...(typeErrors.length ? [] : checkVaultSettings(merged, root).errors)]
     if (errors.length) return send(res, 400, { errors })
-    fs.mkdirSync(vaultDir, { recursive: true, mode: 0o700 })
-    replaceFile(path.join(vaultDir, 'settings.json'), `${JSON.stringify(merged, null, 2)}\n`, { mode: 0o600 })
+    const file = path.join(vaultDir, 'settings.json')
+    // 連動をオフにして何も残らなければ、ファイルごと消す（settings.json がなかった人を、なかった状態に戻す）。
+    if (body.polarisLink === false && !Object.keys(merged).length) fs.rmSync(file, { force: true })
+    else {
+      fs.mkdirSync(vaultDir, { recursive: true, mode: 0o700 })
+      replaceFile(file, `${JSON.stringify(merged, null, 2)}\n`, { mode: 0o600 })
+    }
     // 一覧に出さないフォルダーが変わると、タグに入れるノートも変わる。タグの色だけの変更は、タグに入れるノートを変えないので読み直させない
     // （大きい Vault で、色を変えるたびにタグの欄が「読み込んでいます」に戻らないように）。
-    // キーの割り当て（hotkey・hotkeys）も同じく、タグに入れるノートを変えない。
-    if (Object.keys(body).some((key) => !['tagColor', 'hotkey', 'hotkeys'].includes(key))) tagIndex.invalidate()
+    // キーの割り当て（hotkey・hotkeys）と Polaris Planner との連動も同じく、タグに入れるノートを変えない。
+    if (Object.keys(body).some((key) => !['tagColor', 'hotkey', 'hotkeys', 'polarisLink'].includes(key))) tagIndex.invalidate()
     return send(res, 200, { settings: merged, errors: [], ...layoutInUse(checkVaultSettings(merged, root)) })
   }
 
@@ -592,7 +619,10 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       clearTimeout(fallback)
       // 受け付けていた保存を書き終える。30秒は、処理中の要求を待つ上限（AIの判断。終わらない要求があっても止まれるように）。
       const deadline = Date.now() + 30_000
-      while (inflight.size && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20))
+      // 途中の書き込みは、残りを待たずに書き切る。その答えを画面が取りに来るのを、1秒まで待つ。
+      writer.flush()
+      const answered = Date.now() + 1_000
+      while ((inflight.size && Date.now() < deadline) || (waiting.size && Date.now() < answered)) await new Promise((resolve) => setTimeout(resolve, 20))
       for (const stream of streams) stream.end()
       streams.clear()
       try {
@@ -610,9 +640,43 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
   }
 
   // 自動の確認の設定と、最後の確認の結果（null はまだ確認していない、'ok'、'failed'）。新しい版があれば health と同じ update も付ける。
+  // Polaris Planner と連動しているときの、日付のノートの場所（server/polaris.mjs の linked）。オフなら null で、何も読まない。
+  const linkedPlaces = (loaded) => (loaded.polarisLink ? polaris.linked() : null)
+
+  // 連動を切り替えたとき、今日のノートが切り替える前の場所にだけ残っていないか。ノートは動かさない。
+  function polarisSwitch(res, params, periodic) {
+    const to = params.get('switch')
+    const today = params.get('today')
+    if (!['on', 'off'].includes(to) || !isValidDate(today)) return send(res, 400, { error: 'switch' })
+    const theirs = polaris.daily(today)
+    // NoteDock の置き場を決めていない人には、NoteDock の側の場所がない。
+    const ours = periodic
+      ? { place: notePath(periodic.root, 'daily', today, dailyLayoutOf(root, periodic)), path: openPeriodic(root, { period: 'daily', date: today, now: `${today}T00:00`, dryRun: true }, periodic).path }
+      : { place: null, path: null }
+    const [from, next] = to === 'on' ? [ours, theirs] : [theirs, ours]
+    const left = from.path && next.place && !next.path ? { path: from.path, to: next.place } : null
+    return send(res, 200, { left })
+  }
+
   function updateCheck() {
     const update = updater.status()
     return { check: updater.automatic(), result: updater.result(), ...(update ? { update } : {}) }
+  }
+
+  // promise（{ status, body }）の答えを返す。later なら、すぐ答えが出ないときは 202 と番号を先に返し、答えは GET /api/wrote で渡す。
+  // 書き終わるまで数秒かかることがあり、そのあいだ接続を持ったままにすると、ブラウザーの接続の数の上限で、ほかの保存や読み込みが止まるため。
+  async function answerLater(res, later, promise) {
+    const caught = promise.catch((error) => ({ status: statusOf(error), body: { error: error.message } }))
+    const soon = later ? await Promise.race([caught, new Promise((resolve) => setTimeout(resolve, ANSWER_SOON_MS))]) : await caught
+    if (soon) return send(res, soon.status, soon.body)
+    const id = crypto.randomUUID()
+    const item = { answer: null }
+    waiting.set(id, item)
+    caught.then((answer) => {
+      item.answer = answer
+      setTimeout(() => waiting.delete(id), ANSWER_KEEP_MS).unref?.()
+    })
+    return send(res, 202, { id })
   }
 
   async function api(req, res, url) {
@@ -651,7 +715,10 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         // broken：settings.json を読めない（JSON が壊れているなど）。画面は、キーを既定に戻した理由として出す（0.1.8 BL-044）。
         if (!current.ok) return send(res, 200, { settings: {}, errors: current.errors, broken: true })
         const checked = checkVaultSettings(current.json, root)
-        return send(res, 200, { settings: current.json, errors: checked.errors, ...layoutInUse(checked) })
+        // Polaris Planner と連動しているのに見るだけか止まっているときは、その理由も入れる。Mod はこの errors を Claude に渡す。
+        // 画面は broken のときしか errors を使わないので、二重には出ない（画面の理由は GET /api/polaris から出す）。
+        const trouble = checked.polarisLink ? polaris.trouble() : null
+        return send(res, 200, { settings: current.json, errors: trouble ? [...checked.errors, t(trouble.key, trouble.params)] : checked.errors, ...layoutInUse(checked) })
       }
       case 'PUT /api/settings':
         return putSettings(req, res)
@@ -742,9 +809,22 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         return send(res, 200, { tableWidths })
       }
       case 'PUT /api/note': {
-        const { text, baseHash } = JSON.parse(await readBody(req, MAX_JSON))
-        const saved = writeNote(root, rel, text, baseHash, backups)
+        const { text, baseHash, today } = JSON.parse(await readBody(req, MAX_JSON))
+        // Polaris Planner と連動しているとき、画面は今日の日付（today）も送る。今日のノートなら、保存のあとで行とタスクの完了をそろえる。
+        const linked = isValidDate(today) && settings().polarisLink
+        // before は、書き換えた元の文。別に読むと、ほかのアプリの保存の途中の、空の中身と比べることがある。
+        const { before, ...saved } = writeNote(root, rel, text, baseHash, backups)
         if (!saved.conflict) tagIndex.invalidate()
+        const undone = saved.conflict ? [] : writer.saved(rel, before, text)
+        if (!saved.conflict && linked) {
+          try {
+            polaris.settle(rel, before, text, today, undone)
+          } catch (error) {
+            // 保存はできている。そろえられなくても、保存の失敗にしない。
+            console.error(error)
+          }
+        }
+        // hash は、画面が送った文のもの。行も直したときは、ファイルの変わりとして /api/events で届く。
         return send(res, saved.conflict ? 409 : 200, saved)
       }
       case 'POST /api/note': {
@@ -790,7 +870,10 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         return send(res, 200, trashed)
       }
       case 'GET /api/periodic': {
-        const { periodic } = settings()
+        const loaded = settings()
+        const { periodic } = loaded
+        const link = linkedPlaces(loaded)
+        if (link && !link.stopped) return send(res, 200, periodicMonth(root, url.searchParams.get('month'), null, link))
         if (!periodic) return send(res, 200, { disabled: true })
         return send(res, 200, periodicMonth(root, url.searchParams.get('month'), periodic))
       }
@@ -802,16 +885,25 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
           if (error.status) throw error
           return send(res, 400, { error: 'bad request' })
         }
-        const { periodic } = settings()
-        if (!periodic) return send(res, 409, { error: 'no-periodic-root' })
+        const loaded = settings()
+        const { periodic } = loaded
+        // 連動しているときは、Vault 全体に同じ名前のノートがないかを見てから作るので、一覧を読み直す。
+        if (loaded.polarisLink && body?.dryRun !== true) notesCache = null
+        const link = linkedPlaces(loaded)
+        const linked = link && !link.stopped ? link : null
+        if (!periodic && !linked) return send(res, 409, { error: 'no-periodic-root' })
         let opened
         try {
-          opened = openPeriodic(root, body, periodic)
+          // 設定のファイルが読めないだけのときは、Polaris Planner の場所に今日のノートがあるか分からない。NoteDock の場所に2枚目を作らない。
+          if (link?.stopped?.kind === 'unreadable' && body?.dryRun !== true && !openPeriodic(root, { ...body, dryRun: true }, periodic).exists) return send(res, 409, { error: 'polaris', path: null, refuse: [link.stopped] })
+          opened = await openPeriodic(root, body, periodic, linked)
         } catch (error) {
           if (error.body) return send(res, error.status, error.body)
           throw error
         }
         if (body.dryRun === true) return send(res, 200, opened)
+        // 連動しているとき：同じ名前のノートがほかの場所にある（elsewhere）か、作れない（refuse）。形は server/polaris.mjs の makeDaily。
+        if (opened.path === null) return send(res, 409, { error: 'polaris', ...opened })
         notesCache = null
         tagIndex.invalidate()
         return send(res, opened.created ? 201 : 200, opened)
@@ -821,6 +913,59 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       // 一覧に「直近」の日数を添える（画面はこれで区分ける。settings.json にない・使えないときは3）。
       case 'GET /api/tasks':
         return send(res, 200, { ...taskIndex.list(), soonDays: settings().taskSoonDays })
+      // Polaris Planner と連動（読むだけ）。形は3つ。
+      // - ?installed=1&today=：設定画面用。{ installed }。オフでも聞ける。オフのとき見るのは manifest の1回だけ。オンなら server/polaris.mjs の status も付ける
+      // - ?switch=on|off&today=：トグルを動かしたとき用。{ left }。今日のノートが、切り替える前の場所にだけあれば { path, to }、なければ null。
+      //   オフの間は .obsidian を読まないので、on は入れたあと、off は切る前に聞く
+      // - ?date=&today=：つながりを出す日と今日（today がなければ date と同じ）。答えの形は server/polaris.mjs の view
+      // 連動がオフなら、installed のほかは { on: false } だけを返し、何も読まない。
+      case 'GET /api/polaris': {
+        const params = url.searchParams
+        const loaded = settings()
+        if (params.get('installed') === '1') {
+          const today = params.get('today')
+          return send(res, 200, { installed: polaris.installed(), ...(loaded.polarisLink && isValidDate(today) ? { on: true, ...polaris.status(today) } : {}) })
+        }
+        if (!loaded.polarisLink) return send(res, 200, { on: false })
+        if (params.has('switch')) return polarisSwitch(res, params, loaded.periodic)
+        const dates = polarisDates(params)
+        if (!dates) return send(res, 400, { error: 'date' })
+        return send(res, 200, await polaris.view(dates))
+      }
+      // 仕事を完了にする、元に戻す。{ id（GET の答えの仕事の id）, done, date（今日） }。できなければ 409 で、理由の { key, params }。
+      case 'POST /api/polaris/done': {
+        let body
+        try { body = JSON.parse(await readBody(req, MAX_JSON)) } catch (error) {
+          if (error.status) throw error
+          return send(res, 400, { error: 'bad request' })
+        }
+        if (typeof body?.id !== 'string' || typeof body.done !== 'boolean' || !isValidDate(body.date)) return send(res, 400, { error: 'done' })
+        if (!settings().polarisLink) return send(res, 409, { error: 'polaris', key: 'polaris.done.off', params: {} })
+        return answerLater(res, body.later, polaris.finish(body).then(({ refuse, ...answer }) => (refuse ? { status: 409, body: { error: 'polaris', ...refuse } } : { status: 200, body: answer })))
+      }
+      // 仕事を足す。形は server/polaris.mjs の add。「仕事を足す」は { title, project, date, today, now }、「タスクにする」は { title, line, today, now }。
+      // now は今の時刻（YYYY-MM-DDTHH:MM。今日のノートをテンプレートから作るときに使う）。できなければ 409 で、理由の refuse（[{ key, params }, …]）。
+      // タスクは作れて今日のノートの行だけが書けなかったときは、409 に path も付ける。
+      // 期間のノートを1枚作る（POST /api/polaris/note）。{ name（2027-W03 など）, today, now }。答えの形は POST /api/periodic/open と同じ。
+      case 'POST /api/polaris/task':
+      case 'POST /api/polaris/note': {
+        let body
+        try { body = JSON.parse(await readBody(req, MAX_JSON)) } catch (error) {
+          if (error.status) throw error
+          return send(res, 400, { error: 'bad request' })
+        }
+        const task = url.pathname === '/api/polaris/task'
+        if (!isValidDate(body?.today) || !/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(body.now) || body.now.slice(0, 10) !== body.today) return send(res, 400, { error: 'today' })
+        if (!(task ? isPolarisTask(body) : isPeriodName(body.name))) return send(res, 400, { error: task ? 'task' : 'name' })
+        if (!settings().polarisLink) return send(res, 409, { error: 'polaris', path: null, refuse: [{ key: 'polaris.add.off', params: {} }] })
+        // Vault 全体に同じ名前のノートがないかを見てから作るので、一覧を読み直す。書いたあとも、次に読むときに読み直させる。
+        notesCache = null
+        const { path: made = null, ...answer } = await (task ? polaris.add(body) : polaris.make(body))
+        notesCache = null
+        tagIndex.invalidate()
+        if (answer.refuse || made === null) return send(res, 409, { error: 'polaris', path: made, ...answer })
+        return send(res, answer.created === false ? 200 : 201, { path: made, ...answer })
+      }
       // このノートへのリンクがあるほかのノート（タスクのノートの「関連」の欄）。Vault の外・.md でないパスは断る（400）。
       // truncated：ノートが多すぎて一覧が途中まで（scanVault の上限）のとき true。そのときは全部を調べていない。
       case 'GET /api/backlinks':
@@ -842,6 +987,45 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         const q = url.searchParams.get('q') ?? ''
         if (!q.trim() || q.length > SEARCH_QUERY_MAX || /[\r\n]/.test(q)) return send(res, 400, { error: 'q' })
         return send(res, 200, await searchIndex.search(q))
+      }
+      // タスクのチェック（どの画面でも開いていないタスク）。{ path, done, baseHash（画面が読んだ文の hash） }。答えの形は PUT /api/note と同じ。
+      // 書いても、ほかのアプリに消され続けたときは、409 に lost を付ける。
+      case 'POST /api/task-done': {
+        let body
+        try { body = JSON.parse(await readBody(req, MAX_JSON)) } catch (error) {
+          if (error.status) throw error
+          return send(res, 400, { error: 'bad request' })
+        }
+        if (typeof body?.path !== 'string' || typeof body.done !== 'boolean') return send(res, 400, { error: 'done' })
+        const note = readNote(root, body.path)
+        if (note.hash !== body.baseHash) return send(res, 409, { conflict: true, current: note.text, hash: note.hash })
+        const mark = (text) => {
+          const plan = taskDoneChange(text, body.done)
+          return plan.ok ? (plan.text ?? text) : null
+        }
+        // 連動の仕事と同じ名前にする。同じノートを別の欄から押しても、あとに押したほうにそろうように。
+        const key = normalizeKey(body.path)
+        const { settled } = writer.write(body.path, mark, { key, whole: true })
+        return answerLater(res, body.later, settled.then(async (result) => {
+          if (result === 'ok') return { status: 200, body: { conflict: false, hash: readNote(root, body.path).hash } }
+          if (result === 'dropped') {
+            // 別の画面であとから押した分がそろうのを待って、最後の status を答える。
+            await writer.idle(key)
+            const last = readNote(root, body.path)
+            const plan = [true, false].map((done) => taskDoneChange(last.text, done)).find((item) => item.ok && !item.change)
+            return { status: 200, body: { conflict: false, hash: last.hash, status: plan?.status } }
+          }
+          return { status: result === 'gone' ? 404 : 409, body: { error: result, lost: true } }
+        }))
+      }
+      // すぐ答えの出なかった書き込みの答え。まだなら 202 で、また聞きに来てもらう。
+      case 'GET /api/wrote': {
+        const id = url.searchParams.get('id')
+        const found = waiting.get(id)
+        if (!found) return send(res, 404, { error: 'unknown' })
+        if (!found.answer) return send(res, 202, { id })
+        waiting.delete(id)
+        return send(res, found.answer.status, found.answer.body)
       }
       // タスクのノートを Tasks/ に作る。目標のノートへのリンクは画面がエディターの変更として足す（サーバーは書き換えない）。
       case 'POST /api/tasks': {
@@ -1040,6 +1224,7 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
   return {
     backups,
     updater,
+    writer,
     // 127.0.0.1 と ::1 の両方で待ち受ける。呼ぶたびに新しく作るので、ふさがっていたら次の番号で呼び直せる。
     listen(port) {
       return new Promise((resolve, reject) => {

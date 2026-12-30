@@ -636,3 +636,16 @@ test('chooseRoot を渡さなければ、置き場が決まっていなくても
   await t.side.refresh()
   assert.equal(t.button().hidden, true)
 })
+
+test('読んだノートに予定の見出し（heading）が付いていれば、その見出しの下だけを出す。打っている文字と前の日のノートも同じ', async () => {
+  const doc = fakeDoc()
+  const box = new FakeElement(doc, 'section')
+  const note = (name, extra = '') => `## Today\n- 9:00 - 10:00 別の予定\n## 今日の予定\n- 11:00 - 12:00 ${name}\n${extra}`
+  const notes = { '2026-12-05': note('前の日', '- 23:00 - 1:00 続き\n'), '2026-12-06': note('今日') }
+  const side = createTimelineSide({ box, load: async (day) => ({ state: 'ok', path: day, text: notes[day], heading: '今日の予定' }), notify: () => {}, now: () => new Date('2026-12-06T00:30:00'), schedule: () => 1, cancel: () => {}, observeSize: () => {} })
+  await side.refresh()
+  const titles = () => [...box.walk()].filter((n) => n.className === 'tl-entry-title').map((n) => n.textContent)
+  assert.deepEqual(titles(), ['前の日', '続き', '今日'])
+  side.setText(note('打った'), '2026-12-06')
+  assert.deepEqual(titles(), ['前の日', '続き', '打った'])
+})

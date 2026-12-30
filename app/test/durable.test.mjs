@@ -138,3 +138,26 @@ test('replaceFileの一時ファイルの名前は、製品名から作っても
   assert.equal(seen.length, 1)
   assert.match(seen[0], new RegExp(`^\\.a\\.md\\.notedock-${process.pid}-[0-9a-f]{12}\\.tmp$`))
 })
+
+test('Windows で差し替えがぶつかって待つあいだに、ほかのアプリが保存したら、差し替えずに false を返す', () => {
+  const file = path.join(dir, 'a.md')
+  fs.writeFileSync(file, 'old')
+  const check = () => fs.readFileSync(file, 'utf8') === 'old'
+  const rename = fs.renameSync
+  let calls = 0
+  mock.method(fs, 'renameSync', (from, to) => {
+    if ((calls += 1) > 1) return rename(from, to)
+    fs.writeFileSync(file, 'typed')
+    throw errorOf('EBUSY')
+  })
+  assert.equal(replaceFile(file, 'new', { platform: 'win32', check }), false)
+  assert.deepEqual([fs.readFileSync(file, 'utf8'), calls, temps()], ['typed', 1, []])
+  // 変わっていなければ、今までどおり待って差し替える
+  fs.writeFileSync(file, 'old')
+  mock.method(fs, 'renameSync', (from, to) => {
+    if ((calls += 1) === 2) throw errorOf('EBUSY')
+    return rename(from, to)
+  })
+  assert.equal(replaceFile(file, 'new', { platform: 'win32', check }), true)
+  assert.deepEqual([fs.readFileSync(file, 'utf8'), calls], ['new', 3])
+})
