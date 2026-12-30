@@ -97,6 +97,7 @@ let lock = null
 let app = null
 process.on('exit', () => {
   app?.updater.stop()
+  app?.writer.flush() // 1行ずつ書いている途中なら、残りを書き切る
   lock?.release()
 })
 

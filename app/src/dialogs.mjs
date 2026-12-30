@@ -98,6 +98,91 @@ export function askNewTask(check) {
   })
 }
 
+// 「仕事を足す」（Polaris Planner と連動しているとき）：名前、プロジェクト、する日を聞く。
+// choices は polaris/widget.mjs の projectChoices、date は初めに入れておく日。
+// submit({ title, project, date }) は、書けたら null、書けなければ理由の文を返す。理由が出たら、打ったものを残したまま直せる。
+// 返り値：書けたときの { title, project, date } か null（やめた）。
+export function askPolarisTask({ choices, date: first, submit }) {
+  return open((dialog, finish) => {
+    dialog.classList.add('polaris-form')
+    let busy = false
+    const make = (tag, className, text) => {
+      const node = document.createElement(tag)
+      if (className) node.className = className
+      if (text !== undefined) node.textContent = text
+      return node
+    }
+    const field = (label, input) => {
+      const node = make('label', '', label)
+      node.append(input)
+      return node
+    }
+    const heading = make('p', 'dialog-title', t('polaris.form.title'))
+    const title = make('input')
+    title.type = 'text'
+    title.autocomplete = 'off'
+    const project = make('select')
+    for (const { id, text } of choices) {
+      const option = make('option', '', text)
+      option.value = id
+      project.append(option)
+    }
+    const goals = make('p', 'polaris-goals')
+    goals.setAttribute('role', 'status')
+    const showGoals = () => {
+      const choice = choices.find(({ id }) => id === project.value)
+      goals.replaceChildren(...(choice.goals ? [make('span', 'polaris-label', t('polaris.form.goals')), ' ', choice.goals] : [choice.note]))
+    }
+    project.addEventListener('change', showGoals)
+    showGoals()
+    const date = make('input')
+    date.type = 'date'
+    date.value = first
+    const error = make('p', 'dialog-error')
+    error.setAttribute('role', 'alert')
+    error.hidden = true
+    const fail = (text, input) => {
+      error.textContent = text
+      error.hidden = false
+      input.focus()
+    }
+    const cancel = button(t('dialogs.cancel'), () => finish(null))
+    const send = button(t('polaris.form.submit'), () => run(), true)
+    async function run() {
+      if (busy) return
+      const values = { title: title.value.trim(), project: project.value, date: date.value }
+      if (!values.title) return fail(t('polaris.name.empty'), title)
+      if (!values.date) return fail(t('polaris.form.noDate'), date)
+      const inputs = [title, project, date, cancel, send]
+      busy = true
+      for (const input of inputs) input.disabled = true
+      const why = await submit(values)
+      busy = false
+      if (why === null) return finish(values)
+      for (const input of inputs) input.disabled = false
+      fail(why, title)
+    }
+    for (const input of [title, project, date]) {
+      input.addEventListener('keydown', (event) => {
+        event.stopPropagation()
+        // 変換を決める Enter では足さない。プロジェクトの欄の Enter は、選択肢を開く・選ぶのに使う。
+        if (event.key === 'Enter' && !event.isComposing && input !== project) {
+          event.preventDefault()
+          run()
+        }
+      })
+    }
+    // 書いている間は、Esc で閉じない（書けたかどうかを見せる前に消えないように）。
+    dialog.addEventListener('cancel', (event) => {
+      if (!busy) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    })
+    setTimeout(() => title.focus(), 0)
+    dialog.append(heading, field(t('polaris.form.name'), title), field(t('polaris.form.project'), project), goals, field(t('polaris.form.date'), date), error, actions(cancel, send))
+  })
+}
+
 export function askConfirm(message, yes = t('dialogs.yes')) {
   return open((dialog, finish) => {
     const label = document.createElement('p')

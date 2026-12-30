@@ -273,7 +273,8 @@ export function overlayTaskStatus(tasks, pending) {
 }
 
 // サーバーの一覧（最後に使った返事）と、押したばかりのタスクの状態を持つ。見せるのは、いつも shown()（一覧に押した分を重ねたもの）。
-// - begin(path, status)：押した。もうそのタスクを書いている途中なら false（2回目は何もしない）。
+// - begin(path, status, done)：押した。返り値は、その1回を表す印。同じ向き（done）で書いている途中なら false（2回目は何もしない）。
+// - isLast(path, press)：その1回のあとに、反対に押していないか。
 // - succeed(path, status)：書けた。一覧のそのタスクを新しい状態にして、押した分を外す（読み直しが遅れても、古い状態に戻って見えないように）。
 // - fail(path)：書けなかった。押した分を外すだけ（一覧の状態に戻る）。
 export function createTaskView() {
@@ -283,14 +284,16 @@ export function createTaskView() {
     setServer(data) {
       if (data && Array.isArray(data.tasks)) server = data
     },
-    begin(path, status) {
+    begin(path, status, done) {
       const key = exactKey(path)
-      if (pending.has(key)) return false
       // 綴りが大文字小文字だけ違っても、一覧で同じ1件に決まるなら同じタスク（2回目は何もしない）。
       const table = server ? buildTaskTable(server.tasks) : null
-      if ([...pending.values()].some((item) => sameTaskNote(item.path, path, table))) return false
-      pending.set(key, { path, status })
-      return true
+      const [oldKey, old] = [...pending].find(([, item]) => item.path === path || sameTaskNote(item.path, path, table)) ?? []
+      if (old && old.done === done) return false
+      pending.delete(oldKey)
+      const press = { path, status, done }
+      pending.set(key, press)
+      return press
     },
     succeed(path, status) {
       pending.delete(exactKey(path))
@@ -301,6 +304,9 @@ export function createTaskView() {
     },
     fail(path) {
       pending.delete(exactKey(path))
+    },
+    isLast(path, press) {
+      return pending.get(exactKey(path)) === press
     },
     isPending(path) {
       return pending.has(exactKey(path))

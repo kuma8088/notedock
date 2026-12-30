@@ -48,13 +48,14 @@ export function parseTimeRange(text) {
   return { start, end, open, rest: m[5] }
 }
 
-// 「Today」の見出しの下の行（見出しの次の行から、同じかより大きい見出しの前まで）。見出しがなければ、ノート全体（先頭の frontmatter は除く）。
-function todayLines(lines) {
+// 見出し（heading。ふだんは「Today」、Polaris Planner と連動しているときはその予定の見出し）の下の行（見出しの次の行から、同じかより大きい見出しの前まで）。見出しがなければ、ノート全体（先頭の frontmatter は除く）。
+function todayLines(lines, heading) {
+  const wanted = heading.trim().toLowerCase()
   let from = -1
   let level = 0
   for (let i = 0; i < lines.length; i++) {
     const h = HEADING_RE.exec(lines[i])
-    if (h && h[2].trim().toLowerCase() === 'today') {
+    if (h && h[2].trim().toLowerCase() === wanted) {
       from = i + 1
       level = h[1].length
       break
@@ -83,9 +84,9 @@ function todayLines(lines) {
 // 予定：{ start, end（分。次の日にかかれば1440より大きい）, open（終わりの時刻を書いていない）, title, done, line（0から数えた行）, tags, items }
 // tags：時刻の行に書いたタグの名前（行の中の順。字下げした行のタグは入れない。0.1.8 BL-047）。
 // items：予定の下に字下げした、時刻のない行 { title, done（[x]）, task（チェックボックスの行か） }。
-export function parseTimeline(text) {
+export function parseTimeline(text, heading = 'today') {
   const lines = String(text ?? '').split(/\r?\n/)
-  const { from, to, found } = todayLines(lines)
+  const { from, to, found } = todayLines(lines, heading)
   const entries = []
   // 上にある時刻の行（字下げの浅い順）。時刻のない行は、これより深く字下げしたいちばん近い時刻の行の項目になる。
   let owners = []

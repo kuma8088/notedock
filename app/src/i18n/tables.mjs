@@ -11,6 +11,7 @@ import icons from './icons.mjs'
 import main from './main.mjs'
 import mention from './mention.mjs'
 import periodic from './periodic.mjs'
+import polaris from './polaris.mjs'
 import relink from './relink.mjs'
 import split from './split.mjs'
 import tagColors from './tag-colors.mjs'
@@ -42,6 +43,7 @@ export const TABLE_FILES = Object.freeze({
   'main': main,
   'mention': mention,
   'periodic': periodic,
+  'polaris': polaris,
   'relink': relink,
   'split': split,
   'tag-colors': tagColors,

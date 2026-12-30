@@ -2,6 +2,7 @@
 // 行の判定は task-line.mjs の taskFromLine。ここでは、エディターの文書との突き合わせ、リンクの文字、知らせの文を決める。
 import { t, tn } from './i18n/index.mjs'
 import { relativeHref } from './links.mjs'
+import { periodicPlaceOf } from './periodic.mjs'
 import { compileMoves, relinkText } from './relink.mjs'
 import { TASK_FOLDER } from './tasks.mjs'
 import { checkboxOf, childrenOf, taskFileName, taskFromLine } from './task-line.mjs'
@@ -24,15 +25,17 @@ const REASONS = new Set(['no-source', 'no-line', 'front', 'code', 'heading', 'no
 //   { known: false, root: null }：まだ分からない・読めなかった。
 // 左（pane が 'right' でない）は、カレンダーの問い合わせの結果（left。GET /api/periodic の返事。失敗したら null）。
 // { disabled: true } なら「ない」、periodicRoot が文字なら「分かった」、ほか（null など）は「分からない」。
-// 右は、別に問い合わせて覚えた置き場（right）。undefined はまだ分からない、null はない、文字なら分かった。
+// 右は、別に問い合わせて覚えた置き場（right）。undefined はまだ分からない、null はない、ほかは分かった。
+// 分かった置き場は、フォルダーの名前か、Polaris Planner と連動しているときの場所の決まり（periodic.mjs の periodicPlaceOf）。
 export function periodicRootOf({ pane, left, right }) {
   const unknown = { known: false, root: null }
   if (pane === 'right') {
     if (right === undefined) return unknown
-    return { known: true, root: typeof right === 'string' ? right : null }
+    return { known: true, root: right }
   }
   if (left?.disabled === true) return { known: true, root: null }
-  return typeof left?.periodicRoot === 'string' ? { known: true, root: left.periodicRoot } : unknown
+  const root = periodicPlaceOf(left)
+  return root === null ? unknown : { known: true, root }
 }
 
 // POST /api/tasks が断ったときの知らせ。
@@ -49,9 +52,9 @@ export function reasonText(reason) {
 
 // エディターの文書（CodeMirror の Text。改行は LF にそろっている）と、行の番号から、タスクにできるかを調べる。
 // taskFromLine に渡すのは doc.toString() なので、返った from・to はそのまま文書の位置になる。念のため、行の位置と文字を突き合わせる。
-export function taskForDocLine(doc, lineNumber, { path, periodicRoot, periodicUnknown = false, known }) {
+export function taskForDocLine(doc, lineNumber, { path, periodicRoot, periodicUnknown = false, known, taskFolder }) {
   if (!doc || !Number.isInteger(lineNumber) || lineNumber < 1 || lineNumber > doc.lines) return { ok: false, reason: 'no-line' }
-  const found = taskFromLine({ path, text: doc.toString(), line: lineNumber, periodicRoot, periodicUnknown, known })
+  const found = taskFromLine({ path, text: doc.toString(), line: lineNumber, periodicRoot, periodicUnknown, known, taskFolder })
   if (!found.ok) return found
   const line = doc.line(lineNumber)
   if (line.from !== found.from || line.to !== found.to || line.text !== found.lineText) return { ok: false, reason: 'no-line' }
@@ -270,11 +273,11 @@ export function hasTaskLink(text, path, notePath) {
 // 変更の前（before）と後（after）の文書で、リンクがあるかどうかが変わったときだけ答える。
 // 'removed'：undo でリンクが消えた（「タスクにする」の変更まで戻った）。'restored'：undo か redo でリンクが戻った。
 // どちらでもない（打った・消した変更、リンクに関係のない undo・redo、選んだ範囲だけの undo）なら null。
-// notePath はリンクを足したノート。
-export function historyLinkChange(path, notePath, { undo = false, redo = false, before, after }) {
+// notePath はリンクを足したノート。link は、Polaris Planner と連動して作ったときのリンク（[[名前]]）。
+export function historyLinkChange(path, notePath, { undo = false, redo = false, before, after, link = '' }) {
   if (!path || (!undo && !redo) || typeof before !== 'string' || typeof after !== 'string') return null
-  const had = hasTaskLink(before, path, notePath)
-  const has = hasTaskLink(after, path, notePath)
+  const had = link ? before.includes(link) : hasTaskLink(before, path, notePath)
+  const has = link ? after.includes(link) : hasTaskLink(after, path, notePath)
   if (undo && had && !has) return 'removed'
   if (!had && has) return 'restored'
   return null

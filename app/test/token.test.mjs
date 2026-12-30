@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
-import { after, before, test } from 'node:test'
+import { after, before, mock, test } from 'node:test'
 
 import { chatHashOf, createApp } from '../server/app.mjs'
 import { VAULT_HEADER, vaultIdOf } from '../server/config.mjs'
@@ -383,16 +383,21 @@ test('::1を別のプログラムが使っていたら起動しない', async ()
   assert.equal(fs.existsSync(accessFile(dir)), false)
 })
 
-test('鍵の期限は、鍵を作り直すたびに数え直す', async () => {
+test('鍵の期限は、鍵を作り直すたびに数え直す', async (t) => {
+  // 混んだ機械では、鍵を読んでから使うまでに期限が過ぎることがある。時計を止め、決まった時間だけ進める。
+  mock.timers.enable({ apis: ['setTimeout'] })
+  t.after(() => mock.timers.reset())
   const dir = tempDir('token-ticket-timer-')
   const server = await startServer({ root, stateDir: dir, ticketMs: 150 })
   const fixed = server.address().port
   const url = `http://127.0.0.1:${fixed}`
-  await new Promise((resolve) => setTimeout(resolve, 100))
+  mock.timers.tick(100)
   assert.equal((await claim(url, readAccessFile(dir).ticket)).status, 200)
   const fresh = readAccessFile(dir).ticket
-  await new Promise((resolve) => setTimeout(resolve, 100))
+  mock.timers.tick(149)
   assert.equal(readAccessFile(dir).ticket, fresh, '作り直してから150msは同じ')
+  mock.timers.tick(1)
+  assert.notEqual(readAccessFile(dir).ticket, fresh, '150msたつと作り直す')
 })
 
 test('アドレスの # から、鍵（c=）とチャットの番号（s=）を & つなぎで読む。ほかの形は読まない', () => {

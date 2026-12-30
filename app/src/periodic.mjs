@@ -290,7 +290,9 @@ const PERIOD_FOLDERS = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', q
 // 年のフォルダーと名前の年がそろっていて、名前が期間として成り立つときだけ。フォルダーの名前の大文字小文字は問わない。
 // 年のノートは <periodicRoot>/<年>/<年>.md。デイリーノートは3つの場所（<年>/Daily/<月>/、<年>/Daily/、置き場の直下）のどれでも認める
 // （月のフォルダーは名前の月とそろっているときだけ）。ほかは null。
+// periodicRoot は置き場のフォルダーの名前。Polaris Planner と連動しているときは、名前の代わりに場所の決まり（periodicPlaceOf の places）を渡す。
 export function periodicNoteOf(periodicRoot, rel) {
+  if (periodicRoot && typeof periodicRoot === 'object') return typeof rel === 'string' ? linkedNoteOf(periodicRoot, rel) : null
   if (typeof periodicRoot !== 'string' || periodicRoot === '' || typeof rel !== 'string') return null
   const rootParts = periodicRoot.split('/').filter(Boolean)
   const parts = rel.split('/')
@@ -314,4 +316,27 @@ export function periodicNoteOf(periodicRoot, rel) {
   if (!period || !name.startsWith(year)) return null
   const range = periodRange(period, name)
   return range ? { period, name, ...range } : null
+}
+
+// GET /api/periodic の答えから、periodicNoteOf に渡すもの。置き場がなければ null。
+export function periodicPlaceOf(answer) {
+  return answer?.places ?? (typeof answer?.periodicRoot === 'string' ? answer.periodicRoot : null)
+}
+
+// Polaris Planner と連動しているとき（server/polaris.mjs の linked の places）。日のノートは、フォルダーと書式（YYYY/[04_日]/YYYY-MM-DD など）どおりの場所にあるもの。
+// otherDaily は、Obsidian のデイリーノートの設定の場所も日のノートとして読むときの { folder, format }。NoteDock で計算できない書式（dailyFormat が null）なら、日のノートのフォルダーの中で名前が日付のもの。
+// 週から年までは、計画のフォルダーの中で、名前がその期間のもの（Polaris Planner も名前で見分ける）。
+function linkedNoteOf({ dailyFolder, dailyFormat, sheetFolder, otherDaily = null }, rel) {
+  const at = rel.normalize('NFC')
+  if (!at.endsWith('.md')) return null
+  const name = at.split('/').at(-1).slice(0, -3)
+  const inside = (folder) => (folder ? `${folder}/` : '')
+  if (isValidDate(name)) {
+    const isAt = (folder, format) => at === `${inside(folder)}${formatDate(name, '00:00', format)}.md`
+    const own = dailyFormat === null ? at.startsWith(inside(dailyFolder)) : isAt(dailyFolder, dailyFormat) || Boolean(otherDaily && isAt(otherDaily.folder, otherDaily.format))
+    return own ? { period: 'daily', name, start: name, end: name } : null
+  }
+  if (!at.startsWith(inside(sheetFolder))) return null
+  const period = PERIODS.find((key) => periodRange(key, name))
+  return period ? { period, name, ...periodRange(period, name) } : null
 }

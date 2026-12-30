@@ -25,9 +25,12 @@ import { pickTableEntry, rememberTableWidths, tableTotalFor, tableWidthsFor } fr
 import { findHeading, hashKeys, hashMarkField, hashTooltipClass, headingsOf, linkCompletion, tagCompletion, wikiLinkCompletion } from './complete.mjs'
 import { calendarModel, shiftMonth } from './calendar.mjs'
 import { createTimelineSide } from './timeline-side.mjs'
-import { panelKey, periodicPanelAfterChange, periodicPanelShown, periodInfo, todayButtonHidden } from './periodic.mjs'
+import { panelKey, periodicPanelAfterChange, periodicPanelShown, periodicPlaceOf, periodInfo, todayButtonHidden, isValidDate } from './periodic.mjs'
+import { createPolarisCheck, withDone } from './polaris/check.mjs'
+import { convertChanges, convertLine, convertStop, convertUndo, isDayRow, linkCount } from './polaris/convert.mjs'
+import { addedNotice, hrefOf, onPolarisPart, projectChoices } from './polaris/widget.mjs'
 import { PRODUCT } from './product.mjs'
-import { askChoice, askConfirm, askNewNote, askNewTask, askPlace, askRestart, askText, showCopyable, showMessage } from './dialogs.mjs'
+import { askChoice, askConfirm, askNewNote, askNewTask, askPlace, askPolarisTask, askRestart, askText, showCopyable, showMessage } from './dialogs.mjs'
 import { copyText } from './copy.mjs'
 import { IS_MAC, isBodyKey, isChatSendKey, keyLabel, localizeKeyHints } from './keys.mjs'
 import { HOTKEY_COMMANDS, applyHotkeyHints, builtinKeys, hotkeyMarks, hotkeyProblem, resolveHotkeys, sameHotkeyMarks, sameHotkeys, saveHotkey, writtenHotkeys } from './hotkeys.mjs'
@@ -44,7 +47,7 @@ import { noteMarkdown } from './markdown-ext.mjs'
 import { MSG, createReplyWaiters, draftKey, isPaneMessage, pickDraft, strandedDrafts, targetPane } from './pane.mjs'
 import { minimalChange } from './merge.mjs'
 import { editableExtensions, endQuietAfterClick, focusEndsQuiet, frontmatterEnd, frontmatterGuard, frontmatterRepair, partCursor, partKind, pasteOpensNote, pastePlace, pressedPart, propsBlankAt, refocusesBody } from './modes.mjs'
-import { cursorQuiet, keyEndsQuiet, hrefAt, madeTaskLine, noteContext, noteMode, previewField, setComposing, setCursorQuiet, setMode, setNoteBusy, setTagColors, setTaskRelated, setTaskTable, tagColorsField, taskRelatedField, taskTableField, togglePropsPanel, typingStart } from './preview.mjs'
+import { cursorQuiet, keyEndsQuiet, hrefAt, madeTaskLine, noteContext, noteMode, polarisField, previewField, setComposing, setCursorQuiet, setMode, setNoteBusy, setPolaris, setTagColors, setTaskRelated, setTaskTable, tagColorsField, taskRelatedField, taskTableField, togglePropsPanel, typingStart, todayBlocks } from './preview.mjs'
 import { sameTagColors, tagColorOf, tagColorTableOf } from './tag-colors.mjs'
 import { createSaver } from './save.mjs'
 import { createSplit } from './split.mjs'
@@ -70,7 +73,7 @@ import { keptLinesText } from './relink.mjs'
 import { canUndoDirectly, checkboxLeftOut, createFailedText, createLostText, createdText, expectedTaskPath, leftoverText, linkRemoval, menuForLine, menuHint, moveChanges, moveUndoChange, movedBody, notLinkedText, periodicRootOf, planAfterCreate, reasonText, sameLineAfterWait, selectedAt, taskForDocLine, taskRequestBody, historyLinkChange, taskLinkCount, goneFromList, trashedWith, undoFailedText, undoneText } from './task-convert.mjs'
 import { checkboxOf } from './task-line.mjs'
 import { buildTaskTable, createLatestLoader, createTaskView, mayBeAmong, noteRelation, optimisticStatus, taskOfList } from './task-check.mjs'
-import { TASK_APPLY_MS, TASK_CHECK_FAILED, TASK_SAVE_MS, answerApplyRequest, answerCheckRequest, applyTaskDoneInEditor, chooseTaskWrite, createRightAsker } from './task-write.mjs'
+import { TASK_APPLY_MS, TASK_CHECK_FAILED, TASK_SAVE_MS, answerApplyRequest, answerCheckRequest, applyTaskDoneInEditor, chooseTaskWrite, createRightAsker, writeClosedTask } from './task-write.mjs'
 import { backCandidates, openReturn, pushTrail, returnCandidates, runBack, stillOnGone, trailAfterPop, trailAfterReturn } from './note-trail.mjs'
 import { parseFrontmatter, setProperty } from './yaml-lite.mjs'
 import { fillIcons, showHeadingButton, showSplitButton, showThemeButton } from './icons.mjs'
@@ -339,6 +342,19 @@ async function request(url, options = {}) {
   return { status: response.status, ok: response.ok, data, version: response.headers.get(VERSION_HEADER) }
 }
 
+// ノートの一部を直してもらう。ほかのアプリで打っている途中でも残るように書くので、終わるまで数秒かかることがある。
+// すぐ終わらなければ番号（202）が返るので、終わるまで短く聞きに行く。答えの形は request と同じ。頼んだあとの答えを受け取れなかったときは { ok: false, unknown: true }。
+const WROTE_POLL_MS = 200
+async function requestWrite(url, body) {
+  let result = await request(url, { method: 'POST', body: JSON.stringify({ ...body, later: true }) })
+  while (result.status === 202) {
+    await new Promise((resolve) => setTimeout(resolve, WROTE_POLL_MS))
+    result = await request(`/api/wrote?id=${encodeURIComponent(result.data.id)}`).catch(() => ({ status: 404 }))
+    if (result.status === 404) return { ok: false, unknown: true }
+  }
+  return result
+}
+
 const noteUrl = (path) => `/api/note?path=${encodeURIComponent(path)}`
 const api = {
   async read(path) {
@@ -347,11 +363,21 @@ const api = {
     return result.data
   },
   async write(path, text, baseHash) {
-    const result = await request(noteUrl(path), { method: 'PUT', body: JSON.stringify({ text, baseHash }) })
+    // Polaris Planner と連動しているときだけ、今日の日付も送る（今日のノートなら、サーバーが行とタスクの完了をそろえる）。
+    const result = await request(noteUrl(path), { method: 'PUT', body: JSON.stringify({ text, baseHash, ...(polarisOn ? { today: todayText() } : {}) }) })
     if (result.status === 409) return result.data
     if (!result.ok) throw Object.assign(new Error(result.data?.error ?? 'save failed'), { status: result.status })
     if (isTaskFolderPath(path)) tasksSaved()
     else noteSaved()
+    return result.data
+  },
+  // 開いていないタスクのチェック。書く中身はサーバーが、読み直した文から作る。
+  async check(path, done, baseHash) {
+    const result = await requestWrite('/api/task-done', { path, done, baseHash })
+    if (result.unknown) return { unknown: true }
+    if (result.status === 409) return result.data
+    if (!result.ok) throw Object.assign(new Error(result.data?.error ?? 'save failed'), { status: result.status })
+    tasksSaved()
     return result.data
   },
   async backup(path, text) {
@@ -1093,6 +1119,8 @@ document.addEventListener(
   (event) => {
     if (event.button !== 0 || !view || !view.contentDOM.contains(event.target)) return
     if (event.target.closest?.('[data-href]')) return
+    // 「今日」のブロックの部品のボタンやチェックを押したときは、本文にカーソルを入れない（入れると、部品が元の文字に戻る）。
+    if (onPolarisPart(event.target)) return
     // プロパティ欄の goal・parent のリンクの箱で、リンクと「直す」の外（ないノートの押せない文字など）を押したときは、何もしない（N1）。
     // ブラウザーに任せると本文にフォーカスが入り、カーソルが本文の1行目へ動いて、そのまま打つと本文に文字が入るため。
     if (event.target.closest?.('.cm-props-linkbox') && !event.target.closest('button')) {
@@ -1274,6 +1302,8 @@ function extensionsFor(path, canEdit) {
     tagColorsField.init(() => tagColors),
     // タスクのノートの「関連」の欄（N2b）。開いた直後は空で、openNoteNow の refreshRelated がすぐ中身を入れる。
     taskRelatedField,
+    // Polaris Planner と連動しているときの答え。届いているものを最初から入れる（ノートを開くたびに、一瞬コードで見えないように）。
+    polarisField.init(() => polarisFor(path)),
     previewField,
     frontmatterGuard,
     hangingIndent,
@@ -1290,9 +1320,10 @@ function extensionsFor(path, canEdit) {
 // リンクの解決などに使う、開いているノートの情報。作り直すとき（タスクを作ったあと）も同じ中身にする。
 // onTaskCheck：タスクへのリンクのチェックボックスを押したとき（K3）。小窓の noteContext には入れない（押せないまま）。
 // onCodeCopy：コードのかたまりのコピーのボタンを押したとき（0.1.7）。小窓には入れない（ボタンを出さない）。
+// polaris：「今日」のブロックの部品を押したときの操作（polarisActions）。小窓には入れない（部品にしない）。
 // tableWidths：表の列の幅（0.1.18）。get は覚えた幅、save は1つの表の幅を覚える（null なら元に戻す）。小窓とチャットの吹き出しには入れない（つまみを出さない）。
 function noteContextFor(path, canEdit) {
-  return noteContext.of({ path, known, assets, newNoteDir: defaultNoteDir(path, noteFolders(notes)), api, editable: canEdit, onTaskCheck: checkTask, onCodeCopy: copyCode, tableWidths: tableWidthsOf(path) })
+  return noteContext.of({ path, known, assets, newNoteDir: defaultNoteDir(path, noteFolders(notes)), api, editable: canEdit, onTaskCheck: checkTask, onCodeCopy: copyCode, tableWidths: tableWidthsOf(path), polaris: polarisActions })
 }
 
 // ---- 表の列の幅（0.1.18。A-004 log-071 の 1A・2A） ----
@@ -1364,7 +1395,7 @@ function taskNoticeAfterHistory(update) {
   const step = { undo, redo, before: update.startState.doc.toString(), after: update.state.doc.toString() }
   const undone = taskNotice?.kind === 'undone' ? taskNotice.task : null
   for (const task of tasks) {
-    const change = historyLinkChange(task.taskPath, task.path, step)
+    const change = historyLinkChange(task.taskPath, task.path, { ...step, link: task.made?.link })
     // ほかの所（右の枠、ほかのアプリなど）でゴミ箱へ移したタスクのノートは、一覧にないので「Tasks に残っています」とは言わない。
     // 「作りました」の知らせが出ていれば、その「取り消す」はもう使えないので閉じる。一覧が途中までのときは、ないのが上限で切れたためかも
     // しれないので、ゴミ箱へ移したとは見なさず、ふつうの取り消しの知らせを出す。
@@ -1377,7 +1408,7 @@ function taskNoticeAfterHistory(update) {
     }
     if (change === 'removed') {
       if (lastTask === task) lastTask = null
-      showTaskNotice(undoneText({ moved: Boolean(task.removedText) }), { undo: false, task })
+      showTaskNotice(undoneNotice(task), { undo: false, task })
       return
     }
     if (change === 'restored' && undone && undone.taskPath === task.taskPath && undone.path === task.path) {
@@ -3267,6 +3298,8 @@ async function openNoteNow(path, { push = true, anchor = '', startMode = 'live',
   // タスクのノートなら「関連」の欄を出す（一覧はもう持っているものですぐ出し、リンクは問い合わせる。N2b）。
   refreshRelated().catch(() => {})
   renderCrumbs(path)
+  // 「今日」のブロックがあれば、その日の目標と仕事を読む。
+  if (polarisOn) refreshPolaris().catch(() => {})
   $('copy-path').disabled = false
   document.title = path.split('/').at(-1).replace(/\.md$/i, '')
   if (push) pushNoteUrl(path, anchor, { replace: push === 'replace' })
@@ -4192,6 +4225,8 @@ let calendarRequest = 0
 
 async function openPeriodicNote(period, date, { ask = false, from = 'sidebar', meta = false } = {}) {
   if (periodicState?.disabled) return
+  // 前に押したときの、作らなかった理由の知らせが残っていれば閉じる（ほかの知らせは閉じない）。
+  if (linkedNotice && $('port-moved-notice').textContent.startsWith(linkedNotice)) $('port-moved-notice').hidden = true
   try {
     const name = periodInfo(period, date).name
     const post = (extra) => request('/api/periodic/open', { method: 'POST', body: JSON.stringify({ period, date, now: nowText(), ...extra }) })
@@ -4204,13 +4239,24 @@ async function openPeriodicNote(period, date, { ask = false, from = 'sidebar', m
       }
       showMessage(result.status === 409 ? (result.data?.message ?? t('main.periodic.unreadable')) : t('main.cantCreate'))
     }
+    let anyway = false
     if (ask) {
       // 先に、決まった場所にあるかを調べる。ないときだけ聞く。
       const probe = await post({ dryRun: true })
       if (!probe.ok) return refuse(probe)
-      if (!probe.data.exists && !(await askConfirm(t('main.periodic.askCreate', { name }), t('main.create')))) return
+      if (!probe.data.exists) {
+        const answer = await askLinked(name, probe.data, from, meta)
+        if (answer === 'stop') return
+        anyway = answer === 'make'
+        if (!anyway && !(await askConfirm(t('main.periodic.askCreate', { name }), t('main.create')))) return
+        if (polarisOn && !polarisStopped && period !== 'daily' && !(await savePlans())) return showMessage(t('polaris.make.unsaved'))
+      }
     }
-    const result = await post()
+    let result = await post(anyway ? { anyway } : {})
+    if (result.data?.error === 'polaris') {
+      if ((await askLinked(name, result.data, from, meta)) !== 'make') return
+      result = await post({ anyway: true })
+    }
     if (!result.ok) return refuse(result)
     const { path, created } = result.data
     if (created) {
@@ -4226,6 +4272,26 @@ async function openPeriodicNote(period, date, { ask = false, from = 'sidebar', m
   }
 }
 
+// Polaris Planner と連動しているときに、サーバーが黙って作らなかった理由（server/polaris.mjs の makeDaily の elsewhere と refuse）を見せる。
+// 'make' は「ここに作る」を選んだ、'stop' はここで終わり、null は止める理由がない（連動していないときも）。
+let linkedNotice = ''
+async function askLinked(name, { elsewhere, refuse }, from, meta) {
+  if (refuse) {
+    linkedNotice = sayRefused(refuse)
+    showNotice(linkedNotice)
+    return 'stop'
+  }
+  if (!elsewhere) return null
+  const { path, place } = elsewhere
+  const text = [t('main.polaris.elsewhere', { name, path }), t(place ? 'main.polaris.makeHere' : 'main.polaris.cantMakeHere', { place })].join('\n\n')
+  const choice = await askChoice(text, [...(place ? [{ label: t('main.polaris.make'), value: 'make' }] : []), { label: t('main.polaris.open'), value: 'open', primary: true }])
+  if (choice === 'open') {
+    await openIn(targetPane({ meta, from, active: activePane() }), path)
+    drawCalendar()
+  }
+  return choice === 'make' ? 'make' : 'stop'
+}
+
 // 右の枠はカレンダーを描かない（periodicState が null のまま）ので、日付のノートの置き場だけを別に問い合わせて覚える。
 // undefined はまだ分からない、null は置き場がない（聞き直さない。60秒ごとの読み直しで、左のカレンダーと同じく追いつく）。
 let rightPeriodicRoot
@@ -4234,7 +4300,7 @@ let rightRootLoad = null
 async function loadRightPeriodicRoot() {
   try {
     const result = await request(`/api/periodic?month=${todayText().slice(0, 7)}`)
-    if (result.ok) rightPeriodicRoot = typeof result.data?.periodicRoot === 'string' ? result.data.periodicRoot : null
+    if (result.ok) rightPeriodicRoot = periodicPlaceOf(result.data)
   } catch {
     // 問い合わせられないときは、分からないままにして、次のきっかけでもう一度試す。
   }
@@ -4249,10 +4315,21 @@ function ensureRightPeriodicRoot() {
   return rightRootLoad
 }
 
+// Polaris Planner との連動を切り替えると置き場が変わるので、右の枠が覚えた置き場を捨てて聞き直す。
+// 切り替える前に頼んだ問い合わせが残っていれば、その古い答えも使わない。
+async function renewRightPeriodicRoot() {
+  rightPeriodicRoot = undefined
+  if (rightRootLoad) {
+    await rightRootLoad
+    rightPeriodicRoot = undefined
+  }
+  await ensureRightPeriodicRoot()
+}
+
 // 開いているノートがデイリーノートなら、その日付。場所は3つ（<periodicRoot>/<年>/Daily/<月>/、0.1.13 までの <periodicRoot>/<年>/Daily/、
 // 直下に並べる形の <periodicRoot>/）のどれでもよい（dailyDateOf）。
 function openDateOf(path = currentPath) {
-  return dailyDateOf(path, periodicState?.periodicRoot ?? (PANE === 'right' ? (rightPeriodicRoot ?? null) : null))
+  return dailyDateOf(path, periodicPlaceOf(periodicState) ?? (PANE === 'right' ? (rightPeriodicRoot ?? null) : null))
 }
 
 // タスクのノート（Tasks/ の下）を保存し終えたら、サイドバーのタスクの一覧を読み直す（右の枠なら左に頼む）。
@@ -4305,7 +4382,7 @@ async function ensurePeriodicRootNow() {
 function taskAtLine(lineNumber) {
   if (!view || !currentPath) return { ok: false, reason: 'no-source' }
   const root = periodicRootNow()
-  return taskForDocLine(view.state.doc, lineNumber, { path: currentPath, periodicRoot: root.root, periodicUnknown: !root.known, known })
+  return taskForDocLine(view.state.doc, lineNumber, { path: currentPath, periodicRoot: root.root, periodicUnknown: !root.known, known, taskFolder: polarisTaskFolder })
 }
 
 // 書き換えてよい状態か（編集できるノートで、保存が止まっていない。変換中でない）。
@@ -4454,13 +4531,32 @@ async function makeTask(lineNumber) {
     return
   }
   taskBusy = true
-  if (!found.ok) {
+  // Polaris Planner と連動しているときの答え（GET /api/polaris）。連動していない、または止まっているなら null で、今までどおりに作る。
+  let planner = null
+  if (!found.ok || polarisOn) {
     // 日付のノートの置き場がまだ分からない：問い合わせて待ち、そのあとで行を調べ直す（待っている間にノートや行が変わることがある）。
     const before = { path: currentPath, view, lineNumber, text: view.state.doc.line(lineNumber).text }
     try {
       await ensurePeriodicRootNow()
     } catch {
       // 問い合わせられなければ、下の調べ直しで「分からない」のまま知らせる。
+    }
+    if (polarisOn) {
+      const { ok, data } = await request(`/api/polaris?date=${todayText()}&today=${todayText()}`).catch(() => ({ ok: false }))
+      const stop = ok ? convertStop(data) : null
+      if (!ok || stop) {
+        taskBusy = false
+        showMessage(ok ? `${t(stop.key, stop.params)}\n${t('polaris.convert.refused')}` : t('task-convert.createFailed'))
+        return
+      }
+      if (!data.on) {
+        // 反対の枠などでオフにされたばかり。置き場を NoteDock のものに読み直してから、今までどおりに作る。
+        await loadTagColors()
+        if (PANE !== 'right') await drawCalendar().catch(() => {})
+        await ensurePeriodicRootNow()
+      }
+      planner = data.active ? data : null
+      polarisTaskFolder = planner ? planner.folders.tasks.slice(0, -1) : ''
     }
     if (!sameLineAfterWait(before, { path: currentPath, view, doc: view?.state.doc }) || !canConvertNow()) {
       taskBusy = false
@@ -4473,6 +4569,14 @@ async function makeTask(lineNumber) {
       showMessage(reasonText(found.reason))
       return
     }
+  }
+  if (planner) {
+    try {
+      await makePolarisTask(found, planner)
+    } finally {
+      taskBusy = false
+    }
+    return
   }
   let taskPath = null
   // リンクを足し終えたか。足したあとの失敗（一覧の読み直しがつながらないなど）を、リンクを足せなかったと知らせないため。
@@ -4531,6 +4635,44 @@ async function makeTask(lineNumber) {
   }
 }
 
+// Polaris Planner と連動しているときの「タスクにする」。Polaris Planner の形のタスクを作り、行を「- [ ] [[名前]]」に変える（polaris/convert.mjs）。
+// 予定日とチェックボックスは、その日のノートの「デイリータスクの選択」と予定の行のときだけ書く。ほかの行は、その場でリンクに変えるだけ。
+async function makePolarisTask(found, planner) {
+  commitOpenField()
+  const [path, target] = [currentPath, view]
+  const day = openDateOf(path)
+  let made = convertLine(found, true)
+  const row = day && isDayRow(view.state.doc.toString(), found.line - 1, made, planner.daily)
+  if (!row) made = convertLine(found, false)
+  const body = movedBody({ children: { lines: made.lines } }, { notePath: path, taskPath: normalizeKey(`${planner.folders.tasks}${made.name}.md`), known })
+  const line = { due: found.due, date: row ? day : '', done: /^x$/i.test(found.checkbox?.symbol ?? ''), body }
+  const answer = await request('/api/polaris/task', { method: 'POST', body: JSON.stringify({ title: made.name, line, today: todayText(), now: nowText() }) }).catch(() => null)
+  if (!answer) return showMessage(t('polaris.convert.unknown'))
+  const { ok, data } = answer
+  if (!ok) return showMessage(data?.refuse ? `${sayRefused(data.refuse)}\n${t('polaris.convert.refused')}` : t('task-convert.createFailed'))
+  const plan = planAfterCreate({ sameNote: path === currentPath && target === view, canWrite: canConvertNow(), doc: view?.state.doc, found })
+  if (plan.action === 'trash') {
+    const trashed = await request('/api/trash', { method: 'POST', body: JSON.stringify({ path: data.path }) }).catch(() => ({ ok: false }))
+    showMessage(t(trashed.ok ? 'polaris.convert.trashed' : 'polaris.convert.left', { path: data.path }))
+    return polarisWrote()
+  }
+  known = new Set(known ?? []).add(normalizeKey(data.path))
+  view.dispatch({
+    changes: convertChanges(plan.at, made, plan.children),
+    effects: [contextSlot.reconfigure(noteContextFor(currentPath, editable)), EditorView.scrollIntoView(plan.at.from, { y: 'nearest', yMargin: 60 })],
+    annotations: [isolateHistory.of('full'), Transaction.userEvent.of('input.task')],
+  })
+  lastTask = { view, path, taskPath: data.path, doc: view.state.doc, depth: undoDepth(view.state), removedText: plan.children?.text ?? null, checkbox: '', made }
+  madeTasks.push(lastTask)
+  showTaskNotice(t(plan.children ? 'polaris.convert.moved' : 'polaris.convert.made', { name: made.name, path: data.path }))
+  // 行を保存してから読み直す（先に読むと、今日の仕事にまだ出ないため）。
+  await saver?.flush().catch(() => {})
+  await polarisWrote()
+}
+
+// 取り消したあとの知らせ。
+const undoneNotice = (task, checkboxKept = false) => (task.made ? t('polaris.convert.undone', { path: task.taskPath }) : undoneText({ moved: Boolean(task.removedText), checkboxKept }))
+
 // 「取り消す」：足したリンクを外し、移した子の行を戻す。ノートは Tasks に残る。
 function undoLastTask() {
   const last = lastTask
@@ -4547,10 +4689,10 @@ function undoLastTask() {
     // あとで打った文字があるときは、それを消さないよう、足したリンクの文字だけを外し、移した子の行をその行の下へ戻す。
     const text = view.state.doc.toString()
     // 外したチェックボックスも、その行へ戻す（行がもう箇条書きでない・もうチェックボックスがあるときは、リンクだけを外す）。
-    const change = last.removedText ? moveUndoChange(text, last.taskPath, last.path, last.removedText, last.checkbox) : linkRemoval(text, last.taskPath, last.path, last.checkbox)
+    const change = last.made ? convertUndo(text, last.made, last.removedText) : last.removedText ? moveUndoChange(text, last.taskPath, last.path, last.removedText, last.checkbox) : linkRemoval(text, last.taskPath, last.path, last.checkbox)
     if (!change) {
       // 見つからないときと、行を写したなどで2つ以上あるときで、知らせを分ける。どちらもノートは変えていない。
-      showMessage(undoFailedText(taskLinkCount(text, last.taskPath, last.path), { moved: Boolean(last.removedText), checkbox: Boolean(last.checkbox) }))
+      showMessage(undoFailedText(last.made ? linkCount(text, last.made) : taskLinkCount(text, last.taskPath, last.path), { moved: Boolean(last.removedText), checkbox: Boolean(last.checkbox) }))
       return
     }
     checkboxKept = checkboxLeftOut(text, last.taskPath, last.path, last.checkbox)
@@ -4560,7 +4702,7 @@ function undoLastTask() {
   saver?.save()
   tasksSaved()
   // 取り消してもタスクのノートは残る（移した行も入ったまま）ので、消し方といっしょに知らせる。
-  showTaskNotice(undoneText({ moved: Boolean(last.removedText), checkboxKept }), { undo: false, task: last })
+  showTaskNotice(undoneNotice(last, checkboxKept), { undo: false, task: last })
 }
 
 // undo: false なら「取り消す」のボタンを出さない（取り消したあとの知らせ）。そのときの task は、取り消したタスク。
@@ -4714,8 +4856,9 @@ function showTaskView() {
 async function checkTask(path, done) {
   if (typeof path !== 'string' || !path) return
   const task = taskOfList(taskView.shown()?.tasks, path)
-  // 同じタスクを書いている途中に押したときは、何もしない（書き終わってから読み直した状態を見せる）。
-  if (!taskView.begin(path, optimisticStatus(task, done))) return
+  // 書いている途中に同じ向きで押したときは、何もしない。反対に押したら、あとの分だけを見せる（サーバーも、前の分をやめる）。
+  const press = taskView.begin(path, optimisticStatus(task, done), done)
+  if (!press) return
   showTaskView()
   let outcome
   try {
@@ -4723,6 +4866,7 @@ async function checkTask(path, done) {
   } catch {
     outcome = { ok: false, message: TASK_CHECK_FAILED(done) }
   }
+  if (!taskView.isLast(path, press)) return
   if (outcome.ok) taskView.succeed(path, outcome.status)
   else taskView.fail(path)
   showTaskView()
@@ -4766,10 +4910,16 @@ const taskEditor = {
   },
   savedClean: () => savedClean(),
   read: (path) => api.read(path),
+  confirm: (path, done) => writeClosedTask(path, done, { read: api.read, write: checkOnServer }),
 }
 
+const checkOnServer = (path, _text, hash, done) => api.check(path, done, hash)
+
 // 左の枠で、タスクのノートの status を書き換える道を選ぶ（設計12。道の選び方は task-write.mjs）。返り値：{ ok, status, message }。
+const lastTaskPress = new Map() // タスクのパス → 最後に押した分の印
 function setTaskDone(path, done) {
+  const press = {}
+  lastTaskPress.set(path, press)
   return chooseTaskWrite(path, done, {
     table: shownTaskTable,
     leftPath: () => (view ? currentPath : null),
@@ -4777,7 +4927,8 @@ function setTaskDone(path, done) {
     applyLeft: (target, value) => applyTaskDoneInEditor(target, value, taskEditor),
     askRight: (target, value) => askRightToApply(target, value),
     read: (target) => api.read(target),
-    write: (target, text, hash) => api.write(target, text, hash),
+    write: checkOnServer,
+    last: () => lastTaskPress.get(path) === press,
   })
 }
 
@@ -5102,19 +5253,30 @@ async function deleteThisTask(expected = null) {
 
 // ---- サイドバーの「タスク」（段階1-E2）。左の枠だけで使う ----
 
+// 部品と右の列を押したときの操作。add（仕事を足す）、make(期間の名前)（ノートを1枚作る）、check(仕事の id, 終わったか) は、入れた分だけ画面に出る・押せるようになる。
+const polarisActions = {
+  open: (path, event) => openHref(hrefOf(path), event.metaKey || event.ctrlKey, { propLink: true }),
+  add: () => addPolarisTask(),
+  make: (name) => makePolarisNote(name),
+  check: (id, done) => polarisCheck.press(id, done),
+}
+
+function openFromTaskSide(path, event) {
+  openIn(targetPane({ meta: event.metaKey || event.ctrlKey, from: 'sidebar', active: activePane() }), path)
+  // 狭い幅では右の列が本文に重なるので閉じる（次回の表示の設定は変えない）。
+  closeSideIfNarrow()
+}
+
 const taskSide = createTaskSide({
   box: $('tasks-side'),
   store: storage,
   keyOf: (name) => `${name}:${vaultName}`,
   today: todayText,
-  onOpen: (path, event) => {
-    openIn(targetPane({ meta: event.metaKey || event.ctrlKey, from: 'sidebar', active: activePane() }), path)
-    // 狭い幅では右の列が本文に重なるので閉じる（次回の表示の設定は変えない）。
-    closeSideIfNarrow()
-  },
+  onOpen: (path, event) => openFromTaskSide(path, event),
   onTrash: (path) => trashUnlinkedTask(path),
   onCreate: () => createTaskFromSide(),
   onCheck: (path, done) => checkTask(path, done),
+  polarisAct: { ...polarisActions, open: (path, event) => openFromTaskSide(path, event), insert: () => insertTodayBlock() },
   // 「直近」の日数を Vault の設定（settings.json の tasks.soonDays）に保存する。サイドバーは左の枠にしかないので、右には知らせない。
   onSoonDays: async (days) => {
     const result = await request('/api/settings', { method: 'PUT', body: JSON.stringify({ taskSoonDays: days }) })
@@ -5129,6 +5291,206 @@ function refreshTaskSide() {
   // タグの色も同じきっかけで読み直す（タグの欄を隠していても、右の枠でも。エディターの中のタグの色に要るため。M4）。
   loadTagColors().catch(() => {})
   return refreshTasks().catch(() => {}).then(scheduleSplitValues)
+}
+
+// ---- Polaris Planner と連動しているときの、本文の「今日」の部品と右の列（polaris/widget.mjs、polaris/side.mjs） ----
+// 読み直すきっかけはタスクの一覧と同じ（refreshTaskSide の GET /api/settings のあと）と、ノートを開いたとき。
+// 答えが前と同じなら、エディターも右の列も描き直さない（polarisField、task-side.mjs の draw）。
+
+// 連動がオンか（settings.json の polaris.link）。
+let polarisOn = false
+// 日付 → GET /api/polaris?date= の答え。今日が変わったら捨てる。
+const polarisViews = new Map()
+let polarisToday = ''
+// 連動が止まっている理由（Polaris Planner を外した、設定のファイルが読めない）。あるあいだは、オフと同じ画面にする。
+let polarisStopped = null
+let polarisAsked = 0
+// タスクのフォルダー（「03_タスク」。Vault のいちばん上なら空）。連動していなければ空。その中へのリンクがある行は「タスクにする」で選べない。
+let polarisTaskFolder = ''
+
+// 部品に出す日。名前が日付のノートではその日、ほかのノートでは今日（Polaris Planner と同じ）。
+function polarisDateOf(path) {
+  const name = path.split('/').at(-1).replace(/\.md$/i, '')
+  return isValidDate(name) ? name : todayText()
+}
+
+// エディターの polarisField に入れるもの。
+function polarisFor(path) {
+  if (!polarisOn || polarisStopped || !path) return null
+  return { view: polarisCheck.shown(polarisViews.get(polarisDateOf(path)) ?? null) }
+}
+
+// 仕事のチェックを押したとき（polaris/check.mjs）。
+const polarisCheck = createPolarisCheck({
+  save: (id) => saveBeforeCheck([id, polarisViews.get(polarisToday)?.daily.path]),
+  send: (id, done) => requestWrite('/api/polaris/done', { id, done, date: todayText() }),
+  accept(marks) {
+    for (const [date, answer] of polarisViews) polarisViews.set(date, withDone(answer, marks))
+  },
+  show: () => showPolaris(),
+  // 目標と仕事はすぐ、ほかの欄（時間割など）と反対の枠は、保存のあとと同じ道で読み直す。
+  refresh() {
+    refreshPolaris().catch(() => {})
+    noteSaved()
+  },
+  tell: (key, params) => showMessage(t(key, params)),
+})
+
+// この枠で開いているノートの書きかけと、反対の枠で開いている paths のノートの書きかけを保存する。保存しきれなければ false。
+async function saveBeforeCheck(paths) {
+  commitOpenField()
+  // 保存の途中に、ほかのアプリの変更と合わせたり、続きを打ったりすると、もう一度保存が要る。
+  for (let i = 0; i < 3 && saver && !savedClean() && !saver.isStopped(); i += 1) await saver.flush()
+  if (saver && !savedClean()) return false
+  const others = paths.filter((path) => typeof path === 'string')
+  if (PANE === 'right') return !(await askLeftToSave(others)).dirty
+  if (!split?.isOpen() || !others.some((path) => pathKey(path) === pathKey(rightState.path))) return true
+  return !(await split.save()).dirty
+}
+
+const sayRefused = (refuse) => refuse.map(({ key, params }) => t(key, params)).join('\n')
+
+// 「仕事を足す」。書くのはサーバーだけで、今日のノートの行も、ファイルの変わりとしてエディターに届く。
+async function addPolarisTask() {
+  const seen = polarisViews.get(todayText())
+  if (!seen) return void refreshPolaris().catch(() => {}) // 日付が変わったところ
+  let left = ''
+  let path = ''
+  const added = await askPolarisTask({
+    choices: projectChoices(seen.projects),
+    date: todayText(),
+    async submit(values) {
+      if (!(await saveBeforeCheck([seen.daily.path]))) return t('polaris.form.unsaved')
+      const { ok, data } = await request('/api/polaris/task', { method: 'POST', body: JSON.stringify({ ...values, today: todayText(), now: nowText() }) }).catch(() => ({ ok: false }))
+      path = data?.path ?? ''
+      if (ok) return null
+      if (!data?.refuse) return t('polaris.form.unreached')
+      if (!data.path) return sayRefused(data.refuse)
+      left = sayRefused(data.refuse) // タスクは作れたので、画面を閉じてから、残ったことを知らせる
+      return null
+    },
+  })
+  if (!added) return
+  await polarisWrote()
+  if (left) return showMessage(left)
+  // 今日の仕事なら、押したすぐ下に出る。ほかの日の分は、右の列を閉じていると見えないので知らせる。
+  if (added.date !== todayText()) await refreshPolaris().catch(() => {})
+  const notice = addedNotice(polarisViews.get(polarisToday), path, added, todayText())
+  if (notice) showNotice(t(notice.key, notice.params))
+}
+
+// 期間のノートを作る前に、写す元になる計画のノートの書きかけを、反対の枠のものも保存する。保存しきれなければ false。
+function savePlans() {
+  const folder = polarisViews.values().next().value?.folders.sheets ?? ''
+  return saveBeforeCheck([...(known ?? [])].filter((path) => path.startsWith(folder)))
+}
+
+// 部品の「作る」：期間のノートを1枚作り、目標を書けるように開く。作れないときの見せ方は、カレンダーから作るときと同じ（askLinked）。
+let polarisMaking = false
+async function makePolarisNote(name) {
+  if (polarisMaking) return
+  polarisMaking = true
+  try {
+    // 上の期間のノートに書きかけがあれば、新しいノートに写すものに入るように、先に保存する。
+    if (!(await savePlans())) return showMessage(t('polaris.make.unsaved'))
+    const { ok, data } = await request('/api/polaris/note', { method: 'POST', body: JSON.stringify({ name, today: todayText(), now: nowText() }) })
+    if (ok) {
+      await polarisWrote()
+      await openIn(PANE, data.path, { focus: true })
+    } else if (data?.error !== 'polaris') showMessage(t('main.cantCreate'))
+    else await askLinked(name, data, PANE)
+  } catch {
+    showMessage(t('main.cantCreate'))
+  } finally {
+    polarisMaking = false
+  }
+}
+
+// ノートを作ったあとの読み直し。一覧が先（新しいノートへのリンクが、ないノートの見た目にならないように）。
+async function polarisWrote() {
+  refreshPolaris().catch(() => {})
+  await refreshNotes().catch(() => {})
+  redrawLinks()
+  tasksSaved()
+  if (PANE !== 'right') drawCalendar().catch(() => {})
+}
+
+async function refreshPolaris() {
+  const asked = ++polarisAsked
+  const today = todayText()
+  if (today !== polarisToday) polarisViews.clear()
+  polarisToday = today
+  if (!polarisOn) {
+    polarisTaskFolder = ''
+    polarisStopped = null
+    polarisViews.clear()
+    showPolaris()
+    return
+  }
+  const dates = new Set(PANE === 'right' ? [] : [today])
+  if (view && currentPath && todayBlocks(view.state).length) dates.add(polarisDateOf(currentPath))
+  const answers = await Promise.all([...dates].map(async (date) => {
+    const { ok, data } = await request(`/api/polaris?date=${date}&today=${today}`).catch(() => ({ ok: false }))
+    return ok ? { date, data } : null
+  }))
+  if (asked !== polarisAsked) return
+  // 読めなかった日は、前の答えのまま。
+  for (const answer of answers) {
+    if (!answer?.data.on) continue
+    polarisStopped = answer.data.active ? null : answer.data.notices[0]
+    polarisTaskFolder = answer.data.active ? answer.data.folders.tasks.slice(0, -1) : ''
+    if (answer.data.active) polarisViews.set(answer.date, answer.data)
+  }
+  showPolaris()
+}
+
+function showPolaris() {
+  view?.dispatch({ effects: setPolaris.of(polarisFor(currentPath)) })
+  if (PANE === 'right') return
+  const today = polarisOn && !polarisStopped ? polarisCheck.shown(polarisViews.get(polarisToday)) : null
+  taskSide.setPolaris(today ? { view: today, noBlock: lacksTodayBlock(today) } : null)
+  showPolarisStopped()
+}
+
+// 止まった理由の帯は、同じ理由では1回だけ出す（ブラウザーが覚える）。元に戻ったら忘れて、次に止まったときにまた出す。
+function showPolarisStopped() {
+  const key = `polaris-stopped:${vaultName}`
+  const notice = $('polaris-notice')
+  const why = polarisStopped ? t(polarisStopped.key, polarisStopped.params) : ''
+  if (!why) {
+    notice.hidden = true
+    storage.remove(key)
+    return
+  }
+  const reason = JSON.stringify(polarisStopped)
+  if (storage.get(key, '') === reason) return
+  storage.set(key, reason)
+  notice.replaceChildren(document.createTextNode(why), bannerButton(t('main.close'), () => { notice.hidden = true }))
+  notice.hidden = false
+}
+
+// 左で開いているのが、書き換えられる今日のノートで、「今日」のブロックがないか。
+function lacksTodayBlock(today) {
+  return canConvertNow() && today.daily.path !== null && pathKey(currentPath) === pathKey(today.daily.path) && !todayBlocks(view.state).length
+}
+
+// 右の列の「入れる」。今日のノートの本文の先頭に「今日」のブロックを入れる。ふつうの書き換えなので、Cmd+Z で戻せる。
+function insertTodayBlock() {
+  const today = polarisViews.get(polarisToday)
+  if (!today || !lacksTodayBlock(today)) return
+  const { state } = view
+  const end = frontmatterEnd(state.doc)
+  const from = end === null ? 0 : Math.min(end + 1, state.doc.length)
+  const lead = end !== null && end === state.doc.length ? '\n' : ''
+  const changes = state.changes({ from, insert: `${lead}\`\`\`polaris-planner\n今日\n\`\`\`\n\n` })
+  view.dispatch({
+    changes,
+    // カーソルが入れる所にあっても、ブロックの後ろに残す（中や前に触れていると、部品にならず元の文字が見えるため）。
+    selection: state.selection.map(changes, 1),
+    effects: [setCursorQuiet.of(cursorQuiet(state)), EditorView.scrollIntoView(from, { y: 'nearest' })],
+    userEvent: 'input',
+  })
+  showPolaris()
 }
 
 // ---- サイドバーの「タグ」（0.1.5 M3）。左の枠だけで使う ----
@@ -5191,6 +5553,13 @@ async function loadTagColors() {
   applyTagColors(tagColorTableOf(result.data?.settings))
   // キーの割り当ても同じ答えから読む（0.1.8 BL-044）。settings.json を読めないときは、既定のキーに戻して理由を出す。
   applyHotkeys(result.data?.settings?.hotkeys, result.data?.broken ? result.data.errors : [])
+  // Polaris Planner と連動しているかも同じ答えから読み、目標と仕事を読み直す。オフなら、ここから先は何も聞かない。
+  const linked = result.data?.settings?.polaris?.link === true
+  if (linked || polarisOn) {
+    const switched = linked !== polarisOn
+    polarisOn = linked
+    await Promise.all([refreshPolaris(), ...(switched && PANE === 'right' ? [renewRightPeriodicRoot()] : [])])
+  }
 }
 
 // タグの欄のメニューで選んだ色を保存する。name はタグの名前、color は色の名前か null（色なし）。
@@ -5259,6 +5628,45 @@ function applyHotkeys(value, fileErrors = []) {
   hotkeySettings?.refresh()
 }
 
+// Polaris Planner と連動しているか（設定画面の欄）。{ installed, on, stopped, folder, problem }。設定画面を開くたびと、切り替えたあとに読み直す。
+let polarisState = { installed: false, on: false }
+async function readPolarisState() {
+  try {
+    const { ok, data } = await request(`/api/polaris?installed=1&today=${todayText()}`)
+    if (ok) polarisState = { on: false, ...data }
+  } catch {
+    // 読めなければ、前に読んだ値のまま。
+  }
+}
+
+// 連動を切り替える。今日のノートが切り替える前の場所にだけ残っていないかも聞く。サーバーが答えられるのはオンのあいだだけなので、オンは保存のあと、オフは保存の前に聞く。
+async function savePolarisLink(on) {
+  const askLeft = async () => {
+    try {
+      return (await request(`/api/polaris?switch=${on ? 'on' : 'off'}&today=${todayText()}`)).data?.left ?? null
+    } catch {
+      return null
+    }
+  }
+  let left = on ? null : await askLeft()
+  let result
+  try {
+    result = await request('/api/settings', { method: 'PUT', body: JSON.stringify({ polarisLink: on }) })
+  } catch {
+    return { ok: false, why: t('main.polaris.failed') }
+  }
+  if (!result.ok) return { ok: false, why: result.data?.errors?.join('\n') || t('main.polaris.failed') }
+  polarisState = { ...polarisState, on }
+  if (on) left = await askLeft()
+  // 本文の部品と右の列もすぐ切り替える。右の枠は、GET /api/settings を読み直す知らせで追いつく。
+  loadTagColors().catch(() => {})
+  if (split?.isOpen()) split.post({ type: MSG.TAG_COLORS })
+  await Promise.all([drawCalendar().catch(() => {}), readPolarisState()])
+  applyPeriodicPanels()
+  if (timelineOn()) timelineSide.refresh()
+  return { ok: true, left }
+}
+
 async function openHotkeys() {
   if (hotkeySettings) return
   try {
@@ -5269,14 +5677,16 @@ async function openHotkeys() {
   }
   await syncUpdate().catch(() => {})
   // デイリーノートの置き場の欄に出す、今の置き場（A-004 log-038）。
-  await drawCalendar().catch(() => {})
+  await Promise.all([drawCalendar().catch(() => {}), readPolarisState()])
   if (hotkeySettings) return
   const periodic = {
     current: () => (typeof periodicState?.periodicRoot === 'string' ? periodicState.periodicRoot : null),
     layout: () => periodicState?.dailyLayout,
     choose: choosePeriodicRoot,
+    linked: () => (polarisState.on && !polarisState.stopped ? polarisState : null),
   }
-  hotkeySettings = openHotkeySettings({ current: currentHotkeys, check: checkHotkey, change: changeHotkey, mac: IS_MAC, language: languageChoice, updates: updateChoice, noteWidth: noteWidthSetting, periodic, ask: (text) => putInChat?.(text), onClose: () => { hotkeySettings = null } })
+  const polaris = polarisState.installed || polarisState.on ? { state: () => polarisState, save: savePolarisLink } : null
+  hotkeySettings = openHotkeySettings({ current: currentHotkeys, check: checkHotkey, change: changeHotkey, mac: IS_MAC, language: languageChoice, updates: updateChoice, noteWidth: noteWidthSetting, periodic, polaris, ask: (text) => putInChat?.(text), onClose: () => { hotkeySettings = null } })
 }
 
 // 使えなかったキーの理由を、閉じるボタン付きのお知らせで出す。文が前と同じなら出し直さない。右の枠では出さない（左が同じ設定を読んで出す）。
@@ -5642,10 +6052,10 @@ async function loadTimeline(day) {
   const probe = await request('/api/periodic/open', { method: 'POST', body: JSON.stringify({ period: 'daily', date: day, now: nowText(), dryRun: true }) })
   if (!probe.ok) return { state: probe.status === 409 ? 'disabled' : 'error' }
   if (!probe.data?.exists) return { state: 'missing' }
-  const path = probe.data.path
-  if (view && currentPath === path) return { state: 'ok', path, text: view.state.doc.toString() }
+  const { path, heading } = probe.data
+  if (view && currentPath === path) return { state: 'ok', path, text: view.state.doc.toString(), heading }
   const note = await api.read(path)
-  return { state: 'ok', path, text: note.text }
+  return { state: 'ok', path, text: note.text, heading }
 }
 
 const timelineSide = createTimelineSide({

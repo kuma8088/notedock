@@ -178,6 +178,7 @@ input {
 #bar button,
 #banner button,
 #port-moved-notice button,
+#polaris-notice button,
 #update-notice button,
 #task-notice button,
 dialog button {
@@ -190,6 +191,7 @@ dialog button {
 
 #bar button:hover,
 #port-moved-notice button:hover,
+#polaris-notice button:hover,
 #update-notice button:hover,
 #task-notice button:hover,
 #banner button:hover {
@@ -424,6 +426,7 @@ button[aria-pressed='true'] > .tool-caret { color: inherit; }
 
 #banner,
 #port-moved-notice,
+#polaris-notice,
 #task-notice {
   padding: 8px 14px;
   background: var(--warn-bg);
@@ -485,6 +488,7 @@ button[aria-pressed='true'] > .tool-caret { color: inherit; }
 
 #banner[hidden],
 #port-moved-notice[hidden],
+#polaris-notice[hidden],
 #update-notice[hidden],
 #task-notice[hidden],
 #outline[hidden] {
@@ -1308,6 +1312,7 @@ a.cm-link-missing {
 .cm-content > .cm-math-block,
 .cm-content > .cm-mermaid,
 .cm-content > .cm-props,
+.cm-content > .cm-polaris,
 .cm-content > .cm-task-related { margin-left: 6px; margin-right: 2px; }
 .cm-table-scroll { overflow-x: auto; min-width: 0; position: relative; }
 .cm-table-add {
@@ -1622,8 +1627,24 @@ dialog::backdrop { background: rgb(0 0 0 / 30%); }
 .hotkey-settings .settings-field[data-unset='true'] { color: var(--muted); }
 .hotkey-settings .settings-periodic-note { margin: 6px 0 0; }
 .hotkey-settings .settings-periodic-note:empty { display: none; }
+/* Polaris Planner と連動しているあいだの置き場の欄（押せない）と、連動のトグル */
+.hotkey-settings .settings-field:disabled { color: var(--muted); cursor: default; }
+.hotkey-settings .settings-field:disabled::after { content: none; }
+.hotkey-settings .settings-periodic .settings-hint { white-space: pre-line; }
+.note-ask .settings-polaris label { display: inline-flex; align-items: center; gap: 8px; margin: 0; cursor: pointer; }
+.note-ask .settings-polaris input { appearance: none; flex: none; width: 34px; height: 20px; margin: 0; padding: 0; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--muted) 65%, var(--bg)); position: relative; cursor: pointer; transition: background 0.15s; }
+.note-ask .settings-polaris input::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.note-ask .settings-polaris input:checked { background: var(--accent); }
+.note-ask .settings-polaris input:checked::after { transform: translateX(14px); }
+.note-ask .settings-polaris input:disabled { opacity: 0.5; }
+.hotkey-settings .settings-polaris-note { margin: 6px 0 0; font-size: 12.5px; }
+.hotkey-settings .settings-polaris-note:empty { display: none; }
 
 /* 置き場所を選ぶ部品 */
+.note-ask.polaris-form .polaris-goals { padding: 6px 10px; border-radius: 6px; background: color-mix(in srgb, var(--line) 50%, var(--surface)); font-size: 12.5px; line-height: 1.5; }
+.note-ask.polaris-form .polaris-goals .polaris-label { color: color-mix(in srgb, var(--muted) 85%, var(--text)); }
+.note-ask.polaris-form .dialog-error { color: color-mix(in srgb, var(--caution) 65%, var(--text)); }
+.note-ask.polaris-form select { text-overflow: ellipsis; }
 .note-ask .place-label { margin: 0 0 4px; }
 .place-picker { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-bottom: 8px; }
 .place-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-bottom: 6px; }
@@ -1680,6 +1701,7 @@ body[data-locked] #bar,
 body[data-locked] #toolbar,
 body[data-locked] #banner,
 body[data-locked] #port-moved-notice,
+body[data-locked] #polaris-notice,
 body[data-locked] #update-notice,
 body[data-locked] #layout,
 body[data-locked] #chat-panel,
@@ -2888,3 +2910,54 @@ body.chat-on #start { padding-bottom: var(--chat-pad, 220px); }
 .chat-pick-head { margin: 0; font-size: 12.5px; color: var(--muted); }
 .chat-pick-item { text-align: left; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); cursor: pointer; font: inherit; font-size: 13px; }
 .chat-pick-item:hover, .chat-pick-item:focus-visible { border-color: var(--accent); }
+
+/* ---- 「Polaris Planner と連動」：今日のノートの部品（polaris/widget.mjs）と、右の列の区分（polaris/side.mjs） ---- */
+/* 左の列（今年、今期、…、今日）の幅は、いちばん長い呼び方に合わせ、どの見出しの下でもそろえる（部品全体で1つの格子）。 */
+.cm-polaris { display: grid; grid-template-columns: minmax(84px, max-content) minmax(0, 1fr); padding: 10px 14px 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-family: var(--ui); font-size: 14px; line-height: 1.5; white-space: normal; cursor: default; }
+.cm-polaris > * { grid-column: 1 / -1; }
+.cm-polaris p, .cm-polaris ul, .cm-polaris dl, .cm-polaris dd { margin: 0; padding: 0; min-width: 0; }
+.cm-polaris a { color: inherit; text-decoration: none; cursor: pointer; overflow-wrap: anywhere; }
+.cm-polaris a:hover { color: var(--link); text-decoration: underline; }
+.cm-polaris a.cm-link { color: var(--link); text-decoration: underline; }
+.cm-polaris :is(a, button, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 2px; }
+.cm-polaris button { font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.polaris-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 8px; }
+.polaris-label { margin-right: 6px; color: var(--muted); font-size: 12.5px; }
+.cm-polaris .polaris-add { flex: none; padding: 2px 4px; border: 0; background: none; color: var(--link); }
+.polaris-button { flex: none; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); }
+.polaris-button:hover { background: var(--hover); }
+.cm-polaris .polaris-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 8px; color: var(--muted); font-size: 13px; }
+.cm-polaris .polaris-note.is-warn { padding: 6px 10px; border-radius: 6px; background: var(--warn-bg); color: var(--warn-text); }
+.polaris-way { display: grid; grid-template-columns: subgrid; padding: 9px 0 10px; border-top: 1px solid var(--line); }
+.polaris-way:first-child { border-top: 0; }
+.polaris-way > * { grid-column: 1 / -1; }
+.polaris-way h6 { margin: 0 0 4px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.polaris-way dl { display: grid; grid-template-columns: subgrid; }
+.polaris-way dt { position: relative; padding: 2px 10px 2px 18px; color: var(--muted); font-size: 12.5px; line-height: 21px; white-space: nowrap; }
+.polaris-way dt::before { content: ''; position: absolute; z-index: 1; top: 9px; left: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--quote); }
+.polaris-way dt:not(:last-of-type)::after { content: ''; position: absolute; top: 12px; bottom: -12px; left: 6px; width: 1px; background: var(--quote); }
+.polaris-way dt.is-today { color: color-mix(in srgb, var(--accent) 85%, var(--text)); font-weight: 600; }
+.polaris-way dt.is-today::before { background: var(--accent); }
+.cm-polaris .polaris-way dd { padding: 2px 0; }
+.cm-polaris .is-empty { color: var(--muted); }
+.cm-polaris .is-done { color: var(--muted); text-decoration: line-through; }
+.polaris-way ul { list-style: none; }
+.polaris-way li { display: flex; align-items: baseline; gap: 8px; padding-bottom: 3px; font-weight: 600; }
+.polaris-way li.is-done { font-weight: 400; }
+.polaris-way .task-check { position: relative; top: 1.5px; flex: none; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.polaris-way .task-check:disabled, #tasks-side .task-check:disabled { cursor: default; }
+.polaris-nocheck { flex: none; width: 13px; }
+.polaris-task { min-width: 0; }
+.polaris-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.polaris-rest > :not(h6) { grid-column: 2; }
+.polaris-rest.is-only > :not(h6) { grid-column: 1 / -1; }
+.polaris-rest:not(.is-only) li { font-weight: 400; }
+#tasks-side .polaris-side-note { margin: 6px 0; color: var(--muted); font-size: 12.5px; }
+#tasks-side .polaris-side-note.is-warn { padding: 6px 10px; border-radius: 6px; background: var(--warn-bg); color: var(--warn-text); overflow-wrap: anywhere; }
+#tasks-side .polaris-side-old { margin: 10px 0 4px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; }
+#tasks-side .polaris-plain, #tasks-side .polaris-plain:hover { color: var(--text); text-decoration: none; }
+#tasks-side .task-done .polaris-plain { text-decoration: line-through; }
+#tasks-side .polaris-nocheck { margin-right: -2px; }
+:is(.polaris-side-today, .polaris-side-upcoming) .task-count { color: color-mix(in srgb, var(--muted) 85%, var(--text)); }
+.polaris-side-upcoming .task-overdue { color: color-mix(in srgb, var(--caution) 65%, var(--text)); }
+@media (max-width: 640px) { .cm-polaris { padding: 10px 10px 2px; } }

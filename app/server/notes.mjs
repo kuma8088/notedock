@@ -77,7 +77,7 @@ export function writeNote(root, rel, text, baseHash, backups) {
     const latest = readNote(root, rel)
     return { conflict: true, current: latest.text, hash: latest.hash }
   }
-  return { conflict: false, hash: hashText(data) }
+  return { conflict: false, hash: hashText(data), before: current.text }
 }
 
 export function createNote(root, rel, text) {

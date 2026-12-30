@@ -1,0 +1,1965 @@
+{
+ "source": "a0d4d72d33bc3e5d82da1e4161ae9ae349b12fdb",
+ "vaults": {
+  "Polaris Planner なし": {
+   "answers": {
+    "置き場なし settings": {
+     "status": 200,
+     "body": {
+      "settings": {},
+      "errors": []
+     }
+    },
+    "置き場なし tasks": {
+     "status": 200,
+     "body": {
+      "tasks": [
+       {
+        "path": "Tasks/請求書を送る.md",
+        "title": "請求書を送る",
+        "status": "Not started",
+        "status_before": "",
+        "start": "",
+        "due": "2027-01-18",
+        "goal": "",
+        "parent": "",
+        "editable": true,
+        "reason": null,
+        "parentPath": null,
+        "parentTitle": "",
+        "unlinked": false
+       }
+      ],
+      "truncated": false,
+      "soonDays": 3
+     }
+    },
+    "置き場なし periodic": {
+     "status": 200,
+     "body": {
+      "disabled": true
+     }
+    },
+    "置き場なし notes": {
+     "status": 200,
+     "body": {
+      "notes": [
+       "01_計画/2027/01_四半期/2027-Q1.md",
+       "01_計画/2027/02_月/2027-01.md",
+       "01_計画/2027/03_週/2027-W02.md",
+       "01_計画/2027/04_日/2027-01-15.md",
+       "01_計画/2027/2027.md",
+       "02_プロジェクト/動画づくり.md",
+       "02_プロジェクト/資格の勉強.md",
+       "03_タスク/動画の構成を書く.md",
+       "03_タスク/動画の題を3つ書く.md",
+       "03_タスク/問題集を8問解く.md",
+       "03_タスク/記事の下書きを書く.md",
+       "08_テンプレート/デイリーノート.md",
+       "08_テンプレート/プロジェクト.md",
+       "08_テンプレート/四半期.md",
+       "08_テンプレート/年間.md",
+       "08_テンプレート/月間.md",
+       "08_テンプレート/週間.md",
+       "AGENTS.md",
+       "Tasks/請求書を送る.md",
+       "いつもの1日.md",
+       "ホーム.md",
+       "メモ.md"
+      ],
+      "known": [
+       "01_計画/2027/01_四半期/2027-Q1.md",
+       "01_計画/2027/02_月/2027-01.md",
+       "01_計画/2027/03_週/2027-W02.md",
+       "01_計画/2027/04_日/2027-01-15.md",
+       "01_計画/2027/2027.md",
+       "02_プロジェクト/動画づくり.md",
+       "02_プロジェクト/資格の勉強.md",
+       "03_タスク/動画の構成を書く.md",
+       "03_タスク/動画の題を3つ書く.md",
+       "03_タスク/問題集を8問解く.md",
+       "03_タスク/記事の下書きを書く.md",
+       "08_テンプレート/デイリーノート.md",
+       "08_テンプレート/プロジェクト.md",
+       "08_テンプレート/四半期.md",
+       "08_テンプレート/年間.md",
+       "08_テンプレート/月間.md",
+       "08_テンプレート/週間.md",
+       "AGENTS.md",
+       "Tasks/請求書を送る.md",
+       "いつもの1日.md",
+       "ホーム.md",
+       "メモ.md"
+      ],
+      "folders": [
+       "01_計画",
+       "01_計画/2027",
+       "01_計画/2027/01_四半期",
+       "01_計画/2027/02_月",
+       "01_計画/2027/03_週",
+       "01_計画/2027/04_日",
+       "02_プロジェクト",
+       "03_タスク",
+       "08_テンプレート",
+       "Tasks"
+      ],
+      "assets": [],
+      "unreadable": [],
+      "truncated": false
+     }
+    },
+    "置き場なし note 01_計画/2027/04_日/2027-01-15.md": {
+     "status": 200,
+     "body": {
+      "path": "01_計画/2027/04_日/2027-01-15.md",
+      "text": "[[2027-W02]]\n\n```polaris-planner\n今日\n```\n\n## 頭の中を書き出す\n\n- 構成がまだ白紙。題を先に決めたい\n\n## 実践設定シート\n\n### デイリータスクの選択\n\n- [x] [[動画の題を3つ書く]]\n- [ ] [[動画の構成を書く]]\n- [ ] [[問題集を8問解く]]\n- [ ] 知人にお礼の連絡をする\n\n## 今日の予定\n\n- [x] 7:30 - 7:45 [[動画の題を3つ書く]]\n- [ ] 20:00 - 20:45 [[動画の構成を書く]]\n- [ ] 21:00 - 21:30 [[問題集を8問解く]]\n\n## 今日の記録\n\n- \n",
+      "hash": "c0f2f40d6116f97cfb3f23e4f0bf74a4732dc803c56cc9652e731035abb4b095",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "置き場なし 今日のノート": {
+     "status": 409,
+     "body": {
+      "error": "no-periodic-root"
+     }
+    },
+    "置き場を決める": {
+     "status": 200,
+     "body": {
+      "settings": {
+       "periodic": {
+        "root": "01_計画",
+        "templates": {
+         "daily": "08_テンプレート/デイリーノート.md",
+         "weekly": "08_テンプレート/週間.md"
+        }
+       },
+       "tasks": {
+        "soonDays": 5
+       }
+      },
+      "errors": [],
+      "dailyLayoutInUse": "nested"
+     }
+    },
+    "操作の前 settings": {
+     "status": 200,
+     "body": {
+      "settings": {
+       "periodic": {
+        "root": "01_計画",
+        "templates": {
+         "daily": "08_テンプレート/デイリーノート.md",
+         "weekly": "08_テンプレート/週間.md"
+        }
+       },
+       "tasks": {
+        "soonDays": 5
+       }
+      },
+      "errors": [],
+      "dailyLayoutInUse": "nested"
+     }
+    },
+    "操作の前 tasks": {
+     "status": 200,
+     "body": {
+      "tasks": [
+       {
+        "path": "Tasks/請求書を送る.md",
+        "title": "請求書を送る",
+        "status": "Not started",
+        "status_before": "",
+        "start": "",
+        "due": "2027-01-18",
+        "goal": "",
+        "parent": "",
+        "editable": true,
+        "reason": null,
+        "parentPath": null,
+        "parentTitle": "",
+        "unlinked": false
+       }
+      ],
+      "truncated": false,
+      "soonDays": 5
+     }
+    },
+    "操作の前 periodic": {
+     "status": 200,
+     "body": {
+      "periodicRoot": "01_計画",
+      "dailyLayout": "nested",
+      "days": [],
+      "weeks": [],
+      "month": false,
+      "quarter": false,
+      "year": true
+     }
+    },
+    "操作の前 notes": {
+     "status": 200,
+     "body": {
+      "notes": [
+       "01_計画/2027/01_四半期/2027-Q1.md",
+       "01_計画/2027/02_月/2027-01.md",
+       "01_計画/2027/03_週/2027-W02.md",
+       "01_計画/2027/04_日/2027-01-15.md",
+       "01_計画/2027/2027.md",
+       "02_プロジェクト/動画づくり.md",
+       "02_プロジェクト/資格の勉強.md",
+       "03_タスク/動画の構成を書く.md",
+       "03_タスク/動画の題を3つ書く.md",
+       "03_タスク/問題集を8問解く.md",
+       "03_タスク/記事の下書きを書く.md",
+       "08_テンプレート/デイリーノート.md",
+       "08_テンプレート/プロジェクト.md",
+       "08_テンプレート/四半期.md",
+       "08_テンプレート/年間.md",
+       "08_テンプレート/月間.md",
+       "08_テンプレート/週間.md",
+       "AGENTS.md",
+       "Tasks/請求書を送る.md",
+       "いつもの1日.md",
+       "ホーム.md",
+       "メモ.md"
+      ],
+      "known": [
+       "01_計画/2027/01_四半期/2027-Q1.md",
+       "01_計画/2027/02_月/2027-01.md",
+       "01_計画/2027/03_週/2027-W02.md",
+       "01_計画/2027/04_日/2027-01-15.md",
+       "01_計画/2027/2027.md",
+       "02_プロジェクト/動画づくり.md",
+       "02_プロジェクト/資格の勉強.md",
+       "03_タスク/動画の構成を書く.md",
+       "03_タスク/動画の題を3つ書く.md",
+       "03_タスク/問題集を8問解く.md",
+       "03_タスク/記事の下書きを書く.md",
+       "08_テンプレート/デイリーノート.md",
+       "08_テンプレート/プロジェクト.md",
+       "08_テンプレート/四半期.md",
+       "08_テンプレート/年間.md",
+       "08_テンプレート/月間.md",
+       "08_テンプレート/週間.md",
+       "AGENTS.md",
+       "Tasks/請求書を送る.md",
+       "いつもの1日.md",
+       "ホーム.md",
+       "メモ.md"
+      ],
+      "folders": [
+       "01_計画",
+       "01_計画/2027",
+       "01_計画/2027/01_四半期",
+       "01_計画/2027/02_月",
+       "01_計画/2027/03_週",
+       "01_計画/2027/04_日",
+       "02_プロジェクト",
+       "03_タスク",
+       "08_テンプレート",
+       "Tasks"
+      ],
+      "assets": [],
+      "unreadable": [],
+      "truncated": false
+     }
+    },
+    "操作の前 note 01_計画/2027/04_日/2027-01-15.md": {
+     "status": 200,
+     "body": {
+      "path": "01_計画/2027/04_日/2027-01-15.md",
+      "text": "[[2027-W02]]\n\n```polaris-planner\n今日\n```\n\n## 頭の中を書き出す\n\n- 構成がまだ白紙。題を先に決めたい\n\n## 実践設定シート\n\n### デイリータスクの選択\n\n- [x] [[動画の題を3つ書く]]\n- [ ] [[動画の構成を書く]]\n- [ ] [[問題集を8問解く]]\n- [ ] 知人にお礼の連絡をする\n\n## 今日の予定\n\n- [x] 7:30 - 7:45 [[動画の題を3つ書く]]\n- [ ] 20:00 - 20:45 [[動画の構成を書く]]\n- [ ] 21:00 - 21:30 [[問題集を8問解く]]\n\n## 今日の記録\n\n- \n",
+      "hash": "c0f2f40d6116f97cfb3f23e4f0bf74a4732dc803c56cc9652e731035abb4b095",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "操作の前 note 01_計画/2027/03_週/2027-W02.md": {
+     "status": 200,
+     "body": {
+      "path": "01_計画/2027/03_週/2027-W02.md",
+      "text": "[[2027-01]] [[2027-Q1]] [[2027]]\n\n```polaris-planner\nシート\n```\n\n## ターゲット\n\n### 仕事\n\n- [ ] 例：1本目を公開する\n\n### 勉強\n\n- [ ] 例：問題集を30問解く\n\n## 重要度チェック\n\n\n\n## 具象イメージング\n\n\n\n## リバースプランニング\n\n- [[2027-01-15|1月15日（金）]]：例：動画の構成を終える\n",
+      "hash": "b2fd569c9af605d1ee26d85c7c300d0be465b24b0118e381031b2e1220013a44",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "操作の前 note 03_タスク/動画の構成を書く.md": {
+     "status": 200,
+     "body": {
+      "path": "03_タスク/動画の構成を書く.md",
+      "text": "---\n状態: これから\n優先度: 通常\n予定日: 2027-01-15\n案件:\n  - \"[[動画づくり]]\"\ntimeEstimate: 45\ntags:\n  - task\n---\n",
+      "hash": "a38dd865b0e6a66fcf5b7376dc03c50e979ff6b1fc5210f12612d34628fea5bb",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "操作の前 note Tasks/請求書を送る.md": {
+     "status": 200,
+     "body": {
+      "path": "Tasks/請求書を送る.md",
+      "text": "---\ntitle: \"請求書を送る\"\ntype: task\nstatus: Not started\nstart: \ndue: 2027-01-18\n---\n",
+      "hash": "4e096a683665ce51499d6df81677a47bbb062c8715957a00378377cb92803140",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "操作の前 note ホーム.md": {
+     "status": 200,
+     "body": {
+      "path": "ホーム.md",
+      "text": "---\ncssclasses:\n  - \"plrs-home\"\n---\n\n```polaris-planner\n```\n",
+      "hash": "0f269b8f00ca7291c65077c5b77b3dfdede81db3a8a6c81d56e5c55fb2f5da7d",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "操作の前 note メモ.md": {
+     "status": 200,
+     "body": {
+      "path": "メモ.md",
+      "text": "# メモ\n\n- [ ] 見積もりを作る 1/20\n  - 材料の値段を調べる\n- 会場に電話する\n",
+      "hash": "5365ff0b30dc87de4de50564b8eb07e0085c55c8d95858985a0fdfa43698f696",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "隠しフォルダーのノート": {
+     "status": 400,
+     "body": {
+      "error": "path not allowed"
+     }
+    },
+    "今日のノートを探す": {
+     "status": 200,
+     "body": {
+      "path": null,
+      "exists": false
+     }
+    },
+    "今日のノートを作る": {
+     "status": 201,
+     "body": {
+      "path": "01_計画/2027/Daily/01/2027-01-15.md",
+      "created": true
+     }
+    },
+    "今日のノートをもう一度開く": {
+     "status": 200,
+     "body": {
+      "path": "01_計画/2027/Daily/01/2027-01-15.md",
+      "created": false
+     }
+    },
+    "今週のノートを作る": {
+     "status": 201,
+     "body": {
+      "path": "01_計画/2027/Weekly/2027-W02.md",
+      "created": true
+     }
+    },
+    "タスクを作る": {
+     "status": 201,
+     "body": {
+      "path": "Tasks/2027-01-15-会場を予約する.md",
+      "hash": "7a2a34552fdb7b2eeb0191e67be6689de457f466c87459b58dbb0728faa78654",
+      "title": "会場を予約する",
+      "due": "2027-01-20"
+     }
+    },
+    "請求書を完了 読む": {
+     "status": 200,
+     "body": {
+      "path": "Tasks/請求書を送る.md",
+      "text": "---\ntitle: \"請求書を送る\"\ntype: task\nstatus: Not started\nstart: \ndue: 2027-01-18\n---\n",
+      "hash": "4e096a683665ce51499d6df81677a47bbb062c8715957a00378377cb92803140",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "請求書を完了 保存": {
+     "status": 200,
+     "body": {
+      "conflict": false,
+      "hash": "f73a9dacd92c229ae66faca1b65a8cf7272ff01a14e698d05de1b8c89aeaef31"
+     }
+    },
+    "予約を完了 読む": {
+     "status": 200,
+     "body": {
+      "path": "Tasks/2027-01-15-会場を予約する.md",
+      "text": "---\ntitle: \"会場を予約する\"\ntype: task\nstatus: Not started\nstart:\ndue: 2027-01-20\n---\n",
+      "hash": "7a2a34552fdb7b2eeb0191e67be6689de457f466c87459b58dbb0728faa78654",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "予約を完了 保存": {
+     "status": 200,
+     "body": {
+      "conflict": false,
+      "hash": "7651c9bdb7ff2b68e0d44832b371578bb447923ee41355bc81ee15d8aa62ca4d"
+     }
+    },
+    "予約を戻す 読む": {
+     "status": 200,
+     "body": {
+      "path": "Tasks/2027-01-15-会場を予約する.md",
+      "text": "---\ntitle: \"会場を予約する\"\ntype: task\nstatus: Done\nstatus_before: Not started\nstart:\ndue: 2027-01-20\n---\n",
+      "hash": "7651c9bdb7ff2b68e0d44832b371578bb447923ee41355bc81ee15d8aa62ca4d",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "予約を戻す 保存": {
+     "status": 200,
+     "body": {
+      "conflict": false,
+      "hash": "7a2a34552fdb7b2eeb0191e67be6689de457f466c87459b58dbb0728faa78654"
+     }
+    },
+    "メモの行をタスクに 読む": {
+     "status": 200,
+     "body": {
+      "path": "メモ.md",
+      "text": "# メモ\n\n- [ ] 見積もりを作る 1/20\n  - 材料の値段を調べる\n- 会場に電話する\n",
+      "hash": "5365ff0b30dc87de4de50564b8eb07e0085c55c8d95858985a0fdfa43698f696",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "メモの行をタスクに 一覧": {
+     "status": 200,
+     "body": {
+      "notes": [
+       "01_計画/2027/01_四半期/2027-Q1.md",
+       "01_計画/2027/02_月/2027-01.md",
+       "01_計画/2027/03_週/2027-W02.md",
+       "01_計画/2027/04_日/2027-01-15.md",
+       "01_計画/2027/2027.md",
+       "01_計画/2027/Daily/01/2027-01-15.md",
+       "01_計画/2027/Weekly/2027-W02.md",
+       "02_プロジェクト/動画づくり.md",
+       "02_プロジェクト/資格の勉強.md",
+       "03_タスク/動画の構成を書く.md",
+       "03_タスク/動画の題を3つ書く.md",
+       "03_タスク/問題集を8問解く.md",
+       "03_タスク/記事の下書きを書く.md",
+       "08_テンプレート/デイリーノート.md",
+       "08_テンプレート/プロジェクト.md",
+       "08_テンプレート/四半期.md",
+       "08_テンプレート/年間.md",
+       "08_テンプレート/月間.md",
+       "08_テンプレート/週間.md",
+       "AGENTS.md",
+       "Tasks/2027-01-15-会場を予約する.md",
+       "Tasks/請求書を送る.md",
+       "いつもの1日.md",
+       "ホーム.md",
+       "メモ.md"
+      ],
+      "known": [
+       "01_計画/2027/01_四半期/2027-Q1.md",
+       "01_計画/2027/02_月/2027-01.md",
+       "01_計画/2027/03_週/2027-W02.md",
+       "01_計画/2027/04_日/2027-01-15.md",
+       "01_計画/2027/2027.md",
+       "01_計画/2027/Daily/01/2027-01-15.md",
+       "01_計画/2027/Weekly/2027-W02.md",
+       "02_プロジェクト/動画づくり.md",
+       "02_プロジェクト/資格の勉強.md",
+       "03_タスク/動画の構成を書く.md",
+       "03_タスク/動画の題を3つ書く.md",
+       "03_タスク/問題集を8問解く.md",
+       "03_タスク/記事の下書きを書く.md",
+       "08_テンプレート/デイリーノート.md",
+       "08_テンプレート/プロジェクト.md",
+       "08_テンプレート/四半期.md",
+       "08_テンプレート/年間.md",
+       "08_テンプレート/月間.md",
+       "08_テンプレート/週間.md",
+       "AGENTS.md",
+       "Tasks/2027-01-15-会場を予約する.md",
+       "Tasks/請求書を送る.md",
+       "いつもの1日.md",
+       "ホーム.md",
+       "メモ.md"
+      ],
+      "folders": [
+       "01_計画",
+       "01_計画/2027",
+       "01_計画/2027/01_四半期",
+       "01_計画/2027/02_月",
+       "01_計画/2027/03_週",
+       "01_計画/2027/04_日",
+       "01_計画/2027/Daily",
+       "01_計画/2027/Daily/01",
+       "01_計画/2027/Monthly",
+       "01_計画/2027/Quarterly",
+       "01_計画/2027/Weekly",
+       "02_プロジェクト",
+       "03_タスク",
+       "08_テンプレート",
+       "Tasks"
+      ],
+      "assets": [],
+      "unreadable": [],
+      "truncated": false
+     }
+    },
+    "メモの行をタスクに 作る": {
+     "status": 201,
+     "body": {
+      "path": "Tasks/2027-01-15-見積もりを作る 1-20.md",
+      "hash": "a419777dd05c7999b8e2793b1212d6a6c05a8006b9a32609d8a33c5c21134dbb",
+      "title": "見積もりを作る 1/20",
+      "due": ""
+     }
+    },
+    "メモの行をタスクに 保存": {
+     "status": 200,
+     "body": {
+      "conflict": false,
+      "hash": "c83a62305fb9e1be0731f0fef9bc0a93df0827e0eefc07aa8f5ee34bc7a05ca1"
+     }
+    },
+    "選択の行をタスクに 読む": {
+     "status": 200,
+     "body": {
+      "path": "01_計画/2027/04_日/2027-01-15.md",
+      "text": "[[2027-W02]]\n\n```polaris-planner\n今日\n```\n\n## 頭の中を書き出す\n\n- 構成がまだ白紙。題を先に決めたい\n\n## 実践設定シート\n\n### デイリータスクの選択\n\n- [x] [[動画の題を3つ書く]]\n- [ ] [[動画の構成を書く]]\n- [ ] [[問題集を8問解く]]\n- [ ] 知人にお礼の連絡をする\n\n## 今日の予定\n\n- [x] 7:30 - 7:45 [[動画の題を3つ書く]]\n- [ ] 20:00 - 20:45 [[動画の構成を書く]]\n- [ ] 21:00 - 21:30 [[問題集を8問解く]]\n\n## 今日の記録\n\n- \n",
+      "hash": "c0f2f40d6116f97cfb3f23e4f0bf74a4732dc803c56cc9652e731035abb4b095",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "選択の行をタスクに 一覧": {
+     "status": 200,
+     "body": {
+      "notes": [
+       "01_計画/2027/01_四半期/2027-Q1.md",
+       "01_計画/2027/02_月/2027-01.md",
+       "01_計画/2027/03_週/2027-W02.md",
+       "01_計画/2027/04_日/2027-01-15.md",
+       "01_計画/2027/2027.md",
+       "01_計画/2027/Daily/01/2027-01-15.md",
+       "01_計画/2027/Weekly/2027-W02.md",
+       "02_プロジェクト/動画づくり.md",
+       "02_プロジェクト/資格の勉強.md",
+       "03_タスク/動画の構成を書く.md",
+       "03_タスク/動画の題を3つ書く.md",
+       "03_タスク/問題集を8問解く.md",
+       "03_タスク/記事の下書きを書く.md",
+       "08_テンプレート/デイリーノート.md",
+       "08_テンプレート/プロジェクト.md",
+       "08_テンプレート/四半期.md",
+       "08_テンプレート/年間.md",
+       "08_テンプレート/月間.md",
+       "08_テンプレート/週間.md",
+       "AGENTS.md",
+       "Tasks/2027-01-15-会場を予約する.md",
+       "Tasks/2027-01-15-見積もりを作る 1-20.md",
+       "Tasks/請求書を送る.md",
+       "いつもの1日.md",
+       "ホーム.md",
+       "メモ.md"
+      ],
+      "known": [
+       "01_計画/2027/01_四半期/2027-Q1.md",
+       "01_計画/2027/02_月/2027-01.md",
+       "01_計画/2027/03_週/2027-W02.md",
+       "01_計画/2027/04_日/2027-01-15.md",
+       "01_計画/2027/2027.md",
+       "01_計画/2027/Daily/01/2027-01-15.md",
+       "01_計画/2027/Weekly/2027-W02.md",
+       "02_プロジェクト/動画づくり.md",
+       "02_プロジェクト/資格の勉強.md",
+       "03_タスク/動画の構成を書く.md",
+       "03_タスク/動画の題を3つ書く.md",
+       "03_タスク/問題集を8問解く.md",
+       "03_タスク/記事の下書きを書く.md",
+       "08_テンプレート/デイリーノート.md",
+       "08_テンプレート/プロジェクト.md",
+       "08_テンプレート/四半期.md",
+       "08_テンプレート/年間.md",
+       "08_テンプレート/月間.md",
+       "08_テンプレート/週間.md",
+       "AGENTS.md",
+       "Tasks/2027-01-15-会場を予約する.md",
+       "Tasks/2027-01-15-見積もりを作る 1-20.md",
+       "Tasks/請求書を送る.md",
+       "いつもの1日.md",
+       "ホーム.md",
+       "メモ.md"
+      ],
+      "folders": [
+       "01_計画",
+       "01_計画/2027",
+       "01_計画/2027/01_四半期",
+       "01_計画/2027/02_月",
+       "01_計画/2027/03_週",
+       "01_計画/2027/04_日",
+       "01_計画/2027/Daily",
+       "01_計画/2027/Daily/01",
+       "01_計画/2027/Monthly",
+       "01_計画/2027/Quarterly",
+       "01_計画/2027/Weekly",
+       "02_プロジェクト",
+       "03_タスク",
+       "08_テンプレート",
+       "Tasks"
+      ],
+      "assets": [],
+      "unreadable": [],
+      "truncated": false
+     }
+    },
+    "選択の行をタスクに 作る": {
+     "status": 201,
+     "body": {
+      "path": "Tasks/2027-01-15-知人にお礼の連絡をする.md",
+      "hash": "6eb3093c15634c46d2e58158d073fa39a47cdbba02f24b31a514d91025af231d",
+      "title": "知人にお礼の連絡をする",
+      "due": ""
+     }
+    },
+    "選択の行をタスクに 保存": {
+     "status": 200,
+     "body": {
+      "conflict": false,
+      "hash": "a43f71f74b45f6e698cd632ec900d60bd8ce02b1245b6b5db5a20721b8e919f4"
+     }
+    },
+    "チェックを付ける 読む": {
+     "status": 200,
+     "body": {
+      "path": "01_計画/2027/04_日/2027-01-15.md",
+      "text": "[[2027-W02]]\n\n```polaris-planner\n今日\n```\n\n## 頭の中を書き出す\n\n- 構成がまだ白紙。題を先に決めたい\n\n## 実践設定シート\n\n### デイリータスクの選択\n\n- [x] [[動画の題を3つ書く]]\n- [ ] [[動画の構成を書く]]\n- [ ] [[問題集を8問解く]]\n- 知人にお礼の連絡をする [→Task](../../../Tasks/2027-01-15-知人にお礼の連絡をする.md)\n\n## 今日の予定\n\n- [x] 7:30 - 7:45 [[動画の題を3つ書く]]\n- [ ] 20:00 - 20:45 [[動画の構成を書く]]\n- [ ] 21:00 - 21:30 [[問題集を8問解く]]\n\n## 今日の記録\n\n- \n",
+      "hash": "a43f71f74b45f6e698cd632ec900d60bd8ce02b1245b6b5db5a20721b8e919f4",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "チェックを付ける 保存": {
+     "status": 200,
+     "body": {
+      "conflict": false,
+      "hash": "e4cda3cae93322ca4d907c7abe771e99257c5f00add4603482baf37bed3a69f6"
+     }
+    },
+    "前の hash で保存": {
+     "status": 409,
+     "body": {
+      "conflict": true,
+      "current": "[[2027-W02]]\n\n```polaris-planner\n今日\n```\n\n## 頭の中を書き出す\n\n- 構成がまだ白紙。題を先に決めたい\n\n## 実践設定シート\n\n### デイリータスクの選択\n\n- [x] [[動画の題を3つ書く]]\n- [x] [[動画の構成を書く]]\n- [ ] [[問題集を8問解く]]\n- 知人にお礼の連絡をする [→Task](../../../Tasks/2027-01-15-知人にお礼の連絡をする.md)\n\n## 今日の予定\n\n- [x] 7:30 - 7:45 [[動画の題を3つ書く]]\n- [x] 20:00 - 20:45 [[動画の構成を書く]]\n- [ ] 21:00 - 21:30 [[問題集を8問解く]]\n\n## 今日の記録\n\n- \n",
+      "hash": "e4cda3cae93322ca4d907c7abe771e99257c5f00add4603482baf37bed3a69f6"
+     }
+    },
+    "操作のあと settings": {
+     "status": 200,
+     "body": {
+      "settings": {
+       "periodic": {
+        "root": "01_計画",
+        "templates": {
+         "daily": "08_テンプレート/デイリーノート.md",
+         "weekly": "08_テンプレート/週間.md"
+        }
+       },
+       "tasks": {
+        "soonDays": 5
+       }
+      },
+      "errors": [],
+      "dailyLayoutInUse": "nested"
+     }
+    },
+    "操作のあと tasks": {
+     "status": 200,
+     "body": {
+      "tasks": [
+       {
+        "path": "Tasks/2027-01-15-会場を予約する.md",
+        "title": "会場を予約する",
+        "status": "Not started",
+        "status_before": "",
+        "start": "",
+        "due": "2027-01-20",
+        "goal": "",
+        "parent": "",
+        "editable": true,
+        "reason": null,
+        "parentPath": null,
+        "parentTitle": "",
+        "unlinked": false
+       },
+       {
+        "path": "Tasks/2027-01-15-知人にお礼の連絡をする.md",
+        "title": "知人にお礼の連絡をする",
+        "status": "Not started",
+        "status_before": "",
+        "start": "",
+        "due": "",
+        "goal": "01_計画/2027/04_日/2027-01-15.md",
+        "parent": "",
+        "editable": true,
+        "reason": null,
+        "parentPath": null,
+        "parentTitle": "",
+        "unlinked": false
+       },
+       {
+        "path": "Tasks/2027-01-15-見積もりを作る 1-20.md",
+        "title": "見積もりを作る 1/20",
+        "status": "Not started",
+        "status_before": "",
+        "start": "",
+        "due": "",
+        "goal": "メモ.md",
+        "parent": "",
+        "editable": true,
+        "reason": null,
+        "parentPath": null,
+        "parentTitle": "",
+        "unlinked": false
+       },
+       {
+        "path": "Tasks/請求書を送る.md",
+        "title": "請求書を送る",
+        "status": "Done",
+        "status_before": "Not started",
+        "start": "",
+        "due": "2027-01-18",
+        "goal": "",
+        "parent": "",
+        "editable": true,
+        "reason": null,
+        "parentPath": null,
+        "parentTitle": "",
+        "unlinked": false
+       }
+      ],
+      "truncated": false,
+      "soonDays": 5
+     }
+    },
+    "操作のあと periodic": {
+     "status": 200,
+     "body": {
+      "periodicRoot": "01_計画",
+      "dailyLayout": "nested",
+      "days": [
+       "2027-01-15"
+      ],
+      "weeks": [
+       "2027-W02"
+      ],
+      "month": false,
+      "quarter": false,
+      "year": true
+     }
+    },
+    "操作のあと notes": {
+     "status": 200,
+     "body": {
+      "notes": [
+       "01_計画/2027/01_四半期/2027-Q1.md",
+       "01_計画/2027/02_月/2027-01.md",
+       "01_計画/2027/03_週/2027-W02.md",
+       "01_計画/2027/04_日/2027-01-15.md",
+       "01_計画/2027/2027.md",
+       "01_計画/2027/Daily/01/2027-01-15.md",
+       "01_計画/2027/Weekly/2027-W02.md",
+       "02_プロジェクト/動画づくり.md",
+       "02_プロジェクト/資格の勉強.md",
+       "03_タスク/動画の構成を書く.md",
+       "03_タスク/動画の題を3つ書く.md",
+       "03_タスク/問題集を8問解く.md",
+       "03_タスク/記事の下書きを書く.md",
+       "08_テンプレート/デイリーノート.md",
+       "08_テンプレート/プロジェクト.md",
+       "08_テンプレート/四半期.md",
+       "08_テンプレート/年間.md",
+       "08_テンプレート/月間.md",
+       "08_テンプレート/週間.md",
+       "AGENTS.md",
+       "Tasks/2027-01-15-会場を予約する.md",
+       "Tasks/2027-01-15-知人にお礼の連絡をする.md",
+       "Tasks/2027-01-15-見積もりを作る 1-20.md",
+       "Tasks/請求書を送る.md",
+       "いつもの1日.md",
+       "ホーム.md",
+       "メモ.md"
+      ],
+      "known": [
+       "01_計画/2027/01_四半期/2027-Q1.md",
+       "01_計画/2027/02_月/2027-01.md",
+       "01_計画/2027/03_週/2027-W02.md",
+       "01_計画/2027/04_日/2027-01-15.md",
+       "01_計画/2027/2027.md",
+       "01_計画/2027/Daily/01/2027-01-15.md",
+       "01_計画/2027/Weekly/2027-W02.md",
+       "02_プロジェクト/動画づくり.md",
+       "02_プロジェクト/資格の勉強.md",
+       "03_タスク/動画の構成を書く.md",
+       "03_タスク/動画の題を3つ書く.md",
+       "03_タスク/問題集を8問解く.md",
+       "03_タスク/記事の下書きを書く.md",
+       "08_テンプレート/デイリーノート.md",
+       "08_テンプレート/プロジェクト.md",
+       "08_テンプレート/四半期.md",
+       "08_テンプレート/年間.md",
+       "08_テンプレート/月間.md",
+       "08_テンプレート/週間.md",
+       "AGENTS.md",
+       "Tasks/2027-01-15-会場を予約する.md",
+       "Tasks/2027-01-15-知人にお礼の連絡をする.md",
+       "Tasks/2027-01-15-見積もりを作る 1-20.md",
+       "Tasks/請求書を送る.md",
+       "いつもの1日.md",
+       "ホーム.md",
+       "メモ.md"
+      ],
+      "folders": [
+       "01_計画",
+       "01_計画/2027",
+       "01_計画/2027/01_四半期",
+       "01_計画/2027/02_月",
+       "01_計画/2027/03_週",
+       "01_計画/2027/04_日",
+       "01_計画/2027/Daily",
+       "01_計画/2027/Daily/01",
+       "01_計画/2027/Monthly",
+       "01_計画/2027/Quarterly",
+       "01_計画/2027/Weekly",
+       "02_プロジェクト",
+       "03_タスク",
+       "08_テンプレート",
+       "Tasks"
+      ],
+      "assets": [],
+      "unreadable": [],
+      "truncated": false
+     }
+    },
+    "操作のあと note 01_計画/2027/04_日/2027-01-15.md": {
+     "status": 200,
+     "body": {
+      "path": "01_計画/2027/04_日/2027-01-15.md",
+      "text": "[[2027-W02]]\n\n```polaris-planner\n今日\n```\n\n## 頭の中を書き出す\n\n- 構成がまだ白紙。題を先に決めたい\n\n## 実践設定シート\n\n### デイリータスクの選択\n\n- [x] [[動画の題を3つ書く]]\n- [x] [[動画の構成を書く]]\n- [ ] [[問題集を8問解く]]\n- 知人にお礼の連絡をする [→Task](../../../Tasks/2027-01-15-知人にお礼の連絡をする.md)\n\n## 今日の予定\n\n- [x] 7:30 - 7:45 [[動画の題を3つ書く]]\n- [x] 20:00 - 20:45 [[動画の構成を書く]]\n- [ ] 21:00 - 21:30 [[問題集を8問解く]]\n\n## 今日の記録\n\n- \n",
+      "hash": "e4cda3cae93322ca4d907c7abe771e99257c5f00add4603482baf37bed3a69f6",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "操作のあと note 01_計画/2027/Daily/01/2027-01-15.md": {
+     "status": 200,
+     "body": {
+      "path": "01_計画/2027/Daily/01/2027-01-15.md",
+      "text": "[[2027-W02]] [[2027-01]] [[2027-Q1]] [[2027]]\n\n[[2027-W02]]\n\n```polaris-planner\n今日\n```\n\n## 頭の中を書き出す\n\n- \n\n## 実践設定シート\n\n### デイリータスクの選択\n\n- [ ] \n\n### 障害コントラスト\n\n- \n\n### 障害フィックス\n\n- \n\n### 質問型アクション\n\n```polaris-planner\n実践設定\n```\n\n- \n\n### 現実イメージング\n\n- \n\n### 固定式ビジュアルリマインダー\n\n- \n\n## 今日の予定\n\n- [ ] \n\n## 今日の記録\n\n- \n\n## 夜のひとこと\n\n- \n",
+      "hash": "034d8d51bc9bf46cdfe8a0917705ff33a6540595091190fda62d557b15db9cc7",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "操作のあと note 01_計画/2027/03_週/2027-W02.md": {
+     "status": 200,
+     "body": {
+      "path": "01_計画/2027/03_週/2027-W02.md",
+      "text": "[[2027-01]] [[2027-Q1]] [[2027]]\n\n```polaris-planner\nシート\n```\n\n## ターゲット\n\n### 仕事\n\n- [ ] 例：1本目を公開する\n\n### 勉強\n\n- [ ] 例：問題集を30問解く\n\n## 重要度チェック\n\n\n\n## 具象イメージング\n\n\n\n## リバースプランニング\n\n- [[2027-01-15|1月15日（金）]]：例：動画の構成を終える\n",
+      "hash": "b2fd569c9af605d1ee26d85c7c300d0be465b24b0118e381031b2e1220013a44",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "操作のあと note 03_タスク/動画の構成を書く.md": {
+     "status": 200,
+     "body": {
+      "path": "03_タスク/動画の構成を書く.md",
+      "text": "---\n状態: これから\n優先度: 通常\n予定日: 2027-01-15\n案件:\n  - \"[[動画づくり]]\"\ntimeEstimate: 45\ntags:\n  - task\n---\n",
+      "hash": "a38dd865b0e6a66fcf5b7376dc03c50e979ff6b1fc5210f12612d34628fea5bb",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "操作のあと note Tasks/請求書を送る.md": {
+     "status": 200,
+     "body": {
+      "path": "Tasks/請求書を送る.md",
+      "text": "---\ntitle: \"請求書を送る\"\ntype: task\nstatus: Done\nstatus_before: Not started\nstart: \ndue: 2027-01-18\n---\n",
+      "hash": "f73a9dacd92c229ae66faca1b65a8cf7272ff01a14e698d05de1b8c89aeaef31",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "操作のあと note メモ.md": {
+     "status": 200,
+     "body": {
+      "path": "メモ.md",
+      "text": "# メモ\n\n- 見積もりを作る 1/20 [→Task](Tasks/2027-01-15-見積もりを作る%201-20.md)\n- 会場に電話する\n",
+      "hash": "c83a62305fb9e1be0731f0fef9bc0a93df0827e0eefc07aa8f5ee34bc7a05ca1",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    }
+   },
+   "changed": {
+    "01_計画/2027/04_日/2027-01-15.md": "[[2027-W02]]\n\n```polaris-planner\n今日\n```\n\n## 頭の中を書き出す\n\n- 構成がまだ白紙。題を先に決めたい\n\n## 実践設定シート\n\n### デイリータスクの選択\n\n- [x] [[動画の題を3つ書く]]\n- [x] [[動画の構成を書く]]\n- [ ] [[問題集を8問解く]]\n- 知人にお礼の連絡をする [→Task](../../../Tasks/2027-01-15-知人にお礼の連絡をする.md)\n\n## 今日の予定\n\n- [x] 7:30 - 7:45 [[動画の題を3つ書く]]\n- [x] 20:00 - 20:45 [[動画の構成を書く]]\n- [ ] 21:00 - 21:30 [[問題集を8問解く]]\n\n## 今日の記録\n\n- \n",
+    "01_計画/2027/Daily/01/2027-01-15.md": "[[2027-W02]] [[2027-01]] [[2027-Q1]] [[2027]]\n\n[[2027-W02]]\n\n```polaris-planner\n今日\n```\n\n## 頭の中を書き出す\n\n- \n\n## 実践設定シート\n\n### デイリータスクの選択\n\n- [ ] \n\n### 障害コントラスト\n\n- \n\n### 障害フィックス\n\n- \n\n### 質問型アクション\n\n```polaris-planner\n実践設定\n```\n\n- \n\n### 現実イメージング\n\n- \n\n### 固定式ビジュアルリマインダー\n\n- \n\n## 今日の予定\n\n- [ ] \n\n## 今日の記録\n\n- \n\n## 夜のひとこと\n\n- \n",
+    "01_計画/2027/Weekly/2027-W02.md": "[[2027-01]] [[2027-Q1]] [[2027]]\n\n[[{{thursday:YYYY-MM}}]] [[{{thursday:YYYY-[Q]Q}}]] [[{{thursday:YYYY}}]]\n\n```polaris-planner\nシート\n```\n\n## ターゲット\n\n### 仕事\n\n- [ ] \n\n### 勉強\n\n- [ ] \n\n### プライベート\n\n- [ ] \n\n## 重要度チェック\n\n\n## 具象イメージング\n\n\n## リバースプランニング\n\n- [[{{sunday:YYYY-MM-DD}}|{{sunday:M月D日}}（日）]]：\n- [[{{saturday:YYYY-MM-DD}}|{{saturday:M月D日}}（土）]]：\n- [[{{friday:YYYY-MM-DD}}|{{friday:M月D日}}（金）]]：\n- [[{{thursday:YYYY-MM-DD}}|{{thursday:M月D日}}（木）]]：\n- [[{{wednesday:YYYY-MM-DD}}|{{wednesday:M月D日}}（水）]]：\n- [[{{tuesday:YYYY-MM-DD}}|{{tuesday:M月D日}}（火）]]：\n- [[{{monday:YYYY-MM-DD}}|{{monday:M月D日}}（月）]]：\n\n## デイリータスク\n\n- \n",
+    "Tasks/2027-01-15-会場を予約する.md": "---\ntitle: \"会場を予約する\"\ntype: task\nstatus: Not started\nstart:\ndue: 2027-01-20\n---\n",
+    "Tasks/2027-01-15-知人にお礼の連絡をする.md": "---\ntitle: \"知人にお礼の連絡をする\"\ntype: task\nstatus: Not started\nstart:\ndue:\ngoal: \"01_計画/2027/04_日/2027-01-15.md\"\n---\n",
+    "Tasks/2027-01-15-見積もりを作る 1-20.md": "---\ntitle: \"見積もりを作る 1/20\"\ntype: task\nstatus: Not started\nstart:\ndue:\ngoal: \"メモ.md\"\n---\n- 材料の値段を調べる\n",
+    "Tasks/請求書を送る.md": "---\ntitle: \"請求書を送る\"\ntype: task\nstatus: Done\nstatus_before: Not started\nstart: \ndue: 2027-01-18\n---\n",
+    "メモ.md": "# メモ\n\n- 見積もりを作る 1/20 [→Task](Tasks/2027-01-15-見積もりを作る%201-20.md)\n- 会場に電話する\n"
+   },
+   "deleted": [],
+   "settings": "{\n  \"periodic\": {\n    \"root\": \"01_計画\",\n    \"templates\": {\n      \"daily\": \"08_テンプレート/デイリーノート.md\",\n      \"weekly\": \"08_テンプレート/週間.md\"\n    }\n  },\n  \"tasks\": {\n    \"soonDays\": 5\n  }\n}\n",
+   "stateFiles": [
+    "vaults/<Vault>/root.txt",
+    "vaults/<Vault>/server.json",
+    "vaults/<Vault>/settings.json"
+   ],
+   "obsidianOpens": []
+  },
+  "Polaris Planner あり、オフ": {
+   "answers": {
+    "置き場なし settings": {
+     "status": 200,
+     "body": {
+      "settings": {},
+      "errors": []
+     }
+    },
+    "置き場なし tasks": {
+     "status": 200,
+     "body": {
+      "tasks": [
+       {
+        "path": "Tasks/請求書を送る.md",
+        "title": "請求書を送る",
+        "status": "Not started",
+        "status_before": "",
+        "start": "",
+        "due": "2027-01-18",
+        "goal": "",
+        "parent": "",
+        "editable": true,
+        "reason": null,
+        "parentPath": null,
+        "parentTitle": "",
+        "unlinked": false
+       }
+      ],
+      "truncated": false,
+      "soonDays": 3
+     }
+    },
+    "置き場なし periodic": {
+     "status": 200,
+     "body": {
+      "disabled": true
+     }
+    },
+    "置き場なし notes": {
+     "status": 200,
+     "body": {
+      "notes": [
+       "01_計画/2027/01_四半期/2027-Q1.md",
+       "01_計画/2027/02_月/2027-01.md",
+       "01_計画/2027/03_週/2027-W02.md",
+       "01_計画/2027/04_日/2027-01-15.md",
+       "01_計画/2027/2027.md",
+       "02_プロジェクト/動画づくり.md",
+       "02_プロジェクト/資格の勉強.md",
+       "03_タスク/動画の構成を書く.md",
+       "03_タスク/動画の題を3つ書く.md",
+       "03_タスク/問題集を8問解く.md",
+       "03_タスク/記事の下書きを書く.md",
+       "08_テンプレート/デイリーノート.md",
+       "08_テンプレート/プロジェクト.md",
+       "08_テンプレート/四半期.md",
+       "08_テンプレート/年間.md",
+       "08_テンプレート/月間.md",
+       "08_テンプレート/週間.md",
+       "AGENTS.md",
+       "Tasks/請求書を送る.md",
+       "いつもの1日.md",
+       "ホーム.md",
+       "メモ.md"
+      ],
+      "known": [
+       "01_計画/2027/01_四半期/2027-Q1.md",
+       "01_計画/2027/02_月/2027-01.md",
+       "01_計画/2027/03_週/2027-W02.md",
+       "01_計画/2027/04_日/2027-01-15.md",
+       "01_計画/2027/2027.md",
+       "02_プロジェクト/動画づくり.md",
+       "02_プロジェクト/資格の勉強.md",
+       "03_タスク/動画の構成を書く.md",
+       "03_タスク/動画の題を3つ書く.md",
+       "03_タスク/問題集を8問解く.md",
+       "03_タスク/記事の下書きを書く.md",
+       "08_テンプレート/デイリーノート.md",
+       "08_テンプレート/プロジェクト.md",
+       "08_テンプレート/四半期.md",
+       "08_テンプレート/年間.md",
+       "08_テンプレート/月間.md",
+       "08_テンプレート/週間.md",
+       "AGENTS.md",
+       "Tasks/請求書を送る.md",
+       "いつもの1日.md",
+       "ホーム.md",
+       "メモ.md"
+      ],
+      "folders": [
+       "01_計画",
+       "01_計画/2027",
+       "01_計画/2027/01_四半期",
+       "01_計画/2027/02_月",
+       "01_計画/2027/03_週",
+       "01_計画/2027/04_日",
+       "02_プロジェクト",
+       "03_タスク",
+       "08_テンプレート",
+       "Tasks"
+      ],
+      "assets": [],
+      "unreadable": [],
+      "truncated": false
+     }
+    },
+    "置き場なし note 01_計画/2027/04_日/2027-01-15.md": {
+     "status": 200,
+     "body": {
+      "path": "01_計画/2027/04_日/2027-01-15.md",
+      "text": "[[2027-W02]]\n\n```polaris-planner\n今日\n```\n\n## 頭の中を書き出す\n\n- 構成がまだ白紙。題を先に決めたい\n\n## 実践設定シート\n\n### デイリータスクの選択\n\n- [x] [[動画の題を3つ書く]]\n- [ ] [[動画の構成を書く]]\n- [ ] [[問題集を8問解く]]\n- [ ] 知人にお礼の連絡をする\n\n## 今日の予定\n\n- [x] 7:30 - 7:45 [[動画の題を3つ書く]]\n- [ ] 20:00 - 20:45 [[動画の構成を書く]]\n- [ ] 21:00 - 21:30 [[問題集を8問解く]]\n\n## 今日の記録\n\n- \n",
+      "hash": "c0f2f40d6116f97cfb3f23e4f0bf74a4732dc803c56cc9652e731035abb4b095",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "置き場なし 今日のノート": {
+     "status": 409,
+     "body": {
+      "error": "no-periodic-root"
+     }
+    },
+    "置き場を決める": {
+     "status": 200,
+     "body": {
+      "settings": {
+       "periodic": {
+        "root": "01_計画",
+        "templates": {
+         "daily": "08_テンプレート/デイリーノート.md",
+         "weekly": "08_テンプレート/週間.md"
+        }
+       },
+       "tasks": {
+        "soonDays": 5
+       }
+      },
+      "errors": [],
+      "dailyLayoutInUse": "nested"
+     }
+    },
+    "操作の前 settings": {
+     "status": 200,
+     "body": {
+      "settings": {
+       "periodic": {
+        "root": "01_計画",
+        "templates": {
+         "daily": "08_テンプレート/デイリーノート.md",
+         "weekly": "08_テンプレート/週間.md"
+        }
+       },
+       "tasks": {
+        "soonDays": 5
+       }
+      },
+      "errors": [],
+      "dailyLayoutInUse": "nested"
+     }
+    },
+    "操作の前 tasks": {
+     "status": 200,
+     "body": {
+      "tasks": [
+       {
+        "path": "Tasks/請求書を送る.md",
+        "title": "請求書を送る",
+        "status": "Not started",
+        "status_before": "",
+        "start": "",
+        "due": "2027-01-18",
+        "goal": "",
+        "parent": "",
+        "editable": true,
+        "reason": null,
+        "parentPath": null,
+        "parentTitle": "",
+        "unlinked": false
+       }
+      ],
+      "truncated": false,
+      "soonDays": 5
+     }
+    },
+    "操作の前 periodic": {
+     "status": 200,
+     "body": {
+      "periodicRoot": "01_計画",
+      "dailyLayout": "nested",
+      "days": [],
+      "weeks": [],
+      "month": false,
+      "quarter": false,
+      "year": true
+     }
+    },
+    "操作の前 notes": {
+     "status": 200,
+     "body": {
+      "notes": [
+       "01_計画/2027/01_四半期/2027-Q1.md",
+       "01_計画/2027/02_月/2027-01.md",
+       "01_計画/2027/03_週/2027-W02.md",
+       "01_計画/2027/04_日/2027-01-15.md",
+       "01_計画/2027/2027.md",
+       "02_プロジェクト/動画づくり.md",
+       "02_プロジェクト/資格の勉強.md",
+       "03_タスク/動画の構成を書く.md",
+       "03_タスク/動画の題を3つ書く.md",
+       "03_タスク/問題集を8問解く.md",
+       "03_タスク/記事の下書きを書く.md",
+       "08_テンプレート/デイリーノート.md",
+       "08_テンプレート/プロジェクト.md",
+       "08_テンプレート/四半期.md",
+       "08_テンプレート/年間.md",
+       "08_テンプレート/月間.md",
+       "08_テンプレート/週間.md",
+       "AGENTS.md",
+       "Tasks/請求書を送る.md",
+       "いつもの1日.md",
+       "ホーム.md",
+       "メモ.md"
+      ],
+      "known": [
+       "01_計画/2027/01_四半期/2027-Q1.md",
+       "01_計画/2027/02_月/2027-01.md",
+       "01_計画/2027/03_週/2027-W02.md",
+       "01_計画/2027/04_日/2027-01-15.md",
+       "01_計画/2027/2027.md",
+       "02_プロジェクト/動画づくり.md",
+       "02_プロジェクト/資格の勉強.md",
+       "03_タスク/動画の構成を書く.md",
+       "03_タスク/動画の題を3つ書く.md",
+       "03_タスク/問題集を8問解く.md",
+       "03_タスク/記事の下書きを書く.md",
+       "08_テンプレート/デイリーノート.md",
+       "08_テンプレート/プロジェクト.md",
+       "08_テンプレート/四半期.md",
+       "08_テンプレート/年間.md",
+       "08_テンプレート/月間.md",
+       "08_テンプレート/週間.md",
+       "AGENTS.md",
+       "Tasks/請求書を送る.md",
+       "いつもの1日.md",
+       "ホーム.md",
+       "メモ.md"
+      ],
+      "folders": [
+       "01_計画",
+       "01_計画/2027",
+       "01_計画/2027/01_四半期",
+       "01_計画/2027/02_月",
+       "01_計画/2027/03_週",
+       "01_計画/2027/04_日",
+       "02_プロジェクト",
+       "03_タスク",
+       "08_テンプレート",
+       "Tasks"
+      ],
+      "assets": [],
+      "unreadable": [],
+      "truncated": false
+     }
+    },
+    "操作の前 note 01_計画/2027/04_日/2027-01-15.md": {
+     "status": 200,
+     "body": {
+      "path": "01_計画/2027/04_日/2027-01-15.md",
+      "text": "[[2027-W02]]\n\n```polaris-planner\n今日\n```\n\n## 頭の中を書き出す\n\n- 構成がまだ白紙。題を先に決めたい\n\n## 実践設定シート\n\n### デイリータスクの選択\n\n- [x] [[動画の題を3つ書く]]\n- [ ] [[動画の構成を書く]]\n- [ ] [[問題集を8問解く]]\n- [ ] 知人にお礼の連絡をする\n\n## 今日の予定\n\n- [x] 7:30 - 7:45 [[動画の題を3つ書く]]\n- [ ] 20:00 - 20:45 [[動画の構成を書く]]\n- [ ] 21:00 - 21:30 [[問題集を8問解く]]\n\n## 今日の記録\n\n- \n",
+      "hash": "c0f2f40d6116f97cfb3f23e4f0bf74a4732dc803c56cc9652e731035abb4b095",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "操作の前 note 01_計画/2027/03_週/2027-W02.md": {
+     "status": 200,
+     "body": {
+      "path": "01_計画/2027/03_週/2027-W02.md",
+      "text": "[[2027-01]] [[2027-Q1]] [[2027]]\n\n```polaris-planner\nシート\n```\n\n## ターゲット\n\n### 仕事\n\n- [ ] 例：1本目を公開する\n\n### 勉強\n\n- [ ] 例：問題集を30問解く\n\n## 重要度チェック\n\n\n\n## 具象イメージング\n\n\n\n## リバースプランニング\n\n- [[2027-01-15|1月15日（金）]]：例：動画の構成を終える\n",
+      "hash": "b2fd569c9af605d1ee26d85c7c300d0be465b24b0118e381031b2e1220013a44",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "操作の前 note 03_タスク/動画の構成を書く.md": {
+     "status": 200,
+     "body": {
+      "path": "03_タスク/動画の構成を書く.md",
+      "text": "---\n状態: これから\n優先度: 通常\n予定日: 2027-01-15\n案件:\n  - \"[[動画づくり]]\"\ntimeEstimate: 45\ntags:\n  - task\n---\n",
+      "hash": "a38dd865b0e6a66fcf5b7376dc03c50e979ff6b1fc5210f12612d34628fea5bb",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "操作の前 note Tasks/請求書を送る.md": {
+     "status": 200,
+     "body": {
+      "path": "Tasks/請求書を送る.md",
+      "text": "---\ntitle: \"請求書を送る\"\ntype: task\nstatus: Not started\nstart: \ndue: 2027-01-18\n---\n",
+      "hash": "4e096a683665ce51499d6df81677a47bbb062c8715957a00378377cb92803140",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "操作の前 note ホーム.md": {
+     "status": 200,
+     "body": {
+      "path": "ホーム.md",
+      "text": "---\ncssclasses:\n  - \"plrs-home\"\n---\n\n```polaris-planner\n```\n",
+      "hash": "0f269b8f00ca7291c65077c5b77b3dfdede81db3a8a6c81d56e5c55fb2f5da7d",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "操作の前 note メモ.md": {
+     "status": 200,
+     "body": {
+      "path": "メモ.md",
+      "text": "# メモ\n\n- [ ] 見積もりを作る 1/20\n  - 材料の値段を調べる\n- 会場に電話する\n",
+      "hash": "5365ff0b30dc87de4de50564b8eb07e0085c55c8d95858985a0fdfa43698f696",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "隠しフォルダーのノート": {
+     "status": 400,
+     "body": {
+      "error": "path not allowed"
+     }
+    },
+    "今日のノートを探す": {
+     "status": 200,
+     "body": {
+      "path": null,
+      "exists": false
+     }
+    },
+    "今日のノートを作る": {
+     "status": 201,
+     "body": {
+      "path": "01_計画/2027/Daily/01/2027-01-15.md",
+      "created": true
+     }
+    },
+    "今日のノートをもう一度開く": {
+     "status": 200,
+     "body": {
+      "path": "01_計画/2027/Daily/01/2027-01-15.md",
+      "created": false
+     }
+    },
+    "今週のノートを作る": {
+     "status": 201,
+     "body": {
+      "path": "01_計画/2027/Weekly/2027-W02.md",
+      "created": true
+     }
+    },
+    "タスクを作る": {
+     "status": 201,
+     "body": {
+      "path": "Tasks/2027-01-15-会場を予約する.md",
+      "hash": "7a2a34552fdb7b2eeb0191e67be6689de457f466c87459b58dbb0728faa78654",
+      "title": "会場を予約する",
+      "due": "2027-01-20"
+     }
+    },
+    "請求書を完了 読む": {
+     "status": 200,
+     "body": {
+      "path": "Tasks/請求書を送る.md",
+      "text": "---\ntitle: \"請求書を送る\"\ntype: task\nstatus: Not started\nstart: \ndue: 2027-01-18\n---\n",
+      "hash": "4e096a683665ce51499d6df81677a47bbb062c8715957a00378377cb92803140",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "請求書を完了 保存": {
+     "status": 200,
+     "body": {
+      "conflict": false,
+      "hash": "f73a9dacd92c229ae66faca1b65a8cf7272ff01a14e698d05de1b8c89aeaef31"
+     }
+    },
+    "予約を完了 読む": {
+     "status": 200,
+     "body": {
+      "path": "Tasks/2027-01-15-会場を予約する.md",
+      "text": "---\ntitle: \"会場を予約する\"\ntype: task\nstatus: Not started\nstart:\ndue: 2027-01-20\n---\n",
+      "hash": "7a2a34552fdb7b2eeb0191e67be6689de457f466c87459b58dbb0728faa78654",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "予約を完了 保存": {
+     "status": 200,
+     "body": {
+      "conflict": false,
+      "hash": "7651c9bdb7ff2b68e0d44832b371578bb447923ee41355bc81ee15d8aa62ca4d"
+     }
+    },
+    "予約を戻す 読む": {
+     "status": 200,
+     "body": {
+      "path": "Tasks/2027-01-15-会場を予約する.md",
+      "text": "---\ntitle: \"会場を予約する\"\ntype: task\nstatus: Done\nstatus_before: Not started\nstart:\ndue: 2027-01-20\n---\n",
+      "hash": "7651c9bdb7ff2b68e0d44832b371578bb447923ee41355bc81ee15d8aa62ca4d",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "予約を戻す 保存": {
+     "status": 200,
+     "body": {
+      "conflict": false,
+      "hash": "7a2a34552fdb7b2eeb0191e67be6689de457f466c87459b58dbb0728faa78654"
+     }
+    },
+    "メモの行をタスクに 読む": {
+     "status": 200,
+     "body": {
+      "path": "メモ.md",
+      "text": "# メモ\n\n- [ ] 見積もりを作る 1/20\n  - 材料の値段を調べる\n- 会場に電話する\n",
+      "hash": "5365ff0b30dc87de4de50564b8eb07e0085c55c8d95858985a0fdfa43698f696",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "メモの行をタスクに 一覧": {
+     "status": 200,
+     "body": {
+      "notes": [
+       "01_計画/2027/01_四半期/2027-Q1.md",
+       "01_計画/2027/02_月/2027-01.md",
+       "01_計画/2027/03_週/2027-W02.md",
+       "01_計画/2027/04_日/2027-01-15.md",
+       "01_計画/2027/2027.md",
+       "01_計画/2027/Daily/01/2027-01-15.md",
+       "01_計画/2027/Weekly/2027-W02.md",
+       "02_プロジェクト/動画づくり.md",
+       "02_プロジェクト/資格の勉強.md",
+       "03_タスク/動画の構成を書く.md",
+       "03_タスク/動画の題を3つ書く.md",
+       "03_タスク/問題集を8問解く.md",
+       "03_タスク/記事の下書きを書く.md",
+       "08_テンプレート/デイリーノート.md",
+       "08_テンプレート/プロジェクト.md",
+       "08_テンプレート/四半期.md",
+       "08_テンプレート/年間.md",
+       "08_テンプレート/月間.md",
+       "08_テンプレート/週間.md",
+       "AGENTS.md",
+       "Tasks/2027-01-15-会場を予約する.md",
+       "Tasks/請求書を送る.md",
+       "いつもの1日.md",
+       "ホーム.md",
+       "メモ.md"
+      ],
+      "known": [
+       "01_計画/2027/01_四半期/2027-Q1.md",
+       "01_計画/2027/02_月/2027-01.md",
+       "01_計画/2027/03_週/2027-W02.md",
+       "01_計画/2027/04_日/2027-01-15.md",
+       "01_計画/2027/2027.md",
+       "01_計画/2027/Daily/01/2027-01-15.md",
+       "01_計画/2027/Weekly/2027-W02.md",
+       "02_プロジェクト/動画づくり.md",
+       "02_プロジェクト/資格の勉強.md",
+       "03_タスク/動画の構成を書く.md",
+       "03_タスク/動画の題を3つ書く.md",
+       "03_タスク/問題集を8問解く.md",
+       "03_タスク/記事の下書きを書く.md",
+       "08_テンプレート/デイリーノート.md",
+       "08_テンプレート/プロジェクト.md",
+       "08_テンプレート/四半期.md",
+       "08_テンプレート/年間.md",
+       "08_テンプレート/月間.md",
+       "08_テンプレート/週間.md",
+       "AGENTS.md",
+       "Tasks/2027-01-15-会場を予約する.md",
+       "Tasks/請求書を送る.md",
+       "いつもの1日.md",
+       "ホーム.md",
+       "メモ.md"
+      ],
+      "folders": [
+       "01_計画",
+       "01_計画/2027",
+       "01_計画/2027/01_四半期",
+       "01_計画/2027/02_月",
+       "01_計画/2027/03_週",
+       "01_計画/2027/04_日",
+       "01_計画/2027/Daily",
+       "01_計画/2027/Daily/01",
+       "01_計画/2027/Monthly",
+       "01_計画/2027/Quarterly",
+       "01_計画/2027/Weekly",
+       "02_プロジェクト",
+       "03_タスク",
+       "08_テンプレート",
+       "Tasks"
+      ],
+      "assets": [],
+      "unreadable": [],
+      "truncated": false
+     }
+    },
+    "メモの行をタスクに 作る": {
+     "status": 201,
+     "body": {
+      "path": "Tasks/2027-01-15-見積もりを作る 1-20.md",
+      "hash": "a419777dd05c7999b8e2793b1212d6a6c05a8006b9a32609d8a33c5c21134dbb",
+      "title": "見積もりを作る 1/20",
+      "due": ""
+     }
+    },
+    "メモの行をタスクに 保存": {
+     "status": 200,
+     "body": {
+      "conflict": false,
+      "hash": "c83a62305fb9e1be0731f0fef9bc0a93df0827e0eefc07aa8f5ee34bc7a05ca1"
+     }
+    },
+    "選択の行をタスクに 読む": {
+     "status": 200,
+     "body": {
+      "path": "01_計画/2027/04_日/2027-01-15.md",
+      "text": "[[2027-W02]]\n\n```polaris-planner\n今日\n```\n\n## 頭の中を書き出す\n\n- 構成がまだ白紙。題を先に決めたい\n\n## 実践設定シート\n\n### デイリータスクの選択\n\n- [x] [[動画の題を3つ書く]]\n- [ ] [[動画の構成を書く]]\n- [ ] [[問題集を8問解く]]\n- [ ] 知人にお礼の連絡をする\n\n## 今日の予定\n\n- [x] 7:30 - 7:45 [[動画の題を3つ書く]]\n- [ ] 20:00 - 20:45 [[動画の構成を書く]]\n- [ ] 21:00 - 21:30 [[問題集を8問解く]]\n\n## 今日の記録\n\n- \n",
+      "hash": "c0f2f40d6116f97cfb3f23e4f0bf74a4732dc803c56cc9652e731035abb4b095",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "選択の行をタスクに 一覧": {
+     "status": 200,
+     "body": {
+      "notes": [
+       "01_計画/2027/01_四半期/2027-Q1.md",
+       "01_計画/2027/02_月/2027-01.md",
+       "01_計画/2027/03_週/2027-W02.md",
+       "01_計画/2027/04_日/2027-01-15.md",
+       "01_計画/2027/2027.md",
+       "01_計画/2027/Daily/01/2027-01-15.md",
+       "01_計画/2027/Weekly/2027-W02.md",
+       "02_プロジェクト/動画づくり.md",
+       "02_プロジェクト/資格の勉強.md",
+       "03_タスク/動画の構成を書く.md",
+       "03_タスク/動画の題を3つ書く.md",
+       "03_タスク/問題集を8問解く.md",
+       "03_タスク/記事の下書きを書く.md",
+       "08_テンプレート/デイリーノート.md",
+       "08_テンプレート/プロジェクト.md",
+       "08_テンプレート/四半期.md",
+       "08_テンプレート/年間.md",
+       "08_テンプレート/月間.md",
+       "08_テンプレート/週間.md",
+       "AGENTS.md",
+       "Tasks/2027-01-15-会場を予約する.md",
+       "Tasks/2027-01-15-見積もりを作る 1-20.md",
+       "Tasks/請求書を送る.md",
+       "いつもの1日.md",
+       "ホーム.md",
+       "メモ.md"
+      ],
+      "known": [
+       "01_計画/2027/01_四半期/2027-Q1.md",
+       "01_計画/2027/02_月/2027-01.md",
+       "01_計画/2027/03_週/2027-W02.md",
+       "01_計画/2027/04_日/2027-01-15.md",
+       "01_計画/2027/2027.md",
+       "01_計画/2027/Daily/01/2027-01-15.md",
+       "01_計画/2027/Weekly/2027-W02.md",
+       "02_プロジェクト/動画づくり.md",
+       "02_プロジェクト/資格の勉強.md",
+       "03_タスク/動画の構成を書く.md",
+       "03_タスク/動画の題を3つ書く.md",
+       "03_タスク/問題集を8問解く.md",
+       "03_タスク/記事の下書きを書く.md",
+       "08_テンプレート/デイリーノート.md",
+       "08_テンプレート/プロジェクト.md",
+       "08_テンプレート/四半期.md",
+       "08_テンプレート/年間.md",
+       "08_テンプレート/月間.md",
+       "08_テンプレート/週間.md",
+       "AGENTS.md",
+       "Tasks/2027-01-15-会場を予約する.md",
+       "Tasks/2027-01-15-見積もりを作る 1-20.md",
+       "Tasks/請求書を送る.md",
+       "いつもの1日.md",
+       "ホーム.md",
+       "メモ.md"
+      ],
+      "folders": [
+       "01_計画",
+       "01_計画/2027",
+       "01_計画/2027/01_四半期",
+       "01_計画/2027/02_月",
+       "01_計画/2027/03_週",
+       "01_計画/2027/04_日",
+       "01_計画/2027/Daily",
+       "01_計画/2027/Daily/01",
+       "01_計画/2027/Monthly",
+       "01_計画/2027/Quarterly",
+       "01_計画/2027/Weekly",
+       "02_プロジェクト",
+       "03_タスク",
+       "08_テンプレート",
+       "Tasks"
+      ],
+      "assets": [],
+      "unreadable": [],
+      "truncated": false
+     }
+    },
+    "選択の行をタスクに 作る": {
+     "status": 201,
+     "body": {
+      "path": "Tasks/2027-01-15-知人にお礼の連絡をする.md",
+      "hash": "6eb3093c15634c46d2e58158d073fa39a47cdbba02f24b31a514d91025af231d",
+      "title": "知人にお礼の連絡をする",
+      "due": ""
+     }
+    },
+    "選択の行をタスクに 保存": {
+     "status": 200,
+     "body": {
+      "conflict": false,
+      "hash": "a43f71f74b45f6e698cd632ec900d60bd8ce02b1245b6b5db5a20721b8e919f4"
+     }
+    },
+    "チェックを付ける 読む": {
+     "status": 200,
+     "body": {
+      "path": "01_計画/2027/04_日/2027-01-15.md",
+      "text": "[[2027-W02]]\n\n```polaris-planner\n今日\n```\n\n## 頭の中を書き出す\n\n- 構成がまだ白紙。題を先に決めたい\n\n## 実践設定シート\n\n### デイリータスクの選択\n\n- [x] [[動画の題を3つ書く]]\n- [ ] [[動画の構成を書く]]\n- [ ] [[問題集を8問解く]]\n- 知人にお礼の連絡をする [→Task](../../../Tasks/2027-01-15-知人にお礼の連絡をする.md)\n\n## 今日の予定\n\n- [x] 7:30 - 7:45 [[動画の題を3つ書く]]\n- [ ] 20:00 - 20:45 [[動画の構成を書く]]\n- [ ] 21:00 - 21:30 [[問題集を8問解く]]\n\n## 今日の記録\n\n- \n",
+      "hash": "a43f71f74b45f6e698cd632ec900d60bd8ce02b1245b6b5db5a20721b8e919f4",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "チェックを付ける 保存": {
+     "status": 200,
+     "body": {
+      "conflict": false,
+      "hash": "e4cda3cae93322ca4d907c7abe771e99257c5f00add4603482baf37bed3a69f6"
+     }
+    },
+    "前の hash で保存": {
+     "status": 409,
+     "body": {
+      "conflict": true,
+      "current": "[[2027-W02]]\n\n```polaris-planner\n今日\n```\n\n## 頭の中を書き出す\n\n- 構成がまだ白紙。題を先に決めたい\n\n## 実践設定シート\n\n### デイリータスクの選択\n\n- [x] [[動画の題を3つ書く]]\n- [x] [[動画の構成を書く]]\n- [ ] [[問題集を8問解く]]\n- 知人にお礼の連絡をする [→Task](../../../Tasks/2027-01-15-知人にお礼の連絡をする.md)\n\n## 今日の予定\n\n- [x] 7:30 - 7:45 [[動画の題を3つ書く]]\n- [x] 20:00 - 20:45 [[動画の構成を書く]]\n- [ ] 21:00 - 21:30 [[問題集を8問解く]]\n\n## 今日の記録\n\n- \n",
+      "hash": "e4cda3cae93322ca4d907c7abe771e99257c5f00add4603482baf37bed3a69f6"
+     }
+    },
+    "操作のあと settings": {
+     "status": 200,
+     "body": {
+      "settings": {
+       "periodic": {
+        "root": "01_計画",
+        "templates": {
+         "daily": "08_テンプレート/デイリーノート.md",
+         "weekly": "08_テンプレート/週間.md"
+        }
+       },
+       "tasks": {
+        "soonDays": 5
+       }
+      },
+      "errors": [],
+      "dailyLayoutInUse": "nested"
+     }
+    },
+    "操作のあと tasks": {
+     "status": 200,
+     "body": {
+      "tasks": [
+       {
+        "path": "Tasks/2027-01-15-会場を予約する.md",
+        "title": "会場を予約する",
+        "status": "Not started",
+        "status_before": "",
+        "start": "",
+        "due": "2027-01-20",
+        "goal": "",
+        "parent": "",
+        "editable": true,
+        "reason": null,
+        "parentPath": null,
+        "parentTitle": "",
+        "unlinked": false
+       },
+       {
+        "path": "Tasks/2027-01-15-知人にお礼の連絡をする.md",
+        "title": "知人にお礼の連絡をする",
+        "status": "Not started",
+        "status_before": "",
+        "start": "",
+        "due": "",
+        "goal": "01_計画/2027/04_日/2027-01-15.md",
+        "parent": "",
+        "editable": true,
+        "reason": null,
+        "parentPath": null,
+        "parentTitle": "",
+        "unlinked": false
+       },
+       {
+        "path": "Tasks/2027-01-15-見積もりを作る 1-20.md",
+        "title": "見積もりを作る 1/20",
+        "status": "Not started",
+        "status_before": "",
+        "start": "",
+        "due": "",
+        "goal": "メモ.md",
+        "parent": "",
+        "editable": true,
+        "reason": null,
+        "parentPath": null,
+        "parentTitle": "",
+        "unlinked": false
+       },
+       {
+        "path": "Tasks/請求書を送る.md",
+        "title": "請求書を送る",
+        "status": "Done",
+        "status_before": "Not started",
+        "start": "",
+        "due": "2027-01-18",
+        "goal": "",
+        "parent": "",
+        "editable": true,
+        "reason": null,
+        "parentPath": null,
+        "parentTitle": "",
+        "unlinked": false
+       }
+      ],
+      "truncated": false,
+      "soonDays": 5
+     }
+    },
+    "操作のあと periodic": {
+     "status": 200,
+     "body": {
+      "periodicRoot": "01_計画",
+      "dailyLayout": "nested",
+      "days": [
+       "2027-01-15"
+      ],
+      "weeks": [
+       "2027-W02"
+      ],
+      "month": false,
+      "quarter": false,
+      "year": true
+     }
+    },
+    "操作のあと notes": {
+     "status": 200,
+     "body": {
+      "notes": [
+       "01_計画/2027/01_四半期/2027-Q1.md",
+       "01_計画/2027/02_月/2027-01.md",
+       "01_計画/2027/03_週/2027-W02.md",
+       "01_計画/2027/04_日/2027-01-15.md",
+       "01_計画/2027/2027.md",
+       "01_計画/2027/Daily/01/2027-01-15.md",
+       "01_計画/2027/Weekly/2027-W02.md",
+       "02_プロジェクト/動画づくり.md",
+       "02_プロジェクト/資格の勉強.md",
+       "03_タスク/動画の構成を書く.md",
+       "03_タスク/動画の題を3つ書く.md",
+       "03_タスク/問題集を8問解く.md",
+       "03_タスク/記事の下書きを書く.md",
+       "08_テンプレート/デイリーノート.md",
+       "08_テンプレート/プロジェクト.md",
+       "08_テンプレート/四半期.md",
+       "08_テンプレート/年間.md",
+       "08_テンプレート/月間.md",
+       "08_テンプレート/週間.md",
+       "AGENTS.md",
+       "Tasks/2027-01-15-会場を予約する.md",
+       "Tasks/2027-01-15-知人にお礼の連絡をする.md",
+       "Tasks/2027-01-15-見積もりを作る 1-20.md",
+       "Tasks/請求書を送る.md",
+       "いつもの1日.md",
+       "ホーム.md",
+       "メモ.md"
+      ],
+      "known": [
+       "01_計画/2027/01_四半期/2027-Q1.md",
+       "01_計画/2027/02_月/2027-01.md",
+       "01_計画/2027/03_週/2027-W02.md",
+       "01_計画/2027/04_日/2027-01-15.md",
+       "01_計画/2027/2027.md",
+       "01_計画/2027/Daily/01/2027-01-15.md",
+       "01_計画/2027/Weekly/2027-W02.md",
+       "02_プロジェクト/動画づくり.md",
+       "02_プロジェクト/資格の勉強.md",
+       "03_タスク/動画の構成を書く.md",
+       "03_タスク/動画の題を3つ書く.md",
+       "03_タスク/問題集を8問解く.md",
+       "03_タスク/記事の下書きを書く.md",
+       "08_テンプレート/デイリーノート.md",
+       "08_テンプレート/プロジェクト.md",
+       "08_テンプレート/四半期.md",
+       "08_テンプレート/年間.md",
+       "08_テンプレート/月間.md",
+       "08_テンプレート/週間.md",
+       "AGENTS.md",
+       "Tasks/2027-01-15-会場を予約する.md",
+       "Tasks/2027-01-15-知人にお礼の連絡をする.md",
+       "Tasks/2027-01-15-見積もりを作る 1-20.md",
+       "Tasks/請求書を送る.md",
+       "いつもの1日.md",
+       "ホーム.md",
+       "メモ.md"
+      ],
+      "folders": [
+       "01_計画",
+       "01_計画/2027",
+       "01_計画/2027/01_四半期",
+       "01_計画/2027/02_月",
+       "01_計画/2027/03_週",
+       "01_計画/2027/04_日",
+       "01_計画/2027/Daily",
+       "01_計画/2027/Daily/01",
+       "01_計画/2027/Monthly",
+       "01_計画/2027/Quarterly",
+       "01_計画/2027/Weekly",
+       "02_プロジェクト",
+       "03_タスク",
+       "08_テンプレート",
+       "Tasks"
+      ],
+      "assets": [],
+      "unreadable": [],
+      "truncated": false
+     }
+    },
+    "操作のあと note 01_計画/2027/04_日/2027-01-15.md": {
+     "status": 200,
+     "body": {
+      "path": "01_計画/2027/04_日/2027-01-15.md",
+      "text": "[[2027-W02]]\n\n```polaris-planner\n今日\n```\n\n## 頭の中を書き出す\n\n- 構成がまだ白紙。題を先に決めたい\n\n## 実践設定シート\n\n### デイリータスクの選択\n\n- [x] [[動画の題を3つ書く]]\n- [x] [[動画の構成を書く]]\n- [ ] [[問題集を8問解く]]\n- 知人にお礼の連絡をする [→Task](../../../Tasks/2027-01-15-知人にお礼の連絡をする.md)\n\n## 今日の予定\n\n- [x] 7:30 - 7:45 [[動画の題を3つ書く]]\n- [x] 20:00 - 20:45 [[動画の構成を書く]]\n- [ ] 21:00 - 21:30 [[問題集を8問解く]]\n\n## 今日の記録\n\n- \n",
+      "hash": "e4cda3cae93322ca4d907c7abe771e99257c5f00add4603482baf37bed3a69f6",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "操作のあと note 01_計画/2027/Daily/01/2027-01-15.md": {
+     "status": 200,
+     "body": {
+      "path": "01_計画/2027/Daily/01/2027-01-15.md",
+      "text": "[[2027-W02]] [[2027-01]] [[2027-Q1]] [[2027]]\n\n[[2027-W02]]\n\n```polaris-planner\n今日\n```\n\n## 頭の中を書き出す\n\n- \n\n## 実践設定シート\n\n### デイリータスクの選択\n\n- [ ] \n\n### 障害コントラスト\n\n- \n\n### 障害フィックス\n\n- \n\n### 質問型アクション\n\n```polaris-planner\n実践設定\n```\n\n- \n\n### 現実イメージング\n\n- \n\n### 固定式ビジュアルリマインダー\n\n- \n\n## 今日の予定\n\n- [ ] \n\n## 今日の記録\n\n- \n\n## 夜のひとこと\n\n- \n",
+      "hash": "034d8d51bc9bf46cdfe8a0917705ff33a6540595091190fda62d557b15db9cc7",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "操作のあと note 01_計画/2027/03_週/2027-W02.md": {
+     "status": 200,
+     "body": {
+      "path": "01_計画/2027/03_週/2027-W02.md",
+      "text": "[[2027-01]] [[2027-Q1]] [[2027]]\n\n```polaris-planner\nシート\n```\n\n## ターゲット\n\n### 仕事\n\n- [ ] 例：1本目を公開する\n\n### 勉強\n\n- [ ] 例：問題集を30問解く\n\n## 重要度チェック\n\n\n\n## 具象イメージング\n\n\n\n## リバースプランニング\n\n- [[2027-01-15|1月15日（金）]]：例：動画の構成を終える\n",
+      "hash": "b2fd569c9af605d1ee26d85c7c300d0be465b24b0118e381031b2e1220013a44",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "操作のあと note 03_タスク/動画の構成を書く.md": {
+     "status": 200,
+     "body": {
+      "path": "03_タスク/動画の構成を書く.md",
+      "text": "---\n状態: これから\n優先度: 通常\n予定日: 2027-01-15\n案件:\n  - \"[[動画づくり]]\"\ntimeEstimate: 45\ntags:\n  - task\n---\n",
+      "hash": "a38dd865b0e6a66fcf5b7376dc03c50e979ff6b1fc5210f12612d34628fea5bb",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "操作のあと note Tasks/請求書を送る.md": {
+     "status": 200,
+     "body": {
+      "path": "Tasks/請求書を送る.md",
+      "text": "---\ntitle: \"請求書を送る\"\ntype: task\nstatus: Done\nstatus_before: Not started\nstart: \ndue: 2027-01-18\n---\n",
+      "hash": "f73a9dacd92c229ae66faca1b65a8cf7272ff01a14e698d05de1b8c89aeaef31",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    },
+    "操作のあと note メモ.md": {
+     "status": 200,
+     "body": {
+      "path": "メモ.md",
+      "text": "# メモ\n\n- 見積もりを作る 1/20 [→Task](Tasks/2027-01-15-見積もりを作る%201-20.md)\n- 会場に電話する\n",
+      "hash": "c83a62305fb9e1be0731f0fef9bc0a93df0827e0eefc07aa8f5ee34bc7a05ca1",
+      "editable": true,
+      "reason": null,
+      "eol": "lf",
+      "sourceOnly": false,
+      "tableWidths": []
+     }
+    }
+   },
+   "changed": {
+    "01_計画/2027/04_日/2027-01-15.md": "[[2027-W02]]\n\n```polaris-planner\n今日\n```\n\n## 頭の中を書き出す\n\n- 構成がまだ白紙。題を先に決めたい\n\n## 実践設定シート\n\n### デイリータスクの選択\n\n- [x] [[動画の題を3つ書く]]\n- [x] [[動画の構成を書く]]\n- [ ] [[問題集を8問解く]]\n- 知人にお礼の連絡をする [→Task](../../../Tasks/2027-01-15-知人にお礼の連絡をする.md)\n\n## 今日の予定\n\n- [x] 7:30 - 7:45 [[動画の題を3つ書く]]\n- [x] 20:00 - 20:45 [[動画の構成を書く]]\n- [ ] 21:00 - 21:30 [[問題集を8問解く]]\n\n## 今日の記録\n\n- \n",
+    "01_計画/2027/Daily/01/2027-01-15.md": "[[2027-W02]] [[2027-01]] [[2027-Q1]] [[2027]]\n\n[[2027-W02]]\n\n```polaris-planner\n今日\n```\n\n## 頭の中を書き出す\n\n- \n\n## 実践設定シート\n\n### デイリータスクの選択\n\n- [ ] \n\n### 障害コントラスト\n\n- \n\n### 障害フィックス\n\n- \n\n### 質問型アクション\n\n```polaris-planner\n実践設定\n```\n\n- \n\n### 現実イメージング\n\n- \n\n### 固定式ビジュアルリマインダー\n\n- \n\n## 今日の予定\n\n- [ ] \n\n## 今日の記録\n\n- \n\n## 夜のひとこと\n\n- \n",
+    "01_計画/2027/Weekly/2027-W02.md": "[[2027-01]] [[2027-Q1]] [[2027]]\n\n[[{{thursday:YYYY-MM}}]] [[{{thursday:YYYY-[Q]Q}}]] [[{{thursday:YYYY}}]]\n\n```polaris-planner\nシート\n```\n\n## ターゲット\n\n### 仕事\n\n- [ ] \n\n### 勉強\n\n- [ ] \n\n### プライベート\n\n- [ ] \n\n## 重要度チェック\n\n\n## 具象イメージング\n\n\n## リバースプランニング\n\n- [[{{sunday:YYYY-MM-DD}}|{{sunday:M月D日}}（日）]]：\n- [[{{saturday:YYYY-MM-DD}}|{{saturday:M月D日}}（土）]]：\n- [[{{friday:YYYY-MM-DD}}|{{friday:M月D日}}（金）]]：\n- [[{{thursday:YYYY-MM-DD}}|{{thursday:M月D日}}（木）]]：\n- [[{{wednesday:YYYY-MM-DD}}|{{wednesday:M月D日}}（水）]]：\n- [[{{tuesday:YYYY-MM-DD}}|{{tuesday:M月D日}}（火）]]：\n- [[{{monday:YYYY-MM-DD}}|{{monday:M月D日}}（月）]]：\n\n## デイリータスク\n\n- \n",
+    "Tasks/2027-01-15-会場を予約する.md": "---\ntitle: \"会場を予約する\"\ntype: task\nstatus: Not started\nstart:\ndue: 2027-01-20\n---\n",
+    "Tasks/2027-01-15-知人にお礼の連絡をする.md": "---\ntitle: \"知人にお礼の連絡をする\"\ntype: task\nstatus: Not started\nstart:\ndue:\ngoal: \"01_計画/2027/04_日/2027-01-15.md\"\n---\n",
+    "Tasks/2027-01-15-見積もりを作る 1-20.md": "---\ntitle: \"見積もりを作る 1/20\"\ntype: task\nstatus: Not started\nstart:\ndue:\ngoal: \"メモ.md\"\n---\n- 材料の値段を調べる\n",
+    "Tasks/請求書を送る.md": "---\ntitle: \"請求書を送る\"\ntype: task\nstatus: Done\nstatus_before: Not started\nstart: \ndue: 2027-01-18\n---\n",
+    "メモ.md": "# メモ\n\n- 見積もりを作る 1/20 [→Task](Tasks/2027-01-15-見積もりを作る%201-20.md)\n- 会場に電話する\n"
+   },
+   "deleted": [],
+   "settings": "{\n  \"periodic\": {\n    \"root\": \"01_計画\",\n    \"templates\": {\n      \"daily\": \"08_テンプレート/デイリーノート.md\",\n      \"weekly\": \"08_テンプレート/週間.md\"\n    }\n  },\n  \"tasks\": {\n    \"soonDays\": 5\n  }\n}\n",
+   "stateFiles": [
+    "vaults/<Vault>/root.txt",
+    "vaults/<Vault>/server.json",
+    "vaults/<Vault>/settings.json"
+   ],
+   "obsidianOpens": []
+  }
+ }
+}

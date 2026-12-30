@@ -1,7 +1,9 @@
-# push と pull request のたびに動く確認。
+# push と pull request のたびに動く確認。polaris だけは、週に1回も動く。
 # app：npm ci、npm test、npm run test:tz（タイムゾーンを変えての日付のテスト）、npm run build のあと、ビルドで一つにまとめた画面のファイル（app/public）が最新かを確かめる。
 # mod：Claude Code を入れずにできる Mod の確認（plugin.json、release.ts、マーケットプレイスの一覧、zip の作り方）。
 #      Mod のテスト（mod/hooks/*.test.ts）は Claude Code の中でしか動かないので、ここでは動かさない。
+# polaris：公開中の最新の Polaris Planner が、NoteDock が書き込みを許す版（app/server/polaris-source.mjs）のどれかと同じかを確かめる。
+#          原因が Polaris Planner の側にあることもあるので、app と mod とは別の job にしている。これだけが赤でも、app と mod の結果は変わらない。
 name: ci
 
 on:
@@ -9,12 +11,16 @@ on:
     branches:
       - '**'
   pull_request:
+  schedule:
+    # 毎週月曜の 6:17（日本時間）。NoteDock に変更がない週でも、Polaris Planner の新しい版に気づくため。
+    - cron: '17 21 * * 0'
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # 週に1回の分は分ける。同じ組にすると、main への push の確認を途中で止めてしまう。
+  group: ci-${{ github.event_name == 'schedule' && 'weekly-' || '' }}${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -23,6 +29,7 @@ env:
 jobs:
   app:
     name: app (test, build)
+    if: github.event_name != 'schedule'
     runs-on: macos-26
     timeout-minutes: 30
     defaults:
@@ -61,6 +68,7 @@ jobs:
 
   mod:
     name: mod (checks without Claude Code)
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
@@ -155,3 +163,53 @@ jobs:
             echo "::error::Mod の zip にテストのファイルが入っています"
             exit 1
           fi
+
+  polaris:
+    name: polaris (latest Polaris Planner)
+    runs-on: macos-26
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+
+      - name: Install
+        working-directory: app
+        run: npm ci
+
+      # 下の試験は、ここで取った main.js を実際に動かす。取る先は、この公開元だけにする（引数や環境変数で変えられるようにしない）。
+      - name: Download the latest Polaris Planner
+        run: |
+          mkdir "$RUNNER_TEMP/polaris"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --retry 5 --retry-all-errors --max-time 60 --max-filesize 10485760 \
+            --output "$RUNNER_TEMP/polaris/main.js" \
+            https://github.com/kuma8088/obsidian-polaris-planner/releases/latest/download/main.js
+
+      # main.js を文字として読み、2つの sha256 を比べる。ここでは動かさない。
+      - name: Compare with the copy in NoteDock
+        id: compare
+        run: |
+          if ! node app/scripts/vendor-polaris.mjs --check "$RUNNER_TEMP/polaris/main.js"; then
+            echo "::error::公開中の Polaris Planner が、NoteDock の知っている版のどれとも違います。この版を使う人の NoteDock は、見るだけになります。app/scripts/vendor-polaris.mjs で計算を取り込み直し、書き写した関数（app/server/polaris-source.mjs の COPIED）も合わせてください"
+            exit 1
+          fi
+
+      # 本物の Polaris Planner と答えや書き込みを比べる試験を、いま取った main.js で流す。
+      # 上の sha256 が違ったときも流す（答えまで変わったのかが、ここで分かるように）。
+      - name: Test against the latest Polaris Planner
+        if: ${{ success() || steps.compare.outcome == 'failure' }}
+        working-directory: app
+        run: |
+          export POLARIS_MAIN_JS="$RUNNER_TEMP/polaris/main.js"
+          node --test --import ./test/lang-ja.mjs test/polaris-{same,server,link,write,add,convert,rules}.test.mjs

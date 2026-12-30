@@ -113,9 +113,11 @@ function foundNote(vaultRoot, root, layout, period, date) {
 }
 
 // settings は readVaultSettings の periodic（{ root, templates, dailyLayout }）。null のときは呼ぶ側で止める。
-export function openPeriodic(vaultRoot, request, settings) {
+// linked は、Polaris Planner と連動しているときの場所と作り方（polaris.mjs の linked）。渡せば settings は使わない。
+export function openPeriodic(vaultRoot, request, settings, linked = null) {
   const body = request && typeof request === 'object' ? request : {}
   checkRequestShape(body)
+  if (linked) return linked.open(body)
   const { period, date, now } = body
   const { root: periodicRoot, templates } = settings
   const dailyLayout = dailyLayoutOf(vaultRoot, settings)
@@ -152,21 +154,21 @@ export function openPeriodic(vaultRoot, request, settings) {
   return { path: expected, created: true }
 }
 
-export function periodicMonth(vaultRoot, month, settings) {
+// linked は openPeriodic と同じ。
+export function periodicMonth(vaultRoot, month, settings, linked = null) {
   let grid
   try {
     grid = monthGrid(month)
   } catch {
     throw new BadRequest(t('server.periodic.badMonth'))
   }
-  const periodicRoot = settings.root
-  const dailyLayout = dailyLayoutOf(vaultRoot, settings)
-  const has = (period, date) => foundNote(vaultRoot, periodicRoot, dailyLayout, period, date) !== null
+  const periodicRoot = settings?.root
+  const dailyLayout = linked ? null : dailyLayoutOf(vaultRoot, settings)
+  const has = (period, date) => (linked ? linked.find(period, date) : foundNote(vaultRoot, periodicRoot, dailyLayout, period, date)) !== null
   const first = `${month}-01`
   return {
-    periodicRoot,
-    // 設定画面の置き場の説明を、実際に使う置き方に合わせて出すため（0.1.14）。
-    dailyLayout,
+    // dailyLayout は、設定画面の置き場の説明を、実際に使う置き方に合わせて出すため（0.1.14）。
+    ...(linked ? linked.answer : { periodicRoot, dailyLayout }),
     days: grid.days.filter((day) => has('daily', day)),
     weeks: grid.weeks.filter((week) => has('weekly', week.start)).map((week) => week.name),
     month: has('monthly', first),

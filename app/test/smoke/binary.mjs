@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url'
 
 import { WINDOW_TEXT, launchRestart } from '../../server/restart.mjs'
 import { RELEASE_URL, binFile, createUpdater, placeFile, targetOf } from '../../server/update.mjs'
+import { NOW, TODAY, polarisNotePath, writePolarisVault } from '../polaris-vault.mjs'
 
 const ARGS = globalThis.Deno ? [...globalThis.Deno.args] : process.argv.slice(2)
 const WIN = process.platform === 'win32'
@@ -702,6 +703,46 @@ async function main(argv) {
         if (again.waits.length) check(again.longest < again.limit, `a note request waited ${again.longest} ms while searching (limit ${again.limit} ms)`)
       } finally {
         fs.rmSync(many, { recursive: true, force: true })
+      }
+    })
+
+    // Polaris Planner と連動：オンの読み、仕事を足す、完了。試験用のノートと .obsidian を今の Vault に足し、終わったら消してオフに戻す。
+    await item('polaris', async () => {
+      const had = fs.readdirSync(vault)
+      const settingsFile = path.join(vaultDir, 'settings.json')
+      const settings = JSON.parse(fs.readFileSync(settingsFile, 'utf8'))
+      try {
+        writePolarisVault(vault)
+        // ノートの一覧は10秒覚えるので、書いたノートが一覧に入るように、サーバーを起動し直す。
+        const before = await ensureServer()
+        await stopGracefully(before.child)
+        check(await waitPortFree(before.info.port, 10000), 'old server did not release its port')
+        const child = startServer()
+        const info = await waitServing((i) => i.pid === child.pid, { child })
+        current = { child, info, token: info.token }
+        const read = async () => (await api('GET', `/api/polaris?date=${TODAY}`)).json
+        check((await read())?.on === false, 'linked before it was turned on')
+        const on = await api('PUT', '/api/settings', { body: { polarisLink: true } })
+        check(on.status === 200, `turn on: ${on.status} ${on.text}`)
+        const view = await read()
+        check(view?.active === true && view.readOnly === null, `view: ${JSON.stringify(view).slice(0, 300)}`)
+        check(view.groups.map((g) => `${g.name}${g.steps.length}`).join() === '仕事4,勉強4' && view.tasks.length === 4, `goals and tasks: ${JSON.stringify(view.groups).slice(0, 300)}`)
+        const title = 'サムネの案を3つ出す'
+        const id = `03_タスク/${title}.md`
+        const text = (rel) => fs.readFileSync(path.join(vault, rel), 'utf8')
+        const daily = polarisNotePath('daily')
+        const added = await api('POST', '/api/polaris/task', { body: { title, project: '02_プロジェクト/動画づくり.md', date: TODAY, today: TODAY, now: NOW } })
+        check(added.status === 201 && added.json.path === id, `add: ${added.status} ${added.text}`)
+        check(text(id).includes('状態: これから') && text(daily).includes(`- [ ] [[${title}]]\n`), `after add: ${text(daily)}`)
+        check((await read()).tasks.some((task) => task.id === id && !task.done), 'the added task is not in the tasks of today')
+        const done = await api('POST', '/api/polaris/done', { body: { id, done: true, date: TODAY } })
+        check(done.status === 200 && done.json.done === true, `done: ${done.status} ${done.text}`)
+        check(text(id).includes('状態: 完了') && text(daily).includes(`- [x] [[${title}]]\n`), `after done: ${text(id)}`)
+        check((await read()).tasks.some((task) => task.id === id && task.done), 'the task is not shown as done')
+      } finally {
+        const off = await api('PUT', '/api/settings', { body: { polarisLink: false } }).catch(() => null)
+        for (const name of fs.readdirSync(vault)) if (!had.includes(name)) fs.rmSync(path.join(vault, name), { recursive: true, force: true })
+        check(off?.status === 200 && fs.readFileSync(settingsFile, 'utf8') === `${JSON.stringify(settings, null, 2)}\n`, 'settings.json did not go back after turning it off')
       }
     })
 

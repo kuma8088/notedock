@@ -26,6 +26,7 @@ function fakeEditor({ path = 'Tasks/a.md', text = OPEN, busy = false, table = nu
   const state = { path, doc: text, clean, view: 1, inserts: [], reverts: 0, flushes: 0 }
   const editor = {
     read: (target) => (server ? server.read(target) : Promise.reject(new Error('no server'))),
+    confirm: async (target, done) => { state.confirms = [...(state.confirms ?? []), [target, done]]; return { ok: true, status: done ? TASK_DONE_STATUS : 'In progress' } },
     path: () => state.path,
     table: () => table,
     busy: () => busy,
@@ -174,9 +175,9 @@ test('開いていないタスク：読んだときのハッシュで1回だけ�
   assert.equal(server.log.writes.length, 1)
   assert.equal(server.log.writes[0].baseHash, 'h' + OPEN.length + ':0')
   assert.equal(server.store.get('Tasks/a.md'), DONE)
-  // もう目当ての状態なら書かない
+  // もう目当ての状態なら、同じ中身で頼む（別の画面で押した分が、書き始めるのを待っているかもしれない。書くかはサーバーが決める）
   assert.deepEqual(await chooseTaskWrite('Tasks/a.md', true, r), { ok: true, status: TASK_DONE_STATUS })
-  assert.equal(server.log.writes.length, 1)
+  assert.deepEqual([server.log.writes.length, server.store.get('Tasks/a.md')], [2, DONE])
 })
 
 test('右への頼みの期限切れ：サーバーを読み直し、入っていれば成功、入っていなければ分からないと知らせる（書かない）', async () => {
@@ -251,6 +252,26 @@ test('ハッシュが合わなかったときは、1回だけ読み直してや�
   assert.equal(result.ok, false)
   assert.equal(twice.log.writes.length, 2)
   assert.equal(twice.store.get('Tasks/a.md'), OPEN)
+})
+
+test('開いていないタスク：頼んだあとの答えを受け取れなかったら、もう一度は頼まず、今のノートで決める', async () => {
+  for (const [text, ok] of [[DONE, true], [OPEN, false]]) {
+    const server = fakeServer({ 'Tasks/a.md': OPEN })
+    let asked = 0
+    const result = await writeClosedTask('Tasks/a.md', true, { read: server.read, write: async () => { asked += 1; server.store.set('Tasks/a.md', text); return { unknown: true } } })
+    assert.deepEqual([result.ok, asked], [ok, 1])
+  }
+})
+
+test('開いていないタスク：読んでいるあいだに、もっとあとの分が押されたら、前の分は頼まない。衝突で読み直したあとも同じ', async () => {
+  for (const conflicts of [0, 1]) {
+    const server = fakeServer({ 'Tasks/a.md': OPEN }, { conflicts })
+    let looks = 0
+    const last = () => (looks += 1) <= conflicts
+    const { route: left } = route({ server })
+    const result = await chooseTaskWrite('Tasks/a.md', true, { ...left, last })
+    assert.deepEqual([result.ok, server.log.writes.length, server.store.get('Tasks/a.md')], [true, conflicts, OPEN])
+  }
 })
 
 test('開いていないタスク：読めない・編集できない・タスクでないときは書かない', async () => {
@@ -332,6 +353,7 @@ test('小3：もう目当ての状態でも、保存が済んでいなければ�
   assert.deepEqual(await applyTaskDoneInEditor('Tasks/a.md', true, saved.editor), { result: 'ok', status: TASK_DONE_STATUS })
   assert.equal(saved.state.flushes, 1)
   assert.equal(saved.state.inserts.length, 0)
+  assert.deepEqual(saved.state.confirms, [['Tasks/a.md', true]], '待っている反対向きの分をやめるよう、サーバーにも頼む')
   // 保存できなかった：書けたとしない。入れた変更はないので戻さない
   const stuck = fakeEditor({ text: DONE, clean: false, onFlush: () => {} })
   const result = await applyTaskDoneInEditor('Tasks/a.md', true, stuck.editor)

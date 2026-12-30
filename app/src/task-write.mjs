@@ -41,6 +41,7 @@ export async function decideFromServer(path, done, read, unknown) {
 // - session()：今のエディター・ノート・保存の仕組みを控えたもの。same(session)：まだ同じエディターで同じノートか。
 // - insert(change)：変更を1回入れる。止められたら null。入れたら { revert() }（入れた直後のままなら同じ印で戻して true、戻せなければ false）。
 // - flush(session)：控えた保存の仕組みで、保存し終えるまで待つ。savedClean()：保存し終えて、書きかけが残っていないか。
+// - confirm(path, done)：サーバーのノートを done にする（writeClosedTask の返事）。もうその状態なら、待っている反対向きの分をやめるだけで、何も書かない。
 // - read(path)：サーバーのノート（{ text }）。保存の途中で本人が別のノートに移ったとき、入ったかを確かめるのに使う。
 // 返り値：{ result: 'ok' | 'failed' | 'kept' | 'not-open', status, message }。'kept' は、入れた変更が保存できずにエディターに残ったとき。
 export async function applyTaskDoneInEditor(path, done, editor) {
@@ -60,8 +61,10 @@ export async function applyTaskDoneInEditor(path, done, editor) {
     if (!editor.same(session)) return movedAway(session, path, done, editor)
     const again = taskDoneChange(editor.text(), done)
     if (!again.ok || again.change) return { result: 'failed', message: TASK_CHECK_FAILED(done) }
-    if (editor.savedClean()) return { result: 'ok', status: again.status }
-    return { result: 'kept', message: KEPT(done) }
+    if (!editor.savedClean()) return { result: 'kept', message: KEPT(done) }
+    // 開く前に反対向きに押した分が、サーバーで書き始めるのを待っているかもしれない。同じ状態をサーバーにも頼んで、前の分をやめてもらう。
+    const outcome = await editor.confirm(path, done)
+    return outcome.ok ? { result: 'ok', status: outcome.status } : { result: 'failed', message: outcome.message }
   }
   const edit = editor.insert(plan.change)
   // 欄を守る決まり（frontmatterGuard）などで変更が止められたら、書けなかったとする（保存済みのまま ok と返さないように）。
@@ -91,23 +94,36 @@ async function movedAway(session, path, done, editor) {
   return outcome.ok ? { result: 'ok', status: outcome.status } : { result: 'failed', message: outcome.message }
 }
 
+// ほかのアプリの保存の途中では、ノートが一瞬だけ空に見える。空なら少し待って読み直し、それでも空なら、本当に空のノートとする。
+async function readWhole(path, server) {
+  for (let looks = 1; ; looks += 1) {
+    const fresh = await server.read(path)
+    if (fresh?.text !== '' || looks > 3) return fresh
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+}
+
 // どちらの枠でも開いていないタスクのノートを、今の保存の道（ハッシュ照合）で書く。合わなければ1回だけ読み直してやり直す。
-// server：{ read(path) → { text, hash, editable }, write(path, text, baseHash) → { conflict, hash } }。
+// server：{ read(path) → { text, hash, editable }, write(path, text, baseHash, done) → { conflict, hash } }。
+// server.last() があれば、書く直前に見る。もっとあとに押した分があれば、頼まない（読み直しているあいだに追い越されると、前の分があとから書かれる）。
+// 書いても、ほかのアプリに消され続けたときは { lost: true }、頼んだあとの答えを受け取れなかったときは { unknown: true } が返る。何度も書き直したあとなので、やり直さない。
 export async function writeClosedTask(path, done, server) {
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    const fresh = await Promise.resolve()
-      .then(() => server.read(path))
-      .catch(() => null)
+    const fresh = await readWhole(path, server).catch(() => null)
     if (!fresh) return { ok: false, message: failedBecause(done, 'unreadable') }
     if (!fresh.editable) return { ok: false, message: taskCheckMessage(done, 'readonly') }
     const plan = taskDoneChange(fresh.text, done)
     if (!plan.ok) return { ok: false, message: taskCheckMessage(done, plan.reason) }
-    if (!plan.change) return { ok: true, status: plan.status }
+    if (server.last && !server.last()) return { ok: true, status: plan.status }
+    // もう目当ての状態でも、サーバーには頼む。別の画面で押した分が、書き始めるのを待っているかもしれないため（サーバーがやめる）。
     const saved = await Promise.resolve()
-      .then(() => server.write(path, plan.text, fresh.hash))
+      .then(() => server.write(path, plan.text ?? fresh.text, fresh.hash, done))
       .catch(() => null)
+    if (saved?.lost) break
+    // 頼みは届いたが、答えを受け取れなかった。もう一度頼むと、そのあいだの別の操作を消すので、今のノートで決める。
+    if (saved?.unknown) return decideFromServer(path, done, server.read, failedBecause(done, 'raced'))
     // 書けたのは、衝突でなく新しいハッシュが返ったときだけ（衝突以外の理由の 409 を、書けたとしない。小4）。
-    if (saved && !saved.conflict && typeof saved.hash === 'string') return { ok: true, status: plan.status }
+    if (saved && !saved.conflict && typeof saved.hash === 'string') return { ok: true, status: saved.status ?? plan.status }
   }
   return { ok: false, message: failedBecause(done, 'raced') }
 }
@@ -116,7 +132,7 @@ export async function writeClosedTask(path, done, server) {
 // route（呼ぶ側が渡す）：
 // - table()：照合の表。leftPath()：左で開いているノート。rightPath()：右の枠で開いているノート（枠が閉じていれば null）。
 // - applyLeft(path, done)：左のエディターに入れる（applyTaskDoneInEditor の返事）。askRight(path, done)：右に頼む（返事か { result: 'timeout' }）。
-// - read(path)・write(path, text, baseHash)：サーバーのノート。
+// - read(path)・write(path, text, baseHash, done)：サーバーのノート。last()：このタスクを最後に押した分か。
 export async function chooseTaskWrite(path, done, route) {
   const table = route.table()
   // どちらかの枠で、大文字小文字だけ違う綴りのノートを開いていて、表で別のノートと決まらない（一覧が読めていない、など）ときは、
@@ -136,7 +152,7 @@ export async function chooseTaskWrite(path, done, route) {
     // 右がもうそのノートを開いていなければ、開いていないノートとして書く。
     if (answer?.result !== 'not-open') return outcomeOf(answer, done)
   }
-  return writeClosedTask(path, done, { read: route.read, write: route.write })
+  return writeClosedTask(path, done, { read: route.read, write: route.write, last: route.last })
 }
 
 // 左から右へ：右で開いているタスクのノートに変更を入れてもらう頼みを作る。頼みには期限を付け、右は期限を過ぎて届いた頼みを捨てる。

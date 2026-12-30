@@ -16,6 +16,7 @@ The screenshot shows the editor opened with a test notes folder. In the desktop 
 - Point Claude to lines, notes, or headings with `@` from the editor's chat box
 - Pick up changes that Claude or other apps such as Obsidian make to your notes. When you save a note in NoteDock, the content from before is kept as a backup for 1 to 30 days. When another app changes the note open in the editor, what the editor had is kept for 7 days. A note that isn't open in the editor gets no backup when Claude or another app changes it
 - Open daily notes (one note for each day) from the calendar. Today's schedule lists the events you write in today's daily note. Tasks are kept as one note per task
+- See the path from your goals for the year to today's tasks, if you use the Obsidian plugin Polaris Planner. See "Linking with Polaris Planner" below
 - Follow `[[links]]` and see which notes link to the open note (Backlinks). Obsidian callouts and `![[image.png]]` images are shown too
 - Ask Claude in the chat to show a note in the editor, for example "Summarize this week's meetings into a note and show it in NoteDock". This works in the Claude desktop app, in a chat where you have pressed "Open note". It hasn't been tried in the actual Claude desktop app yet
 - In a chat where NoteDock is open, click the "NoteDock" link that appears after a link to a note in Claude's reply to open that note in the editor. See "Opening notes from links in Claude's replies" below
@@ -216,11 +217,13 @@ Right after you switch to "Auto (follow Claude Code)", the editor may show the l
 
 Some reasons that come from the editor server, such as why a shortcut key couldn't be saved or that a settings.json file is broken, are shown in English even when the display language is Japanese.
 
-Whichever language you choose, the values NoteDock writes into your notes are in English. Task statuses are written as Not started, In progress, Done, and On hold, and the link to a task that NoteDock adds to a line is labeled →Task. Japanese values written by version 0.1.7 and earlier (未着手, 進行中, 完了, 保留, and →タスク) are read as the same values. Opening a note doesn't rewrite them.
+Whichever language you choose, the values NoteDock writes into your notes are in English. Task statuses are written as Not started, In progress, Done, and On hold, and the link to a task that NoteDock adds to a line is labeled →Task. Japanese values written by version 0.1.7 and earlier (未着手, 進行中, 完了, 保留, and →タスク) are read as the same values. Opening a note doesn't rewrite them. Tasks made while linked with Polaris Planner are different: their property names and values are in Japanese, the same as Polaris Planner writes in Obsidian.
 
 ## Daily notes and tasks
 
 The calendar, today's schedule, and the button that opens today's note all use daily notes. NoteDock doesn't know where your daily notes go until you choose a folder for them. Until then, the calendar and the schedule aren't shown.
+
+If you link NoteDock with Polaris Planner, the places, layouts, and templates in this section aren't used while linking is on. See "Linking with Polaris Planner" below.
 
 To choose the folder, open the settings screen with the "Settings" button in the top row of the editor and press the "Daily notes folder" field. The folders in your notes folder appear. Click a folder, then press "Use this folder". If the editor was opened in a window wider than 640 pixels and the window is still that wide when you choose, the calendar and the schedule then appear. They don't appear if the editor was opened in a narrow window (widening it afterward doesn't change this), if the window is 640 pixels wide or narrower when you choose, or while the outline is shown. If they don't appear, open them with the "Calendar" and "Schedule" buttons. You can also choose the folder with `/notedock:setup`, or ask Claude in the chat, for example "Put NoteDock's daily notes in the Journal folder."
 
@@ -244,9 +247,69 @@ NoteDock looks for a daily note in three places: the month folder, `<folder>/202
 
 To start new daily, weekly, monthly, quarterly, or yearly notes from a template, ask Claude in the chat, for example "Use Templates/Daily.md as the template for NoteDock's daily notes." With or without a template, a new note starts with links to its week, month, quarter, and year, such as `[[2026-W50]] [[2026-12]] [[2026-Q4]] [[2026]]`.
 
-Tasks are notes in the `Tasks` folder at the top of your notes folder. This location can't be changed.
+Tasks are notes in the `Tasks` folder at the top of your notes folder. This location can't be changed. Only while NoteDock is linked with Polaris Planner, new tasks go in Polaris Planner's task folder.
 
 If you don't use tasks, hide the task list with the "Tasks" button. The "Calendar" and "Schedule" buttons hide and show the calendar and the schedule in the same way. The rest of the editor works the same.
+
+## Linking with Polaris Planner
+
+This feature is in version 0.1.21 and later. It works with Polaris Planner 0.1.0, 0.1.1, and 0.1.2. With a version NoteDock doesn't know, it is view only (see "When it becomes view only" below).
+
+[Polaris Planner](https://github.com/kuma8088/obsidian-polaris-planner) is an Obsidian plugin that connects your goals for the year to today's tasks through notes. It is made by the author of NoteDock. If you use it, link NoteDock with it to see your goals and today's tasks in NoteDock while you work with Claude. If you don't use it, there is nothing to do. Linking is off at first, and until you turn it on, NoteDock works as before.
+
+### Turning it on and off
+
+Open the settings screen with the "Settings" button in the top row of the editor and turn on "Link with Polaris Planner". This item appears only when Polaris Planner is installed in your notes folder. If you remove Polaris Planner while linking is on, the item stays so that you can turn it off. The setting applies to that folder only. Claude can't change it for you, so use this screen.
+
+Turning it on or off can change where NoteDock looks for today's note. If today's note is only in the old place, the settings screen shows where the note is and where to move it. Move it first, and you won't end up with two notes for the same day. NoteDock doesn't move notes.
+
+### What changes when it's on
+
+- Today's note shows the path from your goals to today's tasks. It appears in place of the `polaris-planner` code block that contains `今日` (today). This year, this quarter, this month, this week, and today are listed from top to bottom. Clicking a goal opens its note. If today's note has no such block, press "Insert" in the right column to put one at the top of the note
+- Notes for earlier and later days show only that day's goals, not tasks
+- The task list in the right column is divided into "Today's tasks", "Upcoming tasks", and "NoteDock tasks". Tasks you already have in the `Tasks` folder stay as they were, under "NoteDock tasks"
+- Clicking a task's checkbox marks it done or not done. Both the task note and its lines in today's note change
+- "+ Add task" adds a task with a name, a project, and the day to do it. When you choose a project, the goals it leads to appear
+- "Make task" makes a Polaris Planner task too. The note goes in Polaris Planner's task folder, and the line becomes a `[[name]]` link. Claude is told to use the same form when you ask for a task in the chat
+- The button in the top row of the editor that opens today's note, the calendar, and the schedule use the same daily notes as Obsidian. They work even if you haven't chosen a "Daily notes folder" in NoteDock. New notes are made from the same template as in Obsidian, without the line of links that NoteDock usually puts at the top. With Polaris Planner 0.1.2, if you haven't changed its daily notes location and today's note is where Obsidian's own daily notes setting puts it, NoteDock uses that note too. In that case, create each day's note in Obsidian
+- If a weekly, monthly, quarterly, or yearly note doesn't exist yet, press "Create" or open it from the calendar. Only that one note is made
+
+While linking is on, "Daily notes folder" on the settings screen can't be pressed. The folder and templates you set in NoteDock are kept, and NoteDock uses them again when you turn linking off. The same goes for a daily notes folder you choose with `/notedock:setup`: it isn't used while linking is on.
+
+### When NoteDock writes to your notes
+
+For this feature, NoteDock writes to your notes only when you press a button or a checkbox, or when you edit today's note and it is saved. When today's note is saved, NoteDock makes the checkboxes on its lines and the task notes agree. If a line was checked somewhere else, such as in another app or while linking was off, NoteDock leaves the check and the task as they are and tells you which task it is. Opening a note or looking at the lists writes nothing. NoteDock only reads the `.obsidian` folder and never changes it.
+
+If you are typing in the same note in Obsidian, NoteDock waits for Obsidian to save before it writes. It checks the lines in today's note one at a time, watches the note for about a second, and writes again if a change was lost. The checkbox on the screen changes as soon as you click it, but writing to the notes usually takes about two seconds, or up to about five seconds while you are typing in Obsidian. It takes longer if you click several tasks in a row, or if you are typing in both the task note and today's note. Five tasks clicked in a row took about 6 seconds in all, or about 11 seconds while typing in Obsidian. If you click the same task again before it finishes, the last click wins. If you quit NoteDock partway through, it writes the remaining lines before it closes.
+
+If you add a task for today on a day when no tasks are chosen yet, the tasks that were showing for today are written into today's note along with it. If only the new one were written, the others would disappear from today.
+
+### What you can't do in NoteDock
+
+Use Polaris Planner or TaskNotes in Obsidian for these:
+
+- Polaris Planner's home view, weekly wrap-up, monthly review, replanning, and project progress. In NoteDock, `polaris-planner` code blocks other than `今日` stay as code
+- Copying goals from a longer period into a shorter one (Polaris Planner's "写す" button)
+- Setting a task's time or estimate on a screen
+- Marking a repeating task done. In the chart in today's note, NoteDock shows "Open it" instead of a checkbox
+- Carrying over a check you put on the previous day's note after midnight. NoteDock doesn't mark the task done. Polaris Planner does if it is running in Obsidian and has already read that note. Otherwise, click the task's checkbox under "Today's tasks" or "Upcoming tasks"
+- Turning tasks already in the `Tasks` folder into Polaris Planner tasks
+
+### When it becomes view only
+
+If a new version of Polaris Planner changes how goals are calculated or how notes are read and written, NoteDock becomes view only, so that it doesn't rewrite your notes by the old rules. You can still see your goals and tasks, but you can't add tasks, mark them done, or create notes. Do those in Obsidian until NoteDock supports that version. A message tells you while NoteDock is view only. If only the look of Polaris Planner's home view changed, you may still be able to add tasks and mark them done.
+
+NoteDock is also view only if the property names or status values in the TaskNotes settings differ from the ones Polaris Planner uses, or if NoteDock can't work out where today's note goes from the date format, for example when the format contains the name of the month.
+
+### After you turn it off
+
+Notes made while linking was on stay as ordinary notes, and in Obsidian they are still Polaris Planner tasks. In NoteDock they disappear from the task list in the right column, and their links and checkboxes stay in the daily note. Turn linking on again and they come back to the list.
+
+If you remove Polaris Planner, linking stops and NoteDock looks the same as when it's off. Install it again and it comes back.
+
+### What has been checked
+
+The author checked this in a browser, with a test vault of made-up goals. Automated tests also compare the goals, the tasks, and the notes NoteDock writes with the code of Polaris Planner 0.1.1 and 0.1.2. Checking a task while typing in today's note was tried 12 times in the actual window of Obsidian 1.16.2 on a Mac. The typed text was kept all 12 times, and the check was added 11 times. The other time, the typing changed the task's name before the check was added, so NoteDock left the task unchecked and said so. Japanese input was imitated by signals from a program, so it hasn't been tried with real Japanese input. The linking hasn't been tried in the actual Claude desktop app, or on a Windows screen.
 
 ## Coming from Obsidian or Notion
 
@@ -272,11 +335,11 @@ NoteDock opens an Obsidian vault as it is, without moving or converting anything
 | Inline fields (`rating:: 5`) | Shown as text |
 | Dataview and Tasks query blocks | Shown as code blocks. They don't turn into tables or task lists |
 | `- [ ]` lines with Tasks plugin emoji (📅 ⏫ 🔁 ✅) | The checkbox is shown. The emoji and dates stay as text |
-| `- [ ]` lines in any note | Not added to NoteDock's task list. The task list shows only notes in the `Tasks` folder (see "Daily notes and tasks" above). While there are no task notes, the task list says how to make one |
+| `- [ ]` lines in any note | Not added to NoteDock's task list. The task list shows only notes in the `Tasks` folder (see "Daily notes and tasks" above) and, while linked with Polaris Planner, its tasks. While there are no task notes, the task list says how to make one |
 | `- [/]`, `- [-]` | Shown as checkboxes. `[/]` (in progress) is half filled. `[-]` (cancelled) has a dash, and the text is struck through. Clicking the checkbox doesn't change it. To change it, click the line and edit the characters |
 | `.canvas` files, images, and other files that aren't `.md` | Not in the file list. The file list shows only folders and `.md` notes. When you rename a note in NoteDock, the note's name inside `.canvas` files isn't updated; the old name stays there. When other notes link to the note, the screen that asks whether to update links also says so |
 | Backlinks | Press the "Outline" button. The "Backlinks" list under the headings shows the notes that link to the open note. Closing the outline hides it too. In a task note, the same notes appear in the "Related" section of the note instead. In the "Source" view, they appear in the list under the outline |
-| Daily notes in one folder (`Daily/2026-12-09.md`) | Choose `Daily` as the daily notes folder (see "Daily notes and tasks" above). Because the folder already has notes named by date straight inside it, NoteDock keeps putting daily notes there. If NoteDock 0.1.13 or earlier already created a `Daily/2026/Daily` folder there, NoteDock uses the month folders instead; then ask Claude in the chat to put daily notes straight into the folder. The calendar, the schedule, and the button that opens today's note use these notes, and new daily notes are made next to them, such as `Daily/2026-12-10.md`. No `2026` folder is created for daily notes. NoteDock doesn't read Obsidian's daily notes settings, so the file names must be dates like `2026-12-09.md` |
+| Daily notes in one folder (`Daily/2026-12-09.md`) | Choose `Daily` as the daily notes folder (see "Daily notes and tasks" above). Because the folder already has notes named by date straight inside it, NoteDock keeps putting daily notes there. If NoteDock 0.1.13 or earlier already created a `Daily/2026/Daily` folder there, NoteDock uses the month folders instead; then ask Claude in the chat to put daily notes straight into the folder. The calendar, the schedule, and the button that opens today's note use these notes, and new daily notes are made next to them, such as `Daily/2026-12-10.md`. No `2026` folder is created for daily notes. Unless it is linked with Polaris Planner, NoteDock doesn't read Obsidian's daily notes settings, so the file names must be dates like `2026-12-09.md` |
 
 ### Notion
 
@@ -612,6 +675,7 @@ npm run build   # rebuild app/public; the result should match the committed app/
 
 - The automated tests (`ci.yml`) run on both push and pull request, so the same change may run them twice
 - `ci.yml` runs the tests on Mac. The Windows server executables are tested on Windows in GitHub Actions only at release time (`release-server.yml`)
+- The `polaris` job in `ci.yml` downloads the latest released Polaris Planner and checks that it still matches the copy in NoteDock. It also runs once a week. If Polaris Planner changes, this job fails even when your change has nothing to do with it. The `app` and `mod` jobs aren't affected
 - The server executable is built with Deno (2.9.8). The build is done by `release-server.yml`
 
 ### Release order
@@ -623,13 +687,13 @@ Don't merge `release.ts` into `main` before the server's Releases are published.
 3. Publish the server's Releases
 4. Merge `release.ts` and `plugin.json` into `main` and tag the Mod. Merge any `mod/hooks` fixes at this point too
 
-When changing `mod/`, merge it into `main` only after `ci.yml` passes on a separate branch. `ci.yml` checks that the versions in `release.ts` and `plugin.json` match, that `BASE_URL` ends with `server-v<VERSION>/`, and that the hashes in the server Releases' `SHA256SUMS` match those in `release.ts`.
+When changing `mod/`, merge it into `main` only after the `app` and `mod` jobs in `ci.yml` pass on a separate branch. The `mod` job checks that the versions in `release.ts` and `plugin.json` match, that `BASE_URL` ends with `server-v<VERSION>/`, and that the hashes in the server Releases' `SHA256SUMS` match those in `release.ts`.
 
 ## License
 
 NoteDock is released under the MIT License ([LICENSE](LICENSE)).
 
-The licenses of the third-party libraries it includes are collected in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES). Deno's license text, which is included in the server executable, is also at the end of that file and in [app/scripts/licenses/deno.txt](app/scripts/licenses/deno.txt). The button icons on the screen are SVGs copied from Lucide (ISC License; the icons that come from Feather are under the MIT License), and that license text is also in that file and in [app/scripts/licenses/lucide.txt](app/scripts/licenses/lucide.txt).
+The licenses of the third-party libraries it includes are collected in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES). Deno's license text, which is included in the server executable, is also at the end of that file and in [app/scripts/licenses/deno.txt](app/scripts/licenses/deno.txt). The button icons on the screen are SVGs copied from Lucide (ISC License; the icons that come from Feather are under the MIT License), and that license text is also in that file and in [app/scripts/licenses/lucide.txt](app/scripts/licenses/lucide.txt). The calculations used while linked with Polaris Planner are copied from Polaris Planner (MIT License), and that license text is also in that file and in [app/scripts/licenses/polaris-planner.txt](app/scripts/licenses/polaris-planner.txt).
 
 However, the licenses of the third-party libraries inside Deno (such as V8) aren't included in THIRD_PARTY_LICENSES. Check them at Deno's source ([denoland/deno](https://github.com/denoland/deno)).
 
@@ -653,6 +717,7 @@ NoteDock の画面は、英語で出るのが基本です。日本語にも切�
 - エディターのチャット欄から、`@` で行やノート、見出しを指して Claude に渡せます
 - Claude や Obsidian などのほかのアプリがノートを書き換えると、NoteDock はそれに気づいて取り込みます。NoteDock でノートを保存したときは、保存する前の中身がバックアップとして1〜30日残ります。エディターで開いているノートをほかのアプリが書き換えたときは、エディターにあった中身が7日残ります。エディターで開いていないノートを Claude やほかのアプリが書き換えても、バックアップは残りません
 - カレンダーからデイリーノート（日付ごとに1つ作るノート）を開けます。今日の時間割には、今日のデイリーノートに書いた予定が並びます。タスクは1件を1つのノートにして管理します
+- Obsidian のプラグインの Polaris Planner を使っていれば、1年の目標から今日の仕事までのつながりを見られます。くわしくは下の「Polaris Planner と連動する」を見てください
 - `[[リンク]]` をたどれます。開いているノートへリンクしているノート（バックリンク）も見られます。Obsidian の callout と `![[画像.png]]` の画像も、そのまま表示します
 - チャットで Claude に「今週の打ち合わせをノートにまとめて、NoteDock で開いて」のように頼むと、そのノートをエディターで開いてくれます。使えるのは Claude のデスクトップアプリで、そのチャットで「Open note」を押したあとです。実際の Claude のデスクトップアプリでは、まだ試していません
 - NoteDock を開いているチャットでは、Claude の返事の中のノートへのリンクの後ろに「NoteDock」と出ます。押すと、そのノートをエディターで開けます。くわしくは下の「Claude の返事のリンクからノートを開く」を見てください
@@ -883,11 +948,13 @@ Finder などほかのアプリで、ノートやフォルダーの名前を変�
 
 エディターのサーバーが返すエラーメッセージは、日本語の表示でも英語で出ることがあります。たとえば、キーボードショートカットを保存できなかった理由や、settings.json が壊れているというメッセージです。
 
-どの言語を選んでも、NoteDock がノートに書き込む言葉（タスクのステータスとリンク）は英語です。タスクのステータスは Not started、In progress、Done、On hold と書きます。行に付けるタスクへのリンクは、→Task と書きます。0.1.7 までの NoteDock が書いた日本語の言葉（未着手、進行中、完了、保留と →タスク）も、英語の言葉と同じものとして読みます。ノートを開いただけでは、NoteDock が日本語の言葉を英語に書き換えることはありません。
+どの言語を選んでも、NoteDock がノートに書き込む言葉（タスクのステータスとリンク）は英語です。タスクのステータスは Not started、In progress、Done、On hold と書きます。行に付けるタスクへのリンクは、→Task と書きます。0.1.7 までの NoteDock が書いた日本語の言葉（未着手、進行中、完了、保留と →タスク）も、英語の言葉と同じものとして読みます。ノートを開いただけでは、NoteDock が日本語の言葉を英語に書き換えることはありません。ただし、Polaris Planner と連動しているあいだに作るタスクは、項目の名前もステータスも、Obsidian の Polaris Planner と同じ日本語で書きます。
 
 ## デイリーノートとタスク
 
 カレンダーと今日の時間割、それに今日のノートを開くボタンは、デイリーノート（日付ごとに1つ作るノート）をもとに動きます。デイリーノートの置き場は、あなたがフォルダーを選ぶまで NoteDock には分かりません。選ぶまでは、カレンダーと時間割の欄は出ません。
+
+Polaris Planner と連動しているあいだは、このセクションに書いた置き場、置き方、テンプレートを使いません。そのときの動きは、下の「Polaris Planner と連動する」に書いています。
 
 置き場を選ぶときは、エディターの上の段の「Settings」のボタンで設定の画面を開き、「Daily notes folder」（日本語の表示では「デイリーノートの置き場」）の欄を押します。ノートのフォルダーの中のフォルダーが並ぶので、使うフォルダーを押してから「Use this folder」（日本語の表示では「この場所に決める」）を押します。エディターを幅640ピクセルより広いウィンドウで開き、選ぶときもウィンドウがその広さなら、これでカレンダーと時間割の欄が表示されます。エディターを狭いウィンドウで開いたときは表示されません。あとからウィンドウを広げても同じです。選ぶときにウィンドウの幅が640ピクセル以下のときと、「Outline」（日本語の表示では「目次」）のボタンで目次を出しているあいだも、表示されません。表示されないときは、「Calendar」「Schedule」（日本語の表示では「カレンダー」「時間割」）のボタンで開いてください。`/notedock:setup` で選ぶこともできますし、チャットで Claude に「NoteDock のデイリーノートの置き場を Journal フォルダーにして」のように頼んでもかまいません。
 
@@ -911,9 +978,69 @@ NoteDock は、デイリーノートを3つの場所で探します。月のフ�
 
 新しく作るデイリーノートや、週・月・四半期・年のノートを、テンプレートから作ることもできます。チャットで Claude に「NoteDock のデイリーノートのテンプレートを Templates/Daily.md にして」のように頼んでください。テンプレートがあってもなくても、新しいノートの先頭には、その週・月・四半期・年のノートへのリンクが `[[2026-W50]] [[2026-12]] [[2026-Q4]] [[2026]]` のように入ります。
 
-タスクは、ノートのフォルダーのすぐ中にある `Tasks` フォルダーのノートです。この場所は変えられません。
+タスクは、ノートのフォルダーのすぐ中にある `Tasks` フォルダーのノートです。この場所は変えられません。Polaris Planner と連動しているあいだだけ、新しいタスクは Polaris Planner のタスクのフォルダーにできます。
 
 タスクを使わないときは、「Tasks」（日本語の表示では「タスク」）のボタンでタスクの一覧を隠せます。カレンダーと時間割も、「Calendar」「Schedule」のボタンで、同じように出したり隠したりできます。ほかの機能は、そのまま使えます。
+
+## Polaris Planner と連動する
+
+この機能は、0.1.21 から使えます。連動できるのは、Polaris Planner 0.1.0、0.1.1、0.1.2 です。NoteDock が知らないバージョンでは、見るだけになります（下の「見るだけになるとき」）。
+
+[Polaris Planner](https://github.com/kuma8088/obsidian-polaris-planner) は、1年の目標から今日の仕事までをノートでつなぐ、Obsidian のプラグインです。NoteDock と同じ作者が作っています。このプラグインを使っている人は、NoteDock を連動させると、Claude と話しながら、目標と今日の仕事を NoteDock でも見られます。使っていない人は、何もしなくてかまいません。初めはオフで、オンにするまでは今までと同じように動きます。
+
+### 切り替える
+
+エディターの上の段の「Settings」のボタンで設定の画面を開き、「Link with Polaris Planner」（日本語の表示では「Polaris Planner と連動」）を「On」（日本語の表示では「オン」）にします。この欄は、ノートのフォルダーに Polaris Planner が入っているときだけ出ます。オンのまま Polaris Planner を外したときは、オフにできるように欄が残ります。設定は、そのフォルダーだけに効きます。Claude に頼んでも切り替えられないので、この画面で切り替えてください。
+
+切り替えると、今日のノートを使う場所が変わることがあります。今日のノートが前の場所にだけあるときは、切り替えたあとに、ノートの場所と移す先が欄の下に出ます。先にノートを移しておけば、同じ日のノートが2つになりません。NoteDock がノートを移すことはありません。
+
+### オンにすると変わること
+
+- 今日のノートに、目標から今日の仕事までのつながりが出ます。出る場所は、ノートに書いてある `polaris-planner` のコードブロックのうち、中身が `今日` のものです。今年、今期、今月、今週、今日の順に縦に並び、目標を押すとそのノートが開きます。今日のノートにこのコードブロックがなければ、右の列の「Insert」（日本語の表示では「入れる」）を押すと、ノートの先頭に入ります
+- 前の日やあとの日のノートには、その日の目標だけが出て、仕事は出ません
+- 右の列のタスクの一覧は、「Today's tasks」「Upcoming tasks」「NoteDock tasks」（日本語の表示では「今日の仕事」「これからの仕事」「NoteDock のタスク」）に分かれます。前から `Tasks` フォルダーにあるタスクは、「NoteDock tasks」の下に今までどおり並びます
+- 仕事のチェックボックスを押すと、完了にしたり、元に戻したりできます。タスクのノートと、今日のノートの行の両方が変わります
+- 「+ Add task」（日本語の表示では「＋ 仕事を足す」）で、名前、プロジェクト、する日を決めて仕事を足せます。プロジェクトを選ぶと、その仕事がつながる目標が出ます
+- 「Make task」（日本語の表示では「タスクにする」）で作るタスクも、Polaris Planner の仕事になります。ノートは Polaris Planner のタスクのフォルダーにでき、行は `[[名前]]` のリンクに変わります。チャットで Claude に頼んだときも、同じ形で作るように伝えてあります
+- エディターの上の段の「今日のノート」のボタン、カレンダー、時間割は、Obsidian のデイリーノートと同じ場所のノートを使います。NoteDock で「デイリーノートの置き場」を決めていなくても動きます。新しいノートは Obsidian と同じテンプレートから作り、NoteDock がふだん先頭に入れるリンクの行は入れません。Polaris Planner 0.1.2 では、デイリーノートの場所の設定を変えていない人の今日のノートが、Obsidian のデイリーノートの設定の場所にあれば、そのノートを使います。その場合、毎日のノートは Obsidian で作ってください
+- 週、月、四半期、年のノートがまだないときは、「Create」（日本語の表示では「作る」）を押すか、カレンダーから開くと、その1枚だけを作ります
+
+オンのあいだ、設定の画面の「Daily notes folder」は押せません。NoteDock で決めた置き場とテンプレートの設定は消えずに残り、オフに戻すとまた使います。`/notedock:setup` で決めるデイリーノートの置き場も、オンのあいだは使いません。
+
+### ノートに書き込むのはいつか
+
+連動のために NoteDock がノートに書き込むのは、あなたがボタンやチェックボックスを押したときと、今日のノートを編集して保存したときだけです。保存のときは、行に付けたチェックと、タスクのノートの完了をそろえます。ほかのアプリで付けたチェックや、オフのあいだに付けたチェックが行だけに残っているときは、行もタスクも変えずに、どの仕事かを知らせます。ノートを開いたり、一覧を見たりしているだけでは書き込みません。`.obsidian` フォルダーの中は、読むだけで、書き換えません。
+
+Obsidian で同じノートに打っている途中なら、NoteDock は Obsidian の保存を待ってから書きます。今日のノートの行のチェックは1行ずつ付け、書いたあとも1秒ほど見ていて、消えていたら書き直します。画面のチェックは押したらすぐ変わりますが、ノートに書き終わるまでは、ふだんは2秒ほど、Obsidian で打っている途中なら長くて5秒ほどかかります。続けて何件も押したときや、タスクのノートと今日のノートの両方に打っているときは、もっとかかります。5件続けて押したときは、全部で約6秒、Obsidian で打っている途中では約11秒かかりました。書き終わる前に同じ仕事を押し直したら、あとに押したほうになります。途中で NoteDock を終了したときは、残りの行を書いてから終わります。
+
+まだ選んだ仕事がない日に今日の仕事を足すと、そのとき今日の仕事に出ていたものも、一緒に今日のノートに書きます。足した1つだけを書くと、ほかの仕事が今日から消えてしまうためです。
+
+### NoteDock ではできないこと
+
+次のことは、Obsidian の Polaris Planner か TaskNotes を使ってください。
+
+- Polaris Planner のホーム、週の締め、月の見直し、組み直し、プロジェクトの進み具合を見ること。NoteDock では、`今日` のほかの `polaris-planner` のコードブロックは、コードのまま出ます
+- 上の期間の目標を、下の期間のノートに写す「写す」のボタン
+- 仕事の時刻や見積もりを決める画面
+- 繰り返しの仕事を完了にすること。今日のノートの表では、チェックボックスの代わりに「Open it」（日本語の表示では「開く」）が出ます
+- 0時を過ぎてから前の日のノートに付けたチェックを、タスクの完了に写すこと。Obsidian で Polaris Planner が動いていて、そのノートを前に読んでいれば、Polaris Planner が写します。そうでないときは、右の列の「今日の仕事」か「これからの仕事」で、その仕事のチェックボックスを押してください
+- `Tasks` フォルダーに前からあるタスクを、Polaris Planner の仕事に変えること
+
+### 見るだけになるとき
+
+Polaris Planner の新しいバージョンが出て、目標の計算や、ノートの読み方と書き方が変わると、NoteDock は見るだけになります。古い決まりのままノートを書き換えないようにするためです。目標と仕事は見られますが、仕事を足すこと、完了にすること、ノートを作ることはできません。NoteDock がそのバージョンに対応するまで、Obsidian で操作してください。見るだけになっているあいだは、そのことを知らせる文が出ます。Polaris Planner のホームの見た目だけが変わったときは、そのまま仕事を足したり完了にしたりできることもあります。
+
+TaskNotes の設定で、項目の名前や状態の値を Polaris Planner の使うものと違う名前にしているときも、見るだけになります。日付の書式に月の名前が入っているなど、NoteDock が今日のノートの場所を決められないときも同じです。
+
+### オフに戻したとき
+
+オンのあいだに作ったノートは、ふつうのノートとしてそのまま残り、Obsidian では Polaris Planner の仕事のままです。NoteDock では、右の列のタスクの一覧から消え、今日のノートにリンクとチェックボックスが残ります。もう一度オンにすると、一覧に戻ります。
+
+Polaris Planner を外したときは、連動が止まり、オフのときと同じ画面になります。入れ直すと戻ります。
+
+### 確かめたこと
+
+作者は、架空の目標を入れた試し用の Vault を手元のブラウザーで開いて確かめました。目標と仕事の答えや、書き込んだあとのノートが、Polaris Planner 0.1.1 と 0.1.2 のプログラムと同じになることも、自動のテストで見ています。Mac の Obsidian 1.16.2 の実際の画面で、今日のノートに打ちながら仕事にチェックを付けることも12回試しました。12回とも、打った文字は残りました。チェックは11回付きました。残りの1回は、チェックが付く前に、打った文字で仕事の名前が変わったので、チェックを付けずにそのことを知らせました。日本語の変換はプログラムからの合図でまねたもので、本物の日本語入力では、まだ試していません。実際の Claude のデスクトップアプリと、Windows の画面でも、連動はまだ試していません。
 
 ## Obsidian や Notion から来た人へ
 
@@ -939,11 +1066,11 @@ NoteDock は、Obsidian の Vault（ノートのフォルダー）を、移し�
 | インラインのフィールド（`rating:: 5`） | 文字のまま出ます |
 | Dataview と Tasks のコードブロック | コードブロックとして出ます。表やタスクの一覧にはなりません |
 | Tasks のプラグインの絵文字（📅 ⏫ 🔁 ✅）を付けた `- [ ]` の行 | チェックボックスは出ます。絵文字と日付は文字のままです |
-| ノートの中の `- [ ]` の行 | NoteDock のタスクの一覧には入りません。タスクの一覧に出るのは、`Tasks` フォルダーのノートだけです（上の「デイリーノートとタスク」）。タスクのノートがまだないあいだは、タスクの一覧に作り方が出ます |
+| ノートの中の `- [ ]` の行 | NoteDock のタスクの一覧には入りません。タスクの一覧に出るのは、`Tasks` フォルダーのノートと、Polaris Planner と連動しているときの仕事だけです（上の「デイリーノートとタスク」）。タスクのノートがまだないあいだは、タスクの一覧に作り方が出ます |
 | `- [/]`、`- [-]` | チェックボックスで出ます。`[/]`（途中）は半分が塗られ、`[-]`（取りやめ）は横線が入って、行の文字に取り消し線が付きます。このチェックボックスは、押しても変わりません。変えるときは、行を押して文字を書き換えます |
 | `.canvas` のファイル、画像など `.md` でないファイル | ファイルの一覧に出ません。一覧に出るのは、フォルダーと `.md` のノートだけです。NoteDock でノートの名前を変えても、`.canvas` のファイルの中の名前は書き換わらず、古い名前のまま残ります。ほかのノートからリンクされているノートなら、リンクも書き換えるかを聞く画面にも、そのことが出ます |
 | バックリンク | 「Outline」のボタンを押すと、目次の下の「Backlinks」（日本語の表示では「バックリンク」）の欄に、開いているノートへリンクしているノートが並びます。目次を閉じると、この欄も消えます。タスクのノートでは、この欄の代わりに、本文の「Related」（日本語の表示では「関連」）の欄に同じノートが並びます。「Source」（日本語の表示では「ソース」）の表示にしたときは、目次の下の欄に出ます |
-| 1つのフォルダーに並べたデイリーノート（`Daily/2026-12-09.md`） | 置き場に `Daily` を選びます（上の「デイリーノートとタスク」）。直下に日付の名前のノートが並んでいるので、NoteDock はそのまま並べ続けます。ただし、0.1.13 までの NoteDock がそこに `Daily/2026/Daily` を作っていると、月のフォルダーに分ける置き方になります。そのときは、チャットで Claude に直下に並べるよう頼みます。カレンダー、時間割、今日のノートを開くボタンがこのノートを使い、新しいデイリーノートも `Daily/2026-12-10.md` のように同じ所にできます。デイリーノートのために `2026` のフォルダーは作りません。NoteDock は Obsidian のデイリーノートの設定を読まないので、ファイルの名前は `2026-12-09.md` のような日付にしておきます |
+| 1つのフォルダーに並べたデイリーノート（`Daily/2026-12-09.md`） | 置き場に `Daily` を選びます（上の「デイリーノートとタスク」）。直下に日付の名前のノートが並んでいるので、NoteDock はそのまま並べ続けます。ただし、0.1.13 までの NoteDock がそこに `Daily/2026/Daily` を作っていると、月のフォルダーに分ける置き方になります。そのときは、チャットで Claude に直下に並べるよう頼みます。カレンダー、時間割、今日のノートを開くボタンがこのノートを使い、新しいデイリーノートも `Daily/2026-12-10.md` のように同じ所にできます。デイリーノートのために `2026` のフォルダーは作りません。Polaris Planner と連動していなければ、NoteDock は Obsidian のデイリーノートの設定を読まないので、ファイルの名前は `2026-12-09.md` のような日付にしておきます |
 
 ### Notion
 
@@ -1288,6 +1415,7 @@ npm run build   # app/public を作り直す。コミットしてある app/publ
 
 - 自動テスト（`ci.yml`）は、push と pull request の両方で動くので、同じ変更で2回動くことがあります
 - `ci.yml` のテストは Mac で動かしています。Windows 用のサーバーの実行ファイルを GitHub Actions の Windows で動作確認するのは、リリースのとき（`release-server.yml`）だけです
+- `ci.yml` の `polaris` は、公開中の最新の Polaris Planner をダウンロードして、NoteDock に取り込んだものと同じかを確かめます。週に1回も動きます。Polaris Planner が変わると、関係のない変更でも、この確認が失敗します。`app` と `mod` の確認には影響しません
 - サーバーの実行ファイルは、Deno（2.9.8）でビルドしています。ビルドするのは `release-server.yml` です
 
 ### リリースの順番
@@ -1299,7 +1427,7 @@ npm run build   # app/public を作り直す。コミットしてある app/publ
 3. サーバーの Releases を公開する
 4. `release.ts` と `plugin.json` を `main` にマージし、プラグイン本体（`mod/`）のタグを付ける。`mod/hooks` の修正も、このときにマージする
 
-`mod/` を変えるときは、別のブランチで `ci.yml` が通ってから `main` にマージします。`ci.yml` は、次の3つを確かめます。
+`mod/` を変えるときは、別のブランチで `ci.yml` の `app` と `mod` が通ってから `main` にマージします。`mod` は、次の3つを確かめます。
 
 - `release.ts` と `plugin.json` のバージョンが同じか
 - `BASE_URL` が `server-v<VERSION>/` で終わっているか
@@ -1309,6 +1437,6 @@ npm run build   # app/public を作り直す。コミットしてある app/publ
 
 NoteDock は MIT ライセンスです（[LICENSE](LICENSE)）。
 
-取り込んでいる外部ライブラリのライセンスは、[THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) にまとめています。サーバーの実行ファイルに入っている Deno のライセンス文も、THIRD_PARTY_LICENSES の最後と [app/scripts/licenses/deno.txt](app/scripts/licenses/deno.txt) にあります。画面のボタンのアイコンは Lucide（ISC ライセンス。Feather 由来のアイコンは MIT ライセンス）の SVG を写したもので、そのライセンス文も、THIRD_PARTY_LICENSES と [app/scripts/licenses/lucide.txt](app/scripts/licenses/lucide.txt) にあります。
+取り込んでいる外部ライブラリのライセンスは、[THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) にまとめています。サーバーの実行ファイルに入っている Deno のライセンス文も、THIRD_PARTY_LICENSES の最後と [app/scripts/licenses/deno.txt](app/scripts/licenses/deno.txt) にあります。画面のボタンのアイコンは Lucide（ISC ライセンス。Feather 由来のアイコンは MIT ライセンス）の SVG を写したもので、そのライセンス文も、THIRD_PARTY_LICENSES と [app/scripts/licenses/lucide.txt](app/scripts/licenses/lucide.txt) にあります。Polaris Planner と連動するときの計算は、Polaris Planner（MIT ライセンス）から取り込んだものです。そのライセンス文も、THIRD_PARTY_LICENSES と [app/scripts/licenses/polaris-planner.txt](app/scripts/licenses/polaris-planner.txt) にあります。
 
 ただし、Deno の中に入っている外部ライブラリ（V8 など）のライセンスは、THIRD_PARTY_LICENSES には入っていません。それらは Deno の配布元（[denoland/deno](https://github.com/denoland/deno)）で確認してください。
