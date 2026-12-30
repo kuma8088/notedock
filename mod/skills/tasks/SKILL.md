@@ -9,6 +9,8 @@ In NoteDock, each task is its own note, called a "task note" here. Lines in dail
 
 When you create a task or mark one done in chat, use the same format as NoteDock's **Make task** command (タスクにする in the Japanese interface) and its checkboxes. If the format differs, the task may not appear in NoteDock's checkboxes or sidebar, or clicking the checkbox may do nothing.
 
+If the vault has a `.obsidian/plugins/polaris-planner` folder, call `set_vault_settings` (full name `mcp__notedock__set_vault_settings`) with no arguments before you create a task or change one. That call only reads. The tool may be loaded only when needed, so search for it before deciding it is missing. If `settings.polaris.link` in the answer is `true`, NoteDock is linked with Polaris Planner, so follow "When NoteDock is linked with Polaris Planner" at the end of this skill instead of the sections in between. If the vault has no such folder, or `polaris.link` isn't there, skip that last section and follow the rest of this skill. If the vault has the folder but the setting can't be read (the tool isn't there, or it answers "NoteDock is not open"), don't create the task yet: a task in the wrong form doesn't show up in Polaris Planner. Ask the user to open NoteDock so that you can read the setting, or to choose which form to use, a Polaris Planner task or an ordinary NoteDock task.
+
 ## Task notes
 
 - Task notes go in the `Tasks` folder at the top of the vault. Subfolders are fine. NoteDock only collects notes in this folder that have `type: task`. If a folder whose name differs only in case, such as `tasks`, already exists, use that folder.
@@ -103,3 +105,73 @@ To change between values that aren't done, such as `In progress` and `On hold`, 
 - You can't tell whether a task is done from `[ ]` or `[x]` on a line. Open the linked task note and read `status`.
 - Lines created by NoteDock 0.1.4 may have `[ ]` next to the link, like `- [ ] 目標 [[Tasks/…|→タスク]]`. That `[ ]` or `[x]` has nothing to do with the task's status either. NoteDock hides it in the editing view, so leave it unless asked to remove it.
 - A `status` you change in chat shows up in the checkboxes and the sidebar the next time NoteDock reloads the task list: every 60 seconds, when you come back to the window, and when a note is saved.
+
+## When NoteDock is linked with Polaris Planner
+
+This section is only for a vault where `polaris.link` is `true`. Here a new task is a note in the form Polaris Planner and TaskNotes use in Obsidian. Property names and values stay in Japanese, whatever the display language is. A note in the `Tasks` folder with `type: task` is still an ordinary NoteDock task, listed under "NoteDock tasks" (NoteDock のタスク): change it as the sections above say.
+
+### Before you write
+
+Read these settings files. Never write anything in `.obsidian`.
+
+- `.obsidian/plugins/polaris-planner/data.json`: `taskFolder` (`03_タスク` if it isn't there), `projectFolder` (`02_プロジェクト`), `dailyFolder` (`01_計画`), `dailyFormat` (`YYYY/[04_日]/YYYY-MM-DD`), `heading` (`今日の予定`, the heading of the day's schedule) and `count` (3). The daily note is `<dailyFolder>/<dailyFormat>.md`. If Polaris Planner is 0.1.2 or later (`version` in its `manifest.json`), two things can differ. When `dailyFolder` and `dailyFormat` aren't set and there is no note at that place, today's note can be where Obsidian's own daily notes setting puts it (`daily` in `.obsidian/plugins/periodic-notes/data.json` if it is enabled there, otherwise `.obsidian/daily-notes.json`). When the schedule isn't under `heading`, it can be under the Day Planner plugin's `plannerHeading` or under `今日の予定`.
+- `.obsidian/plugins/tasknotes/data.json`: the name of the priority property (`fieldMapping.priority`, or `優先度`), its value (`defaultTaskPriority`, or `通常`) and the tag that marks a task (`taskTag`, or `task`). If `taskIdentificationMethod` is `property`, write the property `taskPropertyName` with the value `taskPropertyValue` instead of `tags`.
+
+Don't write anything, and ask the user to do it in Obsidian, in either of these cases:
+
+- `errors` in the answer from `set_vault_settings` says that NoteDock is view only (見るだけ) or that linking is paused (連動を止めています), for example because NoteDock doesn't support this version of Polaris Planner yet. Tell the user the reason it gives.
+- In the TaskNotes settings, `fieldMapping` has other names than `status: 状態`, `scheduled: 予定日`, `projects: 案件` and `completedDate: 完了日`, or `customStatuses` has no `これから` or no `完了`.
+
+### Creating a task
+
+Create `<taskFolder>/<name>.md`, with no date in the file name:
+
+```markdown
+---
+状態: これから
+優先度: 通常
+予定日: 2027-01-15
+期限: 2027-01-20
+案件:
+  - "[[動画づくり]]"
+tags:
+  - task
+---
+```
+
+- `予定日` is the day to do it, `期限` is the due date, and `案件` is the project, a note in `projectFolder`. Leave out the ones that have no value. Don't write `title`, `type`, `goal` or `parent`: the goals come from the project.
+- If two notes in the vault have the project's name, write its folder too: `"[[02_プロジェクト/動画づくり]]"`.
+- The name can't contain `\ / : * ? " < > | # ^ [ ]`, can't start or end with a period, can't end with `.md`, and can be up to 80 characters. If any note in the vault already has that name, don't create the task. Ask the user for another name.
+
+If the day to do it is today, choose the task in today's daily note as well. `予定日` alone isn't enough, because once anything is chosen for a day, only the chosen tasks appear.
+
+1. If today's note doesn't exist yet, ask the user to press **Today's note** (今日のノート) in NoteDock first. Don't create the task before that.
+2. Under the heading `デイリータスクの選択`, add `- [ ] [[name]]` after the last line of that section. If there is an empty `- [ ]` line, fill that line instead. Don't touch the other lines.
+3. If nothing is chosen for today yet, also add a line for each task that is showing now, above the new one. Otherwise they disappear from today. Something is chosen when a task is under `デイリータスクの選択`, when a line with a time is under the schedule heading, or when a task note has today's date in `今日`. The tasks showing now are the ones NoteDock lists under "Today's tasks" (今日の仕事) that aren't done. If you can't tell which they are, ask the user.
+4. If the note has no `デイリータスクの選択` heading, don't add one. Write `今日: 2027-01-15` (today's date) in the new task note, below `案件`, and in the note of each task from step 3.
+
+### Making a line a task
+
+Create the task note as above, then turn the text of the line into a link to it. Don't add a `→Task` link: Polaris Planner reads only `[[ ]]`.
+
+- On a line under `デイリータスクの選択`, or a line with a time under the schedule heading, in a daily note, write `- [ ] [[name]]`, and set `予定日` to that note's date. If the line starts with a time, keep it: `- 9:00 - 10:00 買い物` becomes `- [ ] 9:00 - 10:00 [[買い物]]`.
+- On any other line, change only the text: `- 買い物` becomes `- [[買い物]]`. Don't add a checkbox, `予定日`, or a line in the daily note.
+- From a line in a weekly, monthly or quarterly note, usually set `期限` to the last day of that period.
+- A checkbox that is already there stays as it is. If it is `[x]`, create the task as done, with `完了日` set to the date of the daily note (today's date on any other line).
+- Move the indented lines below it into the body of the task note. If you had to change the text to make a name, put the original text on the first line of the body.
+
+### Marking a task done, and undoing it
+
+Always change both the task note and today's daily note.
+
+To mark a task done:
+
+- In the task note, set `状態` to `完了` and add `完了日` with today's date. If `状態` was something other than `これから`, keep it in `前の状態`. If `目安の量` is a number and `進んだ量` is empty, write that number in both `進んだ量` and `自動で入れた量`.
+- In today's daily note, change `[ ]` to `[x]` on every line that links to the task, both under `デイリータスクの選択` and under the schedule heading. A line under `デイリータスクの選択` with no checkbox gets `[x]`. A line in the schedule with no checkbox stays as it is.
+
+To undo it:
+
+- Set `状態` back to the value in `前の状態`, or to `これから` if there is none. Delete `完了日`, `前の状態` and `自動で入れた量`. Delete `進んだ量` too, but only if it is the same number as `自動で入れた量`.
+- In today's daily note, change `[x]` back to `[ ]` on the same lines. If only some of the lines in one of the two places are checked, leave that place as it is.
+
+Change nothing if the task is already in that state. Don't mark a repeating task (one with `recurrence`) done: ask the user to do it with TaskNotes in Obsidian. A line under `デイリータスクの選択` with no link has no task note, so change only the line. Leave every other property and line as it is.
