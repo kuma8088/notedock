@@ -947,6 +947,7 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
       // now は今の時刻（YYYY-MM-DDTHH:MM。今日のノートをテンプレートから作るときに使う）。できなければ 409 で、理由の refuse（[{ key, params }, …]）。
       // タスクは作れて今日のノートの行だけが書けなかったときは、409 に path も付ける。
       // 期間のノートを1枚作る（POST /api/polaris/note）。{ name（2027-W03 など）, today, now }。答えの形は POST /api/periodic/open と同じ。
+      // name の代わりに link（本文のリンクに書いた名前）なら、答えに name を足す。期間を指さない名前なら { name: null } だけ。dryRun なら書かない。
       case 'POST /api/polaris/task':
       case 'POST /api/polaris/note': {
         let body
@@ -956,13 +957,14 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         }
         const task = url.pathname === '/api/polaris/task'
         if (!isValidDate(body?.today) || !/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(body.now) || body.now.slice(0, 10) !== body.today) return send(res, 400, { error: 'today' })
-        if (!(task ? isPolarisTask(body) : isPeriodName(body.name))) return send(res, 400, { error: task ? 'task' : 'name' })
+        if (!(task ? isPolarisTask(body) : typeof body.link === 'string' || isPeriodName(body.name))) return send(res, 400, { error: task ? 'task' : 'name' })
         if (!settings().polarisLink) return send(res, 409, { error: 'polaris', path: null, refuse: [{ key: 'polaris.add.off', params: {} }] })
         // Vault 全体に同じ名前のノートがないかを見てから作るので、一覧を読み直す。書いたあとも、次に読むときに読み直させる。
         notesCache = null
-        const { path: made = null, ...answer } = await (task ? polaris.add(body) : polaris.make(body))
+        const { path: made = null, ...answer } = await (task ? polaris.add(body) : polaris.make({ ...body, anyway: body.anyway === true, dryRun: body.dryRun === true }))
         notesCache = null
         tagIndex.invalidate()
+        if (!answer.refuse && !answer.elsewhere && made === null) return send(res, 200, answer.name === null ? answer : { path: null, ...answer })
         if (answer.refuse || made === null) return send(res, 409, { error: 'polaris', path: made, ...answer })
         return send(res, answer.created === false ? 200 : 201, { path: made, ...answer })
       }

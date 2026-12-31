@@ -40,30 +40,32 @@ export const problemText = keyReader('polaris.problem.')
 // 仕事の名前に直すところがあるときの文（Polaris Planner の nameError）も、同じように直す。
 export const nameProblem = keyReader('polaris.name.')
 
-const isYearly = (sheets, year) => sheets.some((sheet) => sheet.期間 === year && core.isPlan(sheet.data))
+const isYearly = (sheets, year) => sheets.some((sheet) => sheet.期間 === year && (sheet.own || core.isPlan(sheet.data)))
 
 // 足りないノートの名前。Polaris Planner が作る名前（toMake）と同じ：年末年始の週は、その年のノートがあるほう。12月に来年の計画を出しているときは来年の分。
 function missingName(key, plan, sheets, date) {
   const now = core.periods(date)
+  if (!plan.年) return now[key]
   if (plan.年.期間 !== now.年) return core.periods(`${plan.年.期間}-01-04`)[key]
   if (key === '週' && now.週.slice(0, 4) < now.年 && !isYearly(sheets, now.週.slice(0, 4))) return `${now.年}-W01`
   return now[key]
 }
 
-function goalNotices({ plan, sheets }, groups, { date, today, disk, canWrite }) {
+// 使わない期間（formOf が off）のことは言わない。自分の形（own）の1年のノートには、計画のノートの形にするように言わない。
+function goalNotices({ plan, sheets }, groups, { date, today, disk, canWrite, formOf }) {
   const make = (name) => (canWrite && !core.past(name, today) ? { make: name } : {})
   const open = (sheet) => ({ name: sheet.name, path: disk(sheet.path) })
-  if (!plan) {
+  const out = []
+  if (!plan?.年 && formOf('年') !== 'off') {
     const name = date.slice(0, 4)
     const old = sheets.find((sheet) => sheet.期間 === name)
-    if (old?.error) return []
-    if (old) return [{ kind: 'notPlan', key: 'polaris.notice.notPlan', params: { name }, ...open(old) }]
-    return [{ kind: 'noYear', key: 'polaris.notice.noYear', params: { name }, ...make(name) }]
+    if (!old) out.push({ kind: 'noYear', key: 'polaris.notice.noYear', params: { name }, ...make(name) })
+    else if (!old.error && !old.own) out.push({ kind: 'notPlan', key: 'polaris.notice.notPlan', params: { name }, ...open(old) })
   }
-  const out = []
-  if (!groups.length && !plan.年.data.missing.includes('ターゲット') && !plan.年.data.flat) out.push({ kind: 'noGoals', key: 'polaris.notice.noGoals', params: { name: plan.年.name }, ...open(plan.年) })
+  if (!plan) return out
+  if (plan.年 && !groups.length && !plan.年.data.missing.includes('ターゲット') && !plan.年.data.flat) out.push({ kind: 'noGoals', key: 'polaris.notice.noGoals', params: { name: plan.年.name }, ...open(plan.年) })
   // 足りない期間は、いちばん上の1つだけ。過ぎた日のノートでは言わない。
-  const lack = STEPS.find(([key]) => !plan[key])
+  const lack = out.some(({ kind }) => kind === 'noYear') ? null : STEPS.find(([key]) => key !== '年' && !plan[key] && formOf(key) !== 'off')
   if (lack) {
     const name = missingName(lack[0], plan, sheets, date)
     const key = { quarter: 'polaris.notice.noQuarter', month: 'polaris.notice.noMonth', week: 'polaris.notice.noWeek' }[lack[1]]
@@ -73,21 +75,22 @@ function goalNotices({ plan, sheets }, groups, { date, today, disk, canWrite }) 
 }
 
 // 見出し（仕事、勉強など）ごとの、今年から今週までの目標。state：ok、empty（この見出しの目標がない）、missing（ノートがない）、unreadable（見出しが違う・読めない）。
-function goalGroups({ plan, sheets }, date, disk) {
+function goalGroups({ plan, sheets }, date, disk, formOf) {
   if (!plan) return []
   const names = []
   for (const [key] of STEPS) for (const { name } of plan[key]?.data.groups ?? []) if (!names.some((x) => label(x) === label(name))) names.push(name)
   return names.map((name) => ({
     name,
-    steps: STEPS.map(([key, period]) => {
+    steps: STEPS.filter(([key]) => formOf(key) !== 'off').map(([key, period]) => {
       const sheet = plan[key]
       if (!sheet) {
         const lack = missingName(key, plan, sheets, date)
-        return { period, label: periodLabel(lack, date), name: lack, path: null, state: 'missing', goals: [] }
+        const there = sheets.find((sheet) => sheet.期間 === lack) // ノートはあるが、目標の見出しがない1年のノート
+        return { period, label: periodLabel(lack, date), name: lack, path: there ? disk(there.path) : null, state: there ? 'unreadable' : 'missing', goals: [] }
       }
       const goals = sheet.data.groups.filter((group) => label(group.name) === label(name)).flatMap((group) => group.items.map(({ text, done }) => ({ text, done })))
       const broken = sheet.error || sheet.data.flat || sheet.data.missing.includes('ターゲット')
-      return { period, label: periodLabel(sheet.name, date), name: sheet.name, path: disk(sheet.path), state: goals.length ? 'ok' : broken ? 'unreadable' : 'empty', goals }
+      return { period, label: periodLabel(sheet.期間, date), name: sheet.name, path: disk(sheet.path), state: goals.length ? 'ok' : broken ? 'unreadable' : 'empty', goals }
     }),
   }))
 }
@@ -158,21 +161,22 @@ function projectViews({ projects, plan }, date, disk) {
       id: disk(project.id),
       name: project.name,
       category: label(project.カテゴリー),
-      goals: core.chain(plan, project.カテゴリー).reverse().map(({ sheet, text }) => ({ label: periodLabel(sheet.name, date), name: sheet.name, path: disk(sheet.path), text })),
+      goals: core.chain(plan, project.カテゴリー).reverse().map(({ sheet, text }) => ({ label: periodLabel(sheet.期間, date), name: sheet.name, path: disk(sheet.path), text })),
     }))
 }
 
 // - data：readPlanner の答え。date はつながりを出す日、today は今日
 // - disk：NFC のパスを、ディスクの上の名前にする関数
 // - canWrite：見るだけのときは false（「作る」を出さない）
+// - formOf：期間ごとの形、linkName：期間のノートへのリンクに書く名前（place.mjs の placesOf）
 // 仕事は、date が今日のときだけ出す（前の日やあとの日のノートでは、その日の目標だけ。Obsidian と同じ）。
-export function plannerView(data, { settings, date, today, disk = (path) => path, canWrite = true }) {
-  const groups = goalGroups(data, date, disk)
+export function plannerView(data, { settings, date, today, disk = (path) => path, canWrite = true, formOf, linkName }) {
+  const groups = goalGroups(data, date, disk, formOf)
   const weekly = data.sheets.find((sheet) => sheet.期間 === core.periods(date).週)
-  const dayGoal = core.dayLine(weekly, date)
+  const dayGoal = core.dayLine(weekly, date, linkName(date).split('/').pop())
   const isToday = date === today
-  const notices = goalNotices(data, groups, { date, today, disk, canWrite })
-  for (const { sheet, text } of core.problems(data.sheets, date)) {
+  const notices = goalNotices(data, groups, { date, today, disk, canWrite, formOf })
+  for (const { sheet, text } of core.problems(data.sheets, date, { year: formOf('年') !== 'off' })) {
     if (core.past(sheet.期間, today)) continue // もう終わった期間のノートの書き方まで、直してもらわない
     const said = problemText(text)
     if (said.key === 'polaris.problem.year' && notices.some((notice) => notice.kind === 'noYear')) continue

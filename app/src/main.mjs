@@ -25,10 +25,10 @@ import { pickTableEntry, rememberTableWidths, tableTotalFor, tableWidthsFor } fr
 import { findHeading, hashKeys, hashMarkField, hashTooltipClass, headingsOf, linkCompletion, tagCompletion, wikiLinkCompletion } from './complete.mjs'
 import { calendarModel, shiftMonth } from './calendar.mjs'
 import { createTimelineSide } from './timeline-side.mjs'
-import { panelKey, periodicPanelAfterChange, periodicPanelShown, periodicPlaceOf, periodInfo, todayButtonHidden, isValidDate } from './periodic.mjs'
+import { isPlanNote, panelKey, periodLinkName, periodicPanelAfterChange, periodicPanelShown, periodicPlaceOf, periodInfo, todayButtonHidden, isValidDate } from './periodic.mjs'
 import { createPolarisCheck, withDone } from './polaris/check.mjs'
 import { convertChanges, convertLine, convertStop, convertUndo, isDayRow, linkCount } from './polaris/convert.mjs'
-import { addedNotice, hrefOf, onPolarisPart, projectChoices } from './polaris/widget.mjs'
+import { addedNotice, hrefOf, offersBlock, onPolarisPart, projectChoices } from './polaris/widget.mjs'
 import { PRODUCT } from './product.mjs'
 import { askChoice, askConfirm, askNewNote, askNewTask, askPlace, askPolarisTask, askRestart, askText, showCopyable, showMessage } from './dialogs.mjs'
 import { copyText } from './copy.mjs'
@@ -3298,7 +3298,7 @@ async function openNoteNow(path, { push = true, anchor = '', startMode = 'live',
   // タスクのノートなら「関連」の欄を出す（一覧はもう持っているものですぐ出し、リンクは問い合わせる。N2b）。
   refreshRelated().catch(() => {})
   renderCrumbs(path)
-  // 「今日」のブロックがあれば、その日の目標と仕事を読む。
+  // 日のノートか、「今日」のブロックがあれば、その日の目標と仕事を読む。
   if (polarisOn) refreshPolaris().catch(() => {})
   $('copy-path').disabled = false
   document.title = path.split('/').at(-1).replace(/\.md$/i, '')
@@ -3524,6 +3524,13 @@ async function openHref(href, newTab, { propLink = false } = {}) {
     }
     return
   }
+  let focus = false
+  if (!propLink && polarisOn && !polarisStopped && !known?.has(normalizeKey(target.path))) {
+    const made = await periodLinkNote(target.path)
+    if (!made) return
+    target.path = made.path
+    focus = made.created
+  }
   if (propLink && !(await noteExists(target.path))) {
     showMessage(t('main.noteNotFound'))
     return
@@ -3534,10 +3541,42 @@ async function openHref(href, newTab, { propLink = false } = {}) {
   }
   // Cmd+クリックは、ブラウザの別のタブではなく、反対側（右）の枠で開く。
   if (newTab) {
-    openIn(targetPane({ meta: true, from: 'left', active: activePane() }), target.path, { anchor: target.anchor })
+    openIn(targetPane({ meta: true, from: 'left', active: activePane() }), target.path, { anchor: target.anchor, focus })
     return
   }
-  openNote(target.path, { anchor: target.anchor })
+  openNote(target.path, { anchor: target.anchor, focus })
+}
+
+// Polaris Planner と連動しているとき、本文の期間リンク（[[2027-W05]] など）で、まだないノート path を開く前に、カレンダーから作るのと同じ場所と型で作る。
+// 返り値は開くノート { path, created }。期間のリンクでなければ path のまま。作らなければ null。
+async function periodLinkNote(path) {
+  clearLinkedNotice()
+  const link = periodLinkName(path, defaultNoteDir(currentPath, noteFolders(notes)))
+  const post = (extra) => request('/api/polaris/note', { method: 'POST', body: JSON.stringify({ link, today: todayText(), now: nowText(), ...extra }) })
+  try {
+    const seen = await post({ dryRun: true })
+    if (seen.ok && seen.data.name === null) return { path, created: false }
+    if (seen.ok && seen.data.path) return { path: seen.data.path, created: false }
+    if (!seen.ok && seen.data?.error !== 'polaris') throw new Error('refused')
+    const name = seen.data.name ?? link
+    if (!seen.ok && (await askLinked(name, seen.data, PANE)) !== 'make') return null
+    if (seen.ok && !(await askConfirm(t('main.periodic.askCreate', { name }), t('main.create')))) return null
+    if (!(await savePlans())) {
+      showMessage(t('polaris.make.unsaved'))
+      return null
+    }
+    const { ok, data } = await post(seen.ok ? {} : { anyway: true })
+    if (!ok) {
+      if (data?.error !== 'polaris') throw new Error('refused')
+      await askLinked(name, data, PANE)
+      return null
+    }
+    await polarisWrote()
+    return data
+  } catch {
+    showMessage(t('main.cantCreate'))
+    return null
+  }
 }
 
 // 左右どちらかの枠でノートを開く。右に開くときは、分けていなければ先に分ける。
@@ -4225,8 +4264,7 @@ let calendarRequest = 0
 
 async function openPeriodicNote(period, date, { ask = false, from = 'sidebar', meta = false } = {}) {
   if (periodicState?.disabled) return
-  // 前に押したときの、作らなかった理由の知らせが残っていれば閉じる（ほかの知らせは閉じない）。
-  if (linkedNotice && $('port-moved-notice').textContent.startsWith(linkedNotice)) $('port-moved-notice').hidden = true
+  clearLinkedNotice()
   try {
     const name = periodInfo(period, date).name
     const post = (extra) => request('/api/periodic/open', { method: 'POST', body: JSON.stringify({ period, date, now: nowText(), ...extra }) })
@@ -4275,6 +4313,10 @@ async function openPeriodicNote(period, date, { ask = false, from = 'sidebar', m
 // Polaris Planner と連動しているときに、サーバーが黙って作らなかった理由（server/polaris.mjs の makeDaily の elsewhere と refuse）を見せる。
 // 'make' は「ここに作る」を選んだ、'stop' はここで終わり、null は止める理由がない（連動していないときも）。
 let linkedNotice = ''
+// 前に押したときの、作らなかった理由の知らせが残っていれば閉じる（ほかの知らせは閉じない）。
+function clearLinkedNotice() {
+  if (linkedNotice && $('port-moved-notice').textContent.startsWith(linkedNotice)) $('port-moved-notice').hidden = true
+}
 async function askLinked(name, { elsewhere, refuse }, from, meta) {
   if (refuse) {
     linkedNotice = sayRefused(refuse)
@@ -5308,8 +5350,13 @@ let polarisAsked = 0
 // タスクのフォルダー（「03_タスク」。Vault のいちばん上なら空）。連動していなければ空。その中へのリンクがある行は「タスクにする」で選べない。
 let polarisTaskFolder = ''
 
-// 部品に出す日。名前が日付のノートではその日、ほかのノートでは今日（Polaris Planner と同じ）。
+// ノートの種類を見分ける、場所の決まり（答えの places）。まだ分からなければ null。
+let polarisPlaces = null
+
+// 部品に出す日。日のノートと、名前が日付のノートではその日、ほかのノートでは今日（Polaris Planner と同じ）。
 function polarisDateOf(path) {
+  const day = dailyDateOf(path, polarisPlaces)
+  if (day) return day
   const name = path.split('/').at(-1).replace(/\.md$/i, '')
   return isValidDate(name) ? name : todayText()
 }
@@ -5317,7 +5364,9 @@ function polarisDateOf(path) {
 // エディターの polarisField に入れるもの。
 function polarisFor(path) {
   if (!polarisOn || polarisStopped || !path) return null
-  return { view: polarisCheck.shown(polarisViews.get(polarisDateOf(path)) ?? null) }
+  const seen = polarisCheck.shown(polarisViews.get(polarisDateOf(path)) ?? null)
+  // 目標の枠を出すかはサーバーが決める。開いているのが、その日のノートのときだけ。
+  return { view: seen, frame: Boolean(seen?.daily.frame) && pathKey(seen.daily.path) === pathKey(path) }
 }
 
 // 仕事のチェックを押したとき（polaris/check.mjs）。
@@ -5382,7 +5431,7 @@ async function addPolarisTask() {
 // 期間のノートを作る前に、写す元になる計画のノートの書きかけを、反対の枠のものも保存する。保存しきれなければ false。
 function savePlans() {
   const folder = polarisViews.values().next().value?.folders.sheets ?? ''
-  return saveBeforeCheck([...(known ?? [])].filter((path) => path.startsWith(folder)))
+  return saveBeforeCheck([...(known ?? [])].filter((path) => path.startsWith(folder) || isPlanNote(polarisPlaces, path)))
 }
 
 // 部品の「作る」：期間のノートを1枚作り、目標を書けるように開く。作れないときの見せ方は、カレンダーから作るときと同じ（askLinked）。
@@ -5412,7 +5461,15 @@ async function polarisWrote() {
   await refreshNotes().catch(() => {})
   redrawLinks()
   tasksSaved()
-  if (PANE !== 'right') drawCalendar().catch(() => {})
+  if (PANE === 'right') return
+  drawCalendar().catch(() => {})
+  if (timelineOn()) timelineSide.refresh()
+}
+
+// 聞く日。左の枠では今日（右の列に出す）と、開いているのが日のノートか、「今日」のブロックのあるノートなら、その日。
+function polarisDates(today) {
+  const shown = view && currentPath && (dailyDateOf(currentPath, polarisPlaces) || todayBlocks(view.state).length)
+  return [...new Set([...(PANE === 'right' && polarisPlaces ? [] : [today]), ...(shown ? [polarisDateOf(currentPath)] : [])])]
 }
 
 async function refreshPolaris() {
@@ -5423,23 +5480,30 @@ async function refreshPolaris() {
   if (!polarisOn) {
     polarisTaskFolder = ''
     polarisStopped = null
+    polarisPlaces = null
     polarisViews.clear()
     showPolaris()
     return
   }
-  const dates = new Set(PANE === 'right' ? [] : [today])
-  if (view && currentPath && todayBlocks(view.state).length) dates.add(polarisDateOf(currentPath))
-  const answers = await Promise.all([...dates].map(async (date) => {
-    const { ok, data } = await request(`/api/polaris?date=${date}&today=${today}`).catch(() => ({ ok: false }))
-    return ok ? { date, data } : null
-  }))
-  if (asked !== polarisAsked) return
-  // 読めなかった日は、前の答えのまま。
-  for (const answer of answers) {
-    if (!answer?.data.on) continue
-    polarisStopped = answer.data.active ? null : answer.data.notices[0]
-    polarisTaskFolder = answer.data.active ? answer.data.folders.tasks.slice(0, -1) : ''
-    if (answer.data.active) polarisViews.set(answer.date, answer.data)
+  const seen = new Set()
+  // 開いているノートの日は、場所の決まりが届いてから分かることがあるので、そのときはもう1回聞く。
+  for (;;) {
+    const dates = polarisDates(today).filter((date) => !seen.has(date))
+    if (!dates.length) break
+    for (const date of dates) seen.add(date)
+    const answers = await Promise.all(dates.map(async (date) => {
+      const { ok, data } = await request(`/api/polaris?date=${date}&today=${today}`).catch(() => ({ ok: false }))
+      return ok ? { date, data } : null
+    }))
+    if (asked !== polarisAsked) return
+    // 読めなかった日は、前の答えのまま。
+    for (const answer of answers) {
+      if (!answer?.data.on) continue
+      polarisStopped = answer.data.active ? null : answer.data.notices[0]
+      polarisTaskFolder = answer.data.active ? answer.data.folders.tasks.slice(0, -1) : ''
+      polarisPlaces = answer.data.places ?? null
+      if (answer.data.active) polarisViews.set(answer.date, answer.data)
+    }
   }
   showPolaris()
 }
@@ -5469,9 +5533,9 @@ function showPolarisStopped() {
   notice.hidden = false
 }
 
-// 左で開いているのが、書き換えられる今日のノートで、「今日」のブロックがないか。
+// 左で開いているのが、書き換えられる今日のノートで、「今日」のブロックも目標の枠もないか。
 function lacksTodayBlock(today) {
-  return canConvertNow() && today.daily.path !== null && pathKey(currentPath) === pathKey(today.daily.path) && !todayBlocks(view.state).length
+  return canConvertNow() && offersBlock(today.daily) && pathKey(currentPath) === pathKey(today.daily.path) && !todayBlocks(view.state).length
 }
 
 // 右の列の「入れる」。今日のノートの本文の先頭に「今日」のブロックを入れる。ふつうの書き換えなので、Cmd+Z で戻せる。

@@ -114,7 +114,7 @@ test('Day Planner の設定が読めないときは止める。Day Planner が�
   assert.equal((await broken(PLUGINS)).readOnly, null)
 })
 
-test('前からのデイリーノートの場所：そこに今日のノートがあれば、足す、完了にする、外すが、そのノートに書かれる。作りはしない（0.1.1 までは読まない）', async () => {
+test('前からのデイリーノートの場所：足す、完了にする、外すが、そこの今日のノートに書かれる。まだない日は、そこに作る（0.1.1 までは読まない）', async () => {
   const theirs = `日誌/${TODAY}.md`
   const settings = { 'community-plugins.json': ['tasknotes', 'polaris-planner'], 'daily-notes.json': { folder: '日誌', format: 'YYYY-MM-DD' } }
   const text = '### デイリータスクの選択\n\n- [ ] [[動画の構成を書く]]\n\n## 今日の予定\n\n- [ ] 9:00 [[動画の構成を書く]]\n'
@@ -135,8 +135,8 @@ test('前からのデイリーノートの場所：そこに今日のノート�
   assert.ok(app.read(theirs).includes('- [ ] [[新しい仕事]]'))
   await settledFor(app)
   assert.equal(fs.existsSync(path.join(app.root, DAY)), false)
-  // 明日の分は、場所が2つに分かれているので作らない。Polaris Planner の場所にもノートがあれば、そちらを使う。
-  assert.deepEqual((await app.open('2027-01-16')).body.refuse.map(({ key }) => key), ['polaris.place.standard'])
+  // 明日の分は、同じ場所に作る。Polaris Planner の場所にもノートがあれば、そちらを使う。
+  assert.deepEqual((await app.open('2027-01-16')).body, { path: '日誌/2027-01-16.md', created: true })
   fs.mkdirSync(path.dirname(path.join(app.root, DAY)), { recursive: true })
   fs.writeFileSync(path.join(app.root, DAY), text)
   const both = await app.view()
@@ -145,13 +145,16 @@ test('前からのデイリーノートの場所：そこに今日のノート�
   const format = 'YYYY/MMMM/YYYY-MM-DD'
   const odd = await serve({ files: { [DAY]: null, [`日誌/${formatDate(TODAY, '00:00', format)}.md`]: text }, settings: { ...settings, 'daily-notes.json': { folder: '日誌', format } } })
   assert.deepEqual([(await odd.view()).daily.path, (await odd.add('新しい仕事')).body.refuse[0].key], [null, 'polaris.readonly.format'])
-  // 曜日や年月日の書式も同じ。読めないまま「できた」と答えない。
-  for (const own of ['YYYY-MM-DD dddd', 'YYYY年MM月DD日']) {
-    const blind = await serve({ files: { [DAY]: null, '日誌/2027-01-15 Friday.md': text, '日誌/2027年01月15日.md': text }, settings: { ...settings, 'daily-notes.json': { folder: '日誌', format: own } } })
-    const before = readTree(blind.root)
-    for (const done of [true, false]) assert.deepEqual([(await blind.done(TASK, done)).status, (await blind.done(TASK, done)).body.key], [409, 'polaris.readonly.format'], own)
-    assert.deepEqual(readTree(blind.root), before)
-  }
+  // 曜日の書式も同じ。読めないまま「できた」と答えない。
+  const blind = await serve({ files: { [DAY]: null, '日誌/2027-01-15 Friday.md': text }, settings: { ...settings, 'daily-notes.json': { folder: '日誌', format: 'YYYY-MM-DD dddd' } } })
+  const before = readTree(blind.root)
+  for (const done of [true, false]) assert.deepEqual([(await blind.done(TASK, done)).status, (await blind.done(TASK, done)).body.key], [409, 'polaris.readonly.format'])
+  assert.deepEqual(readTree(blind.root), before)
+  // 年月日の書式は、場所から日付が分かるので、読み書きする。
+  const dated = await serve({ files: { [DAY]: null, '日誌/2027年01月15日.md': text }, settings: { ...settings, 'daily-notes.json': { folder: '日誌', format: 'YYYY年MM月DD日' } } })
+  assert.deepEqual([(await dated.view()).daily.path, (await dated.view()).readOnly], ['日誌/2027年01月15日.md', null])
+  assert.deepEqual((await dated.done(TASK, true)).body, { done: true })
+  assert.equal(dated.read('日誌/2027年01月15日.md'), text.replaceAll('[ ]', '[x]'))
   // 日のノートの場所を自分で決めた人のノートは、ほかの場所から読まない。
   const own = await serve({ layout: { dailyFolder: '日々' }, files: { [polarisNotePath('daily', TODAY, { dailyFolder: '日々' })]: null, [theirs]: text }, settings })
   assert.equal((await own.view()).daily.path, null)
@@ -188,7 +191,9 @@ test('目標を囲み（> [!NOTE] 題）で書いたシートも、本物と同�
   const mine = JSON.stringify((await polaris.view({ date: TODAY })).groups)
   assert.equal(mine.includes('[!NOTE]'), !NEWER, mine)
   assert.ok(mine.includes('2027年の数字目標'), mine)
-  assert.deepEqual(parseSheet(fs.readFileSync(at, 'utf8'), !NEWER), plugin.sheetList().find((sheet) => sheet.期間 === '2027').data)
+  // heads は、ホームで目標の見出しを選ぶためのもの（0.2.0 から）。NoteDock は使わない。
+  const { heads, ...data } = plugin.sheetList().find((sheet) => sheet.期間 === '2027').data
+  assert.deepEqual(parseSheet(fs.readFileSync(at, 'utf8'), !NEWER), data)
 })
 
 test('予定がどの見出しにもない日は、タスクへのリンクの行がある見出しを選ぶ。プロジェクト、しまったタスク、状態のないノートへのリンクでは選ばない', async () => {

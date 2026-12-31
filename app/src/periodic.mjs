@@ -284,6 +284,18 @@ export function periodRange(period, name) {
   return null
 }
 
+// 計画のフォルダーの外にあっても、計画（年から週まで）のノートか。places は GET /api/polaris の答えの places。
+export function isPlanNote(places, rel) {
+  const period = places && periodicNoteOf(places, rel)?.period
+  return Boolean(period) && period !== 'daily'
+}
+// まだないノート rel を指すリンクに書いてあった名前。フォルダーのないリンクから作るノートは newNoteDir に置く（links.mjs の wikiLinkOf）ので、そこなら名前だけにする。
+export function periodLinkName(rel, newNoteDir) {
+  const name = rel.replace(/\.md$/i, '')
+  const at = name.lastIndexOf('/')
+  return name.slice(0, Math.max(at, 0)).normalize('NFC') === (newNoteDir ?? '').normalize('NFC') ? name.slice(at + 1) : name
+}
+
 const PERIOD_FOLDERS = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', quarterly: 'Quarterly' }
 
 // ノートの場所が、日付のノートの置き場（<periodicRoot>/<年>/Weekly/2026-W10.md など）のどれかなら、その種類と期間。
@@ -325,18 +337,40 @@ export function periodicPlaceOf(answer) {
 
 // Polaris Planner と連動しているとき（server/polaris.mjs の linked の places）。日のノートは、フォルダーと書式（YYYY/[04_日]/YYYY-MM-DD など）どおりの場所にあるもの。
 // otherDaily は、Obsidian のデイリーノートの設定の場所も日のノートとして読むときの { folder, format }。NoteDock で計算できない書式（dailyFormat が null）なら、日のノートのフォルダーの中で名前が日付のもの。
-// 週から年までは、計画のフォルダーの中で、名前がその期間のもの（Polaris Planner も名前で見分ける）。
-function linkedNoteOf({ dailyFolder, dailyFormat, sheetFolder, otherDaily = null }, rel) {
+// own は、週から年までのうち、Obsidian の設定の場所のノートを読む期間の [{ period, folder, format, byName }]。byName なら、計画のフォルダーの中では、名前のほうが先。ほかは、計画のフォルダーの中で、名前がその期間のもの（Polaris Planner も名前で見分ける）。
+function linkedNoteOf({ dailyFolder, dailyFormat, sheetFolder, otherDaily = null, own = [] }, rel) {
   const at = rel.normalize('NFC')
   if (!at.endsWith('.md')) return null
   const name = at.split('/').at(-1).slice(0, -3)
   const inside = (folder) => (folder ? `${folder}/` : '')
-  if (isValidDate(name)) {
-    const isAt = (folder, format) => at === `${inside(folder)}${formatDate(name, '00:00', format)}.md`
-    const own = dailyFormat === null ? at.startsWith(inside(dailyFolder)) : isAt(dailyFolder, dailyFormat) || Boolean(otherDaily && isAt(otherDaily.folder, otherDaily.format))
-    return own ? { period: 'daily', name, start: name, end: name } : null
+  const found = (period, named) => ({ period, name: named, ...periodRange(period, named) })
+  const day = dailyFormat === null
+    ? (isValidDate(name) && at.startsWith(inside(dailyFolder)) ? name : null)
+    : nameAt('daily', inside(dailyFolder), dailyFormat, at) ?? (otherDaily && nameAt('daily', inside(otherDaily.folder), otherDaily.format, at))
+  if (day) return found('daily', day)
+  if (isValidDate(name)) return null
+  const named = at.startsWith(inside(sheetFolder)) ? PERIODS.find((key) => periodRange(key, name)) : undefined
+  for (const { period, folder, format, byName = false } of own) {
+    if (byName && named) continue
+    const read = nameAt(period, inside(folder), format, at)
+    if (read) return found(period, read)
   }
-  if (!at.startsWith(inside(sheetFolder))) return null
-  const period = PERIODS.find((key) => periodRange(key, name))
-  return period ? { period, name, ...periodRange(period, name) } : null
+  return named ? found(named, name) : null
+}
+
+// 書式で作った場所 at から、期間の名前を読む。読んだ名前からもう一度作って、同じ場所になるときだけ返す。ならなければ null。
+// format は、polaris/read.mjs の isPlainFormat が通すもの（数字と [ ] だけ）。
+function nameAt(period, head, format, at) {
+  const names = []
+  const source = format.replace(/\[([^\]]*)\]|YYYY|GGGG|MM|DD|WW|[MDWQ]|[^]/g, (token, literal) => {
+    if (literal !== undefined || !/^[YGMDWQ]+$/.test(token)) return (literal ?? token).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    names.push(token[0])
+    return { 4: '(\\d{4})', 2: '(\\d{2})' }[token.length] ?? '(\\d{1,2})'
+  })
+  const match = at.startsWith(head) && at.slice(head.length).match(new RegExp(`^${source.normalize('NFC')}\\.md$`))
+  if (!match) return null
+  const { Y, G, Q, M, D, W } = Object.fromEntries(names.map((key, i) => [key, match[i + 1].padStart(2, '0')]))
+  const name = { daily: `${Y}-${M}-${D}`, weekly: `${G}-W${W}`, monthly: `${Y}-${M}`, quarterly: `${Y}-Q${Number(Q)}`, yearly: Y }[period]
+  const range = periodRange(period, name)
+  return range && `${head}${formatDate(range.start, '00:00', format)}.md`.normalize('NFC') === at ? name : null
 }

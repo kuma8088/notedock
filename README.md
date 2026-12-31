@@ -253,7 +253,7 @@ If you don't use tasks, hide the task list with the "Tasks" button. The "Calenda
 
 ## Linking with Polaris Planner
 
-This feature is in version 0.1.21 and later. It works with Polaris Planner 0.1.0, 0.1.1, and 0.1.2. With a version NoteDock doesn't know, it is view only (see "When it becomes view only" below).
+This feature is in version 0.1.21 and later. It works with Polaris Planner 0.1.0, 0.1.1, and 0.1.2, and from NoteDock 0.1.22 also with 0.2.0. With a version NoteDock doesn't know, it is view only (see "When it becomes view only" below).
 
 [Polaris Planner](https://github.com/kuma8088/obsidian-polaris-planner) is an Obsidian plugin that connects your goals for the year to today's tasks through notes. It is made by the author of NoteDock. If you use it, link NoteDock with it to see your goals and today's tasks in NoteDock while you work with Claude. If you don't use it, there is nothing to do. Linking is off at first, and until you turn it on, NoteDock works as before.
 
@@ -265,14 +265,20 @@ Turning it on or off can change where NoteDock looks for today's note. If today'
 
 ### What changes when it's on
 
-- Today's note shows the path from your goals to today's tasks. It appears in place of the `polaris-planner` code block that contains `今日` (today). This year, this quarter, this month, this week, and today are listed from top to bottom. Clicking a goal opens its note. If today's note has no such block, press "Insert" in the right column to put one at the top of the note
+- Today's note shows the path from your goals to today's tasks. This year, this quarter, this month, this week, and today are listed from top to bottom. Clicking a goal opens its note. Where it appears depends on the note and on Polaris Planner:
+  - If the note has a `polaris-planner` code block that contains `今日` (today), it appears in place of that block
+  - If there is no such block and "目標の枠" (goal frame) is on in Polaris Planner 0.2.0, it appears in a frame at the top of the note. The frame is only on the screen and is never written to the file. It starts off if you upgraded from an earlier version of Polaris Planner
+  - Otherwise, press "Insert" in the right column to put the block at the top of the note. With Polaris Planner 0.2.0, "Insert" isn't shown if you keep your own style for daily notes, so that your notes keep their form. Turn on the goal frame to see your goals
+- With Polaris Planner 0.2.0, NoteDock follows the note style you chose there for daily, weekly, monthly, quarterly, and yearly notes. With "今の自分の形のまま" (keep my own style), new notes are made from your own template, or blank if you have none, and nothing is added. Periods set to "使わない" (not used) aren't created or shown. You make these choices in Polaris Planner's settings, not in NoteDock. If you are new to Polaris Planner and haven't chosen yet, NoteDock doesn't create notes in the Polaris Planner style; open the Polaris Planner home in Obsidian and choose first
+- With Polaris Planner 0.1.0, 0.1.1, and 0.1.2, and with 0.2.0 until you choose, NoteDock decides the style for each period from the notes you already have. Periods you have been writing from your own template or as blank notes are read and created in the folder and style you set in Obsidian, and links to them use your own note names. If you haven't set a daily note template and your latest daily note has no Polaris Planner headings, the next daily note is blank. With 0.1.x, a note you create from Polaris Planner's home in Obsidian still has the Polaris Planner headings
 - Notes for earlier and later days show only that day's goals, not tasks
 - The task list in the right column is divided into "Today's tasks", "Upcoming tasks", and "NoteDock tasks". Tasks you already have in the `Tasks` folder stay as they were, under "NoteDock tasks"
 - Clicking a task's checkbox marks it done or not done. Both the task note and its lines in today's note change
 - "+ Add task" adds a task with a name, a project, and the day to do it. When you choose a project, the goals it leads to appear
 - "Make task" makes a Polaris Planner task too. The note goes in Polaris Planner's task folder, and the line becomes a `[[name]]` link. Claude is told to use the same form when you ask for a task in the chat
-- The button in the top row of the editor that opens today's note, the calendar, and the schedule use the same daily notes as Obsidian. They work even if you haven't chosen a "Daily notes folder" in NoteDock. New notes are made from the same template as in Obsidian, without the line of links that NoteDock usually puts at the top. With Polaris Planner 0.1.2, if you haven't changed its daily notes location and today's note is where Obsidian's own daily notes setting puts it, NoteDock uses that note too. In that case, create each day's note in Obsidian
-- If a weekly, monthly, quarterly, or yearly note doesn't exist yet, press "Create" or open it from the calendar. Only that one note is made
+- The button in the top row of the editor that opens today's note, the calendar, and the schedule use the same daily notes as Obsidian. They work even if you haven't chosen a "Daily notes folder" in NoteDock. New notes are made from the same template as in Obsidian, without the line of links that NoteDock usually puts at the top. With Polaris Planner 0.1.2 and 0.2.0, if you haven't changed its daily notes location, the place is the one set in Obsidian's Daily notes or Periodic Notes, and NoteDock creates the note there too
+- If a weekly, monthly, quarterly, or yearly note doesn't exist yet, press "Create" or open it from the calendar. Only that one note is made. With Polaris Planner 0.2.0, NoteDock uses the folder and name set in Periodic Notes if that period is turned on there. With 0.1.x, it does so for periods you have been writing in your own style. Links to a period in a note, such as `[[2027-W05]]`, create the note in the same way
+- For periods in your own style, if the same period has a note both in your own folder and in Polaris Planner's plan folder, NoteDock reads the one in your own folder with 0.2.0, and the one in the plan folder with 0.1.x
 
 While linking is on, "Daily notes folder" on the settings screen can't be pressed. The folder and templates you set in NoteDock are kept, and NoteDock uses them again when you turn linking off. The same goes for a daily notes folder you choose with `/notedock:setup`: it isn't used while linking is on.
 
@@ -280,7 +286,9 @@ While linking is on, "Daily notes folder" on the settings screen can't be presse
 
 For this feature, NoteDock writes to your notes only when you press a button or a checkbox, or when you edit today's note and it is saved. When today's note is saved, NoteDock makes the checkboxes on its lines and the task notes agree. If a line was checked somewhere else, such as in another app or while linking was off, NoteDock leaves the check and the task as they are and tells you which task it is. Opening a note or looking at the lists writes nothing. NoteDock only reads the `.obsidian` folder and never changes it.
 
-If you are typing in the same note in Obsidian, NoteDock waits for Obsidian to save before it writes. It checks the lines in today's note one at a time, watches the note for about a second, and writes again if a change was lost. The checkbox on the screen changes as soon as you click it, but writing to the notes usually takes about two seconds, or up to about five seconds while you are typing in Obsidian. It takes longer if you click several tasks in a row, or if you are typing in both the task note and today's note. Five tasks clicked in a row took about 6 seconds in all, or about 11 seconds while typing in Obsidian. If you click the same task again before it finishes, the last click wins. If you quit NoteDock partway through, it writes the remaining lines before it closes.
+If you set daily notes to "使わない" (not used) in Polaris Planner 0.2.0, or haven't made your choices there yet, NoteDock doesn't write to your daily notes. "+ Add task" then writes nothing to the daily note. It creates the task note, and if no tasks are chosen for today yet, it also puts today's date in the notes of the other tasks that were showing for today.
+
+If you are typing in the same note in Obsidian, NoteDock waits for Obsidian to save before it writes. It checks the lines in today's note one at a time, watches the note for about a second, and writes again if a change was lost. The checkbox on the screen changes as soon as you click it, but writing to the notes usually takes about two seconds, or up to about five seconds while you are typing in Obsidian. It takes longer if you click several tasks in a row, or if you are typing in both the task note and today's note. Five tasks clicked in a row took about 6 seconds in all, or about 11 seconds while typing in Obsidian. If you click the same task again before it finishes, the last click wins. If you quit NoteDock partway through, it writes the remaining lines before it closes. If NoteDock writes to a note while you keep typing in it in Obsidian without leaving, characters can still, rarely, be lost or end up in the wrong order. This includes starting to type again after a short pause.
 
 If you add a task for today on a day when no tasks are chosen yet, the tasks that were showing for today are written into today's note along with it. If only the new one were written, the others would disappear from today.
 
@@ -301,6 +309,8 @@ If a new version of Polaris Planner changes how goals are calculated or how note
 
 NoteDock is also view only if the property names or status values in the TaskNotes settings differ from the ones Polaris Planner uses, or if NoteDock can't work out where today's note goes from the date format, for example when the format contains the name of the month.
 
+NoteDock also can't work out weekly notes in the `gggg-[W]ww` format, which Periodic Notes uses when its format is left empty. Only those weekly notes are affected: NoteDock says why and doesn't create them, so create them in Obsidian.
+
 ### After you turn it off
 
 Notes made while linking was on stay as ordinary notes, and in Obsidian they are still Polaris Planner tasks. In NoteDock they disappear from the task list in the right column, and their links and checkboxes stay in the daily note. Turn linking on again and they come back to the list.
@@ -309,7 +319,7 @@ If you remove Polaris Planner, linking stops and NoteDock looks the same as when
 
 ### What has been checked
 
-The author checked this in a browser, with a test vault of made-up goals. Automated tests also compare the goals, the tasks, and the notes NoteDock writes with the code of Polaris Planner 0.1.1 and 0.1.2. Checking a task while typing in today's note was tried 12 times in the actual window of Obsidian 1.16.2 on a Mac. The typed text was kept all 12 times, and the check was added 11 times. The other time, the typing changed the task's name before the check was added, so NoteDock left the task unchecked and said so. Japanese input was imitated by signals from a program, so it hasn't been tried with real Japanese input. The linking hasn't been tried in the actual Claude desktop app, or on a Windows screen.
+The author checked this in a browser, with a test vault of made-up goals. Automated tests also compare the goals, the tasks, and the notes NoteDock writes with the code of Polaris Planner 0.1.1, 0.1.2, and 0.2.0. With NoteDock 0.1.21 and Polaris Planner 0.1.2, checking a task while typing in today's note was tried 12 times in the actual window of Obsidian 1.16.2 on a Mac. The typed text was kept all 12 times, and the check was added 11 times. The other time, the typing changed the task's name before the check was added, so NoteDock left the task unchecked and said so. Japanese input was imitated by signals from a program, so it hasn't been tried with real Japanese input. NoteDock 0.1.22, built the same way as the released executables, was also run together with the Linux version of Obsidian 1.16.2 on the same vault, with Polaris Planner 0.2.0. Typing in Obsidian, switching to NoteDock to check a task, and going right back to typing was tried 56 times, and no text was lost or out of order. The CHANGELOG describes harder tests in which text was still lost. Before the release, NoteDock in Chrome was also run together with Obsidian 1.16.2 on a virtual Mac with macOS 27.2. Typing in Obsidian, switching to NoteDock to check a task, and going right back to typing was tried 20 times, and all the text and checks were kept. Before NoteDock 0.1.21 was released, linking was also tried in Chrome on Windows 11 (ARM64): turning it on, adding a task, marking tasks done, and unchecking them all worked. In the actual Claude desktop app on a Mac, the author has only seen today's tasks appear with 0.1.21. For 0.1.22, in Chrome on Windows 11 (ARM64), these were checked and worked as described: typing with the goal frame showing, marking tasks done and undoing it, creating notes in the user's own style, creating a note from a period link, and "Next" in the schedule. So were vaults with Polaris Planner 0.1.2 and vaults where no note style has been chosen yet. What changed in 0.1.22 hasn't been tried yet in the panel of the Claude desktop app, on an x64 Windows screen, or on an Intel Mac.
 
 ## Coming from Obsidian or Notion
 
@@ -984,7 +994,7 @@ NoteDock は、デイリーノートを3つの場所で探します。月のフ�
 
 ## Polaris Planner と連動する
 
-この機能は、0.1.21 から使えます。連動できるのは、Polaris Planner 0.1.0、0.1.1、0.1.2 です。NoteDock が知らないバージョンでは、見るだけになります（下の「見るだけになるとき」）。
+この機能は、0.1.21 から使えます。連動できるのは、Polaris Planner 0.1.0、0.1.1、0.1.2 と、NoteDock 0.1.22 からは 0.2.0 です。NoteDock が知らないバージョンでは、見るだけになります（下の「見るだけになるとき」）。
 
 [Polaris Planner](https://github.com/kuma8088/obsidian-polaris-planner) は、1年の目標から今日の仕事までをノートでつなぐ、Obsidian のプラグインです。NoteDock と同じ作者が作っています。このプラグインを使っている人は、NoteDock を連動させると、Claude と話しながら、目標と今日の仕事を NoteDock でも見られます。使っていない人は、何もしなくてかまいません。初めはオフで、オンにするまでは今までと同じように動きます。
 
@@ -996,14 +1006,20 @@ NoteDock は、デイリーノートを3つの場所で探します。月のフ�
 
 ### オンにすると変わること
 
-- 今日のノートに、目標から今日の仕事までのつながりが出ます。出る場所は、ノートに書いてある `polaris-planner` のコードブロックのうち、中身が `今日` のものです。今年、今期、今月、今週、今日の順に縦に並び、目標を押すとそのノートが開きます。今日のノートにこのコードブロックがなければ、右の列の「Insert」（日本語の表示では「入れる」）を押すと、ノートの先頭に入ります
+- 今日のノートに、目標から今日の仕事までのつながりが出ます。今年、今期、今月、今週、今日の順に縦に並び、目標を押すとそのノートが開きます。出る場所は、ノートと Polaris Planner の設定で変わります
+  - ノートに、中身が `今日` の `polaris-planner` のコードブロックがあれば、その場所に出ます
+  - コードブロックがなく、Polaris Planner 0.2.0 の設定で「目標の枠」がオンなら、ノートの上に枠で出ます。画面に出すだけで、ノートのファイルには書きません。前の版の Polaris Planner から上げた人では、オフから始まります
+  - どちらでもなければ、右の列の「Insert」（日本語の表示では「入れる」）を押すと、コードブロックがノートの先頭に入ります。Polaris Planner 0.2.0 で、日のノートを「今の自分の形のまま」にした人には、ノートの形を変えないように、このボタンを出しません。目標は「目標の枠」をオンにすると見られます
+- Polaris Planner 0.2.0 では、日、週、月、四半期、年のノートを、そこで選んだ形に合わせて作ります。「今の自分の形のまま」なら、自分のテンプレートか、なければ白紙で作り、何も足しません。「使わない」にした期間は、作らず、画面にも出しません。形は NoteDock ではなく、Polaris Planner の設定で選びます。初めて入れて、まだ形を選んでいないときは、NoteDock から Polaris Planner の形のノートを作りません。先に Obsidian でホームを開いて、形を選んでください
+- Polaris Planner 0.1.0、0.1.1、0.1.2 と、0.2.0 でまだ形を選んでいないあいだは、これまでのノートを見て、期間ごとの形を決めます。自分のテンプレートや白紙で書いてきた期間は、Obsidian で決めた場所と形で読み、作ります。リンクも自分の書式の名前になります。日のノートのテンプレートを決めていない人は、いちばん新しい日のノートに Polaris Planner の見出しがなければ、次の日のノートは白紙になります。0.1.x で、Obsidian の Polaris Planner のホームから作ったノートは、今までどおり Polaris Planner の形です
 - 前の日やあとの日のノートには、その日の目標だけが出て、仕事は出ません
 - 右の列のタスクの一覧は、「Today's tasks」「Upcoming tasks」「NoteDock tasks」（日本語の表示では「今日の仕事」「これからの仕事」「NoteDock のタスク」）に分かれます。前から `Tasks` フォルダーにあるタスクは、「NoteDock tasks」の下に今までどおり並びます
 - 仕事のチェックボックスを押すと、完了にしたり、元に戻したりできます。タスクのノートと、今日のノートの行の両方が変わります
 - 「+ Add task」（日本語の表示では「＋ 仕事を足す」）で、名前、プロジェクト、する日を決めて仕事を足せます。プロジェクトを選ぶと、その仕事がつながる目標が出ます
 - 「Make task」（日本語の表示では「タスクにする」）で作るタスクも、Polaris Planner の仕事になります。ノートは Polaris Planner のタスクのフォルダーにでき、行は `[[名前]]` のリンクに変わります。チャットで Claude に頼んだときも、同じ形で作るように伝えてあります
-- エディターの上の段の「今日のノート」のボタン、カレンダー、時間割は、Obsidian のデイリーノートと同じ場所のノートを使います。NoteDock で「デイリーノートの置き場」を決めていなくても動きます。新しいノートは Obsidian と同じテンプレートから作り、NoteDock がふだん先頭に入れるリンクの行は入れません。Polaris Planner 0.1.2 では、デイリーノートの場所の設定を変えていない人の今日のノートが、Obsidian のデイリーノートの設定の場所にあれば、そのノートを使います。その場合、毎日のノートは Obsidian で作ってください
-- 週、月、四半期、年のノートがまだないときは、「Create」（日本語の表示では「作る」）を押すか、カレンダーから開くと、その1枚だけを作ります
+- エディターの上の段の「今日のノート」のボタン、カレンダー、時間割は、Obsidian のデイリーノートと同じ場所のノートを使います。NoteDock で「デイリーノートの置き場」を決めていなくても動きます。新しいノートは Obsidian と同じテンプレートから作り、NoteDock がふだん先頭に入れるリンクの行は入れません。Polaris Planner 0.1.2 と 0.2.0 で、デイリーノートの場所の設定を変えていない人は、Obsidian のデイリーノートか Periodic Notes で決めた場所のノートを使います。まだなければ、NoteDock もその場所に作ります
+- 週、月、四半期、年のノートがまだないときは、「Create」（日本語の表示では「作る」）を押すか、カレンダーから開くと、その1枚だけを作ります。Polaris Planner 0.2.0 では、Periodic Notes でその期間がオンなら、そこで決めたフォルダーと名前を使います。0.1.x では、自分の形で書いてきた期間だけ、同じようにします。本文の `[[2027-W05]]` のような期間のリンクから作るときも同じです
+- 自分の形で書いている期間で、自分の場所と、Polaris Planner の計画のフォルダーの両方に、同じ期間のノートがあるときは、0.2.0 では自分の場所のほうを、0.1.x では計画のフォルダーのほうを読みます
 
 オンのあいだ、設定の画面の「Daily notes folder」は押せません。NoteDock で決めた置き場とテンプレートの設定は消えずに残り、オフに戻すとまた使います。`/notedock:setup` で決めるデイリーノートの置き場も、オンのあいだは使いません。
 
@@ -1011,7 +1027,9 @@ NoteDock は、デイリーノートを3つの場所で探します。月のフ�
 
 連動のために NoteDock がノートに書き込むのは、あなたがボタンやチェックボックスを押したときと、今日のノートを編集して保存したときだけです。保存のときは、行に付けたチェックと、タスクのノートの完了をそろえます。ほかのアプリで付けたチェックや、オフのあいだに付けたチェックが行だけに残っているときは、行もタスクも変えずに、どの仕事かを知らせます。ノートを開いたり、一覧を見たりしているだけでは書き込みません。`.obsidian` フォルダーの中は、読むだけで、書き換えません。
 
-Obsidian で同じノートに打っている途中なら、NoteDock は Obsidian の保存を待ってから書きます。今日のノートの行のチェックは1行ずつ付け、書いたあとも1秒ほど見ていて、消えていたら書き直します。画面のチェックは押したらすぐ変わりますが、ノートに書き終わるまでは、ふだんは2秒ほど、Obsidian で打っている途中なら長くて5秒ほどかかります。続けて何件も押したときや、タスクのノートと今日のノートの両方に打っているときは、もっとかかります。5件続けて押したときは、全部で約6秒、Obsidian で打っている途中では約11秒かかりました。書き終わる前に同じ仕事を押し直したら、あとに押したほうになります。途中で NoteDock を終了したときは、残りの行を書いてから終わります。
+Polaris Planner 0.2.0 で日のノートを「使わない」にした人と、まだ何も選んでいない人のデイリーノートには、NoteDock は書き込みません。「+ Add task」（日本語の表示では「＋ 仕事を足す」）を押しても、日のノートには書きません。仕事のノートを作り、まだ今日の仕事を選んでいない日は、そのとき今日の仕事として出ていたほかの仕事のノートにも「今日」の日付を入れます。
+
+Obsidian で同じノートに打っている途中なら、NoteDock は Obsidian の保存を待ってから書きます。今日のノートの行のチェックは1行ずつ付け、書いたあとも1秒ほど見ていて、消えていたら書き直します。画面のチェックは押したらすぐ変わりますが、ノートに書き終わるまでは、ふだんは2秒ほど、Obsidian で打っている途中なら長くて5秒ほどかかります。続けて何件も押したときや、タスクのノートと今日のノートの両方に打っているときは、もっとかかります。5件続けて押したときは、全部で約6秒、Obsidian で打っている途中では約11秒かかりました。書き終わる前に同じ仕事を押し直したら、あとに押したほうになります。途中で NoteDock を終了したときは、残りの行を書いてから終わります。Obsidian から離れずに打っている最中に NoteDock の書き込みが重なると、まれに文字が消えたり、文字の順番が入れ替わったりすることがあります。少し休んでまた打ち始めたときも同じです。
 
 まだ選んだ仕事がない日に今日の仕事を足すと、そのとき今日の仕事に出ていたものも、一緒に今日のノートに書きます。足した1つだけを書くと、ほかの仕事が今日から消えてしまうためです。
 
@@ -1032,6 +1050,8 @@ Polaris Planner の新しいバージョンが出て、目標の計算や、ノ�
 
 TaskNotes の設定で、項目の名前や状態の値を Polaris Planner の使うものと違う名前にしているときも、見るだけになります。日付の書式に月の名前が入っているなど、NoteDock が今日のノートの場所を決められないときも同じです。
 
+週のノートの書式が `gggg-[W]ww` のときも、NoteDock は名前を計算できません。Periodic Notes で書式を空にしていると、この書式になります。このときに止まるのは週のノートだけです。理由を出して作らないので、Obsidian で作ってください。
+
 ### オフに戻したとき
 
 オンのあいだに作ったノートは、ふつうのノートとしてそのまま残り、Obsidian では Polaris Planner の仕事のままです。NoteDock では、右の列のタスクの一覧から消え、今日のノートにリンクとチェックボックスが残ります。もう一度オンにすると、一覧に戻ります。
@@ -1040,7 +1060,7 @@ Polaris Planner を外したときは、連動が止まり、オフのときと�
 
 ### 確かめたこと
 
-作者は、架空の目標を入れた試し用の Vault を手元のブラウザーで開いて確かめました。目標と仕事の答えや、書き込んだあとのノートが、Polaris Planner 0.1.1 と 0.1.2 のプログラムと同じになることも、自動のテストで見ています。Mac の Obsidian 1.16.2 の実際の画面で、今日のノートに打ちながら仕事にチェックを付けることも12回試しました。12回とも、打った文字は残りました。チェックは11回付きました。残りの1回は、チェックが付く前に、打った文字で仕事の名前が変わったので、チェックを付けずにそのことを知らせました。日本語の変換はプログラムからの合図でまねたもので、本物の日本語入力では、まだ試していません。実際の Claude のデスクトップアプリと、Windows の画面でも、連動はまだ試していません。
+作者は、架空の目標を入れた試し用の Vault を手元のブラウザーで開いて確かめました。目標と仕事の答えや、書き込んだあとのノートが、Polaris Planner 0.1.1、0.1.2、0.2.0 のプログラムと同じになることも、自動のテストで見ています。NoteDock 0.1.21 と Polaris Planner 0.1.2 では、Mac の Obsidian 1.16.2 の実際の画面で、今日のノートに打ちながら仕事にチェックを付けることも12回試しました。12回とも、打った文字は残りました。チェックは11回付きました。残りの1回は、チェックが付く前に、打った文字で仕事の名前が変わったので、チェックを付けずにそのことを知らせました。日本語の変換はプログラムからの合図でまねたもので、本物の日本語入力では、まだ試していません。NoteDock 0.1.22 と Polaris Planner 0.2.0 は、Linux 版の Obsidian 1.16.2 と、配るものと同じ作り方の NoteDock の実行ファイルを、同じ Vault で同時に動かして試しました。Obsidian で打ち、NoteDock へ移って押し、すぐ戻って打つ使い方では、56回とも文字の消えと入れ替わりはありませんでした。わざと起きやすくした試しで、まだ文字が乱れた場面は、CHANGELOG に書いています。公開の前に、仮想の Mac（macOS 27.2）でも、Obsidian 1.16.2 と、Chrome で開いた NoteDock を一緒に動かしました。Obsidian で打ち、NoteDock へ移って押し、すぐ戻って打つ操作を20回して、文字と完了の印が全部残りました。Windows では、NoteDock 0.1.21 を公開する前に、Windows 11（ARM64）の Chrome で、連動をオンにして、仕事を足す、完了にする、外す操作ができることを確かめました。Mac の実際の Claude のデスクトップアプリでは、0.1.21 で今日の仕事が出る所までを見ています。0.1.22 で変えた所も、Windows 11（ARM64）の Chrome では、目標の枠を出したまま打つこと、完了と取り消し、自分の形の人のノート作り、期間のリンクからのノート作り、時間割の「次」を確かめました。Polaris Planner 0.1.2 のままの人と、まだ形を選んでいない人の動きも見ました。どれも、書いてあるとおりに動きました。0.1.22 で変えた所は、Claude のデスクトップアプリのパネル、x64 の Windows の画面、Intel の Mac では、まだ試していません。
 
 ## Obsidian や Notion から来た人へ
 

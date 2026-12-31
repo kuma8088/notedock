@@ -45,10 +45,13 @@ export function otherDailyOf({ otherDaily }, date) {
   return otherDaily && isPlainFormat(otherDaily.format) ? normalPath(`${otherDaily.folder}/${formatDate(date, '00:00', otherDaily.format)}.md`) : null
 }
 
+// 日のノートの場所から、その日付。名前の終わりが日付でない書式の人は、settings.dateAt（server/polaris.mjs の config が入れる）で引く。
+export const dayOfNote = (path, { dateAt }) => dateAt?.(path) ?? baseOf(path).slice(-10)
+
 // 日のノートの文 text で、予定を読む見出し。0.1.2 からは、候補（settings.headings）のうち予定が書いてあるものを使う。path は日のノートの場所。
 // settings.linked(行の文, path) は、予定がどの見出しにもないときに、タスクへのリンクだけの行を探すためのもの（server/polaris.mjs の linkedTask）。
 export function headingOf(text, path, settings) {
-  return (settings.headings && core.pickHeading(text, settings.headings, baseOf(path).slice(-10), settings.linked && ((body) => settings.linked(body, path)))) || settings.heading
+  return (settings.headings && core.pickHeading(text, settings.headings, dayOfNote(path, settings), settings.linked && ((body) => settings.linked(body, path)))) || settings.heading
 }
 
 // 読むときにそろえる：先頭の BOM と CRLF。
@@ -110,9 +113,10 @@ export function propsOf(text) {
 }
 
 // older なら 0.1.1 までと同じく、引用と囲み（>）の記号を外さずに読む。記号を、計算が知らない1文字に替えて渡し、答えで戻す。
-export function parseSheet(text, older = false) {
-  if (!older) return core.parseSheet(plainText(text))
-  return JSON.parse(JSON.stringify(core.parseSheet(plainText(text).replace(/^(\s*)>/gm, '$1\ue000'))).replaceAll('\ue000', '>'))
+// heading は、「ターゲット」の代わりに目標を書いている見出し（Polaris Planner の設定の goalHeadings）。
+export function parseSheet(text, older = false, heading = '') {
+  if (!older) return core.parseSheet(plainText(text), { heading })
+  return JSON.parse(JSON.stringify(core.parseSheet(plainText(text).replace(/^(\s*)>/gm, '$1\ue000'), { heading })).replaceAll('\ue000', '>'))
 }
 
 // 予定と「デイリータスクの選択」の行に、つながるタスクの場所（task）と、同じ仕事を見分ける名前（key）を付ける。
@@ -178,14 +182,15 @@ function plainTasks(rows, date) {
 
 // - settings：初めの設定（DEFAULTS）に data.json を重ねたもの
 // - known：Vault の全部のノートのパス（NFC）の Set。リンクの行き先を探すのに使う
-// - sheets：計画のフォルダーのノート [{ path, data（parseSheet の答え）, error }]。日のノートは入っていてもよい
+// - sheets：年から週までのノート [{ path, data（parseSheet の答え）, error, 期間・own・placed・old（place.mjs の sheetAs の答え。なければ、名前を期間とする） }]。日のノートは入っていてもよい
 // - projects・tasks：[{ path, props（propsOf の答え） }]
 // - daily：今日のノート { path, text }。なければ null
+// - questions：「質問型アクション」に書いた文
 // - date：つながりを出す日。today：今日。仕事はいつも今日のもの
-export function readPlanner({ settings, known, sheets, projects, tasks, daily, date, today }) {
+export function readPlanner({ settings, known, sheets, projects, tasks, daily, questions = daily ? core.readPractice(plainText(daily.text)).parts.質問型アクション : [], date, today }) {
   const sheetList = sheets
     .filter(({ path }) => !core.realDate(baseOf(path)))
-    .map(({ path, data, error = false }) => ({ path, name: baseOf(path), 期間: baseOf(path), data, error }))
+    .map(({ path, data, error = false, ...as }) => ({ path, name: baseOf(path), 期間: baseOf(path), ...as, data, error }))
     .sort((a, b) => a.path.localeCompare(b.path, 'ja')) // 同じ期間が2枚あっても、毎回同じほうを出す
   const byPath = {}
   for (const { path, props } of projects) {
@@ -211,6 +216,6 @@ export function readPlanner({ settings, known, sheets, projects, tasks, daily, d
     tasks: all,
     // 選んだのに、タスクとして読めないノート（「状態」がない、しまってある）。
     lost: [...new Set(rows.filter((row) => row.start === null && row.task && !ids.has(row.task)).map((row) => row.task))],
-    questions: core.readPractice(text).parts.質問型アクション,
+    questions,
   }
 }

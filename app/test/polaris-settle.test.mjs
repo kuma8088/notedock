@@ -613,3 +613,102 @@ test('画面の保存が、ノートの一瞬空になった所に当たって�
     assert.deepEqual([app.state(WRITE), app.marks('動画の構成')], ['完了', 'xx'])
   })
 })
+
+// 今日のノートの行だけにチェックが残り、仕事が未完了のままにならないこと。half は、保存の途中に見える中身。
+test('今日のノートを画面から保存したとき、仕事のノートがほかのアプリの保存の途中でも、仕事に写る', { concurrency: true }, async (t) => {
+  const tickAll = (text) => text.replaceAll('[ ] [[動画の構成', '[x] [[動画の構成').replace(/\[ \] (20:00 .*動画の構成)/, '[x] $1')
+  const blink = (app, half, ms) => {
+    const old = app.read(WRITE)
+    app.write(WRITE, half)
+    setTimeout(() => app.write(WRITE, `${old}打った`), ms)
+  }
+  const cases = []
+  for (const [name, half] of [['空', ''], ['途中まで', '---\n作成日: 2027-01-01\n']]) {
+    for (const ms of name === '空' ? [5, 60, 250, 500] : [5, 60, 250]) {
+      for (const done of [true, false]) {
+        cases.push([`${name}、${ms}ミリ秒、${done ? '付ける' : '外す'}`, async () => {
+          const app = await serve()
+          if (!done) assert.equal((await app.press(WRITE, true)).status, 200)
+          const url = `/api/note?path=${encodeURIComponent(DAY)}`
+          const note = (await app.request('GET', url)).body
+          blink(app, half, ms)
+          assert.equal((await app.request('PUT', url, { text: (done ? tickAll : untick('動画の構成'))(note.text), baseHash: note.hash, today: TODAY })).status, 200)
+          await until(() => app.state(WRITE) === (done ? '完了' : 'これから'))
+          await nap(1800)
+          assert.deepEqual([app.state(WRITE), app.marks('動画の構成'), app.read(WRITE).endsWith('打った')], done ? ['完了', 'xx', true] : ['これから', '__', true])
+          assert.deepEqual(await app.sync(), [])
+        }])
+      }
+    }
+  }
+  await together(t, cases)
+})
+
+test('仕事のノートが、0.3秒より前から空のままでも、中身が戻れば仕事に写る', async () => {
+  const app = await serve()
+  const old = app.read(WRITE)
+  app.write(WRITE, '')
+  savedAgo(app, WRITE, 1000)
+  assert.equal((await app.save(DAY, (text) => text.replaceAll('[ ] [[動画の構成', '[x] [[動画の構成').replace(/\[ \] (20:00 .*動画の構成)/, '[x] $1'))).status, 200)
+  // 保存の答えは、中身が戻るのを待たずに返る。
+  await nap(400)
+  app.write(WRITE, old)
+  await until(() => app.state(WRITE) === '完了')
+  assert.equal(app.marks('動画の構成'), 'xx')
+})
+
+test('仕事のノートの保存が終わるのを待っているあいだに、行を外す・仕事を押すと、あとの操作にそろう', { concurrency: true }, async (t) => {
+  const start = async () => {
+    const app = await serve()
+    const old = app.read(WRITE)
+    const [url, tick] = [`/api/note?path=${encodeURIComponent(DAY)}`, (text) => text.replace('- [ ] [[動画の構成を書く]]', '- [x] [[動画の構成を書く]]')]
+    const note = (await app.request('GET', url)).body
+    app.write(WRITE, '')
+    setTimeout(() => app.write(WRITE, old), 100)
+    assert.equal((await app.request('PUT', url, { text: tick(note.text), baseHash: note.hash, today: TODAY })).status, 200)
+    return app
+  }
+  await together(t, [['行を外して保存する', async () => {
+    const app = await start()
+    assert.equal((await app.save(DAY, untick('動画の構成'))).status, 200)
+    await nap(3500)
+    assert.deepEqual([app.state(WRITE), app.marks('動画の構成')], ['これから', '__'])
+  }], ['仕事を外す', async () => {
+    const app = await start()
+    await nap(150)
+    assert.deepEqual((await app.press(WRITE, false)).body, { done: false })
+    await nap(3500)
+    assert.deepEqual([app.state(WRITE), app.marks('動画の構成')], ['これから', '__'])
+  }], ['チェックを外して保存し、続けてほかの所を保存する', async () => {
+    const app = await serve()
+    assert.equal((await app.press(WRITE, true)).status, 200)
+    const old = app.read(WRITE)
+    app.write(WRITE, '')
+    assert.equal((await app.save(DAY, untick('動画の構成'))).status, 200)
+    app.write(WRITE, old)
+    assert.equal((await app.save(DAY, (text) => `${text}追記`)).status, 200)
+    await nap(3000)
+    assert.deepEqual([app.state(WRITE), app.marks('動画の構成'), app.read(DAY).endsWith('追記')], ['これから', '__', true])
+  }], ['見直すときに、今日のノートも保存の途中', async () => {
+    const app = await start()
+    const day = app.read(DAY)
+    await nap(200)
+    app.write(DAY, '')
+    setTimeout(() => app.write(DAY, day), 250)
+    await until(() => app.state(WRITE) === '完了')
+  }], ['連動をオフにする', async () => {
+    const app = await start()
+    fs.writeFileSync(path.join(app.vaultDir, 'settings.json'), JSON.stringify({ polaris: { link: false } }))
+    await nap(3500)
+    assert.equal(app.state(WRITE), 'これから')
+  }]])
+})
+
+test('ずっと空のままの仕事のノートには、行を付けて保存しても書かない', async () => {
+  const app = await serve()
+  app.write(WRITE, '')
+  savedAgo(app, WRITE, 60_000)
+  assert.equal((await app.save(DAY, (text) => text.replace('- [ ] [[動画の構成を書く]]', '- [x] [[動画の構成を書く]]'))).status, 200)
+  await nap(2500)
+  assert.deepEqual([app.read(WRITE), app.marks('動画の構成')], ['', 'x_'])
+})

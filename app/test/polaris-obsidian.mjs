@@ -51,6 +51,21 @@ export const core = PolarisPlanner.core
 export const { Home, Compass } = PolarisPlanner.views
 // 0.1.2 からの決まり（予定の見出しの候補、前からのデイリーノートの場所、中に持っているテンプレート）がある版か。
 export const NEWER = Boolean(core.pickHeading)
+// 0.2.0 からの決まり（期間ごとの形、目標の枠）がある版か。
+export const FORMS = Boolean(core.firstForm)
+
+// 0.2.0 は、起動のたびに前後3年分のノートの場所を1つずつ計算し、動いているあいだ覚える。台は毎回起動し直すので、そのまま流すと書き込みの試験だけで6分を超え、CI の時間の上限に届く。
+// 答えが引数だけで決まる2つの計算（pathAt と startOf）の答えを使い回す（週の始まりの設定は、試験の中で変えない）。
+for (const name of ['pathAt', 'startOf']) {
+  const own = PolarisPlanner.prototype[name]
+  if (!own) continue
+  const kept = new Map()
+  PolarisPlanner.prototype[name] = function (...args) {
+    const key = args.join('\n')
+    if (!kept.has(key)) kept.set(key, own.apply(this, args))
+    return kept.get(key)
+  }
+}
 
 // root の Vault を開いた Polaris Planner を返す。today は今日の日付。
 // writes に、このプラグインが作った・変えたファイルが入る。store は端末ごとの控え（localStorage）。
@@ -61,7 +76,14 @@ export function openPolaris(root, today, store = {}) {
     const name = disk.normalize('NFC')
     return { path: name, disk, basename: name.split('/').pop().replace(/\.md$/, ''), stat: { mtime: fs.statSync(path.join(root, disk)).mtimeMs } }
   }
+  // 一覧は、続けて聞かれるあいだ（次の await まで）使い回す。0.2.0 は、3年分の日のノートの場所を1つずつ聞く。
+  let listed = null
   const list = () => {
+    if (listed) return listed
+    queueMicrotask(() => { listed = null })
+    return (listed = walkVault())
+  }
+  const walkVault = () => {
     const out = []
     const walk = (dir) => {
       for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
@@ -90,12 +112,14 @@ export function openPolaris(root, today, store = {}) {
       const after = change(before)
       if (before !== after) {
         fs.writeFileSync(full(file), after)
+        listed = null
         writes.push(`変更 ${file.path}`)
       }
       return after
     },
     create: async (p, text) => {
       fs.writeFileSync(path.join(root, p), text, { flag: 'wx' })
+      listed = null
       writes.push(`作成 ${p}`)
       return get(p)
     },
@@ -139,9 +163,11 @@ export function openPolaris(root, today, store = {}) {
     saveLocalStorage: (key, value) => { store[key] = value },
   }
   const plugin = Object.create(PolarisPlanner.prototype)
+  const saved = json('plugins/polaris-planner/data.json', null) ?? {}
   return Object.assign(plugin, {
     app,
-    settings: { ...core.DEFAULTS, ...json('plugins/polaris-planner/data.json', {}), date: '' },
+    settings: { ...(plugin.filledIn?.(saved) ?? { ...core.DEFAULTS, ...saved }), date: '' },
+    saved: Object.keys(saved).length ? saved : null,
     sheets: new Map(),
     notes: new Map(),
     rows: [],
@@ -149,7 +175,24 @@ export function openPolaris(root, today, store = {}) {
     today: () => today,
     writes,
     store,
+    _loaded: true,
+    saveData: async () => {}, // 台の決め：設定のファイルは変えない
+    queue() {},
   })
+}
+
+// 0.2.0 で、人がホームか日のノートを開いたときと同じに、まだ保存していない初めの値を保存したことにする（greet）。
+export async function settleIn(plugin) {
+  if (!FORMS) return plugin
+  await plugin.decide()
+  if (plugin.settings.setup === '') await plugin.saveSettings()
+  return plugin
+}
+
+// 今日のノートを、ホームの「今日のノート」（openDaily）と同じ場所と型で作る。0.2.0 より前は makeNote だけ。
+export async function makeDailyOf(plugin, date) {
+  await plugin.loadSheets()
+  return (await settleIn(plugin)).makeNote(date)
 }
 
 // 見るだけで読ませる。タスクもノートも書き換えない。

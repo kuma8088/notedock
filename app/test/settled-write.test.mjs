@@ -127,13 +127,36 @@ test('ほかのアプリが2秒ごとに保存しているあいだは、保存�
   }
 })
 
-test('打っている途中かもしれないとき、次の保存が来なければ、2.5秒で待つのをやめて書く', async (t) => {
+test('打っている途中かもしれないとき、次の保存が来なければ、最後の保存から2.5秒で待つのをやめて書く', async (t) => {
   const app = setup(t, TEXT, { quiet: 1500 })
   app.write()
-  await app.at(2400)
+  await app.at(900)
   assert.equal(app.writes.length, 0)
-  await app.at(2600)
+  await app.at(1100)
   assert.equal(app.writes.length, 1)
+})
+
+// Obsidian は、画面を離れるとすぐ保存し、戻って打ち始めると、その2秒後に最初の自動の保存をする。NoteDock の書き込みに気づいて読むまでに
+// 0.2秒ほどかかり、その間に自動の保存が始まると、読んだ古い中身が画面に入って、打った文字が欠けたり、順番が入れ替わったりする。
+test('Obsidian で打つ → 離れて保存される → NoteDock で押す → 戻って打つ：打ち直して最初の自動の保存と、書き込みが重ならない', async (t) => {
+  const hits = []
+  for (const gap of [100, 500, 900, 1050, 1200, 1500, 1800, 2200, 2600, 2900, 3500]) {
+    await t.test(`保存の${gap}ミリ秒後に押す`, async (t) => {
+      for (let back = 400; back <= 2400; back += 100) {
+        await t.test(`押した${back}ミリ秒後に打ち始める`, async (t) => {
+          const app = setup(t, TEXT, { quiet: gap })
+          app.write()
+          const save = back + 2000
+          await app.at(save)
+          app.other((text) => `${text}打った`)
+          await app.at(save + 4000)
+          for (const { t: at } of app.writes) if (at <= save && save - at < 200) hits.push(`${gap}/${back}`)
+          assert.equal(app.read(), `${DONE}打った`)
+        })
+      }
+    })
+  }
+  assert.deepEqual(hits, [])
 })
 
 test('NoteDock の画面からの保存は、ほかのアプリの書き込みと取り違えない。続けて書くときの間はあける', async (t) => {
@@ -241,8 +264,8 @@ test('先に書くもの（after）が書き終わるまで待つ。書けなけ
       const { job } = app.writer.write(REL, (text) => text.replace('a', 'b'), { key: 'k', problem })
       let result
       app.writer.write('次.md', (text) => (text.includes('次') ? text : `${text}次\n`), { key: 'k', after: job }).settled.then((value) => { result = value })
-      await app.at(2000)
-      assert.equal(fs.readFileSync(path.join(app.root, '次.md'), 'utf8'), 'a\n', '1つ目は、2.5秒まで保存を待っている')
+      await app.at(900)
+      assert.equal(fs.readFileSync(path.join(app.root, '次.md'), 'utf8'), 'a\n', '1つ目は、最後の保存から2.5秒まで保存を待っている')
       await app.at(6000)
       assert.deepEqual([result, fs.readFileSync(path.join(app.root, '次.md'), 'utf8')], [state, text])
     })

@@ -1,6 +1,6 @@
 // scripts/vendor-polaris.mjs が作る。手で直さない。Polaris Planner（MIT、Copyright (c) 2026 EdgeShift）の計算のうち、NoteDock が使う部分。
-export const CORE_SHA256 = '4df8b613c017af1b9a898c26eab2d914e20c774a11b90a5fc6b4586f851f204c'
-export const COPIED_SHA256 = 'b9ffb7684de8721b4a9d641676a0a5c2b234d8dbdab173db8994fe7b43eedb4b'
+export const CORE_SHA256 = '1acb43bfa346e9afc58dce30058c5227e669bdf5a2a2e5f9f0d03cf20bcf545a'
+export const COPIED_SHA256 = '3d77fb0091e6b8eefc8e56b513100c40dff94f23288d3b86b1f332ca796594b2'
 
 const DEFAULTS = {
   sheetFolder: '01_計画', // 1年、四半期、月、週のノート。Periodic Notesのフォルダーと同じ
@@ -21,6 +21,15 @@ const DEFAULTS = {
   date: '', // 空なら本当の今日。デモの撮影だけで使う
   count: 3,
   style: 'question', // question：「私は、いつ、どこで、するか？」 plain：時刻と仕事
+  setup: '', // '' まだ決めていない、new 配るVaultの印、chosen 案内を終えた、closed 閉じた、kept 前から使っている人
+  forms: null, // 期間ごとのノートの形。{ 年, 四半期, 月, 週, 日 } の値は own（自分の形）、planner（このプラグインの形）、off（使わない）
+  frame: true, // 目標の枠
+  practiceSheet: false, // 実践設定シート
+  showProjects: false,
+  showMemos: false,
+  goalHeadings: {}, // 期間ごとの、目標を書いている見出しの名前。'' は「出さない」、null は「もう一度聞く」。書き換えるときは、新しい {} に入れ直す
+  asBefore: [], // 前の版（0.1.2）のまま作る期間。上げたときに入れ、その期間の形を選び直したら外す
+  told: false, // ホームの「選べるようになりました」を消したか
 };
 const list = v => [v].flat().filter(x => x !== null && x !== undefined && x !== '');
 const day = v => String(v ?? '').slice(0, 10);
@@ -129,30 +138,51 @@ const LABEL_ONLY = /^([^：:]+)[：:]$/; // 「仕事：」だけで、まだ中
 const label = v => String(v ?? '').normalize('NFKC').trim(); // 見出しとカテゴリーを比べるとき、全角と半角の違いを見ない
 const depth = line => [...line.match(/^\s*/)[0]].reduce((n, c) => n + (c === '\t' ? 4 : c === '　' ? 2 : 1), 0); // 字下げの深さ
 const unquote = line => line.replace(/^(\s*)(?:> ?)+(?:\[![^\]]+\][+-]?\s*)?/, '$1');
-function parseSheet(text) {
-  const body = String(text).replace(/^---\n[\s\S]*?\n---(\n|$)/, '').split('\n'), raw = {};
+const ASK = /^Q[.．]/; // ひな形の問いの文
+function sheetHead(line, wanted, inList) {
+  const m = line.match(/^(?:(\s*)(?:[-*+]|\d+[.)])\s+)?(#{1,6})(\s*)(.+?)\s*$/), listed = !!m && m[1] !== undefined;
+  if (!m || (listed && !m[3])) return null;
+  const name = partName(m[4]), part = wanted ? (name === partName(wanted) ? 'ターゲット' : name === 'ターゲット' ? '' : name) : name;
+  if (listed && !inList && !PARTS.includes(part)) return null;
+  return { part: PARTS.includes(part) ? part : '', deep: m[2].length, spaced: !!m[3], text: m[4], listed, pad: m[1] || '' };
+}
+function zones(lines, wanted = '') {
+  let key = '', deep = 0, inList = false, pad = 0, fence = '', at = -1;
+  const line0 = i => lines[i].replace(/\r$/, ''), top = lines.length && line0(0) === '---' ? lines.findIndex((x, i) => i && line0(i) === '---') : -1;
+  const out = lines.map((line, i) => {
+    if (i <= top) return { key: '' };
+    const f = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
+    if (fence) { if (f && f[1][0] === fence[0] && f[1].length >= fence.length && !f[2].trim()) fence = ''; return { key, code: true }; }
+    if (f && !(f[1][0] === '`' && f[2].includes('`'))) { fence = f[1]; at = i; return { key, code: true }; }
+    const head = sheetHead(line, wanted, key && inList);
+    if (head?.part) { key = head.part; deep = head.deep; inList = head.listed; pad = depth(head.pad); return { key, head, start: true }; }
+    const was = key;
+    if (head?.spaced ? head.deep <= deep : inList && line.trim() && depth(unquote(line)) <= pad) key = ''; // 箇条書きの中の見出しは、字下げが見出しの行まで戻ったら終わり
+    if (!key) inList = false;
+    return { key, head, closed: !key && head?.spaced ? was : '' };
+  });
+  return Object.assign(out, { open: fence ? at : -1 });
+}
+function parseSheet(text, { heading = '' } = {}) {
+  const body = String(text).split('\n'), raw = {}, zone = zones(body, heading);
   const groups = []; // ターゲットの中の見出し（仕事、勉強など）ごとに分ける
-  let key = '', deep = 0, fence = false, base = null, flat = false;
-  for (const raw1 of body) {
-    if (/^\s*(```|~~~)/.test(raw1)) { fence = !fence; continue; }
-    if (fence) continue;
-    const h = raw1.match(/^(#{1,6})(\s*)(.+?)\s*$/), line = unquote(raw1);
-    if (h) {
-      const name = partName(h[3]);
-      if (PARTS.includes(name)) { key = name; deep = h[1].length; raw[key] ||= []; continue; }
-      // 項目の中の小見出しでは、項目を終わらせない。空白のない # はタグなので、文として読む
-      if (h[2]) {
-        if (h[1].length <= deep) { if (key === 'ターゲット' && !groups.some(g => g.items.length)) flat = true; key = ''; }
-        else if (key === 'ターゲット') { groups.push({ name: headName(h[3]), items: [] }); base = null; }
-        else if (key === 'リバースプランニング') raw[key].push(`\u0001${h[3]}`); // 見出しで書いたリンクも読む
-        continue;
-      }
+  let base = null, flat = false;
+  for (const [i, raw1] of body.entries()) {
+    const { key, head: h, start, closed, code } = zone[i], line = unquote(raw1);
+    if (code) continue;
+    if (start) { raw[key] ||= []; continue; }
+    if (closed === 'ターゲット' && !groups.some(g => g.items.length)) flat = true;
+    // 項目の中の小見出しでは、項目を終わらせない。空白のない # はタグなので、文として読む
+    if (h?.spaced) {
+      if (key === 'ターゲット') { groups.push({ name: headName(h.text), items: [] }); base = null; }
+      else if (key === 'リバースプランニング') raw[key].push(`\u0001${h.text}`); // 見出しで書いたリンクも読む
+      continue;
     }
     if (!key) continue;
     raw[key].push(line);
     if (key !== 'ターゲット') continue;
     const text = line.replace(/^\s*(?:[-*+]|\d+[.)])(?:\s+(?:\[(?:[ xX]\]|.\](?=\s*\S))\s*)?|$)/, '').replace(/!\[\[[^\]]*\]\]/g, '').trim();
-    if (!text || /^(-{3,}|\*{3,})$/.test(text)) continue;
+    if (!text || ASK.test(text) || /^(-{3,}|\*{3,})$/.test(text)) continue;
     base ??= depth(line);
     if (depth(line) >= base + 2) continue; // 1行目より字下げした行は、細かい中身
     if (!groups.length) groups.push({ name: '', items: [] });
@@ -161,33 +191,35 @@ function parseSheet(text) {
   const item = line => line.replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[.\]\s+)?/, '').trim(), EMBED = /!\[\[([^\]|]+)[^\]]*\]\]/;
   const out = {};
   for (const k of PARTS) {
-    const lines = (raw[k] || []).map(item).filter(x => x && !/^([-*+]|-{3,}|\*{3,})$/.test(x)), image = lines.map(x => x.match(EMBED)?.[1]).find(Boolean) || '';
+    const lines = (raw[k] || []).map(item).filter(x => x && !ASK.test(x) && !/^([-*+]|-{3,}|\*{3,})$/.test(x)), image = lines.map(x => x.match(EMBED)?.[1]).find(Boolean) || '';
     const words = lines.map(x => x.replace(new RegExp(EMBED, 'g'), '').trim()).filter(Boolean);
     out[k] = { text: words.join(' '), image, lines: words };
   }
   out.groups = groups.filter(g => g.items.length); out.names = groups.map(g => g.name).filter(Boolean); out.flat = flat;
   // 「[[2027-Q1]]」の行と、その下に字下げした短期目標。リンクの先が、次の期間のシート
   out.steps = [];
-  let from = 0, inner = null, holder = '', deeper = null;
+  let from = 0, inner = null, holder = '', deeper = null, last = null, aside = false;
   for (const line of raw.リバースプランニング || []) {
-    const head = line[0] === '\u0001', text = item(head ? line.slice(1) : line).replace(/^\*\*(.+?)\*\*/, '$1'), last = out.steps[out.steps.length - 1], d = head ? -1 : depth(line);
+    const head = line[0] === '\u0001', text = item(head ? line.slice(1) : line).replace(/^\*\*(.+?)\*\*/, '$1'), d = head ? -1 : depth(line);
     const m = text.match(/^\[\[([^\]|]+)[^\]]*\]\]\s*[：:]?\s*(.*)$/);
-    if (!text || /^([-*+]|-{3,}|\*{3,})$/.test(text)) continue;
+    if (!text || ASK.test(text) || /^([-*+]|-{3,}|\*{3,})$/.test(text)) continue;
+    if (head) aside = !m; // リンクのない小見出し（References）の下では、期間の名前でないリンクを短期目標に数えない
+    const link = m ? m[1].split('/').pop() : '', skip = aside && (head || (m && !PERIOD.test(link) && !realDate(link)));
     const rest = m ? m[2].replace(/^（[^）]*）\s*[：:]?\s*/, '') : ''; // 「[[2027-W02]]（1/11〜1/17）」の日付は、短期目標ではない
     if (last?.link && d > from && !(m && from === -1)) {
       inner ??= d;
       if (d < inner + 2) { holder = text.match(LABEL_ONLY)?.[1] || ''; deeper = null; if (!holder) last.items.push(text); }
       else if (holder && d < (deeper ??= d) + 2) last.items.push(`${holder}：${text}`); // 「仕事：」の下に字下げして書いた短期目標
     } // もう1段下は、細かい中身
-    else { from = d; inner = null; holder = ''; out.steps.push(m ? { link: m[1].split('/').pop(), items: rest ? [rest] : [] } : { link: '', items: [text] }); }
+    else { from = d; inner = null; holder = ''; last = m ? { link, ...(m[1].includes('/') && { path: m[1].replace(/#.*$/, '').replace(/\.md$/, '') }), items: rest ? [rest] : [] } : { link: '', items: [text] }; if (!skip) out.steps.push(last); }
   }
   out.missing = PARTS.slice(0, 4).filter(k => !raw[k]);
   out.block = /^\s*(?:`{3,}|~{3,})\s*polaris-planner\s*\n\s*シート\s*$/m.test(String(text));
   return out;
 }
 function plan(sheets, date) {
-  const now = periods(date), find = key => sheets.find(x => String(x.期間) === key) || null;
-  const year = key => { const x = find(key); return x && x.data.missing.length < 4 ? x : null; }; // シートの見出しがない昔のノートは、年間計画として数えない
+  const now = periods(date), find = key => sheets.find(x => String(x.期間) === key) || null, written = x => !!x && x.data.missing.length < 4;
+  const year = key => { const x = find(key); return written(x) ? x : null; }; // シートの見出しがない昔のノートは、年間計画として数えない
   const all = { 年: year(now.年), 四半期: find(now.四半期), 月: find(now.月), 週: find(now.週) };
   // 12月に来年の計画を立てた人には、始まる前から来年のシートを出す
   if (!all.年 && date.slice(5, 7) === '12') {
@@ -197,12 +229,35 @@ function plan(sheets, date) {
   }
   // 1月1〜3日は、週の数え方では前の年の最後の週に入る。その週のシートがなければ、第1週を出す
   if (!all.週 && now.週.slice(0, 4) < now.年) all.週 = find(`${now.年}-W01`);
-  return all.年 ? all : null;
+  return Object.values(all).some(written) ? all : null;
 }
+const KINDS = ['年', '四半期', '月', '週', '日'];
+const kindOf = name => { const part = String(name).split('-')[1] || ''; return realDate(name) ? '日' : !PERIOD.test(name) ? '' : !part ? '年' : part[0] === 'Q' ? '四半期' : part[0] === 'W' ? '週' : '月'; };
+const firstDay = name => ({ 年: () => `${name}-01-01`, 四半期: () => `${around(name).down[0]}-01`, 月: () => `${name}-01`, 週: () => monday(name), 日: () => name })[kindOf(name)]();
+function namesAround(kind, year) {
+  const years = [year - 1, year, year + 1].map(String), months = years.flatMap(y => around(y).down.flatMap(q => around(q).down));
+  if (kind === '日') { const out = []; for (let d = `${years[0]}-01-01`; d <= `${years[2]}-12-31`; d = plus(d, 1)) out.push(d); return out; }
+  return { 年: years, 四半期: years.flatMap(y => around(y).down), 月: months, 週: months.flatMap(m => around(m).down) }[kind];
+}
+const hasBlock = (text, word) => new RegExp(`^\\s*(?:\`{3,}|~{3,})\\s*polaris-planner[ \\t]*\\r?\\n\\s*${word ? `${word}\\s*$` : '(?:`{3,}|~{3,})'}`, 'm').test(String(text));
+function isPlannerNote(text, kind) {
+  if (kind !== '日') return hasBlock(text, 'シート');
+  const heads = new Set(); eachLine(String(text), (raw, i, h) => { if (h) heads.add(practiceKey(h[2]) === PRACTICE[0] ? PRACTICE[0] : partName(h[2])); });
+  return heads.has(PRACTICE[0]) || hasBlock(text, '今日') || ['頭の中を書き出す', '今日の記録', '夜のひとこと'].every(x => heads.has(x)); // 3つは、配る日の型の見出し
+}
+const firstForm = ({ template = null, latest = null, count = 0, hasTemplate = false } = {}, kind) => ([template, latest].some(x => x !== null && isPlannerNote(x, kind)) ? 'planner' : count || hasTemplate ? 'own' : 'planner');
+const isNewcomer = (saved, { homeBlock = false, sheetBlock = false } = {}) => (saved?.setup ? saved.setup === 'new' : !saved && !homeBlock && !sheetBlock);
+function firstSettings({ saved, newcomer, found, practiceUsed = false }) {
+  const forms = Object.fromEntries(KINDS.map(kind => [kind, firstForm(found[kind], kind)])), old = !newcomer;
+  return { forms, autoMake: old && (saved?.autoMake ?? true), autoCopy: old && (saved?.autoCopy ?? true), frame: newcomer, practiceSheet: old && practiceUsed, showProjects: old, showMemos: old };
+}
+const byKind = (v, ok) => Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).filter(([k, x]) => KINDS.includes(k) && ok(x)));
 const same = (a, b) => String(a).replace(/[\s。、]/g, '') === String(b).replace(/[\s。、]/g, '');
-function above(sheet, sheets) {
+function above(sheet, sheets, all = sheets) {
+  const at = String(sheet.file?.path || '').replace(/\.md$/, '');
   for (const up of sheets) {
-    const step = up.data.steps.find(x => x.link === sheet.name);
+    const step = up.data.steps.find(x => (x.link === sheet.name || (x.link === sheet.期間 && !all.some(y => y.name === x.link))) // 自分の書式の名前（2027年1月）でも、期間の名前でも
+      && (x.path ? !at || at === x.path || at.endsWith(`/${x.path}`) : all.filter(y => y.name === x.link).length < 2 && (!sheet.vague || around(sheet.期間).up.includes(up.期間))));
     if (!step) continue;
     const goals = step.items.filter(x => !sheet.data.ターゲット.lines.some(y => same(x, y))).map(x => splitGoal(x, up.data.names)).filter(x => !sheet.data.ターゲット.lines.some(y => same(x.text, y)));
     return { sheet: up, empty: !step.items.length, goals, lacks: goals.map(x => x.text) };
@@ -215,32 +270,39 @@ function editLines(text, change) {
   if (out === before) return text; // 直すところがなければ、改行の混ざりもそのまま残す
   return crlf ? out.replace(/\n/g, '\r\n') : out;
 }
-function section(lines, name) {
-  let fence = false, start = -1, deep = 0;
-  for (let i = 0; i < lines.length; i++) {
-    if (/^\s*(```|~~~)/.test(lines[i])) { fence = !fence; continue; }
-    const h = !fence && lines[i].match(/^(#{1,6})\s*(.+?)\s*$/);
-    if (!h) continue;
-    if (start < 0) { if (partName(h[2]) === name) { start = i + 1; deep = h[1].length; } } else if (h[1].length <= deep) return { start, end: i, deep };
+function section(lines, name, heading = '') {
+  const zone = zones(lines, heading), from = zone.findIndex(x => x.start && x.key === name);
+  if (from < 0) return null;
+  let end = from + 1;
+  while (end < lines.length && zone[end].key === name && !zone[end].start) end++;
+  if (zone.open > from && zone.open < end) end = zone.open; // 閉じていないコードブロックの中には書かない
+  const { deep, listed, pad } = zone[from].head;
+  return { start: from + 1, end, deep, listed, pad, code: i => !!zone[i].code };
+}
+function emptyRow(lines, at, from, to, base = 0) {
+  for (let i = from, filled = false; i < to; i++) {
+    if (at.code(i) || !lines[i].trim()) continue;
+    if (!BARE.test(lines[i])) filled = true;
+    else if (depth(lines[i]) <= base || (!filled && /\[ \]/.test(lines[i]))) return i;
   }
-  return start < 0 ? null : { start, end: lines.length, deep };
+  return -1;
 }
 const BARE = /^\s*(?:(?:[-*+]|\d+[.)])\s*(?:\[ \]\s*)?)?$/, HEAD = /^#{1,6}\s+(.+?)\s*$/; // 空の行と、記号だけの行。「- [仮]」や「- [x]」は、人が入れたものなので空と見なさない
 const jp = d => `${Number(d.slice(5, 7))}月${Number(d.slice(8))}日（${'日月火水木金土'[new Date(d + 'T00:00:00Z').getUTCDay()]}）`;
 const trim = rows => { const out = [...rows]; while (out.length && !out[out.length - 1].trim()) out.pop(); return out; };
 const put = (lines, at, body) => [...lines.slice(0, at.start), '', ...trim(body.slice(Math.max(0, body.findIndex(x => x.trim())))), '', ...lines.slice(at.end)];
-function fillSteps(text, name) {
+function fillSteps(text, name, as = x => x) {
   return editLines(text, lines => {
     const at = section(lines, 'リバースプランニング');
-    if (!at) return null;
+    if (!at || at.listed) return null;
     const names = parseSheet(text).names, body = lines.slice(at.start, at.end).filter(x => !BARE.test(x)), down = [...around(name).down].reverse();
     if (body.length) return null; // 日付だけの行も、人が書いたもの
-    return put(lines, at, down.flatMap(x => (realDate(x) ? [`- [[${x}|${jp(x)}]]：`] : [`- [[${x}]]${x.includes('W') ? `（${span7(x)}）` : ''}`, ...(names.length ? names.map(n => `\t- ${n}：`) : ['\t- '])])));
+    return put(lines, at, down.flatMap(x => (realDate(x) ? [`- [[${as(x)}|${jp(x)}]]：`] : [`- [[${as(x)}]]${x.includes('W') ? `（${span7(x)}）` : ''}`, ...(names.length ? names.map(n => `\t- ${n}：`) : ['\t- '])])));
   });
 }
 function noTargets(text) {
   const lines = text.replace(/\r\n/g, '\n').split('\n'), at = section(lines, 'ターゲット');
-  return !!at && lines.slice(at.start, at.end).every(x => BARE.test(x) || HEAD.test(x));
+  return !!at && !at.listed && lines.slice(at.start, at.end).every(x => BARE.test(x) || HEAD.test(x));
 }
 function inherit(text, names) {
   if (!names.length || !noTargets(text) || String(parseSheet(text).names) === String(names)) return text;
@@ -248,18 +310,26 @@ function inherit(text, names) {
 }
 function addHeads(text, names) {
   const own = parseSheet(text).names, lacks = names.filter(n => !own.some(x => label(x) === label(n)));
-  return lacks.length ? editLines(text, lines => { const at = section(lines, 'ターゲット'); return at && put(lines, at, [...trim(lines.slice(at.start, at.end)), ...lacks.flatMap(n => ['', `${'#'.repeat(at.deep + 1)} ${n}`, '', '- [ ] '])]); }) : text;
+  return lacks.length ? editLines(text, lines => { const at = section(lines, 'ターゲット'); return at && !at.listed && put(lines, at, [...trim(lines.slice(at.start, at.end)), ...lacks.flatMap(n => ['', `${'#'.repeat(at.deep + 1)} ${n}`, '', '- [ ] '])]); }) : text;
 }
-function addGoals(text, goals) {
+function addGoal(lines, at, goal) {
+  const LISTED = /^(\s*)(?:[-*+]|\d+[.)])(?:\s|$)/, head = i => (at.listed ? sheetHead(lines[i], '', true) : lines[i].match(HEAD) && { text: lines[i].match(HEAD)[1] }), heads = [];
+  for (let i = at.start; i < at.end; i++) if (!at.code(i) && head(i)) heads.push(i);
+  const own = goal.group ? heads.find(i => label(headName(head(i).text)) === label(goal.group)) ?? at.start - 1 : at.start - 1, end = heads.find(i => i > own) ?? at.end;
+  const first = lines.slice(own + 1, end).find((x, i) => !at.code(own + 1 + i) && LISTED.test(x)), row = `${at.listed ? first?.match(LISTED)[1] ?? `${at.pad}\t` : ''}- [ ] ${goal.text}`, empty = emptyRow(lines, at, own + 1, end, depth(row));
+  if (empty >= 0) lines[empty] = row; else lines.splice(own + 1 + trim(lines.slice(own + 1, end)).length, 0, row);
+}
+function addGoals(text, goals, { heads: may = true, heading = '' } = {}) {
   return editLines(text, lines => {
     for (const goal of goals) {
-      const at = section(lines, 'ターゲット');
+      const at = section(lines, 'ターゲット', heading);
       if (!at) return null;
-      const heads = []; for (let i = at.start; i < at.end; i++) if (HEAD.test(lines[i])) heads.push(i);
+      if (!may || at.listed) { addGoal(lines, at, goal); continue; }
+      const heads = []; for (let i = at.start; i < at.end; i++) if (!at.code(i) && HEAD.test(lines[i])) heads.push(i);
       const head = goal.group ? heads.find(i => label(headName(lines[i].match(HEAD)[1])) === label(goal.group)) : at.start - 1, row = `- [ ] ${goal.text}`;
       if (head === undefined) { lines = put(lines, at, [...trim(lines.slice(at.start, at.end)), '', `${'#'.repeat(at.deep + 1)} ${goal.group}`, '', row]); continue; }
-      const end = heads.find(i => i > head) ?? at.end, empty = lines.slice(head + 1, end).findIndex(x => x.trim() && BARE.test(x));
-      if (empty >= 0) { lines[head + 1 + empty] = row; continue; }
+      const end = heads.find(i => i > head) ?? at.end, empty = emptyRow(lines, at, head + 1, end);
+      if (empty >= 0) { lines[empty] = row; continue; }
       const own = trim(lines.slice(head + 1, end));
       lines = [...lines.slice(0, head + 1), ...(own.length ? own : ['']), row, '', ...lines.slice(end)];
     }
@@ -278,12 +348,19 @@ function toMake(date, has, opened = '') {
 }
 const above1 = name => (realDate(name) ? [periods(name).週, ...around(periods(name).週).up] : around(name).up);
 const forget = (gone, name) => gone.filter(x => x !== name && !above1(x).includes(name));
-function dayLine(sheet, date) {
-  const own = sheet?.data.steps.flatMap(x => { const m = !x.link && x.items[0]?.match(/^(\d{1,2})月(\d{1,2})日(?:（.）)?\s*[：:]\s*(.+)$/); return x.link === date ? x.items : m && +m[1] === +date.slice(5, 7) && +m[2] === +date.slice(8) ? [m[3]] : []; });
+function dayLine(sheet, date, name = date) {
+  const own = sheet?.data.steps.flatMap(x => { const m = !x.link && x.items[0]?.match(/^(\d{1,2})月(\d{1,2})日(?:（.）)?\s*[：:]\s*(.+)$/); return x.link === date || x.link === name ? x.items : m && +m[1] === +date.slice(5, 7) && +m[2] === +date.slice(8) ? [m[3]] : []; });
   return (own || []).join('、').replace(/\[\[(?:[^\]|]+\|)?([^\]]+)\]\]/g, '$1');
 }
+function frameWord(at, text, sheets, nameOf = x => x) {
+  if (!at) return '';
+  const word = at.kind === '日' ? '今日' : 'シート', goal = x => !!x?.data.groups.length;
+  if (hasBlock(String(text).replace(/^\s*(?:> ?)+/gm, ''), word)) return '';
+  if (word === 'シート') { const year = around(at.name).up.at(-1) || at.name; return sheets.some(x => x.期間.startsWith(year) && (goal(x) || x.data.steps.some(y => y.items.length))) ? word : ''; }
+  return Object.values(plan(sheets, at.name) || {}).some(goal) || dayLine(sheets.find(x => x.期間 === periods(at.name).週), at.name, nameOf(at.name)) ? word : '';
+}
 const PERIOD = /^\d{4}(-Q[1-4]|-(0[1-9]|1[0-2])|-W(0[1-9]|[1-4]\d|5[0-3]))?$/;
-function problems(sheets, date) {
+function problems(sheets, date, { year = true } = {}) {
   const out = [], told = new Set(), wrong = x => !PERIOD.test(x.期間) && x.data.block && x.data.missing.length < 3, // 前からある、似た見出しのノートには何も言わない
     now = periods(date), isYear = x => /^\d{4}$/.test(x.期間);
   for (const x of sheets) {
@@ -295,10 +372,11 @@ function problems(sheets, date) {
     if (!told.has(x.期間) && sheets.some(y => y !== x && !y.error && y.期間 === x.期間)) {
       told.add(x.期間);
       say('同じ名前のノートが、別のフォルダーにもあります。どちらかを直してください');
-    } else if (!told.has('年') && !isYear(x) && !sheets.some(y => wrong(y) && y.期間.startsWith(now.年)) && [now.四半期, now.月, now.週].includes(x.期間) && x.期間.startsWith(now.年) && !sheets.some(y => y.期間 === now.年)) {
+    } else if (year && !x.own && !told.has('年') && !isYear(x) && !sheets.some(y => wrong(y) && y.期間.startsWith(now.年)) && [now.四半期, now.月, now.週].includes(x.期間) && x.期間.startsWith(now.年) && !sheets.some(y => y.期間 === now.年)) {
       told.add('年');
       say(`1年のノート「${now.年}」がありません`);
     }
+    if (x.own || (x.their && !x.data.block)) continue;
     if (x.data.flat) say('ターゲットを分ける見出しは、「### 仕事」のように、「ターゲット」より # を1つ多くしてください');
     if (x.data.missing.length) say(`見出し${x.data.missing.map(k => `「${k}」`).join('')}が見つかりません`);
   }
@@ -517,6 +595,7 @@ function readPractice(text) {
   });
   return { parts: out, rows: rows.filter(row => !row.group), at };
 }
+const hasSheet = text => { const { at } = readPractice(text || ''); return PRACTICE.slice(1).some(k => at[k]); };
 function matchQuestions(items, lines, others = []) {
   const map = new Map(), rest = [], free = [], left = () => items.filter(i => !map.has(i.id));
   for (const x of lines) {
@@ -681,6 +760,21 @@ function pause(row, { projects, tasks, today, before, after, from, to }) {
   if (out.now && realDate(limit)) { out.limit = limit; out.inTime = out.now <= limit; }
   return out;
 }
+const PRACTICE_SHEET = PRACTICE.slice(1).map(x => `## ${x}\n\n- \n`).join('\n'); // 別のノートに書く実践設定シート。今日の仕事は、予定の行と仕事のノートから読むので、選ぶ欄は入れない
+const CHOICES = { own: '今の自分の形のまま', planner: 'Polaris Planner の形', off: '使わない' };
+const FEATURES = [
+  ['frame', '目標の枠', 'デイリーノートと計画のノートの上に、今年から今週までの目標を出します。ファイルには書きません'],
+  ['practiceSheet', '実践設定シート', '障害コントラストや質問型アクションなどの欄を、別のノートに書きます。デイリーノートには入りません'],
+  ['autoMake', 'ノートを先に作る', '目標を書いたときに、下の期間のノートをまとめて作ります。オフなら、開いたときに作ります'],
+  ['autoCopy', '目標を下の期間へ写す', '年の目標を四半期へ、四半期の目標を月へと、空の欄に写します'],
+  ['showProjects', 'プロジェクトの一覧', 'ホームに、進んでいる仕事の一覧を出します'],
+  ['showMemos', '最近のメモ', 'ホームに、新しいメモを4件まで出します'],
+];
+function headsOf(text) {
+  const out = [];
+  eachLine(String(text), raw => { const m = raw.match(/^\s*(?:(?:[-*+]|\d+[.)])\s+)?(#{1,6})\s+(.+?)\s*$/), t = m && words(m[2].replace(/<%[\s\S]*?%>/g, '')); if (t) out.push({ raw: m[2], text: t, deep: m[1].length }); });
+  return out;
+}
 const HM = '(?:(\\d{1,2})(?:[:：.]?([0-5]\\d))?\\s?([ap])m(?!\\w)|([0-2]?\\d)[:：.]([0-5]\\d)(?![\\d:：]|\\.\\d))';
 const SLOT = new RegExp(`${HM}(?:\\s*(?:[-–—〜～~]|から)\\s*${HM}(?:まで)?)?`, 'i');
 const SOFT = /^\s*(?:まで|より|から|以降|以内|ごろ|頃|過ぎ|前に|に(?!ん)|の(?!り)|は(?!が|み)|を|へ)/; // 「12/30 の」「16:59 までに」。時刻や日付が文の一部で、予定の始まりではない
@@ -813,9 +907,16 @@ const TEMPLATES = {
   '08_テンプレート/四半期.md': "[[{{date:YYYY}}]]\n\n```polaris-planner\nシート\n```\n\n## ターゲット\n\n### 仕事\n\n- [ ] \n\n### 勉強\n\n- [ ] \n\n### プライベート\n\n- [ ] \n\n## 重要度チェック\n\n\n## 具象イメージング\n\n\n## リバースプランニング\n\n- \n",
   '08_テンプレート/月間.md': "[[{{date:YYYY-[Q]Q}}]] [[{{date:YYYY}}]]\n\n```polaris-planner\nシート\n```\n\n## ターゲット\n\n### 仕事\n\n- [ ] \n\n### 勉強\n\n- [ ] \n\n### プライベート\n\n- [ ] \n\n## 重要度チェック\n\n\n## 具象イメージング\n\n\n## リバースプランニング\n\n- \n",
   '08_テンプレート/週間.md': "[[{{thursday:YYYY-MM}}]] [[{{thursday:YYYY-[Q]Q}}]] [[{{thursday:YYYY}}]]\n\n```polaris-planner\nシート\n```\n\n## ターゲット\n\n### 仕事\n\n- [ ] \n\n### 勉強\n\n- [ ] \n\n### プライベート\n\n- [ ] \n\n## 重要度チェック\n\n\n## 具象イメージング\n\n\n## リバースプランニング\n\n- [[{{sunday:YYYY-MM-DD}}|{{sunday:M月D日}}（日）]]：\n- [[{{saturday:YYYY-MM-DD}}|{{saturday:M月D日}}（土）]]：\n- [[{{friday:YYYY-MM-DD}}|{{friday:M月D日}}（金）]]：\n- [[{{thursday:YYYY-MM-DD}}|{{thursday:M月D日}}（木）]]：\n- [[{{wednesday:YYYY-MM-DD}}|{{wednesday:M月D日}}（水）]]：\n- [[{{tuesday:YYYY-MM-DD}}|{{tuesday:M月D日}}（火）]]：\n- [[{{monday:YYYY-MM-DD}}|{{monday:M月D日}}（月）]]：\n\n## デイリータスク\n\n- \n",
-  '08_テンプレート/デイリーノート.md': "[[{{date:GGGG-[W]WW}}]]\n\n```polaris-planner\n今日\n```\n\n## 頭の中を書き出す\n\n- \n\n## 実践設定シート\n\n### デイリータスクの選択\n\n- [ ] \n\n### 障害コントラスト\n\n- \n\n### 障害フィックス\n\n- \n\n### 質問型アクション\n\n```polaris-planner\n実践設定\n```\n\n- \n\n### 現実イメージング\n\n- \n\n### 固定式ビジュアルリマインダー\n\n- \n\n## 今日の予定\n\n- [ ] \n\n## 今日の記録\n\n- \n\n## 夜のひとこと\n\n- \n",
+  '08_テンプレート/デイリーノート.md': "[[{{date:GGGG-[W]WW}}]]\n\n## 頭の中を書き出す\n\n- \n\n## 今日の予定\n\n- [ ] \n\n## 今日の記録\n\n- \n\n## 夜のひとこと\n\n- \n",
   '08_テンプレート/プロジェクト.md': "---\nカテゴリー:\n状態: 進行中\n並び:\nひとこと:\n期限:\n全体の量:\n単位:\n量の名前:\n時刻:\n場所:\n---\n\n```polaris-planner\nプロジェクト\n```\n\n## 何のため\n\n%% なぜやるのか。1年のシートのどの目標につながるか %%\n\n## 終わったと言える状態\n\n%% 何がどうなったら終わりか。1行に1つ %%\n\n- [ ] \n\n## 進め方\n\n%% 大きな区切りを4〜7個、日付の順に。例：1月9日　1本目の動画を公開する %%\n\n- [ ] \n\n## 決めたこと\n\n%% 日付　決めたこと。理由 %%\n\n- \n\n## 資料とメモ\n\n%% ノートへのリンクと、何が書いてあるか %%\n\n- \n\n## 作業の記録\n\n%% 新しいものを上に。例：2027-01-09　本人の話　したこと。次にすること %%\n\n- \n\n## つまずいたこと\n\n%% 何で止まったか。次はどうするか %%\n\n- \n",
 };
+const OLD_DAILY = "[[{{date:GGGG-[W]WW}}]]\n\n```polaris-planner\n今日\n```\n\n## 頭の中を書き出す\n\n- \n\n## 実践設定シート\n\n### デイリータスクの選択\n\n- [ ] \n\n### 障害コントラスト\n\n- \n\n### 障害フィックス\n\n- \n\n### 質問型アクション\n\n```polaris-planner\n実践設定\n```\n\n- \n\n### 現実イメージング\n\n- \n\n### 固定式ビジュアルリマインダー\n\n- \n\n## 今日の予定\n\n- [ ] \n\n## 今日の記録\n\n- \n\n## 夜のひとこと\n\n- \n";
+const oldWay = (settings, kind) => (settings.setup ? Array.isArray(settings.asBefore) && settings.asBefore.includes(kind) : true);
+const builtIn = (path, settings) => (path === DEFAULTS.dailyTemplate && oldWay(settings, '日') && (!settings.setup || settings.practiceSheet) ? OLD_DAILY : TEMPLATES[path] ?? null);
+const PLACES = {
+  年: ['yearly', 'YYYY/YYYY', '年間', 'YYYY'], 四半期: ['quarterly', 'YYYY/[01_四半期]/YYYY-[Q]Q', '四半期', 'YYYY-[Q]Q'], 月: ['monthly', 'YYYY/[02_月]/YYYY-MM', '月間', 'YYYY-MM'],
+  週: ['weekly', 'GGGG/[03_週]/GGGG-[W]WW', '週間', 'gggg-[W]ww'], 日: ['daily', DEFAULTS.dailyFormat, 'デイリーノート', 'YYYY-MM-DD'],
+};
 
-const core = { DEFAULTS, TEMPLATES, above, addGoals, addHeads, applySchedule, around, chain, clockText, complete, dayLine, fill, fillSteps, inherit, isPlan, lineDone, matchQuestions, monday, nameError, noTargets, parseSheet, past, periods, pickHeading, pickToday, plan, problems, question, readPractice, readSchedule, realDate, reopen, settled, sidesOf, span, tick, visible, winner }
+const core = { CHOICES, DEFAULTS, KINDS, PLACES, TEMPLATES, above, addGoals, addHeads, applySchedule, around, builtIn, byKind, chain, clockText, complete, dayLine, fill, fillSteps, firstDay, firstForm, firstSettings, frameWord, hasBlock, inherit, isNewcomer, isPlan, isPlannerNote, kindOf, lineDone, matchQuestions, monday, nameError, namesAround, noTargets, oldWay, parseSheet, past, periods, pickHeading, pickToday, plan, plus, problems, question, readPractice, readSchedule, realDate, reopen, settled, sidesOf, span, tick, visible, winner }
 export { core, clock, title, label, day, num, blank, usual, isDone }
