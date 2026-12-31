@@ -246,3 +246,17 @@ test('帯の色：タグの決まりはエディターと同じ（大文字小�
   assert.equal(entryTagColor(entries[1], table), null)
   assert.equal(entryTagColor(entries[2], table), 'purple')
 })
+
+test('次の予定：もう終えた予定（[x]）は飛ばし、まだの予定のうちいちばん近いものを出す', () => {
+  const pick = (text, minute) => {
+    const { next, until } = timelineNow(parseTimeline(text).entries, minute)
+    return [next.map((e) => e.title), until]
+  }
+  const at = 8 * 60
+  assert.deepEqual(pick('# Today\n- [x] 10:00 - 11:00 会議\n- [ ] 13:00 - 14:00 資料', at), [['資料'], 300])
+  assert.deepEqual(pick('# Today\n- [x] 10:00 - 11:00 会議\n- [ ] 10:00 - 10:30 電話', at), [['電話'], 120], '同じ時刻なら、まだのほうだけ')
+  assert.deepEqual(pick('# Today\n- [x] 10:00 - 11:00 会議', at), [[], null])
+  assert.deepEqual(pick('# Today\n- [ ] 10:00 - 11:00 会議\n- 12:00 昼', at), [['会議'], 120], 'チェックを外せば、また出る')
+  // 今やっている予定は、終えていても今のまま出す。
+  assert.equal(timelineNow(parseTimeline('# Today\n- [x] 7:00 - 9:00 朝').entries, at).current.length, 1)
+})

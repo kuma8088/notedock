@@ -16,7 +16,9 @@ export const SETTLE_TIMING = Object.freeze({
   after: 300, // ほかのアプリが書いた直後に、読むのも書くのも待つ時間
   typingFrom: 1000, // ほかのアプリの最後の書き込みから、この時間を過ぎて
   typingTo: 3000, // この時間までなら、打っている途中とみなす
-  typingWait: 2500, // 次の書き込みを待つ長さの上限
+  // 次の書き込みを待つ長さの上限。頼まれたときからではなく、ほかのアプリの最後の書き込みから数える。打ち続けていれば、次の保存は最後の保存の2秒後に来る。
+  // 頼まれたときから数えると、離れて（そこで保存される）NoteDock で押し、戻って打ち始めた人の、最初の自動の保存とちょうど重なる。
+  typingWait: 2500,
   watch: 1000, // 書いたあと、残っているかを見る長さ
   limit: 10_000, // ほかのアプリが休まず書き続けていて、読むことも書くこともできないときに、あきらめるまでの時間
   poll: 50,
@@ -177,7 +179,7 @@ export function createSettledWriter(root, { backups, timing = SETTLE_TIMING, now
   // 今書いてよいなら 0。まだなら、待つ時間。
   function waitFor(note) {
     const since = now() - note.othersAt
-    if (note.waitUntil === null && since > timing.typingFrom && since < timing.typingTo) note.waitUntil = now() + timing.typingWait
+    if (note.waitUntil === null && since > timing.typingFrom && since < timing.typingTo) note.waitUntil = note.othersAt + timing.typingWait
     return Math.max(timing.gap - (now() - note.wroteAt), note.waitUntil === null ? 0 : note.waitUntil - now())
   }
 

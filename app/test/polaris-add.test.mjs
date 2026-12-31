@@ -9,7 +9,7 @@ import { createApp } from '../server/app.mjs'
 import { t } from '../src/i18n/index.mjs'
 import { propsOf } from '../src/polaris/read.mjs'
 import { nameProblem } from '../src/polaris/view.mjs'
-import { core as real, openPolaris, readPolaris } from './polaris-obsidian.mjs'
+import { FORMS, core as real, openPolaris, readPolaris } from './polaris-obsidian.mjs'
 import { LAYOUT, NOW, TODAY, polarisNotePath, polarisVaultFiles, readTree, writePolarisVault } from './polaris-vault.mjs'
 import { AT_ONCE } from './settle-timing.mjs'
 import { closeOnExit, makeTempDir } from './tmp.mjs'
@@ -196,7 +196,7 @@ test('足さない：名前、同じ名前、プロジェクト、日付、今�
     [{}, { title: '動画の構成を書く' }, 'polaris.name.taken'], [{}, { title: '動画づくり' }, 'polaris.name.taken'], [{}, { title: '動画づくり'.normalize('NFD') }, 'polaris.name.taken'],
     [{}, { project: '02_プロジェクト/ない.md' }, 'polaris.add.project'], [{}, { project: '../外.md' }, 'polaris.add.project'], [{}, { project: '03_タスク/動画の構成を書く.md' }, 'polaris.add.project'],
     [{ files: { [DAY]: null }, settings: { 'plugins/periodic-notes/data.json': { daily: { enabled: true, folder: '01_計画', format: 'YYYY/[04_日]/YYYY-MM-DD', template: 'ない' } } } }, {}, 'polaris.make.template', 'polaris.add.none'],
-    [{ files: { [DAY]: null }, settings: { 'plugins/periodic-notes/data.json': { daily: { enabled: true, folder: '日誌', format: 'YYYY-MM-DD' } } } }, {}, 'polaris.place.periodic', 'polaris.add.none'],
+    [{ layout: { dailyFolder: '自分の日誌' }, files: { [polarisNotePath('daily', TODAY, { dailyFolder: '自分の日誌' })]: null }, settings: { 'plugins/periodic-notes/data.json': { daily: { enabled: true, folder: '日誌', format: 'YYYY-MM-DD' } } } }, {}, 'polaris.place.periodic', 'polaris.add.none'],
     [{ files: { [DAY]: null, [`90_日誌/${TODAY}.md`]: 'x' } }, {}, 'polaris.add.elsewhere'],
     [{ files: locked }, {}, 'polaris.add.locked'],
     [{ files: { [DAY]: '### デイリータスクの選択\n\n```\n- [ ] \n' } }, {}, 'polaris.add.locked'],
@@ -339,7 +339,9 @@ test('カレンダーから：週のノートがなければ、聞くための�
 test('作らない：ほかの場所にだけ同じ名前、許していない書式、名前や場所の食い違い、テンプレートがない、見るだけ、オフ。何も書かない', async () => {
   const weekly = (value) => ({ settings: { 'plugins/periodic-notes/data.json': { weekly: { enabled: true, folder: '01_計画', format: 'GGGG/[03_週]/GGGG-[W]WW', ...value } } } })
   const cases = [
-    [weekly({ format: 'GGGG/MMMM/GGGG-[W]WW' }), 'polaris.place.format'], [weekly({ format: 'GGGG-[w]WW' }), 'polaris.place.period'], [weekly({ folder: '週' }), 'polaris.place.period'],
+    [weekly({ format: 'GGGG/MMMM/GGGG-[W]WW' }), 'polaris.place.format'],
+    // 0.2.0 からは、Periodic Notes の場所と名前で作る（test/polaris-forms.test.mjs が本物と比べる）。
+    ...(FORMS ? [] : [[weekly({ format: 'GGGG-[w]WW' }), 'polaris.place.period'], [weekly({ folder: '週' }), 'polaris.place.period']]),
     [weekly({ template: 'ない' }), 'polaris.make.template'], [{ files: { '08_テンプレート/週間.md': '{{monday:dddd}}' } }, 'polaris.place.format'],
     [{ settings: { 'plugins/polaris-planner/main.js': 'x' } }, 'polaris.make.obsidian', 'polaris.readonly.version'],
     [{ settings: { [HOW]: { fieldMapping: {} } } }, 'polaris.make.obsidian', 'polaris.readonly.tasknotes'],

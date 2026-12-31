@@ -1,13 +1,18 @@
 // 今日のノートの「今日」のブロックを、目標から今日の仕事までの部品にして見せる（「Polaris Planner と連動」がオンのときだけ）。
+// ブロックのない日のノートには、同じ部品を目標の枠として、プロパティの後に重ねる（frame）。
 // 並べるものは todayModel が決め（DOM に触らない）、PolarisWidget は描くだけ。文書は変えない。
 // 中身は GET /api/polaris?date= の答え（src/polaris/view.mjs）。目標と仕事の文は、ノートと Polaris Planner の文のまま。
 import { WidgetType } from '@codemirror/view'
 
 import { t } from '../i18n/index.mjs'
 import { encodePathPart, normalizeKey } from '../links.mjs'
+import { core } from './core.generated.mjs'
 
 // コードのかたまりが「今日」のブロックか。Polaris Planner と同じく、中身の前後の空白は見ない。
 export const isTodayBlock = (lang, body) => lang === 'polaris-planner' && body.trim() === '今日'
+
+// ノートの文に「今日」のブロックがあるか。あれば目標の枠を出さない。Polaris Planner の frameWord と同じ見方で、引用の中のものと、書いている途中のものも数える。
+export const hasTodayBlock = (text) => text.includes('polaris-planner') && core.hasBlock(text.replace(/^\s*(?:> ?)+/gm, ''), '今日')
 
 // 部品と右の列の行に出す仕事。check は 'on'（押せる）、'off'（見るだけ）、null（繰り返し。チェックの代わりに「開く」を出す）。
 export function taskRow(task, { canCheck = false } = {}) {
@@ -201,37 +206,78 @@ export function drawToday(node, model, act) {
   if (model.empty) node.append(el('p', 'polaris-note', model.empty))
 }
 
-// 部品の中の、押すものの上か（余白を押したときは、Mermaid の図と同じくカーソルが入って元の文字が見える）。
-export const onPolarisPart = (target) => Boolean((target?.closest ? target : target?.parentElement)?.closest?.('.cm-polaris :is(a, button, input, li)'))
+// 部品の中の、押すものの上か（余白を押したときは、Mermaid の図と同じくカーソルが入って元の文字が見える）。枠には元の文字がないので、余白でもカーソルを動かさない。
+export const onPolarisPart = (target) => Boolean((target?.closest ? target : target?.parentElement)?.closest?.('.cm-polaris.is-frame, .cm-polaris :is(a, button, input, li)'))
 
+// 右の列に「入れる」を出す日のノートか。daily は GET /api/polaris?date= の答えの daily。日を使わない人には、もうある日のノートにも出さない。
+// 日が自分の形の人（own）にも出さない。押すと、自分の形のノートに Polaris Planner のブロックが入るため。
+export const offersBlock = ({ path, frame, problem, own }) => path !== null && !frame && !own && problem?.key !== 'polaris.place.off'
+
+// 枠の高さが変わっても、下で書いている行と、枠より下を見ている人の画面を動かさない。
+// いちばん上を見ている人には、枠が見えるままにする（Polaris Planner の Frames と同じ）。
+// エディターも自分で合わせることがある（打った直後は合わせない）ので、エディターが高さを測り終えてから、残ったずれだけを直す。
+// 描く前に続けて変わったときは、初めに控えた位置をもとに、1回だけ直す。
+const waiting = new WeakSet()
+function keepWriting(dom, view, change) {
+  if (waiting.has(view)) return change()
+  const box = view.scrollDOM
+  const edge = box.getBoundingClientRect().top
+  const keep = box.scrollTop > 0 && (view.hasFocus || dom.getBoundingClientRect().bottom <= edge)
+  const topOf = (line) => line.getBoundingClientRect().top
+  // 目印は、枠より下で画面に見えている行。描き直されて外れることがあるので、いくつか控える。
+  const lines = keep ? [...dom.parentElement.children].filter((line) => line !== dom && line.getBoundingClientRect().bottom > Math.max(edge, dom.getBoundingClientRect().bottom)).slice(0, 20).map((line) => ({ line, top: topOf(line) })) : []
+  change()
+  if (!lines.length) return
+  waiting.add(view)
+  const settle = () => {
+    waiting.delete(view)
+    const seen = lines.find(({ line }) => line.isConnected)
+    const moved = seen ? topOf(seen.line) - seen.top : 0
+    if (Math.abs(moved) > 1) box.scrollTop += moved
+  }
+  // read の中で直すと、そのあとでエディターも合わせて二重になる。測り終えてから、描く前に直す。
+  view.requestMeasure({ read: () => queueMicrotask(settle) })
+}
+
+// frame は、ブロックの代わりではなく、目標の枠として出すとき true。
 // actionsOf(view) は、押したときの操作（preview.mjs が noteContext から取り出す）。部品には関数を持たせず、押したときに読む。
 export class PolarisWidget extends WidgetType {
-  constructor(model, actionsOf) {
+  constructor(model, actionsOf, frame = false) {
     super()
+    this.frame = frame
     this.model = model
     this.actionsOf = actionsOf
     this.drawn = JSON.stringify(model)
   }
   eq(other) {
-    return other.drawn === this.drawn
+    return other.drawn === this.drawn && other.frame === this.frame
   }
   draw(node, view) {
     const act = (name) => (...args) => this.actionsOf(view)[name]?.(...args)
     drawToday(node, this.model, { open: act('open'), add: act('add'), make: act('make'), check: act('check') })
   }
   toDOM(view) {
-    const node = el('div', 'cm-polaris')
+    const node = el('div', this.frame ? 'cm-polaris is-frame' : 'cm-polaris')
     // チェックの枠のまわりを押したときに、本文にフォーカスが移って部品が文字に戻らないようにする。
     node.addEventListener('mousedown', (event) => {
       if (onPolarisPart(event.target) && !event.target.closest('button, input:enabled')) event.preventDefault()
     })
     this.draw(node, view)
-    return node
+    if (!this.frame) return node
+    // 本文との間は、外側の箱の余白（padding）で空ける。部品に上下の margin があると、エディターが行の位置を取り違え、押した所と違う行にカーソルが入る。
+    const outer = el('div', 'cm-polaris-frame')
+    outer.append(node)
+    return outer
   }
   // 中身だけが変わったとき。部品の中にあったフォーカスは、同じものに戻す。
-  updateDOM(node, view) {
+  updateDOM(dom, view) {
+    // 枠とブロックでは箱の作りが違うので、使い回さない。
+    if ((dom.className === 'cm-polaris-frame') !== this.frame) return false
+    const node = this.frame ? dom.firstChild : dom
     const key = node.contains(document.activeElement) ? document.activeElement.dataset.key : undefined
-    this.draw(node, view)
+    const redraw = () => this.draw(node, view)
+    if (this.frame) keepWriting(dom, view, redraw)
+    else redraw()
     if (key !== undefined) [...node.querySelectorAll('[data-key]')].find((item) => item.dataset.key === key)?.focus({ preventScroll: true })
     view.requestMeasure()
     return true

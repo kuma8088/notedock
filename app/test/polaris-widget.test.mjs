@@ -11,9 +11,10 @@ import { scanVault } from '../server/paths.mjs'
 import { createPolaris } from '../server/polaris.mjs'
 import { setLanguage } from '../src/i18n/index.mjs'
 import { noteMarkdown } from '../src/markdown-ext.mjs'
+import { isPlanNote, periodLinkName } from '../src/periodic.mjs'
 import { polarisFolds, sideModel } from '../src/polaris/side.mjs'
-import { PolarisWidget, drawToday, onPolarisPart, projectChoices, todayModel } from '../src/polaris/widget.mjs'
-import { noteContext, polarisField, previewField, setMode, setPolaris, todayBlocks } from '../src/preview.mjs'
+import { PolarisWidget, drawToday, offersBlock, onPolarisPart, projectChoices, todayModel } from '../src/polaris/widget.mjs'
+import { noteContext, polarisField, previewField, setComposing, setMode, setPolaris, todayBlocks } from '../src/preview.mjs'
 import { createTaskSide } from '../src/task-side.mjs'
 import { parsed } from './parsed.mjs'
 import { TODAY, polarisNotePath, writePolarisVault } from './polaris-vault.mjs'
@@ -27,6 +28,7 @@ class El {
   get textContent() { return this.own + this.children.map((c) => c.textContent ?? c).join('') }
   set textContent(text) { this.own = String(text); this.children = [] }
   get childNodes() { return this.children }
+  get firstChild() { return this.children[0] ?? null }
   setAttribute(name, value) { this.attributes[name] = String(value) }
   getAttribute(name) { return this.attributes[name] ?? null }
   append(...nodes) { this.children.push(...nodes) }
@@ -132,7 +134,7 @@ test('知らせの全状態：文、押すもの、段の中の文', async (t) =
   })
   await run('1年のノートがない', { files: { [YEAR]: null } }, [[false, '1年のノート「2027」がまだありません。作って目標を書くと、ここに今日までのつながりが出ます。「2027」を作る']], {
     more: (node, view) => {
-      assert.deepEqual(ways(node), [['今日の仕事', []]])
+      assert.deepEqual(ways(node)[0][1].slice(0, 4), ['今年', 'ノートがまだありません', '今期', '例：動画を12本公開する'])
       const made = []
       draw(todayModel(view, ALL), { make: (name) => made.push(name) }).find('make:2027')[0].fire('click')
       assert.deepEqual(made, ['2027'])
@@ -284,6 +286,139 @@ test('noteContext に渡した操作だけが、部品に出る', async () => {
 test('todayBlocks：いちばん上の段の「今日」のブロックだけを数える', () => {
   const count = (doc) => todayBlocks(editor(doc)).length
   assert.deepEqual([count(BLOCK), count(`${BLOCK}\n\n${BLOCK}`), count('```polaris-planner\nシート\n```'), count('今日'), count(`    ${BLOCK}`)], [1, 2, 0, 0, 0])
+})
+
+// ---- 目標の枠（ノートに書かず、画面に重ねる） ----
+
+const frames = (state) => decorations(state).filter(([from, to, , name]) => name === 'PolarisWidget' && from === to).map(([from]) => from)
+const PROPS = '---\ndate: 2027-01-15\n---\n'
+
+test('枠：プロパティの後、本文の前に1つだけ出す。プロパティがなければ、いちばん上。本文は変わらない', async () => {
+  const polaris = { view: await look(), frame: true }
+  for (const [doc, at] of [[`${PROPS}# 朝\n\nメモ`, PROPS.length - 1], ['# 朝\n\nメモ', 0], ['', 0], [PROPS.trimEnd(), PROPS.length - 1]]) {
+    const state = editor(doc, { polaris, cursor: doc.length })
+    assert.deepEqual(frames(state), [at], doc)
+    assert.equal(state.doc.toString(), doc)
+    assert.deepEqual(frames(state.update({ selection: { anchor: 0 } }).state), [at], 'カーソルがどこにあっても出したまま')
+    assert.deepEqual(frames(editor(doc, { polaris, readOnly: true })), [at])
+  }
+  const doc = `${PROPS}# 朝\n`
+  for (const options of [{ polaris: null }, { polaris: { ...polaris, frame: false } }, { polaris: { view: null } }, { polaris, ctx: { isTooltip: true } }]) assert.deepEqual(frames(editor(doc, options)), [])
+  assert.deepEqual(frames(editor(doc, { polaris }).update({ effects: setMode.of('source') }).state), [])
+  assert.deepEqual(frames(editor(doc, { polaris }).update({ effects: setMode.of('reading') }).state), [PROPS.length - 1])
+})
+
+test('枠：「今日」のブロックがあるノートでは出さない。ブロックを消すと枠に、書くとブロックに替わる', async () => {
+  const polaris = { view: await look(), frame: true }
+  const doc = `${PROPS}\n${BLOCK}\n\nメモ`
+  const state = editor(doc, { polaris, cursor: doc.length })
+  assert.deepEqual([widgets(state), frames(state)], [[BLOCK], []])
+  const from = doc.indexOf(BLOCK)
+  assert.deepEqual(frames(state.update({ selection: { anchor: from + 5 } }).state), [], 'カーソルを入れて元の文字が見えているときも、枠は出さない')
+  const gone = state.update({ changes: { from, to: from + BLOCK.length } }).state
+  assert.equal(frames(gone).length, 1)
+  const back = gone.update({ changes: { from, insert: BLOCK } }).state
+  assert.deepEqual([widgets(back), frames(back)], [[BLOCK], []])
+  assert.deepEqual(frames(editor(`${PROPS}> \`\`\`polaris-planner\n> 今日\n> \`\`\`\n`, { polaris })), [], '引用の中のブロックも数える（Polaris Planner と同じ）')
+  assert.equal(frames(editor(`${PROPS}\`\`\`polaris-planner\nシート\n\`\`\`\n今日\n`, { polaris })).length, 1)
+})
+
+test('枠：打っても、日本語の変換中に答えが替わっても、本文の頭の位置とカーソルは動かない', async () => {
+  const polaris = { view: await look(), frame: true }
+  let state = editor('朝\n', { polaris, cursor: 0 })
+  state = state.update({ effects: setComposing.of(true) }).state
+  state = state.update({ changes: { from: 0, insert: 'きょう' }, selection: { anchor: 3 }, userEvent: 'input.type.compose' }).state
+  const before = state.field(previewField).deco
+  state = state.update({ effects: setPolaris.of({ view: await look({ files: { [WEEK]: null } }), frame: true }) }).state
+  assert.deepEqual([frames(state), state.selection.main.head, state.doc.toString()], [[0], 3, 'きょう朝\n'])
+  const drawn = (deco) => { let found = null; deco.between(0, 9, (_from, _to, { spec }) => { found ??= spec.widget?.drawn ?? null }); return found }
+  assert.equal(drawn(state.field(previewField).deco), drawn(before), '変換中は描き直さない')
+  state = state.update({ effects: setComposing.of(false) }).state
+  assert.notEqual(drawn(state.field(previewField).deco), drawn(before))
+  assert.deepEqual([frames(state), state.selection.main.head], [[0], 3])
+})
+
+test('枠：余白を押しても、カーソルを動かさない', async () => {
+  const widget = new PolarisWidget(todayModel(await look()), () => ({}), true)
+  const blank = { closest: (selector) => (selector.includes('.is-frame') ? {} : null) }
+  assert.equal(widget.ignoreEvent({ type: 'mousedown', target: blank }), true)
+  const node = widget.toDOM({})
+  assert.deepEqual([node.className, node.children[0].className], ['cm-polaris-frame', 'cm-polaris is-frame'])
+  assert.equal(new PolarisWidget({ loading: true }, () => ({}), true).updateDOM(node, { requestMeasure() {}, scrollDOM: { scrollTop: 0, getBoundingClientRect: () => ({ top: 0 }) } }), true)
+  assert.deepEqual([node.children.length, node.children[0].textContent], [1, '目標と仕事を読み込んでいます'])
+  assert.equal(widget.eq(new PolarisWidget(todayModel(await look()), () => ({}))), false)
+})
+
+test('枠：高さが変わっても、下で書いている行を動かさない。いちばん上を見ているときと、読んでいて枠が見えているときは、そのまま', async () => {
+  // own は、エディターが自分で合わせた分。
+  const cases = [[{ scrollTop: 50, hasFocus: true, bottom: 100 }, 80], [{ scrollTop: 0, hasFocus: true, bottom: 100 }, 0], [{ scrollTop: 50, hasFocus: false, bottom: 100 }, 50], [{ scrollTop: 500, hasFocus: false, bottom: -10 }, 530], [{ scrollTop: 500, hasFocus: true, bottom: -10, own: 30 }, 530]]
+  for (const [{ scrollTop, hasFocus, bottom, own = 0 }, want] of cases) {
+    const widget = new PolarisWidget(todayModel(await look()), () => ({}), true)
+    const dom = widget.toDOM({})
+    const scrollDOM = { scrollTop, getBoundingClientRect: () => ({ top: 0 }) }
+    let grown = 0
+    const line = { isConnected: true, getBoundingClientRect: () => ({ top: 200 + grown - (scrollDOM.scrollTop - scrollTop), bottom: 220 }) }
+    dom.getBoundingClientRect = () => ({ bottom })
+    dom.parentElement = { children: [dom, line] }
+    const asked = []
+    widget.updateDOM(dom, { hasFocus, scrollDOM, requestMeasure: (request) => { if (request) asked.push(request) } })
+    grown = 30
+    for (const { read } of asked) read()
+    scrollDOM.scrollTop += own
+    await null
+    assert.equal(scrollDOM.scrollTop, want)
+  }
+})
+
+test('枠：描く前に高さが2回変わっても、初めの位置をもとに1回だけ直す', async () => {
+  const widget = new PolarisWidget(todayModel(await look()), () => ({}), true)
+  const dom = widget.toDOM({})
+  const scrollDOM = { scrollTop: 500, getBoundingClientRect: () => ({ top: 0 }) }
+  let grown = 0
+  const line = { isConnected: true, getBoundingClientRect: () => ({ top: 200 + grown - (scrollDOM.scrollTop - 500), bottom: 220 }) }
+  dom.getBoundingClientRect = () => ({ bottom: -10 })
+  dom.parentElement = { children: [dom, line] }
+  const asked = []
+  const view = { hasFocus: true, scrollDOM, requestMeasure: (request) => { if (request) asked.push(request) } }
+  const change = async (by) => {
+    widget.updateDOM(dom, view)
+    grown += by
+  }
+  change(30)
+  change(50)
+  for (const { read } of asked.splice(0)) read()
+  await null
+  assert.equal(scrollDOM.scrollTop, 580)
+  // 直したあとの変わりは、また新しく控える。
+  change(-20)
+  for (const { read } of asked.splice(0)) read()
+  await null
+  assert.equal(scrollDOM.scrollTop, 560)
+})
+
+test('枠とブロックの部品は、互いに使い回さない', async () => {
+  const model = todayModel(await look())
+  const [block, frame] = [false, true].map((as) => new PolarisWidget(model, () => ({}), as))
+  const editor = { requestMeasure() {}, scrollDOM: { scrollTop: 0, getBoundingClientRect: () => ({ top: 0 }) } }
+  assert.deepEqual([block.updateDOM(frame.toDOM({}), editor), frame.updateDOM(block.toDOM({}), editor)], [false, false])
+  assert.deepEqual([block.updateDOM(block.toDOM({}), editor), frame.updateDOM(frame.toDOM({}), editor)], [true, true])
+})
+
+test('右の列の「入れる」：日のノートがあり、枠がなく、日を使う人にだけ出す。自分の形の人には出さない', () => {
+  const daily = { path: '日記/2027-01-15.md', frame: false, problem: null, own: false }
+  assert.equal(offersBlock(daily), true)
+  assert.equal(offersBlock({ ...daily, problem: { key: 'polaris.place.standard' } }), true)
+  for (const more of [{ path: null }, { frame: true }, { problem: { key: 'polaris.place.off' } }, { own: true }]) assert.equal(offersBlock({ ...daily, ...more }), false)
+})
+
+test('本文のリンクの、ないノートの場所から、リンクに書いた名前。計画のフォルダーの外の計画のノートも見分ける', () => {
+  assert.equal(periodLinkName('日記/2027-W05.md', '日記'), '2027-W05')
+  assert.equal(periodLinkName('2027-W05.md', ''), '2027-W05')
+  assert.equal(periodLinkName('月記/2027年3月.md', '日記'), '月記/2027年3月')
+  assert.equal(periodLinkName('が/2027-W05.md'.normalize('NFD'), 'が'), '2027-W05')
+  const places = { dailyFolder: '日記', dailyFormat: 'YYYY-MM-DD', sheetFolder: '01_計画', otherDaily: null, own: [{ period: 'monthly', folder: '月記', format: 'YYYY年M月' }] }
+  assert.deepEqual(['月記/2027年3月.md', '01_計画/2027-W02.md', '日記/2027-01-15.md', '月記/メモ.md'].map((rel) => isPlanNote(places, rel)), [true, true, false, false])
+  assert.equal(isPlanNote(null, '月記/2027年3月.md'), false)
 })
 
 // ---- 右の列 ----

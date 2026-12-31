@@ -2914,6 +2914,8 @@ body.chat-on #start { padding-bottom: var(--chat-pad, 220px); }
 /* ---- 「Polaris Planner と連動」：今日のノートの部品（polaris/widget.mjs）と、右の列の区分（polaris/side.mjs） ---- */
 /* 左の列（今年、今期、…、今日）の幅は、いちばん長い呼び方に合わせ、どの見出しの下でもそろえる（部品全体で1つの格子）。 */
 .cm-polaris { display: grid; grid-template-columns: minmax(84px, max-content) minmax(0, 1fr); padding: 10px 14px 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-family: var(--ui); font-size: 14px; line-height: 1.5; white-space: normal; cursor: default; }
+/* 目標の枠。すぐ下に本文が来るので、間を空ける（margin にしない理由は polaris/widget.mjs の toDOM）。 */
+.cm-content > .cm-polaris-frame { padding: 8px 2px 20px 6px; }
 .cm-polaris > * { grid-column: 1 / -1; }
 .cm-polaris p, .cm-polaris ul, .cm-polaris dl, .cm-polaris dd { margin: 0; padding: 0; min-width: 0; }
 .cm-polaris a { color: inherit; text-decoration: none; cursor: pointer; overflow-wrap: anywhere; }

@@ -10,9 +10,8 @@ import { POLARIS_FILE_MAX, createPolaris } from '../server/polaris.mjs'
 import { checkVaultSettings } from '../server/vault-settings.mjs'
 import { t } from '../src/i18n/index.mjs'
 import { core } from '../src/polaris/core.generated.mjs'
-import { placeOf } from '../src/polaris/place.mjs'
 import { periodLabel, problemText } from '../src/polaris/view.mjs'
-import { Compass, Home, core as real, openPolaris, readPolaris } from './polaris-obsidian.mjs'
+import { Compass, FORMS, Home, NEWER, core as real, openPolaris, readPolaris, settleIn } from './polaris-obsidian.mjs'
 import { LAYOUT, POLARIS_MAIN_JS, TODAY, polarisNotePath, polarisVaultFiles, readTree, writePolarisVault } from './polaris-vault.mjs'
 import { closeOnExit, makeTempDir } from './tmp.mjs'
 
@@ -53,7 +52,7 @@ class El {
 // 本物の「今日」のブロックとホームが、その日のノートに出すもの。
 async function obsidianScreen(root, date, today) {
   const plugin = await readPolaris(root, today)
-  const on = (Class) => Object.assign(Object.create(Class.prototype), { plugin, app: plugin.app, containerEl: new El(), own: date })
+  const on = (Class) => Object.assign(Object.create(Class.prototype), { plugin, app: plugin.app, containerEl: new El() }, FORMS ? { path: plugin.dailyPath(date) } : { own: date })
   const compass = on(Compass)
   compass.render()
   const { tasks, projects } = plugin.read()
@@ -137,7 +136,7 @@ test('答えの形：今日の仕事、これからの仕事、プロジェク�
     ['資格の勉強', '勉強', ['例：資格の試験に合格する', '例：問題集を1冊終える', '例：問題集を120問解く', '例：問題集を30問解く']],
   ])
   const { settings, ...daily } = view.daily
-  assert.deepEqual(daily, { path: polarisNotePath('daily'), place: polarisNotePath('daily'), heading: '今日の予定', block: true, problem: null })
+  assert.deepEqual(daily, { path: polarisNotePath('daily'), place: polarisNotePath('daily'), heading: '今日の予定', block: true, problem: null, frame: false, own: false })
   assert.equal(settings.heading, '今日の予定')
   assert.deepEqual(view.folders, { sheets: '01_計画/', tasks: '03_タスク/', projects: '02_プロジェクト/', daily: '01_計画/' })
   assert.deepEqual(view.dayGoal, { text: '例：動画の構成を終える', name: '2027-W02', path: polarisNotePath('weekly') })
@@ -181,7 +180,8 @@ test('知らせ：1年のノートがない、目標がない、週だけがな�
 
   const noYear = await look({ files: { [at('yearly')]: null } })
   assert.deepEqual(brief(noYear), [{ kind: 'noYear', text: '1年のノート「2027」がまだありません。作って目標を書くと、ここに今日までのつながりが出ます。', make: '2027' }])
-  assert.deepEqual([noYear.groups, noYear.tasks.length, noYear.tasks[0].group], [[], 4, null], '今日の仕事はそのまま出す')
+  assert.deepEqual([noYear.tasks.length, noYear.tasks[0].group], [4, '仕事'], '今日の仕事はそのまま出す')
+  assert.deepEqual(noYear.groups[0].steps.map((step) => [step.period, step.state]), [['year', 'missing'], ['quarter', 'ok'], ['month', 'ok'], ['week', 'ok']], '1年のノートがなくても、ほかの期間の目標は出す')
 
   const other = await look({ files: { [at('yearly')]: '# 2027 の日記\n' } })
   assert.deepEqual(brief(other).map((x) => [x.kind, x.path, x.make]), [['notPlan', at('yearly'), undefined]], '別のことに使っているノートには、作るを出さない')
@@ -238,7 +238,7 @@ test('足りないノートの名前は、Polaris Planner が作る名前と同�
   }
 })
 
-test('場所の決め方：日のノートの相手（Periodic Notes と標準のデイリーノートの有効・無効、ファイルのあるなし）と期間のノートが、本物と同じ', () => {
+test('場所の決め方：日のノートの相手（Periodic Notes と標準のデイリーノートの有効・無効、ファイルのあるなし）と期間のノートが、本物と同じ', async () => {
   const names = [TODAY, '2027-01-01', '2027-W02', '2026-W53', '2027-01', '2027-Q2', '2027']
   let ok = 0
   let stopped = 0
@@ -249,15 +249,22 @@ test('場所の決め方：日のノートの相手（Periodic Notes と標準�
         for (const cores of [{ 'daily-notes': true }, { 'daily-notes': false }, null]) {
           for (const standard of [{}, { folder: '標準' }, null]) {
             const root = vault({ layout, settings: { 'community-plugins.json': community === null ? null : JSON.stringify(community), 'plugins/periodic-notes/data.json': periodic, 'core-plugins.json': cores, 'daily-notes.json': standard } })
-            const config = reader(root).config()
+            const { places, newer } = reader(root).config(TODAY)
             const plugin = openPolaris(root, TODAY)
+            await settleIn(plugin)
             for (const name of names) {
               const note = JSON.stringify([name, community, periodic, cores, standard])
               let want = null
               let error = null
-              try { want = plugin.place(name) } catch (e) { error = e.message }
-              const got = placeOf(config, name)
-              if (want) {
+              // 日のノートは、Polaris Planner の設定が初めの値のままなら、相手の場所に作る（ホームの「今日のノート」と同じ）。
+              const at = !FORMS && newer && core.realDate(name) ? plugin.theirDaily(name) : ''
+              // moved は、自動では作らない場所の印。NoteDock は自動では作らないので持たない。
+              try { const { moved: _, ...at } = plugin.place(name); want = at } catch (e) { error = e.message }
+              const got = places.place(name)
+              if (at) {
+                assert.equal(got.path, at, note) // 0.1.2 は、相手の場所には自分では作らない
+                ok++
+              } else if (want) {
                 assert.deepEqual(got, want, note)
                 ok++
               } else {
@@ -274,9 +281,14 @@ test('場所の決め方：日のノートの相手（Periodic Notes と標準�
 })
 
 test('日のノートの場所が食い違うときと、計算できない書式のときは、目標と仕事は出し、作らない理由を返す', async () => {
-  const split = await look({ settings: { 'plugins/periodic-notes/data.json': { daily: { enabled: true, folder: '日誌', format: 'YYYY-MM-DD' } } } })
-  assert.deepEqual(split.daily.problem, { key: 'polaris.place.periodic', params: { theirs: '日誌/2027-01-15.md', ours: polarisNotePath('daily') } })
+  const periodic = { 'plugins/periodic-notes/data.json': { daily: { enabled: true, folder: '日誌', format: 'YYYY-MM-DD' } } }
+  // 場所を Polaris Planner の設定で自分で決めた人。
+  const split = await look({ layout: { dailyFolder: '自分の日誌' }, settings: periodic })
+  assert.deepEqual(split.daily.problem, { key: 'polaris.place.periodic', params: { theirs: '日誌/2027-01-15.md', ours: polarisNotePath('daily', TODAY, { dailyFolder: '自分の日誌' }) } })
   assert.equal(split.tasks.length, 4)
+  // 設定が初めの値のままの人は、相手の場所に作る（0.1.1 までは、相手の場所を読まないので作らない）。
+  const { daily } = await look({ settings: periodic, files: { [polarisNotePath('daily')]: null } })
+  assert.deepEqual([daily.place, daily.problem?.key], NEWER ? ['日誌/2027-01-15.md', undefined] : [polarisNotePath('daily'), 'polaris.place.periodic'])
 
   const format = 'YYYY/MMMM/YYYY-MM-DD'
   const root = vault({ settings: { [PLANNER]: { dailyFormat: format } } })
@@ -286,7 +298,7 @@ test('日のノートの場所が食い違うときと、計算できない書�
   fs.mkdirSync(path.join(root, '01_計画/写し'))
   fs.copyFileSync(path.join(root, polarisNotePath('daily')), path.join(root, `01_計画/写し/${TODAY}.md`))
   const { settings: _, ...unknown } = (await reader(root).view({ date: TODAY })).daily
-  assert.deepEqual(unknown, { path: null, place: null, heading: '今日の予定', block: false, problem: { key: 'polaris.place.format', params: { format } } })
+  assert.deepEqual(unknown, { path: null, place: null, heading: '今日の予定', block: false, problem: { key: 'polaris.place.format', params: { format } }, frame: false, own: false })
 
   // Obsidian の書式ではない終わり方なら、Polaris Planner と同じく初めの書式を使う。
   assert.equal((await look({ settings: { [PLANNER]: { dailyFormat: 'YYYY年M月D日' } } })).daily.path, polarisNotePath('daily'))

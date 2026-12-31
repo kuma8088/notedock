@@ -153,11 +153,11 @@ export function carriesOver(entries, minute) {
   return entries.some((e) => e.end > DAY_MINUTES && minute + DAY_MINUTES < e.end)
 }
 
-// 今やっている予定（いくつでも）と次の予定（始まりがいちばん近いもの。同じ時刻に始まるものは全部）。
+// 今やっている予定（いくつでも）と次の予定（まだ終えていないもののうち、始まりがいちばん近いもの。同じ時刻に始まるものは全部）。
 // left：今の予定が終わるまでの分、until：次の予定が始まるまでの分（どちらも切り上げ）。
 export function timelineNow(entries, minute) {
   const current = entries.filter((e) => e.start <= minute && minute < e.end).map((e) => ({ entry: e, left: Math.ceil(e.end - minute - 1e-9) }))
-  const later = entries.filter((e) => e.start > minute)
+  const later = entries.filter((e) => e.start > minute && !e.done)
   const first = later.length ? Math.min(...later.map((e) => e.start)) : null
   const next = first === null ? [] : later.filter((e) => e.start === first)
   return { current, next, until: first === null ? null : Math.ceil(first - minute - 1e-9) }

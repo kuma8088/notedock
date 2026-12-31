@@ -6,7 +6,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { sourceHashes } from '../server/polaris-source.mjs'
+import { knownAs, sourceHashes } from '../server/polaris-source.mjs'
 import { formatDate } from '../src/periodic.mjs'
 import * as generated from '../src/polaris/core.generated.mjs'
 import { dailyPathOf, folderOf, isPlainFormat, parseSheet, propsOf, readPlanner } from '../src/polaris/read.mjs'
@@ -16,6 +16,7 @@ import { makeTempDir } from './tmp.mjs'
 
 const SCRIPT = fileURLToPath(new URL('../scripts/vendor-polaris.mjs', import.meta.url))
 const MAIN = fileURLToPath(new URL('./fixtures/polaris/main.js', import.meta.url))
+const PREVIOUS_MAIN = fileURLToPath(new URL('./fixtures/polaris/main-0.1.2.js', import.meta.url))
 const OLD = fileURLToPath(new URL('./fixtures/polaris/main-0.1.1.js', import.meta.url))
 const { core } = generated
 const nfc = (text) => text.normalize('NFC')
@@ -161,7 +162,22 @@ test('日付の書式：許す記号だけなら moment と同じ答え。ほか
   for (const format of ['Do', 'gggg-[W]ww', 'dddd', 'MMMM', 'MMM', 'DDD', 'YY', 'YYYYY', 'HH:mm', 'Mo', 'L', '\\YYYY', '[a[b]', 'YYYY]', 'Qo', 'X']) assert.equal(isPlainFormat(format), false, format)
 })
 
-test('取り込んだ計算は、Polaris Planner 0.1.2 から切り出したものそのまま。--check は、ホームの画面だけが使う関数の中身のほかが変わったら 1 で終わる', () => {
+test('版の見分け：0.2.0 は now、0.1.2 は previous、0.1.1 は older。計算か、読み書きする関数が1つでも変われば null', () => {
+  const now = { core: generated.CORE_SHA256, copied: generated.COPIED_SHA256 }
+  const [latest, previous, older] = [MAIN, PREVIOUS_MAIN, OLD].map((file) => fs.readFileSync(file, 'utf8'))
+  assert.deepEqual([latest, previous, older].map((text) => knownAs(text, now)), ['now', 'previous', 'older'])
+  assert.equal(knownAs(previous.replace(/\n/g, '\r\n'), now), 'previous')
+  assert.equal(knownAs(previous.replace('const RANK = { 急ぎ: 0', 'const RANK = { 急ぎ: 1'), now), null)
+  assert.equal(knownAs(previous.replace('  async makeNote(name) {', '  async makeNote(name ) {'), now), null)
+  // 0.2.0 で足された、場所と作り方を決める関数も見張る。
+  for (const head of ['formOf(kind)', 'ownPlace(kind)', 'spot(kind)', 'startOf(name, format)', 'sheetAs(path', 'async filledOwn(', 'periodAt(path)', 'renamed(text)']) {
+    const changed = latest.replace(`\n  ${head}`, `\n  ${head.replace('(', '( ')}`)
+    assert.notEqual(changed, latest, head)
+    assert.equal(knownAs(changed, now), null, head)
+  }
+})
+
+test('取り込んだ計算は、Polaris Planner 0.2.0 から切り出したものそのまま。--check は、ホームの画面だけが使う関数の中身のほかが変わったら 1 で終わる', () => {
   const text = fs.readFileSync(MAIN, 'utf8')
   assert.deepEqual(sourceHashes(text), { core: generated.CORE_SHA256, copied: generated.COPIED_SHA256 })
   assert.deepEqual(sourceHashes(text.replace(/\n/g, '\r\n')), sourceHashes(text), '改行の書き方は見ない')
@@ -188,6 +204,7 @@ test('取り込んだ計算は、Polaris Planner 0.1.2 から切り出したも�
   const same = (x) => x
   assert.equal(check(same)[0], 0)
   assert.equal(check(() => fs.readFileSync(OLD, 'utf8'))[0], 0, '0.1.1 までも書ける')
+  assert.equal(check(() => fs.readFileSync(PREVIOUS_MAIN, 'utf8'))[0], 0, '0.1.2 も書ける')
   assert.equal(check((x) => x.replace('const live = timed.filter(x => !x.done), now', 'const live = timed.filter(x => !x.done && x), now').replace('function brief(row) {', 'function brief(row) {\n  // 短くする'))[0], 0, 'ホームの予定の並べ方だけの変わり')
   assert.equal(check((x) => x.replace('// いちばん上の予定の、残りか', '// 残りか'))[0], 0, '関数の前の説明だけの変わり')
   assert.equal(check((x) => x.replace('return slot(x, { rest: text, soft: !range', 'return slot(x, { rest: text, soft: true'))[0], 1, '見出し選びが頼る関数')

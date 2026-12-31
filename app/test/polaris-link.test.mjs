@@ -12,7 +12,7 @@ import { dailyDateOf } from '../src/task-buckets.mjs'
 import { periodicRootOf } from '../src/task-convert.mjs'
 import { taskSourceOf } from '../src/task-line.mjs'
 import { parseTimeline } from '../src/timeline.mjs'
-import { NEWER, openPolaris } from './polaris-obsidian.mjs'
+import { NEWER, makeDailyOf, openPolaris } from './polaris-obsidian.mjs'
 import { NOW, TODAY, polarisNotePath, polarisVaultFiles, readTree, writePolarisVault } from './polaris-vault.mjs'
 import { closeOnExit, makeTempDir } from './tmp.mjs'
 
@@ -80,8 +80,11 @@ test('設定画面用の答え：オフは入っているかだけ。オンは�
     return [off, on]
   }
   assert.deepEqual(await ask({}), [{ installed: true }, { installed: true, on: true, folder: '01_計画/2027/04_日', problem: null }])
-  const [, other] = await ask({ settings: { 'daily-notes.json': { folder: '日誌', format: 'YYYY-MM-DD' }, 'community-plugins.json': ['polaris-planner'] } })
-  assert.deepEqual([other.folder, other.problem.key, other.problem.params.theirs], ['01_計画/2027/04_日', 'polaris.place.standard', `日誌/${TODAY}.md`])
+  const standard = { 'daily-notes.json': { folder: '日誌', format: 'YYYY-MM-DD' }, 'community-plugins.json': ['polaris-planner'] }
+  const [, other] = await ask({ layout: { dailyFolder: '自分の日誌' }, settings: standard })
+  assert.deepEqual([other.folder, other.problem.key, other.problem.params.theirs], ['自分の日誌/2027/04_日', 'polaris.place.standard', `日誌/${TODAY}.md`])
+  // Polaris Planner の設定が初めの値のままの人は、Obsidian の設定の場所に作る。
+  if (NEWER) assert.deepEqual(await ask({ settings: standard, files: { [polarisNotePath('daily')]: null } }), [{ installed: true }, { installed: true, on: true, folder: '日誌', problem: null }])
   // いちばん上に置く人と、NoteDock で計算できない書式の人。
   assert.equal((await ask({ layout: { dailyFolder: '/', daily: 'YYYY-MM-DD' } }))[1].folder, '')
   const [, odd] = await ask({ layout: { daily: 'MMMM/YYYY-MM-DD' } })
@@ -140,14 +143,14 @@ test('作る日のノートは、本物の Polaris Planner が作るものと1�
     const { root: mine, post } = await serve({ own: LINKED, ...options })
     const theirs = fs.realpathSync(makeTempDir('polaris-real-'))
     writePolarisVault(theirs, options)
+    // 形は、動いているあいだ決め直さない。
+    const real = openPolaris(theirs, TODAY)
     for (const date of ['2027-01-16', '2026-12-31', '2027-01-01', '2028-02-29']) {
-      const real = openPolaris(theirs, TODAY)
-      await real.loadSheets()
       // {{time}} は今の時刻。分が変わる境目に当たったら、作った側の時刻に合わせられないので、前と後で同じ分になるまで待つ。
       while (new Date().getSeconds() > 57) await new Promise((resolve) => setTimeout(resolve, 200))
       const clock = new Date()
       const now = `${date}T${String(clock.getHours()).padStart(2, '0')}:${String(clock.getMinutes()).padStart(2, '0')}`
-      const file = await real.makeNote(date)
+      const file = await makeDailyOf(real, date)
       const made = await post('/api/periodic/open', { ...daily(date), now })
       assert.deepEqual([made.status, made.body.path], [201, file.path], `${i} ${date}`)
     }
@@ -176,10 +179,11 @@ test('同じ名前のノートがほかの場所にだけあれば、黙って�
 
 test('作らない：場所が食い違う、許していない書式、テンプレートがない、見るだけ、設定のファイルが読めない。開くだけならできる', async () => {
   const next = '2027-01-16'
+  const MINE = { dailyFolder: '自分の日誌' } // Polaris Planner の設定で、場所を自分で決めた人
   const periodic = (value) => ({ settings: { 'plugins/periodic-notes/data.json': { daily: { enabled: true, folder: '01_計画', format: 'YYYY/[04_日]/YYYY-MM-DD', ...value } } } })
   const cases = [
-    [periodic({ folder: '日誌', format: 'YYYY-MM-DD' }), ['polaris.place.periodic']],
-    [{ settings: { 'community-plugins.json': ['polaris-planner'], 'daily-notes.json': null } }, ['polaris.place.standard']],
+    [{ ...periodic({ folder: '日誌', format: 'YYYY-MM-DD' }), layout: MINE }, ['polaris.place.periodic']],
+    [{ settings: { 'community-plugins.json': ['polaris-planner'], 'daily-notes.json': null }, layout: MINE }, ['polaris.place.standard']],
     // 0.1.2 からは、その場所のノートも今日のノートになるので、場所が分からなければ見るだけにする。
     [periodic({ format: 'YYYY/MMMM/YYYY-MM-DD' }), NEWER ? ['polaris.make.obsidian', 'polaris.readonly.format'] : ['polaris.place.format']],
     [periodic({ template: 'ない' }), ['polaris.make.template']],
@@ -196,7 +200,7 @@ test('作らない：場所が食い違う、許していない書式、テン�
       for (const { key, params } of body.refuse) assert.ok(!/^polaris\.|\{/.test(t(key, params)), t(key, params))
     }
     assert.deepEqual((await post('/api/periodic/open', daily(next, { dryRun: true }))).body.refuse.map(({ key }) => key), keys)
-    assert.equal((await post('/api/periodic/open', daily(TODAY))).body.path, polarisNotePath('daily'))
+    assert.equal((await post('/api/periodic/open', daily(TODAY))).body.path, polarisNotePath('daily', TODAY, options.layout))
     assert.deepEqual(readTree(root), before)
   }
   // 設定が読めないときは NoteDock の置き場に戻るが、そこに2枚目は作らない。前からあるノートは開く。外した人は、オフと同じに作る。

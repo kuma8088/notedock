@@ -5,7 +5,7 @@ import { Decoration, EditorView } from '@codemirror/view'
 import { alphaItemsIn } from './alpha-list.mjs'
 import { encodePathPart, imageEmbedOf, isExternal, normalizeKey, parseWikiLink, resolveHref, wikiLinkOf } from './links.mjs'
 import { plainTitle } from './task-buckets.mjs'
-import { PolarisWidget, isTodayBlock, todayModel } from './polaris/widget.mjs'
+import { PolarisWidget, hasTodayBlock, isTodayBlock, todayModel } from './polaris/widget.mjs'
 import { sameTaskTable, taskOfLink } from './task-check.mjs'
 import { sameRelated } from './task-related.mjs'
 import { sameTagColors, tagColorOf } from './tag-colors.mjs'
@@ -146,7 +146,7 @@ export const tagColorsField = StateField.define({
 })
 
 // 「Polaris Planner と連動」で、「今日」のブロックを部品に替えるための答え（GET /api/polaris?date=。polaris/widget.mjs の todayModel に渡す）。
-// null は連動していない（ブロックは今までどおりコードで見せる）、{ view: null } は連動しているが、まだ答えが届いていない。
+// null は連動していない（ブロックは今までどおりコードで見せる）、{ view: null } は連動しているが、まだ答えが届いていない。frame が true なら、目標の枠を出す日のノート。
 // main.mjs が、ノートを開くたびに polarisField.init で入れ、読み直したら setPolaris で入れ替える。中身が同じなら入れ替えない。
 // この欄のない状態（マウスを乗せたときの小窓、チャット欄、テスト）では、部品にしない。
 export const setPolaris = StateEffect.define()
@@ -174,6 +174,19 @@ function isTodayFence(doc, node) {
   return Boolean(info && text) && isTodayBlock(doc.sliceString(info.from, info.to).trim(), doc.sliceString(text.from, text.to))
 }
 const polarisActions = (view) => view.state.facet(noteContext).polaris ?? {}
+function polarisWidget(view, ctx, frame = false) {
+  const { add, make, check } = ctx.polaris ?? {}
+  return new PolarisWidget(todayModel(view, { add, make, check }), polarisActions, frame)
+}
+// 目標の枠を、プロパティの後、本文の前に重ねる。文書は変えない。「今日」のブロックがあれば、ブロックのほうが部品になるので出さない。
+function addPolarisFrame(state, tree, ctx, add) {
+  const polaris = state.field(polarisField, false)
+  if (!polaris?.frame || ctx.isTooltip || hasTodayBlock(state.doc.toString())) return
+  const first = tree.topNode.firstChild
+  const props = first?.name === 'Frontmatter' && first.from === 0
+  const at = props ? first.to : 0
+  add(at, at, Decoration.widget({ widget: polarisWidget(polaris.view, ctx, true), block: true, side: props ? 1 : -1 }))
+}
 
 export const noteContext = Facet.define({
   combine: (values) => values[0] ?? { path: 'note.md', known: null, api: null },
@@ -591,8 +604,7 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
           }
           const polaris = state.field(polarisField, false) ?? null
           if (polaris && !touches(span.from, span.to) && !ctx.isTooltip && isTodayFence(doc, node.node)) {
-            const { add: canAdd, make, check } = ctx.polaris ?? {}
-            add(span.from, span.to, Decoration.replace({ widget: new PolarisWidget(todayModel(polaris.view, { add: canAdd, make, check }), polarisActions), block: true }))
+            add(span.from, span.to, Decoration.replace({ widget: polarisWidget(polaris.view, ctx), block: true }))
             return false
           }
           const open = touches(span.from, span.to)
@@ -664,6 +676,7 @@ export function buildDecorations(state, { mode = 'live', propsOpen = false, busy
     },
   })
 
+  addPolarisFrame(state, tree, ctx, add)
   decorateTaskChecks(state, { taskLinks, taskMarkers, touches, add, checksLocked, taskLocked })
   addIndentGuides(state, add)
   // 「a. 」「b. 」の英字の項目（alpha-list.mjs）。記号を番号と同じ色にし、字下げの線を付ける。
