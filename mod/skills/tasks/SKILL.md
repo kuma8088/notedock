@@ -114,13 +114,20 @@ This section is only for a vault where `polaris.link` is `true`. Here a new task
 
 Read these settings files. Never write anything in `.obsidian`.
 
-- `.obsidian/plugins/polaris-planner/data.json`: `taskFolder` (`03_タスク` if it isn't there), `projectFolder` (`02_プロジェクト`), `dailyFolder` (`01_計画`), `dailyFormat` (`YYYY/[04_日]/YYYY-MM-DD`), `heading` (`今日の予定`, the heading of the day's schedule) and `count` (3). The daily note is `<dailyFolder>/<dailyFormat>.md`. If Polaris Planner is 0.1.2 or later (`version` in its `manifest.json`), two things can differ. When `dailyFolder` and `dailyFormat` aren't set and there is no note at that place, today's note can be where Obsidian's own daily notes setting puts it (`daily` in `.obsidian/plugins/periodic-notes/data.json` if it is enabled there, otherwise `.obsidian/daily-notes.json`). When the schedule isn't under `heading`, it can be under the Day Planner plugin's `plannerHeading` or under `今日の予定`.
+- `.obsidian/plugins/polaris-planner/data.json`: `taskFolder` (`03_タスク` if it isn't there), `projectFolder` (`02_プロジェクト`), `dailyFolder` (`01_計画`), `dailyFormat` (`YYYY/[04_日]/YYYY-MM-DD`), `heading` (`今日の予定`, the heading of the day's schedule) and `count` (3). The daily note is `<dailyFolder>/<dailyFormat>.md`. If Polaris Planner is 0.1.2 or later (`version` in its `manifest.json`), two things can differ. When `dailyFolder` and `dailyFormat` aren't set, or have the values above, and there is no note at that place, today's note can be where Obsidian's own daily notes setting puts it (`daily` in `.obsidian/plugins/periodic-notes/data.json` if it is enabled there, otherwise `.obsidian/daily-notes.json`). When the schedule isn't under `heading`, it can be under the Day Planner plugin's `plannerHeading` or under `今日の予定`. From 0.2.0, `forms.日` says how the user wants daily notes. With `own` (their own style), today's note is normally in the place from Obsidian's settings, and it may not have the headings used below. Never add headings to it.
 - `.obsidian/plugins/tasknotes/data.json`: the name of the priority property (`fieldMapping.priority`, or `優先度`), its value (`defaultTaskPriority`, or `通常`) and the tag that marks a task (`taskTag`, or `task`). If `taskIdentificationMethod` is `property`, write the property `taskPropertyName` with the value `taskPropertyValue` instead of `tags`.
 
 Don't write anything, and ask the user to do it in Obsidian, in either of these cases:
 
 - `errors` in the answer from `set_vault_settings` says that NoteDock is view only (見るだけ) or that linking is paused (連動を止めています), for example because NoteDock doesn't support this version of Polaris Planner yet. Tell the user the reason it gives.
 - In the TaskNotes settings, `fieldMapping` has other names than `status: 状態`, `scheduled: 予定日`, `projects: 案件` and `completedDate: 完了日`, or `customStatuses` has no `これから` or no `完了`.
+
+### When daily notes aren't used
+
+If Polaris Planner is 0.2.0 or later, and in its `data.json` `forms.日` is `off` (使わない) or `setup` is `new` (the user hasn't chosen yet), leave daily notes out of it, as NoteDock does. Don't read or change today's note for its tasks, and don't ask the user to create it.
+
+- To add a task for today, skip steps 1 to 4 below. Before you write the new task note, check whether any task note already has today's date in `今日`. If none does, write `今日: 2027-01-15` (today's date) in the note of each task that is showing now under "Today's tasks" (今日の仕事) and isn't done. If you can't tell which they are, ask the user. In either case, write the same line in the new task note, below `案件`, or below `予定日` if there is no `案件`.
+- To mark a task done or undo it, change only the task note.
 
 ### Creating a task
 
@@ -148,7 +155,7 @@ If the day to do it is today, choose the task in today's daily note as well. `�
 1. If today's note doesn't exist yet, ask the user to press **Today's note** (今日のノート) in NoteDock first. Don't create the task before that.
 2. Under the heading `デイリータスクの選択`, add `- [ ] [[name]]` after the last line of that section. If there is an empty `- [ ]` line, fill that line instead. Don't touch the other lines.
 3. If nothing is chosen for today yet, also add a line for each task that is showing now, above the new one. Otherwise they disappear from today. Something is chosen when a task is under `デイリータスクの選択`, when a line with a time is under the schedule heading, or when a task note has today's date in `今日`. The tasks showing now are the ones NoteDock lists under "Today's tasks" (今日の仕事) that aren't done. If you can't tell which they are, ask the user.
-4. If the note has no `デイリータスクの選択` heading, don't add one. Write `今日: 2027-01-15` (today's date) in the new task note, below `案件`, and in the note of each task from step 3.
+4. If the note has no `デイリータスクの選択` heading, don't add one. Write `今日: 2027-01-15` (today's date) in the new task note, below `案件`, or below `予定日` if there is no `案件`. Write it in the note of each task from step 3 too.
 
 ### Making a line a task
 
@@ -162,7 +169,7 @@ Create the task note as above, then turn the text of the line into a link to it.
 
 ### Marking a task done, and undoing it
 
-Always change both the task note and today's daily note.
+Always change both the task note and today's daily note, except when daily notes aren't used (see above). If today's daily note has no line for the task, or there is no daily note for today, change only the task note.
 
 To mark a task done:
 

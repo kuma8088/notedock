@@ -39,6 +39,14 @@ test('初めの設定の値と、名前の決まりは、コードと同じ', ()
   has("can't end with `.md`")
 })
 
+// この2つの値のときに NoteDock が日のノートに書かないことは、polaris-forms.test.mjs と polaris-review.test.mjs が見る。
+test('日のノートに書かない人の見分け方は、設定に入る値と同じ', () => {
+  assert.equal(core.CHOICES.off, '使わない')
+  has('`forms.日` is `off` (使わない) or `setup` is `new`')
+  has('With `own` (their own style)')
+  assert.ok(Object.hasOwn(core.CHOICES, 'own'))
+})
+
 test('見るだけと、止まっているときの見分け方：errors に入る文に、スキルの文に書いた言葉がある（英語と日本語）', () => {
   has('view only (見るだけ)')
   has('linking is paused (連動を止めています)')
