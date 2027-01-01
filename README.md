@@ -139,7 +139,7 @@ If `/notedock:setup` doesn't appear in the "/" menu of the message box after an 
 
 The chat box is where you write messages to Claude from the editor. Enter sends the message and Shift+Enter starts a new line. While the `@` list described in the next section is open, Enter inserts the item you picked instead of sending.
 
-Drag the top of the chat box to move it to one of five places: top left, top right, bottom left, bottom center, or bottom right. While the right column and the outline are both closed, the chat box sits at the edge of the window. While the right column or the outline is open, the chat box stays on the note's side, to the left of the column, and doesn't cover the column. If the note's side is narrower than the chat box, the chat box gets narrower. If the window is so narrow that the note's side would be narrower than 224 pixels (a window narrower than 544 pixels when the column is 320 pixels wide), the chat box sits at the edge of the window, as it does while both are closed, and covers the column.
+Drag the top of the chat box to move it to one of five places: top left, top right, bottom left, bottom center, or bottom right. The right column is the area on the right side of the editor where the calendar, the schedule, the task list, the tag list, the file list, and the outline appear. While nothing is open there, or while the column is hidden with the "Right column" button, the chat box sits at the edge of the window. While the right column is showing, the chat box stays on the note's side, to the left of the column, and doesn't cover the column. If the note's side is narrower than the chat box, the chat box gets narrower. If the window is so narrow that the note's side would be narrower than 224 pixels (a window narrower than 544 pixels when the column is 320 pixels wide), the chat box sits at the edge of the window, as it does while the column isn't showing, and covers the column.
 
 At the top left and top right, the chat box and, when it's folded, the speech-bubble button sit below the row of formatting buttons, so they don't cover those buttons. While the search bar (Cmd+F) is open below that row, they sit below the search bar, and they move back up when you close it. In a low window, though, the top part of the open chat box (the header row with the fold button and the drag handle) can be hidden under the search bar while the search bar is open, so that the message box stays inside the window. Close the search bar to bring it back. While the speech-bubble button of the folded chat box is at the top left or top right, short notices appear at the bottom of the editor instead of the top, as they do while the chat box is open at the top.
 
@@ -203,6 +203,26 @@ The width of the note body can be chosen on the settings screen (the gear button
 
 A table that doesn't fit the body width, such as one with long text, is shown wider than the body, spreading equally left and right. The more rows with long text it has, the wider it gets, up to 1.25 times the body width: 875 pixels for "Normal" and 1,125 pixels for "Wide". If the editor is narrower than that, the limit is the width of the editor. A table with so many columns that it would still need to scroll sideways at 1.25 times can go wider, up to the width of the editor. Tables that fit aren't widened. A table that doesn't fit also gets a button at its top right, "Show the table across the whole panel", shown when you move the pointer over the table or reach it with Tab. The button stays there after you change the column widths. Pressing it shows the table across the whole NoteDock panel, laid out to fit the panel's width instead of the widths you set. This view is for reading only. Close it with the × at the top right, the Esc key, or by clicking outside the table.
 
+## Buttons in the top row and the right column
+
+Seven buttons in the top row show or hide something: "Calendar", "Schedule", "Tasks", "Tags", "Files", "Outline", and "Split right". A button that is on has a light orange background with an orange border and icon. A button that is off looks the same as the other buttons around it. The names and icons of the buttons are the same whether they're on or off. The "Split right" button doesn't appear in windows 640 pixels wide or narrower.
+
+The button at the right end of the top row, "Right column", hides the whole right column at once: the calendar, the schedule, the task list, the tag list, the file list, and the outline. Press it again to bring back the same things at the same width. This button is orange too while the column is showing. When the window is too narrow for one line, the buttons wrap onto a second line, and this button comes last on that line. In windows 640 pixels wide or narrower, the note's location appears below them on a third line.
+
+- While the column is hidden, buttons that were on stay orange. Here, orange means that the panel will be there when the column comes back
+- If you press "Calendar", "Schedule", "Tasks", "Tags", "Files", or "Outline" while the column is hidden, the column comes back with what you pressed showing. This is also true for a button that is already on: it doesn't turn off, and the column comes back
+- The top row shows the location of the open note. Pressing the name of a folder in it while the column is hidden also brings the column back, with the file list showing
+- When all six buttons other than "Split right" are off, there is nothing to hide, so the "Right column" button is dimmed and can't be pressed
+- Notes placed side by side with "Split right" aren't hidden by the "Right column" button
+- The "Right column" button has no keyboard shortcut
+
+For each notes folder, NoteDock remembers whether the column is hidden and whether "Calendar", "Schedule", "Tasks", "Tags", and "Files" are on. This stays after you quit the Claude app, so the editor opens the same way the next time. There are two exceptions:
+
+- The outline and "Split right" aren't remembered. They are always closed when the editor opens
+- In a window 640 pixels wide or narrower, the right column starts closed. What NoteDock remembers doesn't change
+
+If you have never turned "Files" on or off, the file list appears when you start the editor without opening a note in a window wider than 640 pixels, so that you can choose a note. If you turned "Files" off, it doesn't appear.
+
 ## Display language
 
 NoteDock's screens are in English by default. To change the language, press the gear button in the top row of the editor to open the settings screen. The button is named "Settings". Under "Language" on the settings screen, you can choose one of three options:
@@ -225,9 +245,18 @@ The calendar, today's schedule, and the button that opens today's note all use d
 
 If you link NoteDock with Polaris Planner, the places, layouts, and templates in this section aren't used while linking is on. See "Linking with Polaris Planner" below.
 
-To choose the folder, open the settings screen with the "Settings" button in the top row of the editor and press the "Daily notes folder" field. The folders in your notes folder appear. Click a folder, then press "Use this folder". If the editor was opened in a window wider than 640 pixels and the window is still that wide when you choose, the calendar and the schedule then appear. They don't appear if the editor was opened in a narrow window (widening it afterward doesn't change this), if the window is 640 pixels wide or narrower when you choose, or while the outline is shown. If they don't appear, open them with the "Calendar" and "Schedule" buttons. You can also choose the folder with `/notedock:setup`, or ask Claude in the chat, for example "Put NoteDock's daily notes in the Journal folder."
+To choose the folder, open the settings screen with the "Settings" button in the top row of the editor and press the "Daily notes folder" field. The folders in your notes folder appear. Click a folder, then press "Use this folder". The calendar and the schedule then appear, except in these cases:
 
-When the editor is opened in a window 640 pixels wide or narrower, the right column (the calendar, the schedule, the task list, the tag list, and the file list) starts closed so that it doesn't cover the note, even if you had it open before. Open it with the buttons in the top row, such as "Calendar" and "Schedule". Choosing the daily notes folder later in the narrow window doesn't open a closed calendar or schedule either. In a wider window, the right column opens again the way you left it.
+- The editor was opened in a window 640 pixels wide or narrower. Widening the window afterward doesn't change this
+- The window is 640 pixels wide or narrower when you choose
+- The outline is shown
+- The right column is hidden with the "Right column" button
+
+If the right column is hidden, press the "Right column" button to see them. In the other cases, open them with the "Calendar" and "Schedule" buttons.
+
+You can also choose the folder with `/notedock:setup`, or ask Claude in the chat, for example "Put NoteDock's daily notes in the Journal folder."
+
+When the editor is opened in a window 640 pixels wide or narrower, the right column (the calendar, the schedule, the task list, the tag list, the file list, and the outline) starts closed so that it doesn't cover the note, even if you had it open before. Open it with the buttons in the top row, such as "Calendar" and "Schedule". Choosing the daily notes folder later in the narrow window doesn't open a closed calendar or schedule either. In a wider window, the calendar and the lists you had on appear again. The outline doesn't. If you left the column hidden with the "Right column" button, it stays hidden.
 
 If you show the calendar with the "Calendar" button before choosing a folder, it shows "The folder for periodic notes isn't set. Choose one to open daily notes from the calendar." and a "Choose a folder" button.
 
@@ -469,6 +498,7 @@ The settings and records are kept here:
 - The list of folders opened before: `opened.json`
 - The record of folders NoteDock switched to: `refresh.json`. When you press "Open note" or use `/note`, NoteDock looks up the folder to open again, and records it here when it switches to a different folder. This happens when the Claude app had prepared a chat before its folder was chosen, and when "Open note" was pressed in a folder above the chat's folder after the chat started
 - Per-folder settings, recently opened notes, and the column widths of tables: each folder under `vaults`
+- Whether the right column is hidden, and whether the "Calendar", "Schedule", "Tasks", "Tags", and "Files" buttons are on: `panels.json` in each folder under `vaults`
 
 How long a backup stays depends on its kind.
 
@@ -850,7 +880,7 @@ NoteDock のツール（Claude が NoteDock の設定を変えるときに使う
 
 チャット欄は、エディターから Claude にメッセージを書く欄です。Enter でメッセージを送り、Shift+Enter で改行します。次のセクションで説明する `@` の候補が出ているあいだは、Enter を押してもメッセージは送られず、選んだ候補がチャット欄に入ります。
 
-チャット欄は、上の部分をつかんで動かすと、左上、右上、左下、下の真ん中、右下の5か所のどこかに置けます。右の列も目次も閉じているときは、NoteDock がチャット欄をウィンドウの端に置きます。右の列か目次を開いているあいだは、チャット欄を右の列の左、本文の側に置き、右の列には重ねません。本文の側の幅がチャット欄より狭いときは、チャット欄の幅を狭めます。ウィンドウが狭くて本文の側の幅が224ピクセルより狭くなるときは、右の列か目次を開いていても、両方を閉じているときと同じくウィンドウの端に置きます。右の列の幅が320ピクセルなら、幅544ピクセルより狭いウィンドウがこれに当たります。このときは、チャット欄が右の列に重なります。
+チャット欄は、上の部分をつかんで動かすと、左上、右上、左下、下の真ん中、右下の5か所のどこかに置けます。エディターの右側には、カレンダー、時間割、タスク、タグ、ファイルの一覧、目次が出る場所があります。この README では、ここを右の列と呼びます。右の列に何も出していないときと、「Right column」（日本語の表示では「右の列」）のボタンで列を隠しているときは、NoteDock がチャット欄をウィンドウの端に置きます。右の列が出ているあいだは、チャット欄を右の列の左、本文の側に置き、右の列には重ねません。本文の側の幅がチャット欄より狭いときは、チャット欄の幅を狭めます。ウィンドウが狭くて本文の側の幅が224ピクセルより狭くなるときは、右の列が出ていても、出ていないときと同じくウィンドウの端に置きます。右の列の幅が320ピクセルなら、幅544ピクセルより狭いウィンドウがこれに当たります。このときは、チャット欄が右の列に重なります。
 
 左上と右上に置いたときは、書式のボタンが隠れないように、チャット欄も、たたんだときの吹き出しの形のボタンも、そのボタンの段より下に置きます。段の下に検索の欄（Cmd+F）を開いているあいだは、どちらも検索の欄より下に置きます。検索の欄を閉じると、書式のボタンの段のすぐ下に戻します。ただし、高さの低いウィンドウでは、開いたチャット欄の見出しの行（たたむボタンと動かすつまみのある行）が検索の欄に隠れることがあります。入力欄をウィンドウの中に残すためです。検索の欄を閉じると、見出しの行がまた見えます。チャット欄を左上か右上に置いているあいだは、開いていてもたたんでいても、「Copied」（日本語の表示では「コピーしました」）のような短い知らせを、エディターの上ではなく下に出します。
 
@@ -944,6 +974,26 @@ Finder などほかのアプリで、ノートやフォルダーの名前を変�
 
 収まらない表には、右上にボタンも出ます。ボタンは表にマウスを乗せたときと、Tab キーで選んだときに見えます。列の幅を変えたあとも、同じように出ます。ボタンの名前は「Show the table across the whole panel」（日本語の表示では「表をパネルいっぱいに広げて見る」）です。押すと、その表だけをパネルいっぱいに大きく表示します。このときは自分で決めた列の幅を使わず、パネルの幅に合わせて列の幅を決め直します。この表示では読むだけで、書き換えはできません。閉じるときは、右上の × か表の外を押すか、Esc キーを押します。
 
+## 上の段のボタンと右の列
+
+エディターの上の段には、押すたびに出したり隠したりするボタンが7つあります。「Calendar」「Schedule」「Tasks」「Tags」「Files」「Outline」「Split right」（日本語の表示では「カレンダー」「時間割」「タスク」「タグ」「ファイル」「目次」「右に分ける」）です。オンのボタンは、背景が薄いオレンジ、枠とアイコンがオレンジになります。オフのボタンは、まわりのほかのボタンと同じ色です。ボタンの名前とアイコンは、オンでもオフでも変わりません。幅640ピクセル以下のウィンドウでは、「Split right」のボタンは出ません。
+
+上の段の右端にある「Right column」（日本語の表示では「右の列」）のボタンを押すと、右の列をまとめて隠せます。隠れるのは、カレンダー、時間割、タスクの一覧、タグの一覧、ファイルの一覧、目次です。もう一度押すと、同じものが同じ幅で戻ります。列が出ているあいだは、このボタンもオレンジになります。ウィンドウが狭くて1段に収まらないときは、ボタンが2段に折り返し、このボタンは2段目の最後に来ます。幅640ピクセル以下のウィンドウでは、その下の3段目にノートの場所が出ます。
+
+- 右の列を隠しているあいだも、オンだったボタンはオレンジのままです。このときのオレンジは、列を戻すと出るという意味です
+- 隠したまま「Calendar」「Schedule」「Tasks」「Tags」「Files」「Outline」のどれかを押すと、列が戻り、押したものが出ます。オンのボタンを押したときも、オフにはならず、列が戻ります
+- 上の段には、開いているノートの場所が出ています。列を隠したまま、その中のフォルダーの名前を押したときも、列が戻ってファイルの一覧が出ます
+- 「Split right」のほかの6つのボタンが全部オフのときは、隠すものがないので、「Right column」のボタンは薄くなって押せません
+- 「Split right」で左右に並べたノートは、「Right column」のボタンを押しても隠れません
+- 「Right column」のボタンには、キーボードショートカットはありません
+
+列を隠したかどうかと、「Calendar」「Schedule」「Tasks」「Tags」「Files」のオンとオフは、NoteDock がノートのフォルダーごとに覚えています。Claude アプリを終了しても残るので、次にエディターを開いたときも同じ状態で始まります。ただし、次の2つは違います。
+
+- 目次と「Split right」のオンとオフは覚えません。エディターを開いたときは、どちらもいつもオフです
+- 幅640ピクセル以下のウィンドウで開いたときは、右の列に何も出していない状態で始めます。NoteDock が覚えている状態は変わりません
+
+「Files」のオンとオフを一度も変えていないときは、ノートを開かずにエディターを開くと、ノートを選べるようにファイルの一覧が出ます。これは、ウィンドウの幅が640ピクセルより広いときだけです。「Files」をオフにしていれば、出ません。
+
 ## 表示の言語
 
 言語を変えるときは、エディターの上の段にある歯車のボタンを押して、設定の画面を開きます。このボタンの名前は「Settings」（日本語の表示では「設定」）です。設定の画面の「Language」（日本語の表示では「表示の言語」）で、次の3つから選べます。
@@ -966,9 +1016,18 @@ Finder などほかのアプリで、ノートやフォルダーの名前を変�
 
 Polaris Planner と連動しているあいだは、このセクションに書いた置き場、置き方、テンプレートを使いません。そのときの動きは、下の「Polaris Planner と連動する」に書いています。
 
-置き場を選ぶときは、エディターの上の段の「Settings」のボタンで設定の画面を開き、「Daily notes folder」（日本語の表示では「デイリーノートの置き場」）の欄を押します。ノートのフォルダーの中のフォルダーが並ぶので、使うフォルダーを押してから「Use this folder」（日本語の表示では「この場所に決める」）を押します。エディターを幅640ピクセルより広いウィンドウで開き、選ぶときもウィンドウがその広さなら、これでカレンダーと時間割の欄が表示されます。エディターを狭いウィンドウで開いたときは表示されません。あとからウィンドウを広げても同じです。選ぶときにウィンドウの幅が640ピクセル以下のときと、「Outline」（日本語の表示では「目次」）のボタンで目次を出しているあいだも、表示されません。表示されないときは、「Calendar」「Schedule」（日本語の表示では「カレンダー」「時間割」）のボタンで開いてください。`/notedock:setup` で選ぶこともできますし、チャットで Claude に「NoteDock のデイリーノートの置き場を Journal フォルダーにして」のように頼んでもかまいません。
+置き場を選ぶときは、エディターの上の段の「Settings」のボタンで設定の画面を開き、「Daily notes folder」（日本語の表示では「デイリーノートの置き場」）の欄を押します。ノートのフォルダーの中のフォルダーが並ぶので、使うフォルダーを押してから「Use this folder」（日本語の表示では「この場所に決める」）を押します。これでカレンダーと時間割の欄が出ます。ただし、次のときは表示されません。
 
-エディターを幅640ピクセル以下のウィンドウで開いたときは、右の列（カレンダー、時間割、タスクとタグの一覧、ファイルの一覧）を閉じた状態で始めます。前に右の列を開いていても、閉じた状態で始まります。右の列がノートの上に重ならないようにするためです。右の列を開くときは、上の段の「Calendar」「Schedule」などのボタンを押してください。狭いウィンドウのまま、あとからデイリーノートの置き場を決めたときも、閉じているカレンダーと時間割は開きません。もっと広いウィンドウで開くと、前に開いていたとおりに右の列が表示されます。
+- エディターを、幅640ピクセル以下のウィンドウで開いたとき。あとからウィンドウを広げても同じです
+- ウィンドウの幅が640ピクセル以下のまま、置き場を選んだとき
+- 「Outline」（日本語の表示では「目次」）のボタンで、目次を出しているとき
+- 「Right column」（日本語の表示では「右の列」）のボタンで、右の列を隠しているとき
+
+右の列を隠しているときは、「Right column」のボタンを押すと、カレンダーと時間割が出ます。ほかのときは、「Calendar」「Schedule」（日本語の表示では「カレンダー」「時間割」）のボタンで開いてください。
+
+置き場は、`/notedock:setup` で選ぶこともできますし、チャットで Claude に「NoteDock のデイリーノートの置き場を Journal フォルダーにして」のように頼んでもかまいません。
+
+エディターを幅640ピクセル以下のウィンドウで開いたときは、右の列（カレンダー、時間割、タスクとタグの一覧、ファイルの一覧、目次）を閉じた状態で始めます。前に開いていても同じです。右の列がノートの上に重ならないようにするためです。右の列を開くときは、上の段の「Calendar」「Schedule」などのボタンを押してください。狭いウィンドウのまま、あとからデイリーノートの置き場を決めたときも、閉じているカレンダーと時間割は開きません。幅640ピクセルより広いウィンドウで開くと、前に出していたカレンダーや一覧がまた出ます。目次は出ません。「Right column」のボタンで列を隠したままにしていたときは、隠れたままです。
 
 置き場を選ぶ前に「Calendar」のボタンでカレンダーを出すと、「The folder for periodic notes isn't set. Choose one to open daily notes from the calendar.」（日本語の表示では「日付のノートの置き場が決まっていません。置き場を選ぶと、カレンダーから日付のノートを開けます。」）という文と、「Choose a folder」（日本語の表示では「置き場を選ぶ」）のボタンが出ます。
 
@@ -1212,6 +1271,7 @@ NoteDock を削除しても、データフォルダーの中身はパソコン�
 - 一度開いたフォルダーの一覧：`opened.json`
 - 開くフォルダーを差し替えた記録：`refresh.json`。「Open note」を押すか `/note` を使うと、NoteDock は開くフォルダーを調べ直します。そこで別のフォルダーに差し替えたら、その記録をここに残します。差し替えが起きるのは、Claude アプリがフォルダーを決める前に用意しておいたチャットのときと、チャットを始めたあとで、そのチャットのフォルダーより上のフォルダーで「Open note」が押されたときです
 - フォルダーごとの設定と、最近開いたノートと、表の列の幅：`vaults` の中の各フォルダー
+- 右の列を隠しているかどうかと、「Calendar」「Schedule」「Tasks」「Tags」「Files」（日本語の表示では「カレンダー」「時間割」「タスク」「タグ」「ファイル」）のボタンのオンとオフ：`vaults` の中の各フォルダーの `panels.json`
 
 バックアップの残る日数は、種類によって違います。
 

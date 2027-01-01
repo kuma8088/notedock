@@ -198,6 +198,14 @@ dialog button {
   background: var(--hover);
 }
 
+/* パネルを出し入れするボタンと「右に分ける」のオン（A-004 log-095）。上の hover と同じ強さなので、hover より後ろに置いてオンの色を残す。
+   「編集」と「ソース」は #bar の直下にないので当たらない。 */
+#bar > button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 20%, var(--bg));
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 /* ノートの場所と「パスをコピー」を1組にする。広い画面では帯の中にそのまま並び、狭い画面では2段目にいっしょに出る。 */
 #path-row { display: contents; }
 #copy-path { flex: none; white-space: nowrap; }
@@ -205,8 +213,10 @@ body[data-pane='right'] #copy-path { display: none !important; }
 #copy-path:disabled { opacity: 0.35; cursor: default; }
 /* 上の帯の「戻る」（0.1.5 N3）。戻れるノートがないときは薄くして押せなくする。 */
 #go-back { flex: none; white-space: nowrap; }
-#go-back:disabled { opacity: 0.35; cursor: default; }
-#go-back:disabled:hover { background: var(--surface); }
+#go-back:disabled,
+#toggle-side:disabled { opacity: 0.35; cursor: default; }
+#go-back:disabled:hover,
+#toggle-side:disabled:hover { background: var(--surface); }
 
 #note-path {
   font-weight: 600;
@@ -608,6 +618,17 @@ body.paste-ready #editor::after {
   display: none;
 }
 
+/* 右の列をまとめて隠しているとき（A-004 log-096）。場所だけ空けて見えなくし、大きさはそのまま残す。
+   display: none にすると、中の高さや見えている行を測る処理とスクロールの位置が、隠しているあいだ使えなくなるため。 */
+body.side-off #side,
+body.side-off #outline {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  visibility: hidden;
+}
+
 /* カレンダーの下の欄（時間割・タスク・タグ・知らせ・ファイルの一覧）を入れる枠（0.1.5 M3。時間割は 0.1.7 から）。カレンダーの下の残りの高さを、そのまま使う。
    高さの決まり：カレンダーは縮めない。時間割は 18em（低い窓では 10em まで縮む。#timeline）を先に取る。
    残りを、出ている欄（タスク・タグ・ファイルの一覧）で同じ割合に分ける。
@@ -758,8 +779,8 @@ body.panel-resizing {
   touch-action: none;
 }
 
-#layout:has(> #side:not([hidden])) > #side-resize,
-#layout:has(> #outline:not([hidden])) > #side-resize {
+body:not(.side-off) #layout:has(> #side:not([hidden])) > #side-resize,
+body:not(.side-off) #layout:has(> #outline:not([hidden])) > #side-resize {
   display: block;
 }
 
@@ -908,8 +929,9 @@ body.split-open #banner {
   visibility: hidden;
 }
 
+/* visible にすると、右の列をまとめて隠しても（body.side-off）「…」だけが残るので、行に合わせる。 */
 .files-row:hover .files-more,
-.files-row:focus-visible .files-more { visibility: visible; }
+.files-row:focus-visible .files-more { visibility: inherit; }
 .files-more:hover { background: var(--line); color: var(--text); }
 .files-row.files-drop { outline: 2px solid var(--accent); outline-offset: -2px; }
 .files-row.files-flash { background: color-mix(in srgb, var(--accent) 25%, transparent); }
@@ -1739,7 +1761,7 @@ body[data-locked] #chat-open {
 #chat-open[hidden] { display: none; }
 
 /* 右と真ん中の置き場所は、右の列が出ていればその左の端から測る（0.1.16、BL-063）。左の置き場所は、上の幅の決まりで右の列に届かない。 */
-/* 右上と左上は、書式のボタンの段より下に置く（0.1.17、左上は A-004 log-067 の4A。--chat-top は main.mjs の setupChatBox が測る。段が隠れているときは 56px）。 */
+/* 右上と左上は、書式のボタンの段より下に置く（0.1.17、左上は A-004 log-067 の4A。--chat-top は main.mjs の setupChatBox が測る。段が隠れていて上の段が1段のときは 56px）。 */
 /* 低い窓では、置く高さを窓の下から 160px（見出しの行と入力欄が入る高さ）までにとどめ、入力欄が窓の外に出ないようにする（0.1.17 のレビュー）。
    このときは、段や検索の欄の下の端に少し重なることがある。 */
 [data-dock^='top'] { --chat-y: min(var(--chat-top, 56px), calc(100vh - 160px)); }
@@ -2043,8 +2065,8 @@ body.chat-on #editor .cm-content { padding-bottom: var(--chat-pad, 220px); }
 body.chat-on #start { padding-bottom: var(--chat-pad, 220px); }
 /* 狭い窓では右の列と目次が上に重なるので、どちらかが出ているあいだは、その幅（下の max-width: 640px の #side・#outline と同じ）だけ右を空ける。 */
 @media (max-width: 640px) {
-  body:not([data-pane='right']) #layout:has(> #side:not([hidden])) > #editor > #start,
-  body:not([data-pane='right']) #layout:has(> #outline:not([hidden])) > #editor > #start { padding-right: calc(min(320px, 85vw) + 16px); }
+  body:not([data-pane='right'], .side-off) #layout:has(> #side:not([hidden])) > #editor > #start,
+  body:not([data-pane='right'], .side-off) #layout:has(> #outline:not([hidden])) > #editor > #start { padding-right: calc(min(320px, 85vw) + 16px); }
 }
 #start .start-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 #start .start-actions button {

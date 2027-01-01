@@ -20,7 +20,7 @@ const buttonsOf = (part) => [...part.matchAll(/<button [^>]*>[\s\S]*?<\/button>/
 
 test('上の2段のボタンは、パンくずと右の枠の × を除いて、どれもアイコンと名前（aria-label）を持ち、文字と title を持たない', () => {
   const buttons = [...buttonsOf(bar), ...buttonsOf(toolbar)].filter((b) => !b.includes('id="pane-close"'))
-  assert.equal(buttons.length, 34)
+  assert.equal(buttons.length, 35)
   for (const button of buttons) {
     const icon = button.match(/data-icon="([^"]+)"/)
     assert.ok(icon && ICONS[icon[1]], button)
@@ -42,9 +42,9 @@ test('上の2段のボタンは、パンくずと右の枠の × を除いて、
 
 test('使うアイコンはすべて写してあり、写したアイコンはすべて使う。絵は線の SVG の要素だけ', () => {
   const used = new Set([...html.matchAll(/data-icon="([^"]+)"/g)].map((m) => m[1]))
-  for (const name of ['sun', 'moon', 'columns-2', 'panel-right-close', 'letter-h']) assert.ok(iconsSrc.includes(`'${name}'`), name)
+  for (const name of ['sun', 'moon', 'columns-2', 'letter-h']) assert.ok(iconsSrc.includes(`'${name}'`), name)
   for (const level of [1, 2, 3, 4, 5, 6]) used.add(`heading-${level}`)
-  for (const name of ['sun', 'panel-right-close']) used.add(name)
+  used.add('sun')
   for (const m of tableSizeSrc.matchAll(/iconElement\('([^']+)'/g)) used.add(m[1])
   assert.deepEqual([...used].filter((name) => !ICONS[name]), [])
   assert.deepEqual(Object.keys(ICONS).filter((name) => !used.has(name)), [])
@@ -132,7 +132,7 @@ test('名前の札の場所：ボタンの下の中央。左右ではみ出す�
   assert.deepEqual(tipPlace({ left: 400, width: 26, top: 570, bottom: 596 }, size, view), { left: 363, top: 534 })
 })
 
-test('明るさ・右に分ける・見出しのボタンは、状態を変えると絵と名前（aria-label）が一緒に変わる', () => {
+test('明るさ・見出しのボタンは、状態を変えると絵と名前（aria-label）が一緒に変わる。右に分けるは、絵と名前を変えずに説明と aria-pressed を変える', () => {
   const doc = fakeDoc()
   const svgOf = (button) => button.children.find((c) => c.tag === 'svg')
   const theme = doc.make('button')
@@ -145,12 +145,16 @@ test('明るさ・右に分ける・見出しのボタンは、状態を変え�
   assert.equal(theme.children.length, 1)
 
   const split = doc.make('button')
+  setIcon(split, 'columns-2')
   showSplitButton(split, false)
   assert.deepEqual([split.dataset.icon, split.attrs['aria-label'], split.dataset.hint], ['columns-2', '右に分ける', 'ノートを左右に並べる'])
+  assert.equal(split.attrs['aria-pressed'], 'false')
   showSplitButton(split, true)
-  assert.deepEqual([split.dataset.icon, split.attrs['aria-label'], split.dataset.hint], ['panel-right-close', '分割を閉じる', '右の枠を閉じる'])
+  assert.deepEqual([split.dataset.icon, split.attrs['aria-label'], split.dataset.hint], ['columns-2', '右に分ける', '右の枠を閉じる'])
+  assert.equal(split.attrs['aria-pressed'], 'true')
   showSplitButton(split, false)
   assert.deepEqual([split.dataset.icon, split.attrs['aria-label']], ['columns-2', '右に分ける'])
+  assert.equal(split.attrs['aria-pressed'], 'false')
 
   const heading = doc.make('button')
   const caret = doc.make('span')

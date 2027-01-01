@@ -243,7 +243,9 @@ test('チャット欄の置き場所：右上と左上は書式のボタンの�
   // 検索の欄そのものの高さ（右の列の出し入れなどで幅が変わって折り返す）も見る。
   assert.match(main, /if \(searchSeen\) topWatch\.unobserve\(searchSeen\)/)
   assert.match(main, /if \(search\) topWatch\.observe\(search\)/)
-  assert.match(main, /setProperty\('--chat-top', bottom \? `\$\{Math\.ceil\(bottom\) \+ 8\}px` : ''\)/)
+  // 段が隠れている始めの画面でも、折り返した上の段のボタンを覆わない（A-004 log-096）。上の段が1段なら 56px のまま。
+  assert.match(main, /const top = Math\.ceil\(Math\.max\(bottom, \$\('bar'\)\.getBoundingClientRect\(\)\.bottom\)\) \+ 8/)
+  assert.match(main, /setProperty\('--chat-top', top > 56 \? `\$\{top\}px` : ''\)/)
   // 本文より上に並ぶ部品（上の段、新しい版の知らせ、書式のボタンの段、段の下の3つの知らせ）と、その下の #layout の大きさが変われば測り直す。
   // 段の下の知らせが出ると、段は動かずに検索の欄だけが下がるため（レビューの指摘）。
   assert.match(main, /for \(const id of \['bar', 'update-notice', 'toolbar', 'banner', 'port-moved-notice', 'task-notice', 'layout'\]\) topWatch\.observe\(\$\(id\)\)/)

@@ -44,8 +44,6 @@ export const ICONS = {
   'settings': [['path', { d: 'M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915' }], ['circle', { cx: '12', cy: '12', r: '3' }]],
   // 右に分ける
   'columns-2': [['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }], ['path', { d: 'M12 3v18' }]],
-  // 分割を閉じる
-  'panel-right-close': [['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }], ['path', { d: 'M15 3v18' }], ['path', { d: 'm8 9 3 3-3 3' }]],
   // 編集
   'pencil': [['path', { d: 'M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z' }], ['path', { d: 'm15 5 4 4' }]],
   // ソース
@@ -104,6 +102,8 @@ export const ICONS = {
   'message-circle': [['path', { d: 'M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719' }]],
   // 広げた表を閉じる（0.1.18）
   'x': [['path', { d: 'M18 6 6 18' }], ['path', { d: 'm6 6 12 12' }]],
+  // 右の列をまとめて隠す。「右に分ける」の絵と見分けられるよう、右に欄が積み重なった絵にする
+  'layout-panel-left': [['rect', { width: '7', height: '18', x: '3', y: '3', rx: '1' }], ['rect', { width: '7', height: '7', x: '14', y: '3', rx: '1' }], ['rect', { width: '7', height: '7', x: '14', y: '14', rx: '1' }]],
 }
 
 // アイコンの SVG を作る。読み上げには出さない（名前はボタンの aria-label で渡す）。
@@ -154,10 +154,10 @@ export function showThemeButton(button, dark) {
   labelButton(button, dark ? t('icons.theme.light') : t('icons.theme.dark'))
 }
 
-// 右に分ける：分けている間は、閉じる絵と名前にする。
+// 右に分ける：分けている間はオンにし、説明だけを閉じるものにする。絵と名前は変えない（オンとオフは色と aria-pressed で伝わるため。A-004 log-095）。
 export function showSplitButton(button, open) {
-  setIcon(button, open ? 'panel-right-close' : 'columns-2')
-  labelButton(button, open ? t('icons.split.close') : t('icons.split.open'), open ? t('icons.split.closeHint') : t('icons.split.openHint'))
+  labelButton(button, t('icons.split.open'), open ? t('icons.split.closeHint') : t('icons.split.openHint'))
+  button.setAttribute('aria-pressed', String(open))
 }
 
 // 見出し：カーソルの行の見出しの大きさ（0 は見出しでない）を、H1〜H6 の絵と名前で見せる。

@@ -23,21 +23,22 @@
   <div id="status" role="status"></div>
   <div class="spacer"></div>
   <button id="to-chat" type="button" data-icon="message-square-share" data-i18n="to-chat" aria-label="To chat" data-hint="Put the selected text in the message box"></button>
-  <button id="toggle-calendar" type="button" data-icon="calendar-days" data-i18n="toggle-calendar" aria-label="Calendar" data-hint="Show or hide the calendar"></button>
-  <button id="toggle-timeline" type="button" data-icon="calendar-clock" data-i18n="toggle-timeline" aria-label="Schedule" data-hint="Show or hide today’s schedule"></button>
-  <button id="toggle-tasks" type="button" data-icon="clipboard-list" data-i18n="toggle-tasks" aria-label="Tasks" data-hint="Show or hide the task list"></button>
-  <button id="toggle-tags" type="button" data-icon="tag" data-i18n="toggle-tags" aria-label="Tags" data-hint="Show or hide the tag list"></button>
-  <button id="toggle-files" type="button" data-icon="folder-tree" data-i18n="toggle-files" aria-label="Files" data-hint="Open a note from its folder"></button>
-  <button id="toggle-outline" type="button" data-icon="table-of-contents" data-i18n="toggle-outline" aria-label="Outline"></button>
+  <button id="toggle-calendar" type="button" aria-pressed="true" data-icon="calendar-days" data-i18n="toggle-calendar" aria-label="Calendar" data-hint="Show or hide the calendar"></button>
+  <button id="toggle-timeline" type="button" aria-pressed="false" data-icon="calendar-clock" data-i18n="toggle-timeline" aria-label="Schedule" data-hint="Show or hide today’s schedule"></button>
+  <button id="toggle-tasks" type="button" aria-pressed="false" data-icon="clipboard-list" data-i18n="toggle-tasks" aria-label="Tasks" data-hint="Show or hide the task list"></button>
+  <button id="toggle-tags" type="button" aria-pressed="false" data-icon="tag" data-i18n="toggle-tags" aria-label="Tags" data-hint="Show or hide the tag list"></button>
+  <button id="toggle-files" type="button" aria-pressed="false" data-icon="folder-tree" data-i18n="toggle-files" aria-label="Files" data-hint="Open a note from its folder"></button>
+  <button id="toggle-outline" type="button" aria-pressed="false" data-icon="table-of-contents" data-i18n="toggle-outline" aria-label="Outline"></button>
   <button id="open-history" type="button" data-icon="rotate-ccw-clock" data-i18n="open-history" aria-label="History" data-hint="Restore from backup"></button>
   <button id="open-hotkeys" type="button" data-icon="settings" aria-label="Settings" data-hint="Change the display language, the body width, the daily notes folder, and keyboard shortcuts"></button>
-  <button id="toggle-split" type="button" data-icon="columns-2" data-i18n="toggle-split" aria-label="Split right" data-hint="Show notes side by side"></button>
+  <button id="toggle-split" type="button" aria-pressed="false" data-icon="columns-2" data-i18n="toggle-split" aria-label="Split right" data-hint="Show notes side by side"></button>
   <div id="modes" role="group" data-i18n="modes" aria-label="View">
     <button type="button" data-mode="live" data-icon="pencil" data-i18n="mode-live" aria-label="Edit" data-hint="Edit view, with formatting. Cmd+E takes you into the note to start writing"></button>
     <button type="button" data-mode="source" data-icon="file-code" data-i18n="mode-source" aria-label="Source" data-hint="Source view, as plain Markdown"></button>
   </div>
   <button id="pane-close" type="button" data-i18n="pane-close" aria-label="Close right pane" hidden>×</button>
   <button id="toggle-theme" type="button" data-icon="moon" data-i18n="toggle-theme" aria-label="Switch to dark mode"></button>
+  <button id="toggle-side" type="button" aria-pressed="true" data-icon="layout-panel-left" data-i18n="toggle-side" aria-label="Right column" data-hint="Show or hide the whole right column"></button>
 </header>
 <div id="update-notice" role="status" hidden></div>
 <div id="toolbar" role="toolbar" data-i18n="toolbar" aria-label="Formatting" hidden>

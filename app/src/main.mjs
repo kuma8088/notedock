@@ -29,6 +29,7 @@ import { isPlanNote, panelKey, periodLinkName, periodicPanelAfterChange, periodi
 import { createPolarisCheck, withDone } from './polaris/check.mjs'
 import { convertChanges, convertLine, convertStop, convertUndo, isDayRow, linkCount } from './polaris/convert.mjs'
 import { addedNotice, hrefOf, offersBlock, onPolarisPart, projectChoices } from './polaris/widget.mjs'
+import { createPanelMemory, savedPanels } from './panel-memory.mjs'
 import { PRODUCT } from './product.mjs'
 import { askChoice, askConfirm, askNewNote, askNewTask, askPlace, askPolarisTask, askRestart, askText, showCopyable, showMessage } from './dialogs.mjs'
 import { copyText } from './copy.mjs'
@@ -81,6 +82,7 @@ import { buildStart, startItems } from './start.mjs'
 import { setupTips } from './tip.mjs'
 import { setupToast } from './toast.mjs'
 import { oneRow } from './bar-fit.mjs'
+import { createSideColumn, watchPanelToggles } from './panel-toggles.mjs'
 
 const $ = (id) => document.getElementById(id)
 
@@ -173,6 +175,15 @@ const storage = {
     }
   },
 }
+
+// 右の列を隠したかと、パネルのボタンのオンとオフ。サーバーにも覚える（panel-memory.mjs）。読むのは storage から。
+// 送ってすぐ画面を閉じても届くように、keepalive を付ける。
+const panelMemory = createPanelMemory({
+  storage,
+  saved: PANE === 'right' ? {} : savedPanels(document.body.dataset.panels),
+  vault: document.body.dataset.vault,
+  send: (body) => request('/api/panels', { method: 'PUT', body: JSON.stringify(body), keepalive: true }),
+})
 
 // タブを閉じる途中の送信は、keepaliveを付けないと捨てられる。付けられるのは64KBまで。
 const KEEPALIVE_LIMIT = 60_000
@@ -326,7 +337,7 @@ async function request(url, options = {}) {
   if (document.body.dataset.locked) return { status: 0, ok: false, data: null }
   const response = await fetch(url, {
     ...options,
-    keepalive: unloading && (options.body?.length ?? 0) * 3 < KEEPALIVE_LIMIT,
+    keepalive: options.keepalive === true || unloading && (options.body?.length ?? 0) * 3 < KEEPALIVE_LIMIT,
     headers: {
       ...(options.body ? { 'content-type': 'application/json' } : {}),
       'x-note-editor': '1',
@@ -1810,6 +1821,9 @@ function chipElement(chip, current, onRemove = null) {
 }
 
 // チャット枠はいつも出す。前は ?chat=1 のときだけ出していたが、開き方によっては付かず、枠が消えていた（2026-11-08）。
+// チャット欄の置き場所を右の列に合わせ直す。setupChatBox を呼ぶまでは何もしない。
+let syncChatSide = () => {}
+
 function setupChatBox() {
   const panel = $('chat-panel')
   const opener = $('chat-open')
@@ -2076,23 +2090,27 @@ function setupChatBox() {
   const columns = [$('side'), $('outline')]
   let chatSide = 0
   const syncSide = () => {
-    const rects = columns.filter((column) => !column.hidden).map((column) => column.getBoundingClientRect())
+    const rects = columns.filter((column) => !column.hidden && !sideColumn.isOff()).map((column) => column.getBoundingClientRect())
     chatSide = chatSideWidth(innerWidth, rects)
     document.body.style.setProperty('--chat-side', `${chatSide}px`)
   }
   const sideWatch = new ResizeObserver(syncSide)
   for (const column of columns) sideWatch.observe(column)
   window.addEventListener('resize', syncSide)
+  // 列をまとめて隠しても列の大きさは変わらず、上の見張りは動かないので、隠した・戻したときに呼んでもらう。
+  syncChatSide = syncSide
   syncSide()
   // 右上と左上に置いたチャット欄とたたんだときのボタンは、書式のボタンの段より下に置く（0.1.17、A-004 log-064・log-065、左上は log-067）。右上は 0.1.16 で右の列の左へ動かしたため段の右の端のボタンを、左上は段の左の端のボタンを隠していた。
-  // 段は幅が狭いと折り返して高くなるので、下の端を測って --chat-top に入れる（style.css の [data-dock='top-left'] と [data-dock='top-right']）。段が隠れているときは 0.1.16 と同じ 56px。
+  // 段は幅が狭いと折り返して高くなるので、下の端を測って --chat-top に入れる（style.css の [data-dock='top-left'] と [data-dock='top-right']）。段が隠れていて上の段が1段のときは 0.1.16 と同じ 56px。
   // 本文の検索の欄（Cmd+F。CodeMirror の .cm-panels-top、段のすぐ下に出る）が出ているあいだは、その下の端から置く（A-004 log-068 の1A）。
   // 検索の欄は z-index 300 でチャット欄（40）より上にあり、段の下に置いたボタンやチャット欄の上の部分を隠していたため。
   const toolbar = $('toolbar')
   const syncTop = () => {
     const search = $('editor').querySelector('.cm-panels-top')
     const bottom = Math.max(toolbar.hidden ? 0 : toolbar.getBoundingClientRect().bottom, search?.offsetHeight ? search.getBoundingClientRect().bottom : 0)
-    document.body.style.setProperty('--chat-top', bottom ? `${Math.ceil(bottom) + 8}px` : '')
+    // 書式の段がない始めの画面でも、狭い窓では上の段が折り返して 56px より下まで来るので、上の段の下の端よりも下に置く（A-004 log-096）。
+    const top = Math.ceil(Math.max(bottom, $('bar').getBoundingClientRect().bottom)) + 8
+    document.body.style.setProperty('--chat-top', top > 56 ? `${top}px` : '')
   }
   // 窓の大きさを変えずに段や検索の欄の位置が変わるのは、本文より上に並ぶ部品の高さが変わったとき（上の段の折り返し、段のすぐ上の新しい版の知らせ、
   // 段の折り返し、段の下の3つの知らせ。段の下の知らせが出ると、段は動かずに検索の欄だけが下がる）と、検索の欄そのものの高さが変わったとき
@@ -3137,6 +3155,17 @@ new MutationObserver(() => {
   if ($('tags-side').hidden) tagSide.stop()
 }).observe($('tags-side'), { attributes: true, attributeFilter: ['hidden'] })
 new MutationObserver(syncSide).observe($('files'), { attributes: true, attributeFilter: ['hidden'] })
+watchPanelToggles($)
+// 右の列をまとめて隠したかどうかは、次に開いたときのために覚える。
+const sideColumn = createSideColumn($, {
+  body: document.body,
+  off: storage.get('side-off', false) === true,
+  emptyHint: t('main.side.empty'),
+  onChange: (off) => {
+    panelMemory.set('side-off', off)
+    syncChatSide()
+  },
+})
 
 function jumpTo(pos) {
   view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: 'start', yMargin: 20 }) })
@@ -4167,6 +4196,7 @@ function revealFolder(folder) {
     for (const item of [...ancestorsOf(`${folder}/x`)]) filesOpen.add(item)
     saveFilesOpen()
   }
+  sideColumn.bring()
   showFiles(true)
   renderFiles()
   // 使う人がパンくずで一覧を動かしたので、待っている見せ直し（revealAfterPanels）は取り消す。上の showFiles が開いたノートの行を
@@ -6038,7 +6068,7 @@ function renderCalendar() {
 
 // ---- 時間割（0.1.7、BL-043） ----
 // 今日のデイリーノートの「Today」の下の時刻の行を、右の列に縦の帯で出す。描くのは timeline-side.mjs、計算は timeline.mjs。
-// 出す・隠すの設定はブラウザーが覚える（timeline-shown。覚えた値がなければ、カレンダーと同じく広い窓だけ出す）。
+// 出す・隠すの設定はブラウザーとサーバーが覚える（timeline-shown。panel-memory.mjs。覚えた値がなければ、カレンダーと同じく広い窓だけ出す）。
 // 予定が始まったときの知らせは、この設定が「出す」のときに出す。狭い窓でノートを開いて欄が閉じたときや、目次を出している間も出す。
 // 置き場が決まっていないあいだは、そのあいだに上の段のボタンで自分で出したときだけ出す（A-004 log-038。periodicPanelShown）。
 let timelineDefault = true
@@ -6061,8 +6091,8 @@ function applyPeriodicPanels() {
   const calendar = periodicPanelAfterChange(calendarOn(), calendarShown, noRoot, isNarrow())
   const timeline = periodicPanelAfterChange(timelineOn(), timelineShown, noRoot, isNarrow())
   // 出ている欄を残したときは、出したものとして覚える（時間割の読み直しと予定の知らせ、次に開いたときが、出している欄に合うように）。
-  if (calendar && !calendarOn()) storage.set(panelKey('calendar-shown', noRoot), true)
-  if (timeline && !timelineOn()) storage.set(panelKey('timeline-shown', noRoot), true)
+  if (calendar && !calendarOn()) panelMemory.set(panelKey('calendar-shown', noRoot), true)
+  if (timeline && !timelineOn()) panelMemory.set(panelKey('timeline-shown', noRoot), true)
   if (outline) {
     calendarUnderOutline = calendar
     timelineUnderOutline = timeline
@@ -6101,8 +6131,8 @@ async function choosePeriodicRoot() {
   }
   if (!result.ok) return { ok: false, why: result.data?.errors?.join('\n') || t('main.periodicRoot.failed') }
   if (root === null) {
-    storage.remove(panelKey('calendar-shown', true))
-    storage.remove(panelKey('timeline-shown', true))
+    panelMemory.remove(panelKey('calendar-shown', true))
+    panelMemory.remove(panelKey('timeline-shown', true))
   }
   await drawCalendar().catch(() => {})
   applyPeriodicPanels()
@@ -6143,7 +6173,7 @@ function scheduleTimelineText() {
 
 function showTimeline(show, { remember = true } = {}) {
   $('timeline').hidden = !show
-  if (remember) storage.set(panelKey('timeline-shown', noPeriodicRoot === true), show)
+  if (remember) panelMemory.set(panelKey('timeline-shown', noPeriodicRoot === true), show)
   if (show) {
     closeOutline()
     $('timeline').hidden = false
@@ -6154,7 +6184,7 @@ function showTimeline(show, { remember = true } = {}) {
 
 function showCalendar(show, { remember = true } = {}) {
   $('calendar').hidden = !show
-  if (remember) storage.set(panelKey('calendar-shown', noPeriodicRoot === true), show)
+  if (remember) panelMemory.set(panelKey('calendar-shown', noPeriodicRoot === true), show)
   if (show) {
     closeOutline()
     $('calendar').hidden = false
@@ -6168,7 +6198,7 @@ function showSidePanel(id, show, key, remember, load) {
   const keep = show && $(id).hidden ? openRowInView() : null
   $(id).hidden = !show
   applyPanelSplit()
-  if (remember) storage.set(key, show)
+  if (remember) panelMemory.set(key, show)
   if (!show) return undefined
   closeOutline()
   $(id).hidden = false
@@ -6190,7 +6220,7 @@ function showFiles(show) {
   $('files').hidden = !show
   // 欄の高さの割合は、一覧を描いて開いた行を見せる前に当てる（MutationObserver を待つと、見せたあとで一覧の高さが変わる）。
   applyPanelSplit()
-  storage.set('files-shown', show)
+  panelMemory.set('files-shown', show)
   if (show) {
     closeOutline()
     $('files').hidden = false
@@ -6573,6 +6603,7 @@ function bindChrome() {
   window.addEventListener('pagehide', () => {
     unloading = true
     saver?.close()
+    panelMemory.flush() // 送り直しを待っている分
     // 右の枠はClaudeに知らせない。右の枠を閉じたあとは、左が知らせ直す。
     if (PANE !== 'right') request('/api/state', { method: 'PUT', body: JSON.stringify({ path: null }) }).catch(() => {})
   })
@@ -6650,13 +6681,14 @@ function bindLeftChrome() {
       else if (selected) chooseSwitcher(selected.dataset.path)
     }
   })
-  $('toggle-outline').addEventListener('click', toggleOutline)
-  $('toggle-calendar').addEventListener('click', () => showCalendar($('calendar').hidden))
-  $('toggle-timeline').addEventListener('click', () => showTimeline($('timeline').hidden))
-  $('toggle-tasks').addEventListener('click', () => showTasksSide($('tasks-side').hidden))
-  $('toggle-tags').addEventListener('click', () => showTagsSide($('tags-side').hidden))
+  $('toggle-outline').addEventListener('click', () => sideColumn.press('outline', toggleOutline))
+  $('toggle-calendar').addEventListener('click', () => sideColumn.press('calendar', showCalendar))
+  $('toggle-timeline').addEventListener('click', () => sideColumn.press('timeline', showTimeline))
+  $('toggle-tasks').addEventListener('click', () => sideColumn.press('tasks-side', showTasksSide))
+  $('toggle-tags').addEventListener('click', () => sideColumn.press('tags-side', showTagsSide))
   $('today-note').addEventListener('click', () => openPeriodicNote('daily', todayText(), { ask: false }))
-  $('toggle-files').addEventListener('click', () => showFiles($('files').hidden))
+  $('toggle-files').addEventListener('click', () => sideColumn.press('files', showFiles))
+  $('toggle-side').addEventListener('click', sideColumn.toggle)
   // 押しても、書いていた場所からカーソルが動かないようにする。
   $('copy-path').addEventListener('mousedown', (event) => event.preventDefault())
   $('copy-path').addEventListener('click', copyNotePath)
@@ -7091,6 +7123,7 @@ async function start() {
     await startRight()
     return
   }
+  panelMemory.start()
   if (health.update) syncUpdate().catch(() => {})
   filesOpen = new Set(storage.get(`files-open:${vaultName}`, []))
   // 640px 以下の窓では、右の列が本文に重なる。広い窓で出したことを覚えていても、開いたときは右の列を閉じておく
@@ -7133,7 +7166,8 @@ async function start() {
       state: EditorState.create({ doc: '', extensions: [EditorView.editable.of(false)] }),
       parent: $('editor'),
     })
-    if ($('files').hidden && !narrow) showFiles(true)
+    // ノートを選べるように、覚えが1つもなければ一覧を出す。オフにした人には出さない（「ノートを開く」はこの画面を開くので、毎回オンに見えるため）。
+    if ($('files').hidden && !narrow && storage.get('files-shown') === null) showFiles(true)
     await loadRecent()
     renderStart()
   }
