@@ -2,6 +2,53 @@
 
 バージョンの番号は `0.x.y` の形です。正式版の前に出すプレビュー版には、`-rc.n` が付きます。rc は release candidate の略で、正式版の候補という意味です。
 
+## 0.1.23
+
+エディターの上の段のボタンで、何を出しているかが色で分かるようにし、右の列をまとめて隠すボタンを足したバージョンです。右の列は、エディターの右側にあって、カレンダー、時間割、タスク、タグ、ファイルの一覧、目次が出る場所です。「カレンダー」「時間割」「タスク」「タグ」「ファイル」をオンにしていたかどうかは、Claude アプリを終了しても残ります。変わったのは、エディターの画面と、この状態を保存する NoteDock のサーバーです。ノートに書く中身は、0.1.22 と変わりません。
+
+### 変えたこと
+
+- 上の段の「カレンダー」「時間割」「タスク」「タグ」「ファイル」「目次」「右に分ける」の7つのボタンを、オンのあいだ、薄いオレンジの背景と、オレンジの枠とアイコンで出すようにしました。前は、オンでもオフでも同じ色でした。画面の読み上げソフトにオンかオフかを伝える印（`aria-pressed`）も付けました。読み上げソフトでは、まだ試していません
+- 上の段の右端に、右の列をまとめて隠すボタン「右の列」を足しました。もう一度押すと、隠す前に出ていたものが、同じ幅で戻ります
+  - 隠しているあいだも、オンだったボタンはオレンジのままです。列を戻すと、オンのものが出ます
+  - 隠したまま「カレンダー」「時間割」「タスク」「タグ」「ファイル」「目次」のどれかを押すと、列が戻って、押したものが出ます。オンのボタンを押したときも、オフにはならず、列が戻ります
+  - 上の段には、開いているノートの場所が出ています。列を隠したまま、その中のフォルダーの名前を押したときも、列が戻ってファイルの一覧が出ます
+  - 「右に分ける」のほかの6つのボタンが全部オフのときは、「右の列」のボタンが薄くなって押せません
+  - 「右に分ける」で並べたノートは隠れません
+- 列を隠したかどうかと、「カレンダー」「時間割」「タスク」「タグ」「ファイル」のオンとオフを、Claude アプリを終了しても残るようにしました。ノートのフォルダーごとに、NoteDock のデータフォルダーに保存します。前は、アプリを終了すると、オンとオフが消えていました
+  - 目次と「右に分ける」は、今までどおり、いつも閉じた状態で始まります
+  - 幅640ピクセル以下のウィンドウで開いたときは、今までどおり、右の列に何も出していない状態で始まります。保存してある内容は変わりません
+  - 「ファイル」をオフにしていれば、ノートを開かずにエディターを開いても、ファイルの一覧は出ません。0.1.22 までは、オフにしていても、ノートを開かずにエディターを開くとオンに戻っていました。オンとオフを一度も変えていない人には、今までどおり、幅640ピクセルより広いウィンドウで一覧が出ます
+  - 0.1.22 までは、オンとオフを、エディターを表示しているブラウザー（Claude アプリでは、アプリの中のパネル）の保存領域だけに置いていました。そこに残っていれば引き継ぎます。このバージョンの NoteDock を開く前に Claude アプリを終了していると、そこから消えているので引き継げません。新しいバージョンにするためにアプリを開き直したときも、引き継げません
+- 「右に分ける」のボタンのアイコンと名前を、分けているあいだも変わらないようにしました。前は、分けているあいだだけ、右向きの矢印のアイコンと「分割を閉じる」という名前に替わっていました。今は、分けているあいだはボタンがオレンジになります。もう一度押すと、今までどおり、右に並べたノートが閉じます
+- ボタンが1つ増えたので、ウィンドウの幅が前より広くても、上の段が2段に折り返すようになりました。デイリーノートの置き場を決めている人では、前は約800ピクセル以下で折り返していましたが、今は約840ピクセル以下で折り返します
+
+### 直したこと
+
+- チャット欄が、上の段のボタンに重なることがあったのを直しました。チャット欄をたたんだときの、吹き出しの形のボタンも同じです。重なっていたのは、ノートを開く前の始めの画面です。狭いウィンドウで上の段が折り返していて、チャット欄を左上か右上に置いているときに起きていました。今は上の段より下に置くので、この場合は前より下に出ます
+
+画面を確かめたのは、Mac の Chrome のヘッドレスモード（ウィンドウを出さない動かし方）だけです。ウィンドウの幅を1310、700、560ピクセルにして、明るい表示と暗い表示の両方を見ました。オンとオフが残ることは、同じ Chrome で、NoteDock のサーバーを再起動し、ブラウザーの保存領域を空にして確かめました。Claude のデスクトップアプリのパネルと Windows では、まだ試していません。アプリを実際に終了してもオンとオフが残るかどうかも、確かめていません。
+
+### In English
+
+- This version lets you see from the color of the buttons in the top row what is on, and adds a button that hides the whole right column. The right column is the area on the right side of the editor where the calendar, the schedule, the tasks, the tags, the file list, and the outline appear. What changed is the editor's screen and the server, which saves this state. What NoteDock writes into your notes is the same as in 0.1.22
+- The "Calendar", "Schedule", "Tasks", "Tags", "Files", "Outline", and "Split right" buttons in the top row now have a light orange background with an orange border and icon while they're on. Before, they were the same color on or off. They also carry a mark that tells screen readers whether they're on or off (`aria-pressed`). This hasn't been tried with a screen reader yet
+- A new "Right column" button, at the right end of the top row, hides the whole right column at once. Press it again to bring back the same things at the same width
+  - While the column is hidden, buttons that were on stay orange. What is on appears when the column comes back
+  - Pressing "Calendar", "Schedule", "Tasks", "Tags", "Files", or "Outline" while the column is hidden brings the column back with what you pressed showing. This is also true for a button that is already on: it doesn't turn off, and the column comes back
+  - The top row shows the location of the open note. Pressing the name of a folder in it while the column is hidden also brings the column back, with the file list showing
+  - When all six buttons other than "Split right" are off, the "Right column" button is dimmed and can't be pressed
+  - Notes placed side by side with "Split right" aren't hidden
+- Whether the column is hidden, and whether "Calendar", "Schedule", "Tasks", "Tags", and "Files" are on, now stay after you quit the Claude app. They are saved for each notes folder in NoteDock's data folder. Before, quitting the app cleared which buttons were on
+  - The outline and "Split right" are always closed when the editor opens, as before
+  - In a window 640 pixels wide or narrower, the right column starts closed, as before. What is saved doesn't change
+  - If you turned "Files" off, the file list doesn't appear even when you start the editor without opening a note. In 0.1.22 and earlier, starting without opening a note turned it back on. If you have never turned "Files" on or off, the list still appears in windows wider than 640 pixels
+  - What was on or off in 0.1.22 and earlier is carried over if it's still in the browser's storage. If you quit the Claude app before opening this version of NoteDock, it's already gone and can't be carried over. This includes reopening the app to switch to the new version
+- The "Split right" button keeps the same icon and name while the editor is split. Before, it changed to an icon with a right arrow and the name "Close split". Now the button is orange while the editor is split. Pressing it again still closes the note on the right
+- With one more button, the top row now wraps onto two lines in wider windows than before. If you have chosen a daily notes folder, it used to wrap in windows about 800 pixels wide or narrower, and now wraps at about 840 pixels or narrower
+- Fixed: the chat box could cover buttons in the top row. The same happened with the speech-bubble button of the folded chat box. This happened on the start screen, before you open a note, when the top row wrapped in a narrow window and the chat box was at the top left or top right. They now sit below the top row, so in this case they appear lower than before
+- The screen was checked only in Chrome on a Mac in headless mode, which runs without showing a window, at widths of 1310, 700, and 560 pixels, in both light and dark mode. That the buttons stay on or off was checked in the same Chrome by restarting the NoteDock server and clearing the browser's storage. This version hasn't been tried yet in the panel of the Claude desktop app or on Windows, and whether the state stays after actually quitting the app hasn't been tried either
+
 ## 0.1.22
 
 Obsidian のプラグインの Polaris Planner 0.2.0 と連動できるようにし、残っていた3つの不具合を直したバージョンです。連動できるのは、Polaris Planner 0.1.0、0.1.1、0.1.2、0.2.0 です。

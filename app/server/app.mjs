@@ -25,8 +25,10 @@ import { PERIODS, isValidDate, notePath } from '../src/periodic.mjs'
 import { t } from '../src/i18n/index.mjs'
 import { dailyLayoutOf, openPeriodic, periodicMonth } from './periodic.mjs'
 import { createPolaris, isPeriodName, isPolarisTask, polarisDates } from './polaris.mjs'
+import { readPanels, writePanels } from './panels.mjs'
 import { addRecent, readRecent } from './recent.mjs'
 import { moveTableWidths, readTableWidths, writeTableWidths } from './table-widths.mjs'
+import { checkPanels } from '../src/panel-memory.mjs'
 import { checkTableWidths } from '../src/table-widths.mjs'
 import { NOTE_WIDTHS } from '../src/appearance.mjs'
 import { replaceFile } from './durable.mjs'
@@ -1167,6 +1169,17 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
         resolveNotePath(root, body?.path)
         return send(res, 200, { notes: addRecent(vaultDir, body.path) })
       }
+      // 右の列を隠したかと、パネルのボタンのオンとオフ（panels.mjs）。変えた項目だけを、変えた時刻と一緒に受け取る。読むのは index.html の <body data-panels>（page）。
+      case 'PUT /api/panels': {
+        let body
+        try { body = JSON.parse(await readBody(req, 1024)) } catch (error) {
+          if (error.status) throw error
+          return send(res, 400, { errors: [t('server.request.notJson')] })
+        }
+        if (!checkPanels(body?.panels)) return send(res, 400, { error: 'panels' })
+        writePanels(vaultDir, body.panels)
+        return send(res, 200, { ok: true })
+      }
       case 'GET /api/state': {
         const chat = chatOf(req)
         return send(res, 200, (chat.registered && readChatJson(chat.dir, 'state.json')) || {})
@@ -1189,12 +1202,19 @@ export function createApp({ root, backupDir, stateDir, vaultDir, publicDir = PUB
     }
     // 全体の表示の言語を、画面が文字を書く前に読めるように渡す（src/i18n/index.mjs の startInBrowser。リンクに lang がないときに使う）。
     // 値は auto・en・ja のどれかなので、そのまま属性に書ける。
-    if (file === path.join(publicDir, 'index.html')) bytes = String(bytes).replace('<html', `<html data-language-setting="${readLanguage(stateDir)}"`)
+    // 右の列とパネルの覚えた値も、同じ理由で渡す（src/panel-memory.mjs）。中身は決まった項目の true・false・null と時刻の数だけなので、' で囲んで書ける。
+    const index = file === path.join(publicDir, 'index.html')
+    if (index) {
+      bytes = String(bytes)
+        .replace('<html', `<html data-language-setting="${readLanguage(stateDir)}"`)
+        .replace('<body', `<body data-vault="${rootId}" data-panels='${JSON.stringify(readPanels(vaultDir))}'`)
+    }
     res.writeHead(200, {
       'content-type': MIME[path.extname(file)] ?? 'application/octet-stream',
       'content-security-policy': CSP,
       'x-content-type-options': 'nosniff',
-      'cache-control': 'no-cache',
+      // index.html には覚えた値が入るので、ブラウザーに残さない（no-cache だと、「戻る」で前の中身が使われ、ほかのアプリの窓で変えた分が古く見える）。
+      'cache-control': index ? 'no-store' : 'no-cache',
     })
     return res.end(bytes)
   }

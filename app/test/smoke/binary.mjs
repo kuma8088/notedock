@@ -494,6 +494,25 @@ async function main(argv) {
       check(health.status === 200, `health with the previous token: ${health.status} (new server.json token ${info.token === token ? 'same' : 'differs'})`)
     })
 
+    // 右の列とパネルの覚えた値（0.1.23）。止めて立て直しても、index.html の <body data-panels> に入っているか。遅れて届いた古い操作では変わらないか。
+    await item('panels', async () => {
+      const before = await ensureServer()
+      const { token, port } = { token: before.token, port: before.info.port }
+      for (const panels of [{ 'side-off': [true, 5], 'files-shown': [true, 5] }, { 'files-shown': [false, 7] }, { 'files-shown': [true, 6] }]) {
+        const put = await request(port, 'PUT', '/api/panels', { token, body: { panels } })
+        check(put.status === 200, `save: ${put.status} ${put.text}`)
+      }
+      const refused = await request(port, 'PUT', '/api/panels', { body: { panels: { 'side-off': [false, 9] } } })
+      check(refused.status === 401, `save without token: ${refused.status}`)
+      await stopGracefully(before.child)
+      check(await waitPortFree(port, 10000), 'old server did not release its port')
+      const child = startServer()
+      const info = await waitServing((i) => i.pid === child.pid, { child })
+      current = { child, info, token: info.token }
+      const page = await request(info.port, 'GET', '/', {})
+      check(page.text.includes(`data-panels='{"side-off":[true,5],"files-shown":[false,7]}'`), `page after restart: ${page.text.match(/<body[^>]*>/)?.[0]}`)
+    })
+
     // リンクの索引（GET /api/backlinks）を初めて作っている途中にも、ほかの問い合わせが先に返るか。
     // 実行ファイル（Deno）と Node で、順番の譲り方が違ったことがあるので、作った実行ファイルで確かめる。
     // 時間の長さそのものでは判定しない（遅いパソコンで揺れるため）。ノートの読み込みが、索引より先に、索引にかかった時間の半分より短く返るかを見る。

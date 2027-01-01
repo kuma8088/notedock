@@ -3,7 +3,6 @@ export default {
   en: {
     'icons.theme.light': 'Switch to light mode',
     'icons.theme.dark': 'Switch to dark mode',
-    'icons.split.close': 'Close split',
     'icons.split.open': 'Split right',
     'icons.split.closeHint': 'Close right pane',
     'icons.split.openHint': 'Show notes side by side',
@@ -14,7 +13,6 @@ export default {
   ja: {
     'icons.theme.light': '明るい画面にする',
     'icons.theme.dark': '暗い画面にする',
-    'icons.split.close': '分割を閉じる',
     'icons.split.open': '右に分ける',
     'icons.split.closeHint': '右の枠を閉じる',
     'icons.split.openHint': 'ノートを左右に並べる',
